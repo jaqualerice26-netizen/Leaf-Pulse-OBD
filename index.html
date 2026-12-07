@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5.3</title>
+<title>LeafPulse v5.4</title>
 <style>
   :root {
     --bg: #030508;
@@ -238,7 +238,7 @@
   .grade-badge { padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 800; background: rgba(34,229,132,0.16); color: var(--green); flex-shrink: 0; }
   .insight-text { font-size: 12.5px; line-height: 1.4; color: #dce6f2; }
 
-  /* Tools & Modal */
+  /* Tools & Modals */
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .btn-row .pill-btn { flex: 1; text-align: center; }
   .verdict-box { border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
@@ -259,7 +259,8 @@
     width: 100%; background: #111822; border: 1px solid var(--border); border-radius: 24px;
     padding: 16px; max-height: 75vh; overflow-y: auto;
   }
-  .modal-title { font-size: 15px; font-weight: 800; margin-bottom: 10px; }
+  .modal-title { font-size: 15px; font-weight: 800; margin-bottom: 6px; }
+  .modal-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; line-height: 1.35; }
   .opt-btn {
     width: 100%; text-align: left; background: rgba(255,255,255,0.05);
     border: 1px solid rgba(255,255,255,0.08); color: var(--text);
@@ -485,7 +486,7 @@
       </div>
       <div class="bars" id="bars"></div>
       <div class="footer">
-        <span id="minmax">Low: -- mV · High: -- mV</span>
+        <span id="minmax">Low: -- mV (#--) · High: -- mV</span>
         <span id="hz">0.0 Hz · 0 auto-heals</span>
       </div>
     </div>
@@ -535,15 +536,15 @@
     <div class="card">
       <div class="card-hdr">
         <div class="card-title">Saved BLE Device &amp; Pack Profile</div>
-        <div class="card-sub" id="savedDevLbl">None Saved</div>
+        <div class="card-sub" id="savedDevLbl">Strongest Signal</div>
       </div>
       <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
         <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
         <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
         <option value="aze0_24">2013–2017 AZE0 · 24 kWh (ECO 3.7 / Drive 3.3)</option>
         <option value="aze0_30">2016–2017 AZE0 · 30 kWh (ECO 3.6 / Drive 3.2)</option>
-        <option value="ze1_40">2018–2025 ZE1 · 40 kWh (ECO 3.7 / Drive 3.3)</option>
-        <option value="ze1_62">2019–2025 ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
+        <option value="ze1_40">2018+ ZE1 · 40 kWh (ECO 3.7 / Drive 3.3)</option>
+        <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
       </select>
       <div class="btn-row">
         <button class="pill-btn" onclick="forgetSavedDevice()">Forget Saved Dongle</button>
@@ -552,8 +553,22 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.3 · Model-Calibrated ECO &amp; Drive Baselines (2011–2025)</div>
+  <div class="ble-note" id="bleLog">LeafPulse v5.4 · Auto-Connect Popup on Load · Filtered Scanner</div>
 
+  <!-- Immediate Auto-Connect Popup on Load/Refresh -->
+  <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="modal-title" id="acTitle">Auto-Connect Scanner</div>
+      <div class="modal-sub" id="acDesc">Ready to link your saved scanner or scan for the strongest nearby OBD BLE signal.</div>
+      <button class="pill-btn primary" style="width:100%;padding:12px;font-size:13.5px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Saved Scanner</button>
+      <div class="btn-row">
+        <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">Scan Strongest Signal</button>
+        <button class="pill-btn" onclick="closeAutoConnectModal()">Later</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Long-Press Widget Selector Modal -->
   <div class="modal-backdrop" id="widgetModal" onclick="closeWidgetModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-title" id="modalTitle">Choose Widget</div>
@@ -576,7 +591,6 @@ const CIRC = 2 * Math.PI * 54;
 const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
 
-// Model-specific low-end real-world ECO & Drive mi/kWh, Turtle buffer, and onboard AC charger kW
 const PACK_SPECS = {
   ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false },
   aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false },
@@ -683,7 +697,7 @@ function setBleMode(m) {
   localStorage.setItem('lp_ble_mode', m);
   syncControls();
   if (m === 'auto' && (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected)) {
-    attemptSmartAutoConnect(false);
+    showAutoConnectModal();
   }
 }
 
@@ -771,6 +785,38 @@ function fmtMins(m) {
   if (m <= 0) return 'Done';
   const h = Math.floor(m / 60), r = m % 60;
   return h > 0 ? `${h}h ${r}m` : `${r}m`;
+}
+
+// --- Auto-Connect Popup on Load / Refresh ---
+function showAutoConnectModal() {
+  if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) return;
+  if (bleMode !== 'auto') return;
+  const savedName = localStorage.getItem('lp_last_dev_name');
+  const titleEl = document.getElementById('acTitle');
+  const descEl = document.getElementById('acDesc');
+  const primBtn = document.getElementById('acPrimaryBtn');
+
+  if (savedName) {
+    titleEl.textContent = `Auto-Connect: ${savedName}`;
+    descEl.textContent = `Previous scanner saved. Tap below to link ${savedName} right away, or scan for the strongest nearby signal.`;
+    primBtn.textContent = `Connect ${savedName}`;
+  } else {
+    titleEl.textContent = 'Auto-Connect Nearest Scanner';
+    descEl.textContent = 'No previous scanner saved. Tap below to open the filtered scanner list and pick the strongest signal.';
+    primBtn.textContent = 'Open Auto Scanner';
+  }
+  document.getElementById('autoConnectModal').classList.add('open');
+}
+
+function closeAutoConnectModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('autoConnectModal').classList.remove('open');
+}
+
+async function runAutoConnectFromPopup(forcePicker) {
+  haptic(20);
+  closeAutoConnectModal();
+  await attemptSmartAutoConnect(forcePicker || !localStorage.getItem('lp_last_dev_id'));
 }
 
 // --- Long-Press Widget Customization ---
@@ -861,7 +907,7 @@ async function unfreezeAndResume() {
   clearPendingCommand();
   tripData.lastTickMs = Date.now();
   if (!bleDevice) {
-    if (bleMode === 'auto') await attemptSmartAutoConnect(false);
+    if (bleMode === 'auto') showAutoConnectModal();
     return;
   }
   acquireWakeLock();
@@ -1120,7 +1166,7 @@ async function attachAndStart(device) {
     document.getElementById('st').textContent = 'Disconnected';
     logNote('BLE link dropped. Tap Auto Connect to reconnect.');
     if (bleMode === 'auto' && document.visibilityState === 'visible') {
-      setTimeout(() => { if (!bleDevice || !bleDevice.gatt.connected) attemptSmartAutoConnect(false); }, 1200);
+      setTimeout(() => { if (!bleDevice || !bleDevice.gatt.connected) showAutoConnectModal(); }, 1000);
     }
   });
 
@@ -1219,14 +1265,16 @@ async function handleConnectBtn() {
       updateConnButtons(false);
     }
   } else {
-    await attemptSmartAutoConnect(true);
+    showAutoConnectModal();
   }
 }
 
-window.addEventListener('load', async () => {
+window.addEventListener('load', () => {
   syncControls();
   renderEmptyWidgets();
-  if (bleMode === 'auto') await attemptSmartAutoConnect(false);
+  if (bleMode === 'auto') {
+    setTimeout(() => showAutoConnectModal(), 180);
+  }
 });
 
 function updateConnButtons(connected) {
