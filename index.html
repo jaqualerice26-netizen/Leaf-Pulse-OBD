@@ -138,6 +138,7 @@
   .ble-note {
     margin-top: 12px; font-size: 11.5px; color: var(--muted); text-align: center;
     background: rgba(255,255,255,0.04); border-radius: 12px; padding: 8px 10px;
+    word-break: break-word;
   }
 </style>
 </head>
@@ -185,7 +186,7 @@
 
   <div class="insight" onclick="haptic(10)">
     <div class="grade-badge" id="grade">--</div>
-    <div class="insight-text" id="summary">Tap Connect BLE with your Leaf turned ON (close LeafSpy first).</div>
+    <div class="insight-text" id="summary">Tap Connect BLE with your 2012 Leaf turned ON (close LeafSpy first).</div>
   </div>
 
   <div class="metrics">
@@ -206,25 +207,23 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">Direct Web Bluetooth · Supports LELink, Veepeak BLE, Vgate iCar Pro &amp; OBDLink CX</div>
+  <div class="ble-note" id="bleLog">Direct Web Bluetooth v2 · Priority lock for LELink² (FFE0/FFE1)</div>
 
 <script>
 const CIRC = 2 * Math.PI * 56;
 const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
 
-// All common BLE OBD-II GATT service UUIDs (LELink FFE0, Veepeak/OBDLink FFF0, Vgate 18F0, UARTs)
-const OBD_BLE_SERVICES = [
-  0xffe0,
-  0xfff0,
-  0x18f0,
-  '0000ffe0-0000-1000-8000-00805f9b34fb',
-  '0000fff0-0000-1000-8000-00805f9b34fb',
-  '000018f0-0000-1000-8000-00805f9b34fb',
-  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-  'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f',
-  '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+// Known OBD-II BLE UART profiles in strict priority order (LELink2 FFE0/FFE1 first)
+const KNOWN_PROFILES = [
+  { name: 'LELink (FFE0)', service: 0xffe0, rx: 0xffe1, tx: 0xffe1 },
+  { name: 'OBD BLE (FFF0)', service: 0xfff0, rx: 0xfff1, tx: 0xfff2 },
+  { name: 'Vgate (18F0)',   service: 0x18f0, rx: 0x2af0, tx: 0x2af1 },
+  { name: 'Nordic UART',    service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', rx: '6e400003-b5a3-f393-e0a9-e50e24dcca9e', tx: '6e400002-b5a3-f393-e0a9-e50e24dcca9e' },
+  { name: 'Custom UART',    service: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', rx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', tx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f' }
 ];
+
+const OBD_BLE_SERVICES = KNOWN_PROFILES.map(p => p.service);
 
 const barsEl = document.getElementById('bars');
 for (let i = 0; i < 96; i++) {
@@ -234,14 +233,13 @@ for (let i = 0; i < 96; i++) {
   barsEl.appendChild(b);
 }
 
-let activeSource = 'live'; // 'live' | 'drive' | 'charge'
+let activeSource = 'live';
 let latestCells = [];
 let lastScrubIdx = -1;
 let lastWarnTime = 0;
 let demoTimer = null;
 let demoTick = 0;
 
-// BLE Connection State
 let bleDevice = null;
 let bleServer = null;
 let txChar = null;
@@ -286,7 +284,6 @@ barsEl.addEventListener('touchend', () => {
 });
 barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
 
-// --- Mode Switcher ---
 function setSource(src) {
   haptic(18);
   activeSource = src;
@@ -301,13 +298,12 @@ function setSource(src) {
     if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
       if (!pollingActive) startPollingLoop();
     } else {
-      document.getElementById('st').textContent = 'Tap Connect BLE';
+      document.getElementById('st').textContent = 'Ready';
       document.getElementById('summary').textContent = 'Tap Connect BLE above with your 2012 Leaf turned ON.';
     }
   }
 }
 
-// --- BLE Transport ---
 function onBleNotify(event) {
   const chunk = textDecoder.decode(event.target.value);
   rxBuffer += chunk;
@@ -321,10 +317,24 @@ function onBleNotify(event) {
   }
 }
 
-async function sendCmd(cmd, timeoutMs = 2500) {
+async function writeChunkSafe(slice) {
+  // Prefer writeWithoutResponse on LELink FFE1, fall back cleanly if unsupported
+  if (txChar.properties.writeWithoutResponse && typeof txChar.writeValueWithoutResponse === 'function') {
+    try {
+      await txChar.writeValueWithoutResponse(slice);
+      return;
+    } catch (e) {}
+  }
+  if (typeof txChar.writeValueWithResponse === 'function') {
+    await txChar.writeValueWithResponse(slice);
+  } else {
+    await txChar.writeValue(slice);
+  }
+}
+
+async function sendCmd(cmd, timeoutMs = 2800) {
   if (!txChar || !bleDevice || !bleDevice.gatt.connected) throw new Error('Not connected');
   rxBuffer = '';
-  // Register listener promise BEFORE writing (BLE replies can arrive before write resolves)
   const waitReply = new Promise((resolve, reject) => {
     pendingResolve = resolve;
     pendingTimer = setTimeout(() => {
@@ -334,13 +344,11 @@ async function sendCmd(cmd, timeoutMs = 2500) {
   });
 
   const payload = textEncoder.encode(cmd + '\r');
-  for (let i = 0; i < payload.length; i += 20) {
-    const slice = payload.slice(i, i + 20);
-    if (txChar.properties.writeWithoutResponse) {
-      await txChar.writeValueWithoutResponse(slice);
-    } else {
-      await txChar.writeValue(slice);
-    }
+  // 16-byte safe chunks for HM-10 / CC2541 LELink2 BLE buffers
+  for (let i = 0; i < payload.length; i += 16) {
+    const slice = payload.slice(i, i + 16);
+    await writeChunkSafe(slice);
+    if (i + 16 < payload.length) await sleep(20);
   }
   return waitReply;
 }
@@ -363,20 +371,52 @@ async function initCan() {
     'AT ST 19'
   ];
   for (const c of cmds) {
-    await sendCmd(c, 2500);
-    await sleep(35);
+    logNote(`Init: ${c}...`);
+    await sendCmd(c, 2800);
+    await sleep(40);
   }
 }
 
 async function queryLbc(pid) {
   try {
-    const resp = await sendCmd(pid, 2200);
+    const resp = await sendCmd(pid, 2400);
     if (!resp || /NO DATA|ERROR|BUFFER FULL|\?/.test(resp)) throw new Error(resp || 'Empty');
     return resp.split(/[\r\n]+/);
   } catch (err) {
     try { await sendCmd('AT PC', 800); } catch (e) {}
     return [];
   }
+}
+
+async function bindBestProfile(server) {
+  // 1. Try known OBD UART profiles in priority order (LELink FFE0/FFE1 first)
+  for (const prof of KNOWN_PROFILES) {
+    try {
+      const svc = await server.getPrimaryService(prof.service);
+      const r = await svc.getCharacteristic(prof.rx);
+      const t = (prof.tx === prof.rx) ? r : await svc.getCharacteristic(prof.tx);
+      if ((r.properties.notify || r.properties.indicate) && (t.properties.write || t.properties.writeWithoutResponse)) {
+        return { rx: r, tx: t, label: prof.name };
+      }
+    } catch (e) {
+      // Service not present on this dongle, try next
+    }
+  }
+
+  // 2. Fallback: scan remaining services, skipping generic BLE info/config services
+  const services = await server.getPrimaryServices();
+  for (const svc of services) {
+    const chars = await svc.getCharacteristics();
+    let candRx = null, candTx = null;
+    for (const ch of chars) {
+      if ((ch.properties.notify || ch.properties.indicate) && !candRx) candRx = ch;
+      if ((ch.properties.writeWithoutResponse || ch.properties.write) && !candTx) candTx = ch;
+    }
+    if (candRx && candTx) {
+      return { rx: candRx, tx: candTx, label: `Auto (${svc.uuid.slice(4, 8).toUpperCase()})` };
+    }
+  }
+  throw new Error('No compatible OBD UART service found on this dongle.');
 }
 
 async function handleConnectBtn() {
@@ -389,14 +429,14 @@ async function handleConnectBtn() {
     return;
   }
   if (!navigator.bluetooth) {
-    logNote('Web Bluetooth requires Chrome on Android over HTTPS (GitHub Pages).');
-    document.getElementById('summary').textContent = 'Open this page in Chrome on Android to use Bluetooth.';
+    logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
     return;
   }
+  let stage = 'Scan';
   try {
     setSource('live');
     document.getElementById('st').textContent = 'Scanning...';
-    logNote('Pick your LELink / BLE OBD-II adapter in the popup...');
+    logNote('Select your LELink adapter in the popup...');
     bleDevice = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
       optionalServices: OBD_BLE_SERVICES
@@ -410,38 +450,30 @@ async function handleConnectBtn() {
       }
     });
 
+    stage = 'GATT Connect';
     document.getElementById('st').textContent = 'Linking...';
     bleServer = await bleDevice.gatt.connect();
-    const services = await bleServer.getPrimaryServices();
+    await sleep(150);
 
-    txChar = null;
-    rxChar = null;
-    for (const svc of services) {
-      const chars = await svc.getCharacteristics();
-      let candRx = null, candTx = null;
-      for (const ch of chars) {
-        if (ch.properties.notify || ch.properties.indicate) candRx = ch;
-        if (ch.properties.write || ch.properties.writeWithoutResponse) candTx = ch;
-      }
-      if (candRx && candTx) {
-        rxChar = candRx;
-        txChar = candTx;
-        logNote(`Connected to ${bleDevice.name || 'BLE OBD'} (${svc.uuid.slice(4, 8).toUpperCase()})`);
-        break;
-      }
-    }
-    if (!rxChar || !txChar) throw new Error('No OBD UART service found on this BLE device.');
+    stage = 'Service Bind';
+    const bound = await bindBestProfile(bleServer);
+    rxChar = bound.rx;
+    txChar = bound.tx;
+    logNote(`Bound ${bleDevice.name || 'LELink'} -> ${bound.label}`);
 
+    stage = 'Notify';
     await rxChar.startNotifications();
     rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
     updateConnButtons(true);
 
+    stage = 'CAN Init';
     document.getElementById('st').textContent = 'Init CAN...';
     await initCan();
+    logNote(`Live on ${bleDevice.name || 'LELink'} (${bound.label})`);
     startPollingLoop();
   } catch (err) {
     document.getElementById('st').textContent = 'Ready';
-    logNote(`BLE: ${err.message}`);
+    logNote(`BLE [${stage}]: ${err.message}`);
     updateConnButtons(false);
   }
 }
@@ -460,7 +492,6 @@ function resetLink() {
   logNote('Flushing ELM327 buffer (AT PC / AT WS)...');
 }
 
-// --- ISO-TP & Leaf ZE0 Decoders ---
 function parseIsotp(lines) {
   const out = [];
   for (let raw of lines) {
@@ -514,7 +545,6 @@ function decodeTemps(p) {
   return res;
 }
 
-// --- Multi-Variable Charging & Health Model ---
 function buildSnapshot(stats, cells, tempsC, statusLabel, hzVal) {
   let vMin = 9999, vMax = 0, sum = 0, weakIdx = 1;
   for (let i = 0; i < cells.length; i++) {
@@ -581,7 +611,6 @@ function buildSnapshot(stats, cells, tempsC, statusLabel, hzVal) {
   };
 }
 
-// --- Live BLE Polling Loop ---
 async function startPollingLoop() {
   if (pollingActive) return;
   pollingActive = true;
@@ -625,7 +654,6 @@ async function startPollingLoop() {
   pollingActive = false;
 }
 
-// --- Demo Simulator ---
 function runDemoLoop(mode) {
   const tickFn = () => {
     demoTick++;
@@ -650,7 +678,6 @@ function runDemoLoop(mode) {
   demoTimer = setInterval(tickFn, 400);
 }
 
-// --- UI Renderer ---
 function renderHUD(d) {
   const isChg = d.mode === 'CHARGE';
   document.body.classList.toggle('charging', isChg);
