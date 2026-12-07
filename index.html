@@ -207,14 +207,13 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">Direct Web Bluetooth v2 · Priority lock for LELink² (FFE0/FFE1)</div>
+  <div class="ble-note" id="bleLog">Direct Web Bluetooth v2.1 · LELink² (FFE0/FFE1)</div>
 
 <script>
 const CIRC = 2 * Math.PI * 56;
 const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
 
-// Known OBD-II BLE UART profiles in strict priority order (LELink2 FFE0/FFE1 first)
 const KNOWN_PROFILES = [
   { name: 'LELink (FFE0)', service: 0xffe0, rx: 0xffe1, tx: 0xffe1 },
   { name: 'OBD BLE (FFF0)', service: 0xfff0, rx: 0xfff1, tx: 0xfff2 },
@@ -318,7 +317,6 @@ function onBleNotify(event) {
 }
 
 async function writeChunkSafe(slice) {
-  // Prefer writeWithoutResponse on LELink FFE1, fall back cleanly if unsupported
   if (txChar.properties.writeWithoutResponse && typeof txChar.writeValueWithoutResponse === 'function') {
     try {
       await txChar.writeValueWithoutResponse(slice);
@@ -344,7 +342,6 @@ async function sendCmd(cmd, timeoutMs = 2800) {
   });
 
   const payload = textEncoder.encode(cmd + '\r');
-  // 16-byte safe chunks for HM-10 / CC2541 LELink2 BLE buffers
   for (let i = 0; i < payload.length; i += 16) {
     const slice = payload.slice(i, i + 16);
     await writeChunkSafe(slice);
@@ -389,7 +386,6 @@ async function queryLbc(pid) {
 }
 
 async function bindBestProfile(server) {
-  // 1. Try known OBD UART profiles in priority order (LELink FFE0/FFE1 first)
   for (const prof of KNOWN_PROFILES) {
     try {
       const svc = await server.getPrimaryService(prof.service);
@@ -398,12 +394,9 @@ async function bindBestProfile(server) {
       if ((r.properties.notify || r.properties.indicate) && (t.properties.write || t.properties.writeWithoutResponse)) {
         return { rx: r, tx: t, label: prof.name };
       }
-    } catch (e) {
-      // Service not present on this dongle, try next
-    }
+    } catch (e) {}
   }
 
-  // 2. Fallback: scan remaining services, skipping generic BLE info/config services
   const services = await server.getPrimaryServices();
   for (const svc of services) {
     const chars = await svc.getCharacteristics();
@@ -512,16 +505,24 @@ function parseIsotp(lines) {
   return out;
 }
 
-function decodeGroup01(p) {
-  if (p.length < 38 || p[0] !== 0x61 || p[1] !== 0x01) return null;
+function decodeGroup01(p, cells) {
+  if (p.length < 40 || p[0] !== 0x61 || p[1] !== 0x01) return null;
   const d = p.slice(2);
   const rawI = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3];
   const amps = Math.round((rawI / 1024.0) * 10) / 10;
-  const volts = Math.round((((d[20] << 8) | d[21]) * 0.5) * 10) / 10;
-  const hx = Math.round((((d[26] << 8) | d[27]) * 0.025) * 10) / 10;
-  const soc = Math.round((((d[30] << 16) | (d[31] << 8) | d[32]) / 10000.0) * 10) / 10;
-  const ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
-  const soh = Math.round(((ah / 66.25) * 100.0) * 10) / 10;
+
+  // Use exact sum of 96 live cells for Pack Voltage when available, else LBC d[18..19] * 0.01
+  const cellSumV = (cells && cells.length === 96)
+    ? cells.reduce((a, b) => a + b, 0) / 1000.0
+    : (((d[18] << 8) | d[19]) * 0.01);
+  const volts = Math.round(cellSumV * 10) / 10;
+
+  // Verified Leaf LBC 2101 byte offsets: Hx=d[28..29], SOC=d[31..33], Ah=d[35..37]
+  const hx = Math.round((((d[28] << 8) | d[29]) * 0.01) * 10) / 10;
+  const rawSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
+  const soc = Math.max(0, Math.min(100, Math.round(rawSoc * 10) / 10));
+  const ah = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
+  const soh = Math.max(0, Math.min(100, Math.round(((ah / 66.25) * 100.0) * 10) / 10));
   const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
   return { volts, amps, kw, soc, soh, hx, ah };
 }
@@ -633,8 +634,8 @@ async function startPollingLoop() {
       }
       tempTick++;
 
-      const stats = decodeGroup01(parseIsotp(l01));
       const cells = decodeCells(parseIsotp(l02));
+      const stats = decodeGroup01(parseIsotp(l01), cells);
 
       if (stats && cells.length === 96) {
         const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
