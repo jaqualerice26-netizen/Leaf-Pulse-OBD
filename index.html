@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5.1</title>
+<title>LeafPulse v5.2</title>
 <style>
   :root {
     --bg: #030508;
@@ -55,7 +55,7 @@
   .pill-btn {
     background: rgba(255,255,255,0.08); backdrop-filter: blur(16px);
     border: 1px solid var(--border); color: var(--text);
-    padding: 8px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
     transition: transform 0.22s var(--spring), background 0.2s; cursor: pointer;
   }
   .pill-btn.primary { background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: rgba(255,255,255,0.25); color: #fff; }
@@ -63,22 +63,28 @@
   .pill-btn.success { background: rgba(34,229,132,0.18); border-color: rgba(34,229,132,0.45); color: var(--green); }
   .pill-btn:active { transform: scale(0.92); }
 
-  /* Quick Hero Control Bar (% vs Miles + ECO vs Drive) */
+  /* Quick Hero Control Bars */
   .quick-bar {
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    margin-bottom: 10px;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    margin-bottom: 8px; flex-wrap: wrap;
   }
   .seg-pill {
     display: inline-flex; background: rgba(255,255,255,0.07); border: 1px solid var(--border);
-    border-radius: 999px; padding: 3px; gap: 2px;
+    border-radius: 999px; padding: 3px; gap: 2px; align-items: center;
   }
   .seg-opt {
     border: none; background: transparent; color: var(--muted);
-    padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
     cursor: pointer; transition: all 0.2s var(--spring);
   }
   .seg-opt.active { background: rgba(37,208,255,0.22); color: #ffffff; }
   .seg-opt.eco.active { background: rgba(34,229,132,0.22); color: var(--green); }
+  .adj-btn {
+    border: none; background: rgba(255,255,255,0.1); color: var(--text);
+    width: 24px; height: 24px; border-radius: 999px; font-size: 13px; font-weight: 800;
+    cursor: pointer; line-height: 1;
+  }
+  .adj-btn:active { transform: scale(0.88); }
 
   /* Views */
   .view { display: none; }
@@ -113,7 +119,7 @@
     transition: stroke-dashoffset 0.6s var(--spring), stroke 0.45s ease;
   }
   .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .soc-num { font-size: 28px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .soc-num { font-size: 27px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
   .soc-sub { font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
 
   .hero-info { flex: 1; padding-left: 16px; }
@@ -304,20 +310,34 @@
       <span class="wake-badge" id="wakeBadge">AWAKE</span>
     </div>
     <div class="hdr-actions">
-      <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Connect BLE</button>
+      <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Auto Connect</button>
       <button class="pill-btn" id="resetBtn" onclick="resetLink()" style="display:none;">Reset</button>
     </div>
   </div>
 
-  <!-- Instant 1-Tap View Switcher (% vs Miles) & Drive Mode (ECO vs Drive) -->
+  <!-- Row 1: % vs Miles Switcher + BLE Auto/Manual Mode -->
   <div class="quick-bar">
     <div class="seg-pill" title="Switch primary display">
       <button class="seg-opt active" id="unit-pct" onclick="setHeroUnit('pct')">% Charge</button>
       <button class="seg-opt" id="unit-mi" onclick="setHeroUnit('mi')">Miles Left</button>
     </div>
+    <div class="seg-pill" title="Bluetooth connect mode">
+      <button class="seg-opt active" id="ble-auto" onclick="setBleMode('auto')">BLE: Auto</button>
+      <button class="seg-opt" id="ble-man" onclick="setBleMode('manual')">Manual</button>
+    </div>
+  </div>
+
+  <!-- Row 2: Adjustable mi/kWh + AUTO Trip Average Recorder -->
+  <div class="quick-bar">
     <div class="seg-pill" title="Efficiency calibration">
-      <button class="seg-opt eco active" id="drv-eco" onclick="setDriveMode('eco')">ECO (3.5)</button>
-      <button class="seg-opt" id="drv-std" onclick="setDriveMode('std')">Drive (3.1)</button>
+      <button class="seg-opt eco active" id="eff-eco" onclick="setEffMode('eco')">ECO 3.5</button>
+      <button class="seg-opt" id="eff-drv" onclick="setEffMode('drv')">Drive 3.1</button>
+      <button class="seg-opt" id="eff-auto" onclick="setEffMode('auto')">AUTO</button>
+    </div>
+    <div class="seg-pill" title="Fine-tune mi/kWh in 0.1 steps">
+      <button class="adj-btn" onclick="stepEff(-0.1)">−</button>
+      <span id="effReadout" style="font-size:11.5px;font-weight:800;padding:0 5px;font-variant-numeric:tabular-nums;">3.50</span>
+      <button class="adj-btn" onclick="stepEff(0.1)">+</button>
     </div>
   </div>
 
@@ -336,8 +356,8 @@
       </div>
       <div class="hero-info">
         <div class="miles-big" id="heroSideBig">-- <span>mi</span></div>
-        <div class="tag-pill" id="heroTag">ECO 3.5 mi/kWh · Drive: -- mi</div>
-        <div class="hero-note" id="heroOpinion">Tap the ring or top pill anytime to switch between % Charge and plain Miles Left.</div>
+        <div class="tag-pill" id="heroTag">3.50 mi/kWh · Trip: 0.0 mi</div>
+        <div class="hero-note" id="heroOpinion">Tap the ring or %/Miles pill to switch views. Set AUTO to record trip distance &amp; average mi/kWh.</div>
       </div>
     </div>
 
@@ -444,14 +464,14 @@
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">Live Thermal &amp; Range Telemetry</div>
-        <div class="card-sub" id="canSrcBadge">CAR-CAN Ready</div>
+        <div class="card-title">Trip Recorder &amp; Thermal Sensors</div>
+        <button class="pill-btn" style="padding:4px 10px;font-size:11px;" onclick="resetTripRecorder()">Reset Trip</button>
       </div>
       <div class="temp-grid">
-        <div class="t-box"><div class="t-lbl">Pack</div><div class="t-val" id="tPack">--°F</div></div>
-        <div class="t-box"><div class="t-lbl">Outside</div><div class="t-val" id="tOut">--°F</div></div>
-        <div class="t-box"><div class="t-lbl">Cabin</div><div class="t-val" id="tCab">--°F</div></div>
-        <div class="t-box"><div class="t-lbl">ECO Est</div><div class="t-val" id="tDashMi">-- mi</div></div>
+        <div class="t-box"><div class="t-lbl">Trip Dist</div><div class="t-val" id="tTripMi">0.0 mi</div></div>
+        <div class="t-box"><div class="t-lbl">Trip Used</div><div class="t-val" id="tTripKwh">0.00 kWh</div></div>
+        <div class="t-box"><div class="t-lbl">Trip Avg</div><div class="t-val" id="tTripEff">--</div></div>
+        <div class="t-box"><div class="t-lbl">Pack Temp</div><div class="t-val" id="tPack">--°F</div></div>
       </div>
     </div>
   </div>
@@ -514,8 +534,8 @@
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">12V Aux &amp; Layout Controls</div>
-        <div class="card-sub" id="v12Status">-- V</div>
+        <div class="card-title">Saved BLE Device &amp; Pack Profile</div>
+        <div class="card-sub" id="savedDevLbl">None Saved</div>
       </div>
       <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
         <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
@@ -526,12 +546,13 @@
         <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (176.0 Ah)</option>
       </select>
       <div class="btn-row">
-        <button class="pill-btn" onclick="resetLayout()">Reset Long-Press Widgets</button>
+        <button class="pill-btn" onclick="forgetSavedDevice()">Forget Saved Dongle</button>
+        <button class="pill-btn" onclick="resetLayout()">Reset Widgets</button>
       </div>
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.1 · Calibrated 3.5 mi/kWh ECO &amp; 3.6 kW Charger</div>
+  <div class="ble-note" id="bleLog">LeafPulse v5.2 · Auto-Unfreeze · BLE Auto-Connect · Trip Recorder</div>
 
   <div class="modal-backdrop" id="widgetModal" onclick="closeWidgetModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
@@ -595,48 +616,100 @@ const TILE_CATALOG = {
   v12:    { label: '12V Aux' },
   hx:     { label: 'Conductance Hx' },
   temp:   { label: 'Pack Temp' },
-  dashMi: { label: 'ECO Miles' }
+  dashMi: { label: 'Trip Average' }
 };
 
-const DEFAULT_LAYOUT = {
-  slotA: 'power_split',
-  slotB: 'pack_outlook',
-  tile1: 'soh',
-  tile2: 'spread',
-  tile3: 'v12'
-};
-
+const DEFAULT_LAYOUT = { slotA: 'power_split', slotB: 'pack_outlook', tile1: 'soh', tile2: 'spread', tile3: 'v12' };
 let layout = Object.assign({}, DEFAULT_LAYOUT, JSON.parse(localStorage.getItem('lp_v5_layout') || '{}'));
-let heroUnit = localStorage.getItem('lp_hero_unit') || 'pct'; // 'pct' | 'mi'
-let driveMode = localStorage.getItem('lp_drive_mode') || 'eco'; // 'eco' | 'std'
+let heroUnit = localStorage.getItem('lp_hero_unit') || 'pct';
+let bleMode = localStorage.getItem('lp_ble_mode') || 'auto'; // 'auto' | 'manual'
+let effMode = localStorage.getItem('lp_eff_mode') || 'eco';  // 'eco' | 'drv' | 'auto'
+let customEff = parseFloat(localStorage.getItem('lp_custom_eff') || '3.5');
+let learnedEff = parseFloat(localStorage.getItem('lp_learned_eff') || '3.5');
+
+// Trip recorder state (persisted so manual refreshes keep trip progress)
+let tripData = Object.assign(
+  { miles: 0, netKwhUsed: 0, lastTickMs: null, lastSpeedKph: 0 },
+  JSON.parse(localStorage.getItem('lp_trip_v52') || '{}')
+);
+
 let activeModalSlot = null;
 
-function syncTopPills() {
+function getActiveEff() {
+  if (effMode === 'eco') return 3.5;
+  if (effMode === 'drv') return 3.1;
+  if (effMode === 'auto') return tripData.miles >= 0.4 && tripData.netKwhUsed > 0.02 ? learnedEff : learnedEff;
+  return customEff;
+}
+
+function syncControls() {
   document.getElementById('unit-pct').classList.toggle('active', heroUnit === 'pct');
   document.getElementById('unit-mi').classList.toggle('active', heroUnit === 'mi');
-  document.getElementById('drv-eco').classList.toggle('active', driveMode === 'eco');
-  document.getElementById('drv-std').classList.toggle('active', driveMode === 'std');
-}
-syncTopPills();
 
-function setHeroUnit(u) {
+  document.getElementById('ble-auto').classList.toggle('active', bleMode === 'auto');
+  document.getElementById('ble-man').classList.toggle('active', bleMode === 'manual');
+  document.getElementById('connectBtn').textContent = (bleDevice && bleDevice.gatt && bleDevice.gatt.connected)
+    ? 'Disconnect'
+    : (bleMode === 'auto' ? 'Auto Connect' : 'Pick Dongle');
+
+  document.getElementById('eff-eco').classList.toggle('active', effMode === 'eco');
+  document.getElementById('eff-drv').classList.toggle('active', effMode === 'drv');
+  document.getElementById('eff-auto').classList.toggle('active', effMode === 'auto');
+  document.getElementById('effReadout').textContent = getActiveEff().toFixed(2);
+
+  const savedId = localStorage.getItem('lp_last_dev_id');
+  const savedName = localStorage.getItem('lp_last_dev_name');
+  document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved BLE') : 'Strongest Signal';
+}
+
+function setHeroUnit(u) { haptic(14); heroUnit = u; localStorage.setItem('lp_hero_unit', u); syncControls(); if (latestSnap) renderHUD(latestSnap); }
+function toggleHeroUnit() { setHeroUnit(heroUnit === 'pct' ? 'mi' : 'pct'); }
+
+function setBleMode(m) {
   haptic(14);
-  heroUnit = u;
-  localStorage.setItem('lp_hero_unit', u);
-  syncTopPills();
+  bleMode = m;
+  localStorage.setItem('lp_ble_mode', m);
+  syncControls();
+  if (m === 'auto' && (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected)) {
+    attemptSmartAutoConnect(false);
+  }
+}
+
+function setEffMode(m) {
+  haptic(14);
+  effMode = m;
+  localStorage.setItem('lp_eff_mode', m);
+  if (m === 'eco') customEff = 3.5;
+  if (m === 'drv') customEff = 3.1;
+  syncControls();
   if (latestSnap) renderHUD(latestSnap);
 }
 
-function toggleHeroUnit() {
-  setHeroUnit(heroUnit === 'pct' ? 'mi' : 'pct');
+function stepEff(delta) {
+  haptic(12);
+  const next = Math.max(1.5, Math.min(6.0, Math.round((getActiveEff() + delta) * 10) / 10));
+  effMode = 'custom';
+  customEff = next;
+  localStorage.setItem('lp_eff_mode', 'custom');
+  localStorage.setItem('lp_custom_eff', String(next));
+  syncControls();
+  if (latestSnap) renderHUD(latestSnap);
 }
 
-function setDriveMode(m) {
-  haptic(14);
-  driveMode = m;
-  localStorage.setItem('lp_drive_mode', m);
-  syncTopPills();
+function resetTripRecorder() {
+  haptic(20);
+  tripData = { miles: 0, netKwhUsed: 0, lastTickMs: Date.now(), lastSpeedKph: 0 };
+  localStorage.setItem('lp_trip_v52', JSON.stringify(tripData));
+  logNote('Trip distance & kWh/mi recorder reset.');
   if (latestSnap) renderHUD(latestSnap);
+}
+
+function forgetSavedDevice() {
+  haptic(20);
+  localStorage.removeItem('lp_last_dev_id');
+  localStorage.removeItem('lp_last_dev_name');
+  syncControls();
+  logNote('Cleared saved dongle—Auto Connect will pick closest/strongest signal.');
 }
 
 const barsEl = document.getElementById('bars');
@@ -657,7 +730,7 @@ let clearArmTime = 0;
 let selectedProfile = localStorage.getItem('lp_profile') || 'auto';
 document.getElementById('packProfile').value = selectedProfile;
 
-let canPower = { heaterW: 0, acW: 0, auxW: 0, outTempF: null, cabinTempF: null, gids: null, hasLiveCan: false };
+let canPower = { heaterW: 0, acW: 0, auxW: 0, outTempF: null, cabinTempF: null, speedKph: 0, hasLiveCan: false };
 
 let bleDevice = null;
 let bleServer = null;
@@ -710,10 +783,7 @@ function bindLongPress(el, slotKey, isTile) {
       openWidgetModal(slotKey, isTile);
     }, 450);
   };
-  const cancel = () => {
-    clearTimeout(timer);
-    el.classList.remove('holding');
-  };
+  const cancel = () => { clearTimeout(timer); el.classList.remove('holding'); };
   el.addEventListener('touchstart', start, { passive: true });
   el.addEventListener('touchend', cancel);
   el.addEventListener('touchcancel', cancel);
@@ -733,12 +803,7 @@ function openWidgetModal(slotKey, isTile) {
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (current === id ? ' selected' : '');
     btn.innerHTML = `<span>${catalog[id].label}</span><span>${current === id ? 'Active' : 'Select'}</span>`;
-    btn.onclick = () => {
-      haptic(15);
-      layout[slotKey] = id;
-      saveLayout();
-      closeWidgetModal();
-    };
+    btn.onclick = () => { haptic(15); layout[slotKey] = id; saveLayout(); closeWidgetModal(); };
     optsEl.appendChild(btn);
   });
   document.getElementById('widgetModal').classList.add('open');
@@ -756,7 +821,7 @@ bindLongPress(document.getElementById('tile-1'), 'tile1', true);
 bindLongPress(document.getElementById('tile-2'), 'tile2', true);
 bindLongPress(document.getElementById('tile-3'), 'tile3', true);
 
-// --- Screen Wake Lock ---
+// --- Screen Wake Lock & Unfreeze-on-Return ---
 async function acquireWakeLock() {
   if (!('wakeLock' in navigator)) return;
   try {
@@ -769,10 +834,45 @@ function releaseWakeLock() {
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
   document.getElementById('wakeBadge').classList.remove('on');
 }
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
-    acquireWakeLock();
+
+function clearPendingCommand() {
+  if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
+  pendingResolve = null;
+  sniffResolve = null;
+  sniffTargetId = null;
+  rxBuffer = '';
+  pausedForTask = false;
+}
+
+async function unfreezeAndResume() {
+  clearPendingCommand();
+  tripData.lastTickMs = Date.now();
+  if (!bleDevice) {
+    if (bleMode === 'auto') await attemptSmartAutoConnect(false);
+    return;
   }
+  acquireWakeLock();
+  try {
+    if (!bleDevice.gatt || !bleDevice.gatt.connected) {
+      pollingActive = false;
+      await attachAndStart(bleDevice);
+    } else if (!pollingActive) {
+      startPollingLoop();
+    }
+  } catch (e) {
+    logNote(`Resume check: ${e.message}`);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    unfreezeAndResume();
+  } else {
+    releaseWakeLock();
+  }
+});
+window.addEventListener('pageshow', (ev) => {
+  if (ev.persisted) unfreezeAndResume();
 });
 
 // --- Tabs & Settings ---
@@ -790,12 +890,8 @@ function onProfileChange() {
   haptic(12);
 }
 
-function resetPeaks() {
-  haptic(20);
-  peakAmps = 0;
-}
+function resetPeaks() { haptic(20); peakAmps = 0; }
 
-// 96-Cell Scrubbing
 function handleScrub(clientX) {
   if (!latestCells.length) return;
   const rect = barsEl.getBoundingClientRect();
@@ -851,7 +947,7 @@ async function writeChunkSafe(slice) {
   else await txChar.writeValue(slice);
 }
 
-async function sendCmd(cmd, timeoutMs = 2500) {
+async function sendCmd(cmd, timeoutMs = 2400) {
   if (!txChar || !bleDevice || !bleDevice.gatt.connected) throw new Error('Not connected');
   rxBuffer = '';
   const waitReply = new Promise((resolve, reject) => {
@@ -866,9 +962,9 @@ async function sendCmd(cmd, timeoutMs = 2500) {
   return waitReply;
 }
 
-async function sniffCanFrame(canId, timeoutMs = 210) {
+async function sniffCanFrame(canId, timeoutMs = 200) {
   try {
-    await sendCmd(`AT CRA ${canId}`, 800);
+    await sendCmd(`AT CRA ${canId}`, 750);
     rxBuffer = '';
     const framePromise = new Promise((resolve) => {
       sniffTargetId = canId; sniffResolve = resolve;
@@ -876,7 +972,7 @@ async function sniffCanFrame(canId, timeoutMs = 210) {
     });
     await writeChunkSafe(textEncoder.encode('AT MA\r'));
     const frame = await framePromise;
-    try { await sendCmd('', 450); } catch (e) {}
+    try { await sendCmd('', 400); } catch (e) {}
     return frame;
   } catch (e) {
     sniffResolve = null; sniffTargetId = null;
@@ -896,7 +992,7 @@ function parseHexBytes(frame, idLen = 3) {
 }
 
 async function pollClimateAndAux() {
-  const f510 = await sniffCanFrame('510', 210);
+  const f510 = await sniffCanFrame('510', 200);
   if (f510) {
     const b = parseHexBytes(f510);
     if (b.length >= 5) {
@@ -907,7 +1003,7 @@ async function pollClimateAndAux() {
       canPower.hasLiveCan = true;
     }
   }
-  const f54f = await sniffCanFrame('54F', 210);
+  const f54f = await sniffCanFrame('54F', 200);
   if (f54f) {
     const b = parseHexBytes(f54f);
     if (b.length >= 8) {
@@ -916,27 +1012,27 @@ async function pollClimateAndAux() {
       canPower.hasLiveCan = true;
     }
   }
-  const f54c = await sniffCanFrame('54C', 210);
+  const f54c = await sniffCanFrame('54C', 200);
   if (f54c) {
     const b = parseHexBytes(f54c);
     if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) canPower.outTempF = cToF((b[6] / 2) - 41);
   }
-  // 0x5B3 bytes 4-5 (12-bit) hold Leaf GIDs (1 GID = 80 Wh)
-  const f5b3 = await sniffCanFrame('5B3', 210);
-  if (f5b3) {
-    const b = parseHexBytes(f5b3);
+  // Vehicle speed frame (0x284 on ZE0/AZE0) for AUTO trip distance integration
+  const f284 = await sniffCanFrame('284', 200);
+  if (f284) {
+    const b = parseHexBytes(f284);
     if (b.length >= 6) {
-      const rawGids = ((b[4] & 0x03) << 8) | b[5];
-      if (rawGids > 0 && rawGids < 800) canPower.gids = rawGids;
+      const kph = (((b[4] & 0x01) << 8) | b[5]) * 0.5;
+      if (kph >= 0 && kph < 240) canPower.speedKph = kph;
     }
   }
-  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
-  await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
+  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 750);
+  await sendCmd(`AT SH ${LBC_REQ_ID}`, 750);
 }
 
 async function poll12V() {
   try {
-    const r = await sendCmd('AT RV', 900);
+    const r = await sendCmd('AT RV', 850);
     const m = r.match(/(\d+\.\d+)/);
     if (m) {
       volt12V = parseFloat(m[1]);
@@ -957,18 +1053,18 @@ async function initCan() {
   ];
   for (const c of cmds) {
     logNote(`Init: ${c}...`);
-    await sendCmd(c, 2600);
-    await sleep(35);
+    await sendCmd(c, 2500);
+    await sleep(30);
   }
 }
 
 async function queryLbc(pid) {
   try {
-    const resp = await sendCmd(pid, 2400);
+    const resp = await sendCmd(pid, 2300);
     if (!resp || /NO DATA|ERROR|BUFFER FULL|\?/.test(resp)) throw new Error(resp || 'Empty');
     return resp.split(/[\r\n]+/);
   } catch (err) {
-    try { await sendCmd('AT PC', 700); } catch (e) {}
+    try { await sendCmd('AT PC', 650); } catch (e) {}
     return [];
   }
 }
@@ -999,17 +1095,24 @@ async function bindBestProfile(server) {
 
 async function attachAndStart(device) {
   bleDevice = device;
+  if (device.id) localStorage.setItem('lp_last_dev_id', device.id);
+  if (device.name) localStorage.setItem('lp_last_dev_name', device.name);
+  syncControls();
+
   bleDevice.addEventListener('gattserverdisconnected', () => {
     pollingActive = false;
     releaseWakeLock();
     updateConnButtons(false);
     document.getElementById('st').textContent = 'Disconnected';
-    logNote('BLE link dropped. Tap Connect BLE to reconnect.');
+    logNote('BLE link dropped. Tap Auto Connect to reconnect.');
+    if (bleMode === 'auto' && document.visibilityState === 'visible') {
+      setTimeout(() => { if (!bleDevice || !bleDevice.gatt.connected) attemptSmartAutoConnect(false); }, 1200);
+    }
   });
 
   document.getElementById('st').textContent = 'Linking...';
   bleServer = await bleDevice.gatt.connect();
-  await sleep(150);
+  await sleep(140);
 
   const bound = await bindBestProfile(bleServer);
   rxChar = bound.rx; txChar = bound.tx;
@@ -1021,8 +1124,57 @@ async function attachAndStart(device) {
   document.getElementById('st').textContent = 'Init CAN...';
   await initCan();
   await poll12V();
+  tripData.lastTickMs = Date.now();
   logNote(`Live on ${bleDevice.name || 'LELink²'} (${bound.label})`);
   startPollingLoop();
+}
+
+// Auto-connect defaults to saved previous device; if none saved, opens scanner with OBD services & closest/strongest signal
+async function attemptSmartAutoConnect(interactiveScan) {
+  if (!navigator.bluetooth) {
+    logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
+    return;
+  }
+  try {
+    if (typeof navigator.bluetooth.getDevices === 'function') {
+      const permitted = await navigator.bluetooth.getDevices();
+      const savedId = localStorage.getItem('lp_last_dev_id');
+      const prevDev = savedId ? permitted.find(d => d.id === savedId) : null;
+      if (prevDev) {
+        logNote(`Auto-connecting to previous dongle: ${prevDev.name || 'LELink²'}...`);
+        await attachAndStart(prevDev);
+        return;
+      }
+      if (!interactiveScan && permitted.length) {
+        logNote(`Auto-connecting to nearest permitted dongle: ${permitted[0].name || 'OBD BLE'}...`);
+        await attachAndStart(permitted[0]);
+        return;
+      }
+    }
+    if (interactiveScan) {
+      document.getElementById('st').textContent = 'Scanning...';
+      logNote('No saved dongle—pick the strongest/closest signal in the list...');
+      const dev = await navigator.bluetooth.requestDevice({
+        filters: [
+          { namePrefix: 'LELink' },
+          { namePrefix: 'OBD' },
+          { namePrefix: 'Vgate' },
+          { namePrefix: 'IOS-Vlink' },
+          { services: [0xffe0] },
+          { services: [0xfff0] }
+        ],
+        optionalServices: OBD_BLE_SERVICES
+      }).catch(() => navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: OBD_BLE_SERVICES
+      }));
+      await attachAndStart(dev);
+    }
+  } catch (err) {
+    document.getElementById('st').textContent = 'Ready';
+    logNote(`BLE: ${err.message}`);
+    updateConnButtons(false);
+  }
 }
 
 async function handleConnectBtn() {
@@ -1039,44 +1191,46 @@ async function handleConnectBtn() {
     logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
     return;
   }
-  try {
-    document.getElementById('st').textContent = 'Scanning...';
-    logNote('Select your LELink² adapter in the popup...');
-    const dev = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: OBD_BLE_SERVICES
-    });
-    await attachAndStart(dev);
-  } catch (err) {
-    document.getElementById('st').textContent = 'Ready';
-    logNote(`BLE: ${err.message}`);
-    updateConnButtons(false);
+  if (bleMode === 'manual') {
+    try {
+      document.getElementById('st').textContent = 'Manual Scan...';
+      logNote('Manual mode: choose any BLE adapter from the list...');
+      const dev = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: OBD_BLE_SERVICES
+      });
+      await attachAndStart(dev);
+    } catch (err) {
+      document.getElementById('st').textContent = 'Ready';
+      logNote(`BLE: ${err.message}`);
+      updateConnButtons(false);
+    }
+  } else {
+    await attemptSmartAutoConnect(true);
   }
 }
 
 window.addEventListener('load', async () => {
+  syncControls();
   renderEmptyWidgets();
-  if (navigator.bluetooth && typeof navigator.bluetooth.getDevices === 'function') {
-    try {
-      const devices = await navigator.bluetooth.getDevices();
-      if (devices && devices.length) {
-        logNote(`Auto-reconnecting to ${devices[0].name || 'saved BLE dongle'}...`);
-        await attachAndStart(devices[0]);
-      }
-    } catch (e) {}
+  if (bleMode === 'auto') {
+    await attemptSmartAutoConnect(false);
   }
 });
 
 function updateConnButtons(connected) {
   const cBtn = document.getElementById('connectBtn');
   const rBtn = document.getElementById('resetBtn');
-  cBtn.textContent = connected ? 'Disconnect' : 'Connect BLE';
+  cBtn.textContent = connected
+    ? 'Disconnect'
+    : (bleMode === 'auto' ? 'Auto Connect' : 'Pick Dongle');
   cBtn.classList.toggle('primary', !connected);
   rBtn.style.display = connected ? 'inline-block' : 'none';
 }
 
 function resetLink() {
   haptic([35, 40, 65]);
+  clearPendingCommand();
   forceResetFlag = true;
   logNote('Flushing ELM327 buffer (AT PC / AT WS)...');
 }
@@ -1100,7 +1254,7 @@ async function scanDtcs() {
   }
   pausedForTask = true;
   document.getElementById('dtcCountLbl').textContent = 'Scanning...';
-  await sleep(350);
+  await sleep(300);
   try {
     await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
     await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
@@ -1148,7 +1302,7 @@ async function clearDtcs() {
   }
   btn.textContent = 'Clearing...';
   pausedForTask = true;
-  await sleep(350);
+  await sleep(300);
   try {
     await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
     await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
@@ -1241,7 +1395,31 @@ function decodeTemps(p) {
   return res;
 }
 
+function updateTripRecorder(stats) {
+  const now = Date.now();
+  if (tripData.lastTickMs && now > tripData.lastTickMs) {
+    const dtSec = Math.min(10, (now - tripData.lastTickMs) / 1000);
+    // Integrate energy flow (+ = discharge kW, - = regen kW) during non-charging movement/drive
+    if (stats.amps > -1.5 && canPower.speedKph > 1.5) {
+      const mph = canPower.speedKph * 0.621371;
+      tripData.miles += (mph / 3600) * dtSec;
+      const netKw = (stats.volts * stats.amps) / 1000.0;
+      tripData.netKwhUsed += (netKw / 3600) * dtSec;
+      if (tripData.miles >= 0.15 && tripData.netKwhUsed > 0.01) {
+        const calcEff = Math.max(1.5, Math.min(6.0, tripData.miles / tripData.netKwhUsed));
+        learnedEff = Math.round(calcEff * 100) / 100;
+        localStorage.setItem('lp_learned_eff', String(learnedEff));
+      }
+      localStorage.setItem('lp_trip_v52', JSON.stringify(tripData));
+    }
+  }
+  tripData.lastTickMs = now;
+}
+
 function buildSnapshot(stats, cells, tempsC, hzVal) {
+  updateTripRecorder(stats);
+  syncControls();
+
   let vMin = 9999, vMax = 0, sum = 0, weakIdx = 1;
   for (let i = 0; i < cells.length; i++) {
     const v = cells[i];
@@ -1259,13 +1437,11 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   const healthCapKwh = Math.round(stats.kwhUsable * (stats.soh / 100) * 100) / 100;
   const remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
 
-  // Calibrated to your real 3.5 mi/kWh ECO efficiency & 1.18 kWh Turtle reserve:
-  // At 5.48 kWh (67.3% SOC): (5.48 - 1.18) * 3.5 = 15.05 mi (matches your dash's 15 miles)
+  const activeEff = getActiveEff();
   const reserveKwh = 1.18;
   const drivableKwh = Math.max(0, remainKwh - reserveKwh);
-  const milesEco = Math.round(drivableKwh * 3.5 * 10) / 10;
-  const milesStd = Math.max(0, Math.round((milesEco - 2.2) * 10) / 10);
-  const fullEcoMiles = Math.round(Math.max(0, healthCapKwh - reserveKwh) * 3.5);
+  const milesSelected = Math.round(drivableKwh * activeEff * 10) / 10;
+  const fullSelectedMiles = Math.round(Math.max(0, healthCapKwh - reserveKwh) * activeEff);
 
   const totalW = Math.round(stats.volts * stats.amps);
   const safeV = Math.max(stats.volts, 280);
@@ -1302,34 +1478,32 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
     ? `All 96 cells are well balanced (${spread} mV spread)—no weak cell issue; low range is normal pack degradation (${stats.soh}% SOH).`
     : `Cell spread is ${spread} mV (lowest #${weakIdx} at ${vMin} mV). Combine with ${stats.soh}% SOH to judge usable range.`;
 
-  const practicalOutlook = isCharging
-    ? `At 100% charge (${healthCapKwh} kWh max), expect ~${fullEcoMiles} mi in ECO (~${Math.max(0, fullEcoMiles - 3)} mi in Drive). Cells are ${isBalanced ? 'balanced' : 'showing spread'}.`
-    : `${stats.soh}% SOH pack (${remainKwh} kWh left). Expect ~${milesEco} mi in ECO or ~${milesStd} mi in Drive before Turtle reserve.`;
+  const effTagText = effMode === 'auto'
+    ? `AUTO avg ${activeEff.toFixed(2)} mi/kWh (${tripData.miles.toFixed(1)} mi logged)`
+    : `${activeEff.toFixed(2)} mi/kWh`;
 
-  // Calibrated to 2012 Leaf 3.6 kW charger (~3.3 kW net into pack + gentle CV taper above 92% SOC)
-  // At 67.3% SOC (2.66 kWh needed): 2.66 / 3.3 = 48m + 12m taper = 1h 00m (matches dash 240V 1:00)
+  const practicalOutlook = isCharging
+    ? `At 100% (${healthCapKwh} kWh max), expect ~${fullSelectedMiles} mi at ${effTagText}. Cells are ${isBalanced ? 'balanced' : 'showing spread'}.`
+    : `${stats.soh}% SOH pack (${remainKwh} kWh left). Expect ~${milesSelected} mi at ${effTagText}.`;
+
   let chg = {
-    charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_36_label: '1h 00m',
+    charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_36_label: '--',
     verdict: practicalOutlook
   };
   if (isCharging) {
     const kwhNeeded = Math.max(0, healthCapKwh - remainKwh);
     const kwhTo80 = Math.max(0, healthCapKwh * (Math.max(0, 80 - stats.soc) / 100));
-    const kwh80To100 = Math.max(0, kwhNeeded - kwhTo80);
     const cType = stats.kw >= 10 ? 'DC Fast (CHAdeMO)' : (stats.kw >= 2.2 ? 'Level 2 (240V · 3.6kW)' : 'Level 1 (120V)');
-
-    // Use net charger acceptance (~3.3 kW on Level 2) so momentary voltage swings don't skew time
     const netRateKw = stats.kw >= 10 ? Math.min(stats.kw, 44) : (stats.kw >= 2.2 ? 3.3 : 1.15);
     const min80 = Math.round((kwhTo80 / netRateKw) * 60);
     const taperAdd = stats.soc < 92 ? 12 : Math.round(((100 - stats.soc) / 8) * 12);
     const min100 = Math.round((kwhNeeded / netRateKw) * 60) + taperAdd;
-
-    const verdict = `3.6 kW Level 2 curve estimates ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${practicalOutlook}`;
+    const verdict = `3.6 kW charger curve: ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${practicalOutlook}`;
     chg = { charge_type: cType, min_to_80: min80, min_to_100: min100, curve_36_label: fmtMins(min100), verdict };
   }
 
   return {
-    hz: hzVal, ...stats, healthCapKwh, remainKwh, milesEco, milesStd, fullEcoMiles,
+    hz: hzVal, ...stats, healthCapKwh, remainKwh, milesSelected, fullSelectedMiles, activeEff,
     isBalanced, balanceText, practicalOutlook, avgF,
     cells, vMin, vMax, vAvg, spread, weakIdx, pwr, chg
   };
@@ -1349,29 +1523,17 @@ function renderTileInto(tileKey, metricId, d) {
   if (!el) return;
   let lbl = '', val = '--', sub = '';
   if (metricId === 'soh') {
-    lbl = 'Battery Health';
-    val = d ? d.soh + '%' : '--%';
-    sub = d ? `${d.ah} Ah cap` : 'Pack capacity';
+    lbl = 'Battery Health'; val = d ? d.soh + '%' : '--%'; sub = d ? `${d.ah} Ah cap` : 'Pack capacity';
   } else if (metricId === 'spread') {
-    lbl = 'Cell Spread';
-    val = d ? d.spread + ' mV' : '-- mV';
-    sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells';
+    lbl = 'Cell Spread'; val = d ? d.spread + ' mV' : '-- mV'; sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells';
   } else if (metricId === 'v12') {
-    lbl = '12V Aux';
-    val = volt12V !== null ? volt12V.toFixed(1) + ' V' : '-- V';
-    sub = volt12V !== null ? (volt12V >= 12.6 ? 'Healthy' : 'Check 12V') : 'Polling';
+    lbl = '12V Aux'; val = volt12V !== null ? volt12V.toFixed(1) + ' V' : '-- V'; sub = volt12V !== null ? (volt12V >= 12.6 ? 'Healthy' : 'Check 12V') : 'Polling';
   } else if (metricId === 'hx') {
-    lbl = 'Conductance Hx';
-    val = d ? d.hx + '%' : '--%';
-    sub = 'Internal health';
+    lbl = 'Conductance Hx'; val = d ? d.hx + '%' : '--%'; sub = 'Internal health';
   } else if (metricId === 'temp') {
-    lbl = 'Pack Temp';
-    val = d ? d.avgF + '°F' : '--°F';
-    sub = d ? `${d.cells.length} sensors` : 'Thermal';
+    lbl = 'Pack Temp'; val = d ? d.avgF + '°F' : '--°F'; sub = d ? `${d.cells.length} sensors` : 'Thermal';
   } else if (metricId === 'dashMi') {
-    lbl = 'ECO Range';
-    val = d ? d.milesEco + ' mi' : '-- mi';
-    sub = d ? `Drive: ${d.milesStd} mi` : '3.5 mi/kWh';
+    lbl = 'Trip Average'; val = learnedEff.toFixed(2); sub = `${tripData.miles.toFixed(1)} mi logged`;
   }
   el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-val">${val}</div><div class="mini-sub">${sub}</div>`;
 }
@@ -1409,7 +1571,7 @@ function renderWidgetInto(slotKey, widgetId, d) {
       </div>`;
   } else if (widgetId === 'pack_outlook') {
     const badge = d ? (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED') : 'READY';
-    const text = d ? d.practicalOutlook : 'Tap Connect BLE with your Leaf ON to see realistic range and pack degradation outlook.';
+    const text = d ? d.practicalOutlook : 'Tap Connect to see realistic range and pack degradation outlook.';
     bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
   } else if (widgetId === 'cell_summary') {
     const badge = d ? (d.isBalanced ? 'BALANCED' : 'SPREAD') : '96 CELLS';
@@ -1436,9 +1598,9 @@ function getVerdict(d) {
     return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no LBC fault codes.` };
   }
   if (d.soh >= 50 && d.spread <= 60) {
-    return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate capacity loss (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV cell spread. Price for ~${d.fullEcoMiles} mi full ECO range.` };
+    return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate capacity loss (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV cell spread. Price for ~${d.fullSelectedMiles} mi full range.` };
   }
-  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${d.hx}%), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullEcoMiles} mi full ECO) or pack swap.` };
+  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${d.hx}%), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
 }
 
 function updateBuyerVerdict(d) {
@@ -1463,7 +1625,7 @@ function printBuyerReport() {
       <tr><th>Metric</th><th>Value</th><th>Metric</th><th>Value</th></tr>
       <tr><td>Battery Health (SOH)</td><td><b>${d.soh}%</b> (${d.ah} Ah)</td><td>True Charge (SOC)</td><td><b>${d.soc.toFixed(1)}%</b> (${d.remainKwh} kWh)</td></tr>
       <tr><td>Conductance (Hx)</td><td><b>${d.hx}%</b></td><td>HV Pack Voltage</td><td><b>${d.volts} V</b></td></tr>
-      <tr><td>ECO / Drive Range</td><td><b>${d.milesEco} mi / ${d.milesStd} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
+      <tr><td>Est. Range (${d.activeEff.toFixed(2)} mi/kWh)</td><td><b>${d.milesSelected} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
       <tr><td>96-Cell Spread</td><td><b>${d.spread} mV</b> (${d.vMin}–${d.vMax} mV)</td><td>12V Aux Battery</td><td><b>${volt12V ? volt12V.toFixed(1) + ' V' : 'N/A'}</b></td></tr>
     </table>`;
   window.print();
@@ -1474,7 +1636,7 @@ async function shareBuyerReport() {
   if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
   const d = latestSnap;
   const v = getVerdict(d);
-  const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEco} mi ECO / ${d.milesStd} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
+  const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesSelected} mi @ ${d.activeEff.toFixed(2)} mi/kWh\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
 }
@@ -1499,7 +1661,7 @@ async function startPollingLoop() {
   pollingActive = true;
   let cycle = 0;
 
-  while (pollingActive && bleDevice && bleDevice.gatt.connected) {
+  while (pollingActive && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
     if (pausedForTask) { await sleep(200); continue; }
     const t0 = performance.now();
     try {
@@ -1545,12 +1707,6 @@ function renderHUD(d) {
 
   document.getElementById('st').textContent = 'CONNECTED';
 
-  const activeMiles = driveMode === 'eco' ? d.milesEco : d.milesStd;
-  const altMiles = driveMode === 'eco' ? d.milesStd : d.milesEco;
-  const modeLabel = driveMode === 'eco' ? 'ECO' : 'Drive';
-  const altLabel = driveMode === 'eco' ? 'Drive' : 'ECO';
-
-  // Hero Ring & Side Readout swap cleanly based on user's % vs Miles selection
   const ring = document.getElementById('ringFg');
   ring.style.strokeDashoffset = CIRC * (1 - Math.max(0, Math.min(100, d.soc)) / 100);
   const ringColor = pwr.isCharging ? '#25d0ff' : (d.soc > 35 ? '#22e584' : (d.soc > 18 ? '#ffb020' : '#ff4d5a'));
@@ -1558,27 +1714,16 @@ function renderHUD(d) {
   document.getElementById('dot').style.background = ringColor;
 
   if (heroUnit === 'mi') {
-    document.getElementById('ringBig').textContent = Math.round(activeMiles) + ' mi';
-    document.getElementById('ringSub').textContent = `${modeLabel} · Tap %`;
-    if (pwr.isCharging) {
-      document.getElementById('heroSideBig').innerHTML = `${d.soc.toFixed(1)}<span>%</span> · +${d.kw}<span>kW</span>`;
-      document.getElementById('heroTag').textContent = `${altLabel}: ${altMiles} mi · ${chg.charge_type}`;
-    } else {
-      document.getElementById('heroSideBig').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
-      document.getElementById('heroTag').textContent = `${altLabel}: ${altMiles} mi`;
-    }
+    document.getElementById('ringBig').textContent = Math.round(d.milesSelected) + ' mi';
+    document.getElementById('ringSub').textContent = 'Tap for %';
+    document.getElementById('heroSideBig').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
   } else {
     document.getElementById('ringBig').textContent = d.soc.toFixed(1) + '%';
-    document.getElementById('ringSub').textContent = pwr.isCharging ? 'Charging · Tap mi' : 'Charge · Tap mi';
-    if (pwr.isCharging) {
-      document.getElementById('heroSideBig').innerHTML = `${activeMiles} <span>mi</span> <span style="color:var(--cyan);font-size:15px;">+${d.kw}kW</span>`;
-      document.getElementById('heroTag').textContent = `${modeLabel} · ${altLabel}: ${altMiles} mi`;
-    } else {
-      document.getElementById('heroSideBig').innerHTML = `${activeMiles} <span>mi</span>`;
-      document.getElementById('heroTag').textContent = `${modeLabel} · ${altLabel}: ${altMiles} mi`;
-    }
+    document.getElementById('ringSub').textContent = pwr.isCharging ? 'Charging · Tap mi' : 'Tap for Miles';
+    document.getElementById('heroSideBig').innerHTML = `${d.milesSelected} <span>mi</span>`;
   }
 
+  document.getElementById('heroTag').textContent = `${d.activeEff.toFixed(2)} mi/kWh · Trip ${tripData.miles.toFixed(1)} mi`;
   document.getElementById('heroOpinion').textContent = d.practicalOutlook;
 
   if (pwr.isCharging) {
@@ -1614,7 +1759,7 @@ function renderHUD(d) {
   renderTileInto('tile2', layout.tile2, d);
   renderTileInto('tile3', layout.tile3, d);
 
-  // Power Lab tab
+  // Power Lab & Trip Recorder
   const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
   const pctM = Math.round((Math.abs(pwr.motorW) / sumW) * 100);
   const pctH = Math.round((pwr.heaterW / sumW) * 100);
@@ -1637,11 +1782,10 @@ function renderHUD(d) {
   document.getElementById('pAuxTxt').innerHTML = `${pwr.auxA} A <span>${pwr.auxW} W (${pctX}%)</span>`;
   document.getElementById('pAuxBar').style.width = pctX + '%';
 
-  document.getElementById('canSrcBadge').textContent = canPower.hasLiveCan ? 'CAR-CAN Live' : 'LBC Active';
-  document.getElementById('tPack').textContent = d.avgF + '°F';
-  document.getElementById('tOut').textContent = canPower.outTempF !== null ? `${canPower.outTempF}°F` : '--°F';
-  document.getElementById('tCab').textContent = canPower.cabinTempF !== null ? `${canPower.cabinTempF}°F` : '--°F';
-  document.getElementById('tDashMi').textContent = `${d.milesEco} mi`;
+  document.getElementById('tTripMi').textContent = `${tripData.miles.toFixed(1)} mi`;
+  document.getElementById('tTripKwh').textContent = `${tripData.netKwhUsed.toFixed(2)} kWh`;
+  document.getElementById('tTripEff').textContent = `${learnedEff.toFixed(2)}`;
+  document.getElementById('tPack').textContent = `${d.avgF}°F`;
 
   // 96-Cell Array
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
