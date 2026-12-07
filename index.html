@@ -438,7 +438,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v4.0 · Direct Web Bluetooth · All Leaf Years</div>
+  <div class="ble-note" id="bleLog">LeafPulse v4.1 · Direct Web Bluetooth · All Leaf Years</div>
 
   <!-- Printable PDF Layout (Hidden on screen, crisp white page on Print/PDF) -->
   <div id="printReport"></div>
@@ -850,7 +850,7 @@ window.addEventListener('load', async () => {
         await attachAndStart(devices[0]);
       }
     } catch (e) {
-      logNote('LeafPulse v4.0 · Tap Connect BLE when Leaf is ON');
+      logNote('LeafPulse v4.1 · Tap Connect BLE when Leaf is ON');
     }
   }
 });
@@ -895,7 +895,6 @@ async function scanDtcs() {
     const lines = await queryLbc('1902FF');
     const p = parseIsotp(lines);
     const found = [];
-    // UDS 19 02 response starts with 0x59 0x02 <availabilityMask>, followed by 4-byte records (DTC_Hi, DTC_Mid, DTC_Lo, Status)
     if (p.length >= 7 && p[0] === 0x59 && p[1] === 0x02) {
       for (let i = 3; i + 3 < p.length; i += 4) {
         const code = decodeUdsDtc(p[i], p[i + 1]);
@@ -985,7 +984,6 @@ function decodeGroup01(p, cells) {
     : (((d[18] << 8) | d[19]) * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
 
-  // Detect ZE1 (40/62 kWh) vs ZE0/AZE0 (24/30 kWh)
   let useZe1 = false;
   if (selectedProfile !== 'auto') {
     useZe1 = PACK_SPECS[selectedProfile].ze1;
@@ -1006,7 +1004,6 @@ function decodeGroup01(p, cells) {
     ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
   }
 
-  // Pick nominal pack capacity
   let spec;
   if (selectedProfile !== 'auto') {
     spec = PACK_SPECS[selectedProfile];
@@ -1357,9 +1354,10 @@ function renderHUD(d) {
     bar.classList.toggle('weak', mv <= d.vMin + 12 && d.delta > 25);
   }
 }
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
 }
 </script>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js');}</script>
-
 </body>
 </html>
