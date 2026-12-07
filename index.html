@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5.4</title>
+<title>LeafPulse v5.5</title>
 <style>
   :root {
     --bg: #030508;
@@ -553,7 +553,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.4 · Auto-Connect Popup on Load · Filtered Scanner</div>
+  <div class="ble-note" id="bleLog">LeafPulse v5.5 · Auto-Connect Popup on Load · Filtered Scanner</div>
 
   <!-- Immediate Auto-Connect Popup on Load/Refresh -->
   <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
@@ -663,6 +663,10 @@ function getActiveEff() {
   return customEff;
 }
 
+function isBleConnected() {
+  return Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
+}
+
 function syncControls() {
   const spec = getCurrentModelSpec();
   document.getElementById('unit-pct').classList.toggle('active', heroUnit === 'pct');
@@ -670,7 +674,7 @@ function syncControls() {
 
   document.getElementById('ble-auto').classList.toggle('active', bleMode === 'auto');
   document.getElementById('ble-man').classList.toggle('active', bleMode === 'manual');
-  document.getElementById('connectBtn').textContent = (bleDevice && bleDevice.gatt && bleDevice.gatt.connected)
+  document.getElementById('connectBtn').textContent = isBleConnected()
     ? 'Disconnect'
     : (bleMode === 'auto' ? 'Auto Connect' : 'Pick Dongle');
 
@@ -696,7 +700,7 @@ function setBleMode(m) {
   bleMode = m;
   localStorage.setItem('lp_ble_mode', m);
   syncControls();
-  if (m === 'auto' && (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected)) {
+  if (m === 'auto' && !isBleConnected()) {
     showAutoConnectModal();
   }
 }
@@ -789,8 +793,7 @@ function fmtMins(m) {
 
 // --- Auto-Connect Popup on Load / Refresh ---
 function showAutoConnectModal() {
-  if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) return;
-  if (bleMode !== 'auto') return;
+  if (isBleConnected() || bleMode !== 'auto') return;
   const savedName = localStorage.getItem('lp_last_dev_name');
   const titleEl = document.getElementById('acTitle');
   const descEl = document.getElementById('acDesc');
@@ -798,11 +801,11 @@ function showAutoConnectModal() {
 
   if (savedName) {
     titleEl.textContent = `Auto-Connect: ${savedName}`;
-    descEl.textContent = `Previous scanner saved. Tap below to link ${savedName} right away, or scan for the strongest nearby signal.`;
+    descEl.textContent = `Previous scanner saved (${savedName}). Tap below to connect right away, or scan for the strongest nearby signal.`;
     primBtn.textContent = `Connect ${savedName}`;
   } else {
     titleEl.textContent = 'Auto-Connect Nearest Scanner';
-    descEl.textContent = 'No previous scanner saved. Tap below to open the filtered scanner list and pick the strongest signal.';
+    descEl.textContent = 'No previous scanner saved. Tap below to open the filtered scanner and pick the strongest signal.';
     primBtn.textContent = 'Open Auto Scanner';
   }
   document.getElementById('autoConnectModal').classList.add('open');
@@ -912,7 +915,7 @@ async function unfreezeAndResume() {
   }
   acquireWakeLock();
   try {
-    if (!bleDevice.gatt || !bleDevice.gatt.connected) {
+    if (!isBleConnected()) {
       pollingActive = false;
       await attachAndStart(bleDevice);
     } else if (!pollingActive) {
@@ -1009,7 +1012,7 @@ async function writeChunkSafe(slice) {
 }
 
 async function sendCmd(cmd, timeoutMs = 2400) {
-  if (!txChar || !bleDevice || !bleDevice.gatt.connected) throw new Error('Not connected');
+  if (!txChar || !isBleConnected()) throw new Error('Not connected');
   rxBuffer = '';
   const waitReply = new Promise((resolve, reject) => {
     pendingResolve = resolve;
@@ -1153,29 +1156,45 @@ async function bindBestProfile(server) {
   throw new Error('No compatible OBD UART service found.');
 }
 
+async function openFilteredScannerPicker() {
+  document.getElementById('st').textContent = 'Scanning...';
+  logNote('Opening filtered scanner—choose the strongest/closest dongle...');
+  const dev = await navigator.bluetooth.requestDevice({
+    filters: [
+      { namePrefix: 'LELink' },
+      { namePrefix: 'OBD' },
+      { namePrefix: 'Vgate' },
+      { namePrefix: 'IOS-Vlink' },
+      { services: [0xffe0] },
+      { services: [0xfff0] }
+    ],
+    optionalServices: OBD_BLE_SERVICES
+  }).catch(() => navigator.bluetooth.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: OBD_BLE_SERVICES
+  }));
+  return dev;
+}
+
 async function attachAndStart(device) {
+  if (!device) throw new Error('No BLE device selected');
   bleDevice = device;
   if (device.id) localStorage.setItem('lp_last_dev_id', device.id);
   if (device.name) localStorage.setItem('lp_last_dev_name', device.name);
-  syncControls();
 
-  bleDevice.addEventListener('gattserverdisconnected', () => {
-    pollingActive = false;
-    releaseWakeLock();
-    updateConnButtons(false);
-    document.getElementById('st').textContent = 'Disconnected';
-    logNote('BLE link dropped. Tap Auto Connect to reconnect.');
-    if (bleMode === 'auto' && document.visibilityState === 'visible') {
-      setTimeout(() => { if (!bleDevice || !bleDevice.gatt.connected) showAutoConnectModal(); }, 1000);
-    }
-  });
+  bleDevice.removeEventListener('gattserverdisconnected', onGattDisconnected);
+  bleDevice.addEventListener('gattserverdisconnected', onGattDisconnected);
 
   document.getElementById('st').textContent = 'Linking...';
-  bleServer = await bleDevice.gatt.connect();
+  logNote(`Connecting GATT to ${device.name || 'BLE scanner'}...`);
+  bleServer = await device.gatt.connect();
   await sleep(140);
 
+  logNote('Binding UART service...');
   const bound = await bindBestProfile(bleServer);
   rxChar = bound.rx; txChar = bound.tx;
+
+  logNote('Enabling BLE notifications...');
   await rxChar.startNotifications();
   rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
   updateConnButtons(true);
@@ -1185,8 +1204,16 @@ async function attachAndStart(device) {
   await initCan();
   await poll12V();
   tripData.lastTickMs = Date.now();
-  logNote(`Live on ${bleDevice.name || 'LELink²'} (${bound.label})`);
+  logNote(`Live on ${device.name || 'LELink²'} (${bound.label})`);
   startPollingLoop();
+}
+
+function onGattDisconnected() {
+  pollingActive = false;
+  releaseWakeLock();
+  updateConnButtons(false);
+  document.getElementById('st').textContent = 'Disconnected';
+  logNote('BLE link dropped. Tap Auto Connect to reconnect.');
 }
 
 async function attemptSmartAutoConnect(interactiveScan) {
@@ -1199,36 +1226,18 @@ async function attemptSmartAutoConnect(interactiveScan) {
       const permitted = await navigator.bluetooth.getDevices();
       const savedId = localStorage.getItem('lp_last_dev_id');
       const prevDev = savedId ? permitted.find(d => d.id === savedId) : null;
-      if (prevDev) {
-        logNote(`Auto-connecting to previous dongle: ${prevDev.name || 'LELink²'}...`);
-        await attachAndStart(prevDev);
-        return;
-      }
-      if (!interactiveScan && permitted.length) {
-        logNote(`Auto-connecting to nearest permitted dongle: ${permitted[0].name || 'OBD BLE'}...`);
-        await attachAndStart(permitted[0]);
-        return;
+      const targetDev = prevDev || (!interactiveScan && permitted.length ? permitted[0] : null);
+      if (targetDev) {
+        try {
+          await attachAndStart(targetDev);
+          return;
+        } catch (directErr) {
+          logNote(`Saved link (${targetDev.name || 'BLE'}) unavailable—opening scanner...`);
+        }
       }
     }
-    if (interactiveScan) {
-      document.getElementById('st').textContent = 'Scanning...';
-      logNote('No saved dongle—pick the strongest/closest signal in the list...');
-      const dev = await navigator.bluetooth.requestDevice({
-        filters: [
-          { namePrefix: 'LELink' },
-          { namePrefix: 'OBD' },
-          { namePrefix: 'Vgate' },
-          { namePrefix: 'IOS-Vlink' },
-          { services: [0xffe0] },
-          { services: [0xfff0] }
-        ],
-        optionalServices: OBD_BLE_SERVICES
-      }).catch(() => navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: OBD_BLE_SERVICES
-      }));
-      await attachAndStart(dev);
-    }
+    const picked = await openFilteredScannerPicker();
+    await attachAndStart(picked);
   } catch (err) {
     document.getElementById('st').textContent = 'Ready';
     logNote(`BLE: ${err.message}`);
@@ -1238,11 +1247,12 @@ async function attemptSmartAutoConnect(interactiveScan) {
 
 async function handleConnectBtn() {
   haptic(25);
-  if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+  if (isBleConnected()) {
     pollingActive = false;
-    bleDevice.gatt.disconnect();
+    try { bleDevice.gatt.disconnect(); } catch (e) {}
     releaseWakeLock();
     updateConnButtons(false);
+    document.getElementById('st').textContent = 'Disconnected';
     logNote('Disconnected from BLE dongle.');
     return;
   }
@@ -1252,13 +1262,8 @@ async function handleConnectBtn() {
   }
   if (bleMode === 'manual') {
     try {
-      document.getElementById('st').textContent = 'Manual Scan...';
-      logNote('Manual mode: choose any BLE adapter from the list...');
-      const dev = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: OBD_BLE_SERVICES
-      });
-      await attachAndStart(dev);
+      const picked = await openFilteredScannerPicker();
+      await attachAndStart(picked);
     } catch (err) {
       document.getElementById('st').textContent = 'Ready';
       logNote(`BLE: ${err.message}`);
@@ -1307,7 +1312,7 @@ function decodeUdsDtc(b1, b2) {
 
 async function scanDtcs() {
   haptic(20);
-  if (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected) {
+  if (!isBleConnected()) {
     document.getElementById('dtcList').textContent = 'Connect your BLE adapter first.';
     return;
   }
@@ -1351,7 +1356,7 @@ function renderDtcs() {
 
 async function clearDtcs() {
   haptic(30);
-  if (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected) return;
+  if (!isBleConnected()) return;
   const btn = document.getElementById('clearDtcBtn');
   if (Date.now() - clearArmTime > 4000) {
     clearArmTime = Date.now();
@@ -1730,7 +1735,7 @@ async function startPollingLoop() {
   pollingActive = true;
   let cycle = 0;
 
-  while (pollingActive && bleDevice && bleDevice.gatt.connected) {
+  while (pollingActive && isBleConnected()) {
     if (pausedForTask) { await sleep(200); continue; }
     const t0 = performance.now();
     try {
