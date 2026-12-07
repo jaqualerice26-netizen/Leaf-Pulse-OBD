@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5.6</title>
+<title>LeafPulse v5.8</title>
 <style>
   :root {
     --bg: #030508;
@@ -62,6 +62,18 @@
   .pill-btn.danger { background: rgba(255,77,90,0.18); border-color: rgba(255,77,90,0.45); color: #ff7b85; }
   .pill-btn.success { background: rgba(34,229,132,0.18); border-color: rgba(34,229,132,0.45); color: var(--green); }
   .pill-btn:active { transform: scale(0.92); }
+
+  /* Model Mismatch Alert Banner */
+  .mismatch-banner {
+    display: none;
+    background: linear-gradient(135deg, rgba(255,77,90,0.22), rgba(255,176,32,0.16));
+    border: 1px solid rgba(255,77,90,0.55);
+    border-radius: 18px; padding: 12px 14px; margin-bottom: 12px;
+    box-shadow: 0 8px 24px rgba(255,77,90,0.2);
+  }
+  .mismatch-banner.visible { display: block; }
+  .mismatch-title { font-size: 13px; font-weight: 800; color: #ff8a93; letter-spacing: 0.3px; }
+  .mismatch-desc { font-size: 12px; color: #f4f7fb; margin: 4px 0 9px; line-height: 1.38; }
 
   /* Quick Hero Control Bars */
   .quick-bar {
@@ -238,6 +250,35 @@
   .grade-badge { padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 800; background: rgba(34,229,132,0.16); color: var(--green); flex-shrink: 0; }
   .insight-text { font-size: 12.5px; line-height: 1.4; color: #dce6f2; }
 
+  /* Auto-Connect Dummy-Proof Setup Steps */
+  .setup-step {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(110,231,255,0.14);
+    border-radius: 14px; padding: 10px 11px; margin-bottom: 8px;
+  }
+  .step-num {
+    width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(34,229,132,0.18); border: 1px solid var(--green);
+    color: var(--green); font-size: 12px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .step-body { flex: 1; font-size: 12.5px; line-height: 1.38; color: #dce6f2; }
+  .step-body b { color: #ffffff; }
+  .flag-code {
+    display: block; margin-top: 6px; padding: 7px 9px; border-radius: 10px;
+    background: rgba(0,0,0,0.45); border: 1px solid rgba(37,208,255,0.25);
+    color: var(--cyan); font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 11px; word-break: break-all; user-select: text;
+  }
+  .relaunch-chip {
+    display: inline-block; margin-top: 5px; padding: 3px 10px; border-radius: 999px;
+    background: #1a73e8; color: #fff; font-size: 11px; font-weight: 800;
+  }
+  .setup-img {
+    width: 100%; border-radius: 16px; border: 1px solid var(--border);
+    margin-bottom: 10px; display: block;
+  }
+
   /* Tools & Modals */
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .btn-row .pill-btn { flex: 1; text-align: center; }
@@ -257,7 +298,7 @@
   .modal-backdrop.open { display: flex; }
   .modal-sheet {
     width: 100%; background: #111822; border: 1px solid var(--border); border-radius: 24px;
-    padding: 16px; max-height: 75vh; overflow-y: auto;
+    padding: 16px; max-height: 80vh; overflow-y: auto;
   }
   .modal-title { font-size: 15px; font-weight: 800; margin-bottom: 6px; }
   .modal-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; line-height: 1.35; }
@@ -292,7 +333,7 @@
   #printReport { display: none; }
   @media print {
     body { background: #ffffff !important; color: #111111 !important; padding: 0 !important; }
-    .header, .quick-bar, .view, .ble-note, .dock, .modal-backdrop { display: none !important; }
+    .header, .quick-bar, .mismatch-banner, .view, .ble-note, .dock, .modal-backdrop { display: none !important; }
     #printReport { display: block !important; font-family: -apple-system, sans-serif; padding: 18px; color: #111; }
     #printReport h1 { margin: 0 0 4px; font-size: 22px; }
     #printReport .pr-sub { color: #555; font-size: 12px; margin-bottom: 14px; }
@@ -314,6 +355,13 @@
       <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Auto Connect</button>
       <button class="pill-btn" id="resetBtn" onclick="resetLink()" style="display:none;">Reset</button>
     </div>
+  </div>
+
+  <!-- Model Mismatch Warning Banner -->
+  <div class="mismatch-banner" id="mismatchBanner">
+    <div class="mismatch-title">⚠ MODEL MISMATCH DETECTED</div>
+    <div class="mismatch-desc" id="mismatchText">Selected profile does not match this Leaf's battery hardware.</div>
+    <button class="pill-btn primary" style="width:100%;" onclick="autoFixModelProfile()">1-Tap Auto-Fix to Detected Model</button>
   </div>
 
   <!-- Row 1: % vs Miles Switcher + BLE Auto/Manual Mode -->
@@ -505,6 +553,37 @@
 
   <!-- TAB 4: TOOLS -->
   <div id="view-tools" class="view">
+    <!-- Easy 1-Time Auto-Connect Setup Guide -->
+    <div class="card" id="autoSetupCard">
+      <div class="card-hdr">
+        <div class="card-title">Auto-Connect Setup (30 Sec · 1-Time)</div>
+        <div class="card-sub" style="color:var(--green);">Skip Scanner Menu</div>
+      </div>
+      <img src="setup.png" alt="Auto-Connect Setup Guide" class="setup-img" onerror="this.style.display='none'">
+      <div class="setup-step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <b>Copy this link</b> and paste it into a new Chrome address bar at the top:
+          <code class="flag-code">chrome://flags/#enable-web-bluetooth-new-permissions-backend</code>
+          <button class="pill-btn primary" id="copyFlagBtn" style="margin-top:8px;width:100%;" onclick="copyChromeFlag()">1-Tap Copy Chrome Link</button>
+        </div>
+      </div>
+      <div class="setup-step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          Find the highlighted option <b>Use the new permissions backend for Web Bluetooth</b> and change <b>Default</b> to <b>Enabled</b>.
+        </div>
+      </div>
+      <div class="setup-step" style="margin-bottom:0;">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <b>Don't skip this!</b> Tap the bright blue button at the bottom of Chrome to save &amp; restart:
+          <div><span class="relaunch-chip">Relaunch</span></div>
+          <div style="margin-top:4px;color:var(--muted);font-size:11.5px;">Pair your scanner one last time after Chrome restarts—from then on, refreshing connects automatically!</div>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-hdr">
         <div class="card-title">Used Leaf Buyer's Report</div>
@@ -538,6 +617,7 @@
         <div class="card-title">Saved BLE Device &amp; Pack Profile</div>
         <div class="card-sub" id="savedDevLbl">Strongest Signal</div>
       </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
       <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
         <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
         <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
@@ -553,7 +633,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.6 · Direct Wake-Connect (Zero-Picker Ready)</div>
+  <div class="ble-note" id="bleLog">LeafPulse v5.8 · Model Mismatch Guard · Fixed Reset/Disconnect</div>
 
   <!-- Quick-Connect Popup -->
   <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
@@ -563,8 +643,9 @@
       <button class="pill-btn primary" style="width:100%;padding:12px;font-size:13.5px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Scanner</button>
       <div class="btn-row">
         <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">Open Scanner List</button>
-        <button class="pill-btn" onclick="closeAutoConnectModal()">Later</button>
+        <button class="pill-btn success" onclick="openAutoSetupGuide()">Auto-Connect Guide</button>
       </div>
+      <button class="pill-btn" style="width:100%;margin-top:8px;" onclick="closeAutoConnectModal()">Later</button>
     </div>
   </div>
 
@@ -590,13 +671,19 @@
 const CIRC = 2 * Math.PI * 54;
 const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
+const CHROME_BLE_FLAG = 'chrome://flags/#enable-web-bluetooth-new-permissions-backend';
 
 const PACK_SPECS = {
-  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false },
-  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false },
-  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 79.5,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false },
-  ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true  },
-  ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true  }
+  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012 },
+  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017 },
+  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 79.5,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false, yrMin: 2016, yrMax: 2017 },
+  ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true,  yrMin: 2018, yrMax: 2026 },
+  ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true,  yrMin: 2019, yrMax: 2026 }
+};
+
+const VIN_YEAR_MAP = {
+  'B': 2011, 'C': 2012, 'D': 2013, 'E': 2014, 'F': 2015, 'G': 2016, 'H': 2017,
+  'J': 2018, 'K': 2019, 'L': 2020, 'M': 2021, 'N': 2022, 'P': 2023, 'R': 2024, 'S': 2025, 'T': 2026
 };
 
 const LEAF_DTC_MAP = {
@@ -642,6 +729,9 @@ let effMode = localStorage.getItem('lp_eff_mode') || 'eco';
 let customEff = parseFloat(localStorage.getItem('lp_custom_eff') || '3.5');
 let learnedEff = parseFloat(localStorage.getItem('lp_learned_eff') || '3.5');
 let detectedSpec = PACK_SPECS.ze0_24;
+let vehicleVin = null;
+let vehicleYear = null;
+let vehicleChassis = null; // 'AZ0' or 'AZ1'
 
 let tripData = Object.assign(
   { miles: 0, netKwhUsed: 0, lastTickMs: null, lastSpeedKph: 0 },
@@ -674,9 +764,7 @@ function syncControls() {
 
   document.getElementById('ble-auto').classList.toggle('active', bleMode === 'auto');
   document.getElementById('ble-man').classList.toggle('active', bleMode === 'manual');
-  document.getElementById('connectBtn').textContent = isBleConnected()
-    ? 'Disconnect'
-    : (bleMode === 'auto' ? 'Auto Connect' : 'Pick Dongle');
+  updateConnButtons(isBleConnected());
 
   const ecoBtn = document.getElementById('eff-eco');
   const drvBtn = document.getElementById('eff-drv');
@@ -700,9 +788,7 @@ function setBleMode(m) {
   bleMode = m;
   localStorage.setItem('lp_ble_mode', m);
   syncControls();
-  if (m === 'auto' && !isBleConnected()) {
-    showAutoConnectModal();
-  }
+  if (m === 'auto' && !isBleConnected()) showAutoConnectModal();
 }
 
 function setEffMode(m) {
@@ -743,6 +829,39 @@ function forgetSavedDevice() {
   logNote('Cleared saved dongle—Auto Connect will pick closest/strongest signal.');
 }
 
+function autoFixModelProfile() {
+  haptic(20);
+  selectedProfile = 'auto';
+  localStorage.setItem('lp_profile', 'auto');
+  document.getElementById('packProfile').value = 'auto';
+  document.getElementById('mismatchBanner').classList.remove('visible');
+  syncControls();
+  logNote(`Auto-fixed model profile to ${detectedSpec.label}.`);
+}
+
+async function copyChromeFlag() {
+  haptic(18);
+  const btn = document.getElementById('copyFlagBtn');
+  try {
+    await navigator.clipboard.writeText(CHROME_BLE_FLAG);
+    btn.textContent = 'Copied! Paste in Chrome Address Bar';
+    logNote('Copied Chrome flag URL—paste it into a new Chrome tab.');
+  } catch (e) {
+    btn.textContent = 'Select & Copy the Cyan Link Above';
+  }
+  setTimeout(() => { btn.textContent = '1-Tap Copy Chrome Link'; }, 3500);
+}
+
+function openAutoSetupGuide() {
+  haptic(14);
+  closeAutoConnectModal();
+  switchTab('tools');
+  setTimeout(() => {
+    const el = document.getElementById('autoSetupCard');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 80);
+}
+
 const barsEl = document.getElementById('bars');
 for (let i = 0; i < 96; i++) {
   const b = document.createElement('div');
@@ -769,12 +888,15 @@ let txChar = null;
 let rxChar = null;
 let rxBuffer = '';
 let pendingResolve = null;
+let pendingReject = null;
 let pendingTimer = null;
 let sniffTargetId = null;
 let sniffResolve = null;
 let pollingActive = false;
 let pausedForTask = false;
 let forceResetFlag = false;
+let userManuallyDisconnected = false;
+let isResetting = false;
 let recoveries = 0;
 let cachedTemps = [];
 let wakeLock = null;
@@ -791,7 +913,7 @@ function fmtMins(m) {
   return h > 0 ? `${h}h ${r}m` : `${r}m`;
 }
 
-// --- Direct Permitted-Device Lookup & Wake-Up (Skips Chrome Picker when Flag Enabled) ---
+// --- Direct Permitted-Device Lookup & Wake-Up ---
 async function findPermittedDevice() {
   if (!navigator.bluetooth || typeof navigator.bluetooth.getDevices !== 'function') return null;
   try {
@@ -812,7 +934,7 @@ async function wakeAndConnectPermitted(device, timeoutMs = 3500) {
   }
   if (typeof device.watchAdvertisements === 'function') {
     document.getElementById('st').textContent = 'Waking BLE...';
-    logNote(`Listening for ${device.name || 'saved scanner'} signal (no picker)...`);
+    logNote(`Listening for ${device.name || 'saved scanner'} signal...`);
     const ac = new AbortController();
     const seen = new Promise((resolve) => {
       const onAdv = () => {
@@ -829,7 +951,6 @@ async function wakeAndConnectPermitted(device, timeoutMs = 3500) {
       await device.watchAdvertisements({ signal: ac.signal });
       await seen;
     } catch (e) {
-      // Proceed to direct gatt.connect() even if watchAdvertisements isn't supported
     } finally {
       try { ac.abort(); } catch (e) {}
     }
@@ -852,7 +973,7 @@ async function showAutoConnectModal() {
     primBtn.textContent = `Connect ${savedName || 'Scanner'} Directly`;
   } else if (savedName) {
     titleEl.textContent = `Quick-Connect: ${savedName}`;
-    descEl.textContent = `Tap below to link ${savedName}. (To skip Chrome's picker permanently on refresh, enable #enable-web-bluetooth-new-permissions-backend in chrome://flags.)`;
+    descEl.textContent = `Tap below to link ${savedName}, or tap Auto-Connect Guide for the 30-second Chrome setting that skips the scanner menu.`;
     primBtn.textContent = `Connect ${savedName}`;
   } else {
     titleEl.textContent = 'Auto-Connect Nearest Scanner';
@@ -870,6 +991,7 @@ function closeAutoConnectModal(e) {
 async function runAutoConnectFromPopup(forcePicker) {
   haptic(20);
   closeAutoConnectModal();
+  userManuallyDisconnected = false;
   await attemptSmartAutoConnect(forcePicker);
 }
 
@@ -948,17 +1070,23 @@ function releaseWakeLock() {
   document.getElementById('wakeBadge').classList.remove('on');
 }
 
-function clearPendingCommand() {
+function clearPendingCommand(reason = 'Aborted') {
   if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
+  const rej = pendingReject;
   pendingResolve = null;
+  pendingReject = null;
+  if (rej) { try { rej(new Error(reason)); } catch (e) {} }
+  const sRes = sniffResolve;
   sniffResolve = null;
   sniffTargetId = null;
+  if (sRes) { try { sRes(null); } catch (e) {} }
   rxBuffer = '';
   pausedForTask = false;
 }
 
 async function unfreezeAndResume() {
-  clearPendingCommand();
+  if (userManuallyDisconnected) return;
+  clearPendingCommand('Resuming');
   tripData.lastTickMs = Date.now();
   if (!bleDevice) {
     if (bleMode === 'auto') await autoConnectOnLoad();
@@ -997,12 +1125,11 @@ function switchTab(name) {
 function onProfileChange() {
   selectedProfile = document.getElementById('packProfile').value;
   localStorage.setItem('lp_profile', selectedProfile);
-  if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) {
-    detectedSpec = PACK_SPECS[selectedProfile];
-  }
   haptic(12);
   syncControls();
-  if (latestSnap) renderHUD(latestSnap);
+  if (!isBleConnected()) {
+    document.getElementById('mismatchBanner').classList.remove('visible');
+  }
 }
 
 function resetPeaks() { haptic(20); peakAmps = 0; }
@@ -1048,13 +1175,16 @@ function onBleNotify(event) {
     const out = rxBuffer.replace(/>/g, '').trim();
     rxBuffer = '';
     clearTimeout(pendingTimer);
+    pendingTimer = null;
     const res = pendingResolve;
     pendingResolve = null;
+    pendingReject = null;
     res(out);
   }
 }
 
 async function writeChunkSafe(slice) {
+  if (!txChar) throw new Error('No TX characteristic');
   if (txChar.properties.writeWithoutResponse && typeof txChar.writeValueWithoutResponse === 'function') {
     try { await txChar.writeValueWithoutResponse(slice); return; } catch (e) {}
   }
@@ -1067,7 +1197,13 @@ async function sendCmd(cmd, timeoutMs = 2400) {
   rxBuffer = '';
   const waitReply = new Promise((resolve, reject) => {
     pendingResolve = resolve;
-    pendingTimer = setTimeout(() => { pendingResolve = null; reject(new Error(`Timeout on ${cmd}`)); }, timeoutMs);
+    pendingReject = reject;
+    pendingTimer = setTimeout(() => {
+      pendingResolve = null;
+      pendingReject = null;
+      pendingTimer = null;
+      reject(new Error(`Timeout on ${cmd}`));
+    }, timeoutMs);
   });
   const payload = textEncoder.encode(cmd + '\r');
   for (let i = 0; i < payload.length; i += 16) {
@@ -1104,6 +1240,29 @@ function parseHexBytes(frame, idLen = 3) {
     if (!Number.isNaN(b)) bytes.push(b);
   }
   return bytes;
+}
+
+async function pollVinOnce() {
+  try {
+    const lines = await queryLbc('2181');
+    const p = parseIsotp(lines);
+    if (p.length >= 19 && p[0] === 0x61 && p[1] === 0x81) {
+      let ascii = '';
+      for (let i = 2; i < p.length; i++) {
+        if (p[i] >= 48 && p[i] <= 90) ascii += String.fromCharCode(p[i]);
+      }
+      const m = ascii.match(/[A-HJ-NPR-Z0-9]{17}/);
+      if (m) {
+        vehicleVin = m[0];
+        const ch = vehicleVin.slice(3, 6);
+        if (ch === 'AZ0' || ch === 'AZ1') vehicleChassis = ch;
+        const yrChar = vehicleVin[9];
+        if (VIN_YEAR_MAP[yrChar]) vehicleYear = VIN_YEAR_MAP[yrChar];
+        document.getElementById('vinStatusLbl').textContent =
+          `VIN Verified: ${vehicleYear || ''} ${vehicleChassis || 'Leaf'} (${vehicleVin.slice(0, 6)}...${vehicleVin.slice(-4)})`;
+      }
+    }
+  } catch (e) {}
 }
 
 async function pollClimateAndAux() {
@@ -1151,10 +1310,12 @@ async function poll12V() {
     if (m) {
       volt12V = parseFloat(m[1]);
       const elSt = document.getElementById('v12Status');
-      const color = volt12V >= 12.6 ? 'var(--green)' : (volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
-      const lbl = volt12V >= 13.0 ? 'Charging (12V/USB Active)' : (volt12V >= 12.6 ? 'Healthy' : (volt12V >= 12.1 ? 'Weak' : 'Critical!'));
-      elSt.textContent = `${volt12V.toFixed(1)} V · ${lbl}`;
-      elSt.style.color = color;
+      if (elSt) {
+        const color = volt12V >= 12.6 ? 'var(--green)' : (volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
+        const lbl = volt12V >= 13.0 ? 'Charging (12V/USB Active)' : (volt12V >= 12.6 ? 'Healthy' : (volt12V >= 12.1 ? 'Weak' : 'Critical!'));
+        elSt.textContent = `${volt12V.toFixed(1)} V · ${lbl}`;
+        elSt.style.color = color;
+      }
     }
   } catch (e) {}
 }
@@ -1166,6 +1327,7 @@ async function initCan() {
     'AT CFC1', `AT FC SH ${LBC_REQ_ID}`, 'AT FC SD 30 00 00', 'AT FC SM 1', 'AT ST 19'
   ];
   for (const c of cmds) {
+    if (!isBleConnected()) throw new Error('Disconnected during init');
     logNote(`Init: ${c}...`);
     await sendCmd(c, 2500);
     await sleep(30);
@@ -1178,7 +1340,9 @@ async function queryLbc(pid) {
     if (!resp || /NO DATA|ERROR|BUFFER FULL|\?/.test(resp)) throw new Error(resp || 'Empty');
     return resp.split(/[\r\n]+/);
   } catch (err) {
-    try { await sendCmd('AT PC', 650); } catch (e) {}
+    if (isBleConnected() && !forceResetFlag && pollingActive) {
+      try { await sendCmd('AT PC', 650); } catch (e) {}
+    }
     return [];
   }
 }
@@ -1229,6 +1393,7 @@ async function openFilteredScannerPicker() {
 
 async function attachAndStart(device) {
   if (!device) throw new Error('No BLE device selected');
+  userManuallyDisconnected = false;
   bleDevice = device;
   if (device.id) localStorage.setItem('lp_last_dev_id', device.id);
   if (device.name) localStorage.setItem('lp_last_dev_name', device.name);
@@ -1246,6 +1411,7 @@ async function attachAndStart(device) {
   rxChar = bound.rx; txChar = bound.tx;
 
   logNote('Enabling BLE notifications...');
+  rxChar.removeEventListener('characteristicvaluechanged', onBleNotify);
   await rxChar.startNotifications();
   rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
   updateConnButtons(true);
@@ -1253,6 +1419,7 @@ async function attachAndStart(device) {
 
   document.getElementById('st').textContent = 'Init CAN...';
   await initCan();
+  await pollVinOnce();
   await poll12V();
   tripData.lastTickMs = Date.now();
   logNote(`Live on ${device.name || 'LELink²'} (${bound.label})`);
@@ -1261,10 +1428,39 @@ async function attachAndStart(device) {
 
 function onGattDisconnected() {
   pollingActive = false;
+  clearPendingCommand('GATT Disconnected');
   releaseWakeLock();
   updateConnButtons(false);
   document.getElementById('st').textContent = 'Disconnected';
-  logNote('BLE link dropped. Tap Auto Connect to reconnect.');
+  document.getElementById('dot').style.background = 'var(--amber)';
+  if (!userManuallyDisconnected) {
+    logNote('BLE link dropped. Tap Auto Connect to reconnect.');
+  }
+}
+
+async function disconnectBleCleanly() {
+  userManuallyDisconnected = true;
+  pollingActive = false;
+  forceResetFlag = false;
+  isResetting = false;
+  clearPendingCommand('User Disconnected');
+  document.getElementById('st').textContent = 'Disconnecting...';
+
+  if (rxChar) {
+    try { rxChar.removeEventListener('characteristicvaluechanged', onBleNotify); } catch (e) {}
+    try { await rxChar.stopNotifications(); } catch (e) {}
+  }
+  if (bleDevice && bleDevice.gatt) {
+    try { bleDevice.gatt.disconnect(); } catch (e) {}
+  }
+  txChar = null;
+  rxChar = null;
+  bleServer = null;
+  releaseWakeLock();
+  updateConnButtons(false);
+  document.getElementById('st').textContent = 'Disconnected';
+  document.getElementById('dot').style.background = 'var(--amber)';
+  logNote('Disconnected cleanly. Tap Auto Connect whenever ready.');
 }
 
 async function attemptSmartAutoConnect(forcePicker) {
@@ -1293,9 +1489,8 @@ async function attemptSmartAutoConnect(forcePicker) {
   }
 }
 
-// On page load/refresh: if Chrome remembers the device (flag enabled), connect straight away with ZERO popup!
 async function autoConnectOnLoad() {
-  if (isBleConnected() || bleMode !== 'auto') return;
+  if (isBleConnected() || bleMode !== 'auto' || userManuallyDisconnected) return;
   const permittedDev = await findPermittedDevice();
   if (permittedDev) {
     try {
@@ -1310,19 +1505,15 @@ async function autoConnectOnLoad() {
 
 async function handleConnectBtn() {
   haptic(25);
-  if (isBleConnected()) {
-    pollingActive = false;
-    try { bleDevice.gatt.disconnect(); } catch (e) {}
-    releaseWakeLock();
-    updateConnButtons(false);
-    document.getElementById('st').textContent = 'Disconnected';
-    logNote('Disconnected from BLE dongle.');
+  if (isBleConnected() || pollingActive) {
+    await disconnectBleCleanly();
     return;
   }
   if (!navigator.bluetooth) {
     logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
     return;
   }
+  userManuallyDisconnected = false;
   if (bleMode === 'manual') {
     try {
       const picked = await openFilteredScannerPicker();
@@ -1352,14 +1543,44 @@ function updateConnButtons(connected) {
     ? 'Disconnect'
     : (bleMode === 'auto' ? 'Auto Connect' : 'Pick Dongle');
   cBtn.classList.toggle('primary', !connected);
+  cBtn.classList.toggle('danger', connected);
   rBtn.style.display = connected ? 'inline-block' : 'none';
 }
 
-function resetLink() {
+async function resetLink() {
+  if (isResetting) return;
   haptic([35, 40, 65]);
-  clearPendingCommand();
-  forceResetFlag = true;
-  logNote('Flushing ELM327 buffer (AT PC / AT WS)...');
+  isResetting = true;
+  const rBtn = document.getElementById('resetBtn');
+  rBtn.textContent = 'Resetting...';
+  document.getElementById('st').textContent = 'RESETTING';
+  logNote('Resetting ELM327 CAN link (AT PC / AT WS)...');
+
+  pollingActive = false;
+  forceResetFlag = false;
+  clearPendingCommand('User Reset');
+  await sleep(160);
+
+  try {
+    if (!bleDevice) throw new Error('No scanner linked');
+    if (!isBleConnected()) {
+      await wakeAndConnectPermitted(bleDevice, 2500);
+    } else {
+      recoveries++;
+      await initCan();
+      await pollVinOnce();
+      await poll12V();
+      logNote(`CAN link reset complete on ${bleDevice.name || 'LELink²'}.`);
+      startPollingLoop();
+    }
+  } catch (err) {
+    document.getElementById('st').textContent = 'RECOVERING';
+    logNote(`Reset error: ${err.message}`);
+    if (isBleConnected()) startPollingLoop();
+  } finally {
+    rBtn.textContent = 'Reset';
+    isResetting = false;
+  }
 }
 
 // --- DTC Fault Scanner & Clearer ---
@@ -1445,7 +1666,7 @@ async function clearDtcs() {
   pausedForTask = false;
 }
 
-// --- LBC Decoders ---
+// --- LBC Decoders + 3-Layer Hardware Model Mismatch Guard ---
 function parseIsotp(lines) {
   const out = [];
   for (let raw of lines) {
@@ -1475,16 +1696,20 @@ function decodeGroup01(p, cells) {
     : (((d[18] << 8) | d[19]) * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
 
-  let useZe1 = false;
-  if (selectedProfile !== 'auto') useZe1 = PACK_SPECS[selectedProfile].ze1;
-  else if (d.length >= 41) {
+  // Step 1: Detect TRUE hardware controller generation (ZE1 vs ZE0/AZE0) from payload & VIN—never let manual override corrupt byte offsets!
+  let hardwareZe1 = false;
+  if (vehicleChassis === 'AZ1' || (vehicleYear && vehicleYear >= 2018)) {
+    hardwareZe1 = true;
+  } else if (vehicleChassis === 'AZ0' || (vehicleYear && vehicleYear <= 2017)) {
+    hardwareZe1 = false;
+  } else if (d.length >= 41) {
     const testSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
     const testAh = ((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0;
-    if (testSoc >= 0 && testSoc <= 105 && testAh > 75 && testAh < 200) useZe1 = true;
+    if (testSoc >= 0 && testSoc <= 105 && testAh > 70 && testAh < 195) hardwareZe1 = true;
   }
 
   let hx, rawSoc, ah;
-  if (useZe1) {
+  if (hardwareZe1) {
     hx = Math.round((((d[28] << 8) | d[29]) / 100.0) * 10) / 10;
     rawSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
     ah = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
@@ -1494,17 +1719,48 @@ function decodeGroup01(p, cells) {
     ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
   }
 
-  let spec;
-  if (selectedProfile !== 'auto') spec = PACK_SPECS[selectedProfile];
-  else if (useZe1) spec = ah > 125 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
-  else spec = ah > 68 ? PACK_SPECS.aze0_30 : PACK_SPECS.ze0_24;
+  // Step 2: Infer true hardware pack spec from controller gen + VIN year + AHr
+  let hwSpec;
+  if (hardwareZe1) {
+    hwSpec = ah > 125 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
+  } else if (ah > 68) {
+    hwSpec = PACK_SPECS.aze0_30;
+  } else if (vehicleYear && vehicleYear >= 2013 && vehicleYear <= 2017) {
+    hwSpec = PACK_SPECS.aze0_24;
+  } else {
+    hwSpec = PACK_SPECS.ze0_24;
+  }
+  detectedSpec = hwSpec;
 
-  detectedSpec = spec;
+  if (!vehicleVin) {
+    document.getElementById('vinStatusLbl').textContent =
+      `Hardware Detected: ${hardwareZe1 ? 'ZE1 (2018+)' : 'ZE0/AZE0 (2011–17)'} · ${ah} Ah · 96 cells`;
+  }
+
+  // Step 3: Validate manual profile against actual hardware & VIN to catch mismatches
+  let activeSpec = hwSpec;
+  let mismatchReason = null;
+
+  if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) {
+    const manualSpec = PACK_SPECS[selectedProfile];
+    if (manualSpec.ze1 !== hardwareZe1) {
+      mismatchReason = `You selected ${manualSpec.label}, but this car's battery controller is ${hardwareZe1 ? '2018+ ZE1' : '2011–2017 ZE0/AZE0'} (${ah} Ah). Keeping true hardware readings so SOH isn't faked.`;
+      activeSpec = hwSpec;
+    } else if (vehicleYear && (vehicleYear < manualSpec.yrMin || vehicleYear > manualSpec.yrMax)) {
+      mismatchReason = `VIN reports a ${vehicleYear} Leaf, which conflicts with ${manualSpec.label}.`;
+      activeSpec = manualSpec;
+    } else if (ah > manualSpec.ahMax * 1.08) {
+      mismatchReason = `Measured pack capacity (${ah} Ah) exceeds ${manualSpec.label}'s max (${manualSpec.ahMax} Ah).`;
+      activeSpec = hwSpec;
+    } else {
+      activeSpec = manualSpec;
+    }
+  }
 
   const soc = Math.max(0, Math.min(100, Math.round(rawSoc * 10) / 10));
-  const soh = Math.max(0, Math.min(100, Math.round(((ah / spec.ahMax) * 100.0) * 10) / 10));
+  const soh = Math.max(0, Math.min(100, Math.round(((ah / activeSpec.ahMax) * 100.0) * 10) / 10));
   const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
-  return { volts, amps, kw, soc, soh, hx, ah, spec };
+  return { volts, amps, kw, soc, soh, hx, ah, spec: activeSpec, mismatchReason };
 }
 
 function decodeCells(p) {
@@ -1731,6 +1987,9 @@ function renderWidgetInto(slotKey, widgetId, d) {
 
 // --- Buyer Report, DTCs, Share, CSV ---
 function getVerdict(d) {
+  if (d.mismatchReason) {
+    return { title: 'MODEL MISMATCH — FIX PROFILE FIRST', color: 'var(--red)', desc: `${d.mismatchReason} Tap Auto-Fix to generate an accurate Buyer's Report.` };
+  }
   if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) {
     return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no LBC fault codes.` };
   }
@@ -1742,7 +2001,7 @@ function getVerdict(d) {
 
 function updateBuyerVerdict(d) {
   const v = getVerdict(d);
-  document.getElementById('repModelLbl').textContent = d.packLabel;
+  document.getElementById('repModelLbl').textContent = d.mismatchReason ? 'Mismatch' : d.packLabel;
   const tEl = document.getElementById('verdictTitle');
   tEl.textContent = v.title;
   tEl.style.color = v.color;
@@ -1756,7 +2015,7 @@ function printBuyerReport() {
   const v = getVerdict(d);
   document.getElementById('printReport').innerHTML = `
     <h1>LeafPulse Pre-Purchase Battery Inspection</h1>
-    <div class="pr-sub">Generated ${new Date().toLocaleString()} · Pack: ${d.packLabel}</div>
+    <div class="pr-sub">Generated ${new Date().toLocaleString()} · Pack: ${d.packLabel}${vehicleVin ? ' · VIN: ' + vehicleVin : ''}</div>
     <div class="pr-verdict"><div style="font-size:17px;font-weight:800;">OUTLOOK: ${v.title}</div><div style="margin-top:4px;font-size:13px;">${v.desc}</div></div>
     <table>
       <tr><th>Metric</th><th>Value</th><th>Metric</th><th>Value</th></tr>
@@ -1804,14 +2063,16 @@ async function startPollingLoop() {
     try {
       if (forceResetFlag) { forceResetFlag = false; recoveries++; await initCan(); }
       const l01 = await queryLbc('2101');
+      if (!pollingActive || !isBleConnected()) break;
       const l02 = await queryLbc('2102');
+      if (!pollingActive || !isBleConnected()) break;
       if (cycle % 6 === 0) {
         const l04 = await queryLbc('2104');
         const tr = decodeTemps(parseIsotp(l04));
         if (tr.length) cachedTemps = tr;
       }
-      if (cycle % 3 === 1 && !pausedForTask) await pollClimateAndAux();
-      if (cycle % 10 === 2 && !pausedForTask) await poll12V();
+      if (cycle % 3 === 1 && !pausedForTask && pollingActive) await pollClimateAndAux();
+      if (cycle % 10 === 2 && !pausedForTask && pollingActive) await poll12V();
       cycle++;
 
       const cells = decodeCells(parseIsotp(l02));
@@ -1822,16 +2083,17 @@ async function startPollingLoop() {
         const snap = buildSnapshot(stats, cells, cachedTemps, hzVal);
         latestSnap = snap;
         renderHUD(snap);
-      } else {
+      } else if (pollingActive && isBleConnected()) {
         recoveries++;
         document.getElementById('st').textContent = 'RECOVERING';
       }
     } catch (err) {
+      if (!pollingActive || !isBleConnected()) break;
       recoveries++;
       document.getElementById('st').textContent = 'RECOVERING';
     }
     const elapsed = performance.now() - t0;
-    if (elapsed < 400) await sleep(400 - elapsed);
+    if (elapsed < 400 && pollingActive) await sleep(400 - elapsed);
   }
   pollingActive = false;
 }
@@ -1841,6 +2103,14 @@ function renderHUD(d) {
   const { pwr, chg } = d;
   document.body.classList.toggle('charging', pwr.isCharging);
   document.getElementById('chargeCard').classList.toggle('visible', pwr.isCharging);
+
+  const mmBanner = document.getElementById('mismatchBanner');
+  if (d.mismatchReason) {
+    document.getElementById('mismatchText').textContent = d.mismatchReason;
+    mmBanner.classList.add('visible');
+  } else {
+    mmBanner.classList.remove('visible');
+  }
 
   document.getElementById('st').textContent = 'CONNECTED';
 
