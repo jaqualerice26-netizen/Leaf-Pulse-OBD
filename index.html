@@ -6,11 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
 <title>LeafPulse</title>
 <style>
   :root {
     --bg: #000000;
-    --card: rgba(28, 28, 30, 0.82);
+    --card: rgba(28, 28, 30, 0.84);
     --border: rgba(255, 255, 255, 0.1);
     --text: #f5f5f7;
     --muted: #8e8e93;
@@ -36,22 +37,26 @@
 
   /* Header */
   .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px; }
-  .brand { font-size: 21px; font-weight: 700; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
+  .brand { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 10px var(--orange); animation: pulse 1.8s infinite; flex-shrink: 0; }
   @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.82); } }
-  .hdr-actions { display: flex; gap: 6px; }
+  .hdr-actions { display: flex; gap: 6px; align-items: center; }
+  .wake-badge { font-size: 10px; font-weight: 700; color: var(--green); background: rgba(48,209,88,0.14); padding: 3px 7px; border-radius: 999px; display: none; }
+  .wake-badge.on { display: inline-block; }
 
   .pill-btn {
     background: rgba(255,255,255,0.09); backdrop-filter: blur(16px);
     border: 1px solid var(--border); color: var(--text);
-    padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    padding: 8px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
     transition: transform 0.25s var(--spring), background 0.2s; cursor: pointer;
   }
   .pill-btn.primary { background: var(--blue); border-color: rgba(255,255,255,0.22); color: #fff; }
+  .pill-btn.danger { background: rgba(255,69,58,0.2); border-color: rgba(255,69,58,0.45); color: #ff6961; }
+  .pill-btn.success { background: rgba(48,209,88,0.2); border-color: rgba(48,209,88,0.45); color: var(--green); }
   .pill-btn:active { transform: scale(0.92); }
 
   /* Views */
-  .view { display: none; animation: fadeSlide 0.32s var(--spring); }
+  .view { display: none; animation: fadeSlide 0.3s var(--spring); }
   .view.active { display: block; }
   @keyframes fadeSlide { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -84,15 +89,12 @@
   }
   .kwh-line { margin-top: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-  /* Stacked Power Split Bar */
-  .card-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .card-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
   .card-title { font-size: 14px; font-weight: 600; letter-spacing: -0.2px; }
   .card-sub { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-  .stack-bar {
-    height: 14px; border-radius: 999px; background: rgba(255,255,255,0.08);
-    overflow: hidden; display: flex; gap: 2px; margin-bottom: 12px;
-  }
+  /* Stacked Power Bar */
+  .stack-bar { height: 14px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; display: flex; gap: 2px; margin-bottom: 12px; }
   .seg { height: 100%; transition: width 0.45s var(--spring); min-width: 0; }
   .seg.motor { background: var(--blue); }
   .seg.heater { background: var(--red); }
@@ -110,18 +112,11 @@
   .leg-amps { font-size: 13.5px; font-weight: 700; }
   .leg-watts { font-size: 10.5px; color: var(--muted); }
 
-  .range-cost {
-    margin-top: 10px; font-size: 12px; color: #ffd60a;
-    background: rgba(255, 159, 10, 0.12); border-radius: 10px; padding: 7px 10px;
-    display: none;
-  }
+  .range-cost { margin-top: 10px; font-size: 12px; color: #ffd60a; background: rgba(255, 159, 10, 0.12); border-radius: 10px; padding: 7px 10px; display: none; }
   .range-cost.visible { display: block; }
 
   /* Charging Card */
-  .charge-card {
-    background: linear-gradient(145deg, rgba(10,132,255,0.16), rgba(28,28,30,0.85));
-    border: 1px solid rgba(10,132,255,0.35); display: none;
-  }
+  .charge-card { background: linear-gradient(145deg, rgba(10,132,255,0.16), rgba(28,28,30,0.85)); border: 1px solid rgba(10,132,255,0.35); display: none; }
   .charge-card.visible { display: block; }
   .chg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
   .chg-stat .lbl { font-size: 11px; color: #8ec5ff; font-weight: 600; }
@@ -130,15 +125,12 @@
 
   /* Metrics Row */
   .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
-  .m-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
-    padding: 12px; transition: transform 0.25s var(--spring);
-  }
+  .m-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 12px; transition: transform 0.25s var(--spring); }
   .m-card:active { transform: scale(0.95); }
   .m-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
   .m-val { font-size: 18px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
-  /* Power Lab Rows */
+  /* Power Lab */
   .pwr-hero { text-align: center; padding: 18px 16px; }
   .pwr-amps { font-size: 46px; font-weight: 800; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; line-height: 1; }
   .pwr-amps span { font-size: 20px; font-weight: 600; color: var(--muted); }
@@ -159,58 +151,81 @@
   .t-val { font-size: 15px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
   /* 96-Cell Array */
-  .scrub-pill {
-    font-size: 12px; font-weight: 600; color: var(--green);
-    background: rgba(48,209,88,0.12); padding: 3px 10px; border-radius: 999px;
-  }
-  .bars {
-    display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px;
-    height: 155px; align-items: end; touch-action: none; padding: 4px 0;
-  }
-  .bar {
-    width: 100%; background: var(--green); border-radius: 3px;
-    transition: height 0.35s var(--spring), background 0.25s, transform 0.15s var(--spring);
-    min-height: 6px;
-  }
+  .scrub-pill { font-size: 12px; font-weight: 600; color: var(--green); background: rgba(48,209,88,0.12); padding: 3px 10px; border-radius: 999px; }
+  .bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 155px; align-items: end; touch-action: none; padding: 4px 0; }
+  .bar { width: 100%; background: var(--green); border-radius: 3px; transition: height 0.35s var(--spring), background 0.25s, transform 0.15s var(--spring); min-height: 6px; }
   .bar.weak { background: var(--red); }
   .bar.active { transform: scaleY(1.12) scaleX(1.35); background: #ffffff !important; }
   .footer { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 10px; }
 
   .insight { display: flex; align-items: center; gap: 12px; padding: 13px 16px; }
-  .grade-badge {
-    padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 700;
-    background: rgba(48, 209, 88, 0.16); color: var(--green); flex-shrink: 0;
-  }
+  .grade-badge { padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; background: rgba(48, 209, 88, 0.16); color: var(--green); flex-shrink: 0; }
   .insight-text { font-size: 13px; line-height: 1.35; color: #d1d1d6; }
 
-  .ble-note {
-    font-size: 11px; color: var(--muted); text-align: center;
-    background: rgba(255,255,255,0.04); border-radius: 12px; padding: 8px 10px;
-    word-break: break-word;
+  /* Tools / Buyer Report / DTCs */
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn-row .pill-btn { flex: 1; text-align: center; }
+  .verdict-box {
+    border-radius: 16px; padding: 12px 14px; margin-bottom: 10px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border);
   }
+  .verdict-title { font-size: 15px; font-weight: 800; letter-spacing: 0.3px; }
+  .verdict-desc { font-size: 12.5px; color: #d1d1d6; margin-top: 4px; line-height: 1.38; }
+  .dtc-list { font-size: 12.5px; color: #d1d1d6; margin-top: 8px; }
+  .dtc-item {
+    background: rgba(255,69,58,0.12); border: 1px solid rgba(255,69,58,0.28);
+    border-radius: 12px; padding: 8px 10px; margin-bottom: 6px;
+  }
+  .dtc-code { font-weight: 700; color: #ff6961; }
+  select.pack-sel {
+    width: 100%; background: rgba(255,255,255,0.08); color: var(--text);
+    border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+    font-size: 13px; font-weight: 600; outline: none;
+  }
+  select.pack-sel option { background: #1c1c1e; color: #fff; }
 
-  /* Apple-Style Floating Bottom Dock */
+  .ble-note { font-size: 11px; color: var(--muted); text-align: center; background: rgba(255,255,255,0.04); border-radius: 12px; padding: 8px 10px; word-break: break-word; }
+
+  /* 4-Tab Bottom Floating Dock */
   .dock {
-    position: fixed; left: 16px; right: 16px; bottom: max(14px, env(safe-area-inset-bottom));
-    background: rgba(28, 28, 32, 0.88); backdrop-filter: blur(24px);
+    position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
+    background: rgba(28, 28, 32, 0.9); backdrop-filter: blur(24px);
     border: 1px solid rgba(255,255,255,0.12); border-radius: 26px;
-    padding: 5px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    padding: 5px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
     box-shadow: 0 12px 36px rgba(0,0,0,0.65); z-index: 50;
   }
   .dock-btn {
     border: none; background: transparent; color: var(--muted);
-    padding: 9px 6px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    padding: 8px 4px; border-radius: 20px; font-size: 11px; font-weight: 600;
     display: flex; flex-direction: column; align-items: center; gap: 2px;
     transition: all 0.25s var(--spring); cursor: pointer;
   }
   .dock-btn:active { transform: scale(0.93); }
   .dock-btn.active { background: rgba(255,255,255,0.14); color: #ffffff; }
   .dock-ico { font-size: 15px; line-height: 1; }
+
+  /* Clean Printable PDF Buyer Report */
+  #printReport { display: none; }
+  @media print {
+    body { background: #ffffff !important; color: #111111 !important; padding: 0 !important; }
+    .header, .view, .ble-note, .dock { display: none !important; }
+    #printReport { display: block !important; font-family: -apple-system, sans-serif; padding: 18px; color: #111; }
+    #printReport h1 { margin: 0 0 4px; font-size: 22px; }
+    #printReport .pr-sub { color: #555; font-size: 12px; margin-bottom: 14px; }
+    #printReport .pr-verdict { border: 2px solid #111; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+    #printReport table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; }
+    #printReport th, #printReport td { border: 1px solid #ccc; padding: 7px 9px; text-align: left; }
+    #printReport th { background: #f2f2f2; }
+  }
 </style>
 </head>
 <body>
   <div class="header">
-    <div class="brand"><div class="dot" id="dot"></div> LeafPulse <span id="st" style="font-size:12px;color:var(--muted);font-weight:500;">Ready</span></div>
+    <div class="brand">
+      <div class="dot" id="dot"></div> LeafPulse
+      <span id="st" style="font-size:12px;color:var(--muted);font-weight:500;">Ready</span>
+      <span class="wake-badge" id="wakeBadge">AWAKE</span>
+    </div>
     <div class="hdr-actions">
       <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Connect BLE</button>
       <button class="pill-btn" id="resetBtn" onclick="resetLink()" style="display:none;">Reset</button>
@@ -246,7 +261,6 @@
       <div class="chg-why" id="chgWhy">Analyzing charging thermal &amp; taper limits...</div>
     </div>
 
-    <!-- Live Amps Breakdown Summary Card -->
     <div class="card" onclick="switchTab('power')">
       <div class="card-hdr">
         <div class="card-title">Live Amp Breakdown</div>
@@ -282,16 +296,16 @@
     <div class="metrics">
       <div class="m-card" onclick="switchTab('cells')"><div class="m-lbl">Battery Health</div><div class="m-val" id="soh">--%</div></div>
       <div class="m-card" onclick="switchTab('cells')"><div class="m-lbl">Cell Balance</div><div class="m-val" id="delta">-- mV</div></div>
-      <div class="m-card" onclick="switchTab('power')"><div class="m-lbl">Pack Temp</div><div class="m-val" id="temp">--°F</div></div>
+      <div class="m-card" onclick="switchTab('tools')"><div class="m-lbl">12V Battery</div><div class="m-val" id="v12Ov">-- V</div></div>
     </div>
 
-    <div class="card insight" onclick="haptic(10)">
+    <div class="card insight" onclick="switchTab('tools')">
       <div class="grade-badge" id="grade">--</div>
-      <div class="insight-text" id="summary">Tap Connect BLE with your 2012 Leaf turned ON (close LeafSpy first).</div>
+      <div class="insight-text" id="summary">Tap Connect BLE with your Leaf turned ON (close LeafSpy first).</div>
     </div>
   </div>
 
-  <!-- TAB 2: POWER LAB (DEEP AMP BREAKDOWN) -->
+  <!-- TAB 2: POWER LAB -->
   <div id="view-power" class="view">
     <div class="card pwr-hero" onclick="haptic(12)">
       <div class="card-sub" id="pwrModeLbl">TOTAL BATTERY DRAW</div>
@@ -378,9 +392,58 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v3.0 · Direct Web Bluetooth (LELink²)</div>
+  <!-- TAB 4: TOOLS (BUYER REPORT, DTCs, 12V, PACK PROFILE) -->
+  <div id="view-tools" class="view">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">Used Leaf Buyer's Report</div>
+        <div class="card-sub" id="repModelLbl">Auto-Detect</div>
+      </div>
+      <div class="verdict-box" id="verdictBox">
+        <div class="verdict-title" id="verdictTitle">Connect to Generate Verdict</div>
+        <div class="verdict-desc" id="verdictDesc">Connect your BLE adapter with the Leaf ON to score SOH, Hx, cell balance, 12V health, and fault codes.</div>
+      </div>
+      <div class="btn-row">
+        <button class="pill-btn primary" onclick="printBuyerReport()">Save / Print PDF</button>
+        <button class="pill-btn" onclick="shareBuyerReport()">Share Summary</button>
+        <button class="pill-btn" onclick="exportCellsCsv()">Export CSV</button>
+      </div>
+    </div>
 
-  <!-- Bottom Floating Dock -->
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">Battery Fault Codes (DTC)</div>
+        <div class="card-sub" id="dtcCountLbl">Not Scanned</div>
+      </div>
+      <div class="dtc-list" id="dtcList">Tap <b>Scan Faults</b> to read active or stored LBC battery fault codes.</div>
+      <div class="btn-row">
+        <button class="pill-btn success" onclick="scanDtcs()">Scan Faults</button>
+        <button class="pill-btn danger" id="clearDtcBtn" onclick="clearDtcs()">Clear Faults</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">12V Aux Battery &amp; Pack Generation</div>
+        <div class="card-sub" id="v12Status">-- V</div>
+      </div>
+      <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
+        <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
+        <option value="ze0_24">2011–2012 ZE0 · 24 kWh (65.6 Ah)</option>
+        <option value="aze0_24">2013–2017 AZE0 · 24 kWh (65.6 Ah)</option>
+        <option value="aze0_30">2016–2017 AZE0 · 30 kWh (79.5 Ah)</option>
+        <option value="ze1_40">2018–2025 ZE1 · 40 kWh (115.4 Ah)</option>
+        <option value="ze1_62">2019–2025 ZE1 Plus · 62 kWh (176.0 Ah)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="ble-note" id="bleLog">LeafPulse v4.0 · Direct Web Bluetooth · All Leaf Years</div>
+
+  <!-- Printable PDF Layout (Hidden on screen, crisp white page on Print/PDF) -->
+  <div id="printReport"></div>
+
+  <!-- 4-Tab Bottom Floating Dock -->
   <nav class="dock">
     <button class="dock-btn active" id="tab-overview" onclick="switchTab('overview')">
       <span class="dock-ico">◉</span><span>Overview</span>
@@ -391,12 +454,33 @@
     <button class="dock-btn" id="tab-cells" onclick="switchTab('cells')">
       <span class="dock-ico">▦</span><span>96 Cells</span>
     </button>
+    <button class="dock-btn" id="tab-tools" onclick="switchTab('tools')">
+      <span class="dock-ico">⚙</span><span>Tools</span>
+    </button>
   </nav>
 
 <script>
 const CIRC = 2 * Math.PI * 56;
 const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
+
+const PACK_SPECS = {
+  ze0_24:  { label: '2011-12 ZE0 24 kWh',  ahMax: 65.6,  kwhUsable: 21.3, ze1: false },
+  aze0_24: { label: '2013-17 AZE0 24 kWh', ahMax: 65.6,  kwhUsable: 21.3, ze1: false },
+  aze0_30: { label: '2016-17 AZE0 30 kWh', ahMax: 79.5,  kwhUsable: 28.0, ze1: false },
+  ze1_40:  { label: '2018+ ZE1 40 kWh',    ahMax: 115.4, kwhUsable: 38.0, ze1: true  },
+  ze1_62:  { label: '2019+ ZE1 62 kWh',    ahMax: 176.0, kwhUsable: 58.0, ze1: true  }
+};
+
+const LEAF_DTC_MAP = {
+  'P312F': 'HV Battery Pack Isolation / Leakage Fault',
+  'P31E7': 'HV System Interlock / Service Plug Open',
+  'P33E7': 'LBC Weak / Imbalanced Cell Module Detected',
+  'P3176': 'Inverter / VCM Discharge Fault',
+  'P3102': 'Li-Ion Battery Controller (LBC) Comm Fault',
+  'U1000': 'CAN Communication Circuit Fault (Often Low 12V Battery)',
+  'B29C1': 'EVSE / Charge Port Pilot Signal Fault'
+};
 
 const KNOWN_PROFILES = [
   { name: 'LELink (FFE0)', service: 0xffe0, rx: 0xffe1, tx: 0xffe1 },
@@ -417,25 +501,22 @@ for (let i = 0; i < 96; i++) {
 }
 
 // App State
+let latestSnap = null;
 let latestCells = [];
 let lastScrubIdx = -1;
 let lastWarnTime = 0;
 let peakAmps = 0;
 let maxSagMv = 0;
 let worstSagCell = 0;
+let volt12V = null;
+let activeDtcs = [];
+let clearArmTime = 0;
+let selectedProfile = localStorage.getItem('lp_profile') || 'auto';
+document.getElementById('packProfile').value = selectedProfile;
 
-// Passive CAR-CAN Telemetry Cache
-let canPower = {
-  heaterW: 0,
-  acW: 0,
-  auxW: 0,
-  outTempF: null,
-  cabinTempF: null,
-  coolantTempF: null,
-  hasLiveCan: false
-};
+let canPower = { heaterW: 0, acW: 0, auxW: 0, outTempF: null, cabinTempF: null, coolantTempF: null, hasLiveCan: false };
 
-// BLE State
+// BLE & WakeLock State
 let bleDevice = null;
 let bleServer = null;
 let txChar = null;
@@ -446,9 +527,11 @@ let pendingTimer = null;
 let sniffTargetId = null;
 let sniffResolve = null;
 let pollingActive = false;
+let pausedForTask = false;
 let forceResetFlag = false;
 let recoveries = 0;
 let cachedTemps = [];
+let wakeLock = null;
 const textDecoder = new TextDecoder('ascii');
 const textEncoder = new TextEncoder();
 
@@ -462,19 +545,43 @@ function fmtMins(m) {
   return h > 0 ? `${h}h ${r}m` : `${r}m`;
 }
 
+// --- Screen Wake Lock ---
+async function acquireWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    document.getElementById('wakeBadge').classList.add('on');
+    wakeLock.addEventListener('release', () => document.getElementById('wakeBadge').classList.remove('on'));
+  } catch (e) {}
+}
+function releaseWakeLock() {
+  if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  document.getElementById('wakeBadge').classList.remove('on');
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+    acquireWakeLock();
+  }
+});
+
+// --- Tabs & Settings ---
 function switchTab(name) {
   haptic(14);
-  ['overview', 'power', 'cells'].forEach(t => {
+  ['overview', 'power', 'cells', 'tools'].forEach(t => {
     document.getElementById('view-' + t).classList.toggle('active', t === name);
     document.getElementById('tab-' + t).classList.toggle('active', t === name);
   });
 }
 
+function onProfileChange() {
+  selectedProfile = document.getElementById('packProfile').value;
+  localStorage.setItem('lp_profile', selectedProfile);
+  haptic(12);
+}
+
 function resetPeaks() {
   haptic(20);
-  peakAmps = 0;
-  maxSagMv = 0;
-  worstSagCell = 0;
+  peakAmps = 0; maxSagMv = 0; worstSagCell = 0;
   document.getElementById('cMaxSag').textContent = '-- mV';
   document.getElementById('cWorstCell').textContent = '#--';
 }
@@ -505,22 +612,18 @@ barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e
 function onBleNotify(event) {
   const chunk = textDecoder.decode(event.target.value);
   rxBuffer += chunk;
-
-  // Fast-path: capture single passive CAR-CAN frame during AT MA sniff
   if (sniffTargetId && sniffResolve) {
     const lines = rxBuffer.split(/[\r\n]+/);
     for (const raw of lines) {
       const clean = raw.trim().toUpperCase().replace(/\s+/g, '');
       if (clean.startsWith(sniffTargetId) && clean.length >= 11) {
         const res = sniffResolve;
-        sniffResolve = null;
-        sniffTargetId = null;
+        sniffResolve = null; sniffTargetId = null;
         res(clean);
         return;
       }
     }
   }
-
   if (rxBuffer.includes('>') && pendingResolve) {
     const out = rxBuffer.replace(/>/g, '').trim();
     rxBuffer = '';
@@ -535,11 +638,8 @@ async function writeChunkSafe(slice) {
   if (txChar.properties.writeWithoutResponse && typeof txChar.writeValueWithoutResponse === 'function') {
     try { await txChar.writeValueWithoutResponse(slice); return; } catch (e) {}
   }
-  if (typeof txChar.writeValueWithResponse === 'function') {
-    await txChar.writeValueWithResponse(slice);
-  } else {
-    await txChar.writeValue(slice);
-  }
+  if (typeof txChar.writeValueWithResponse === 'function') await txChar.writeValueWithResponse(slice);
+  else await txChar.writeValue(slice);
 }
 
 async function sendCmd(cmd, timeoutMs = 2500) {
@@ -547,12 +647,8 @@ async function sendCmd(cmd, timeoutMs = 2500) {
   rxBuffer = '';
   const waitReply = new Promise((resolve, reject) => {
     pendingResolve = resolve;
-    pendingTimer = setTimeout(() => {
-      pendingResolve = null;
-      reject(new Error(`Timeout on ${cmd}`));
-    }, timeoutMs);
+    pendingTimer = setTimeout(() => { pendingResolve = null; reject(new Error(`Timeout on ${cmd}`)); }, timeoutMs);
   });
-
   const payload = textEncoder.encode(cmd + '\r');
   for (let i = 0; i < payload.length; i += 16) {
     await writeChunkSafe(payload.slice(i, i + 16));
@@ -561,30 +657,20 @@ async function sendCmd(cmd, timeoutMs = 2500) {
   return waitReply;
 }
 
-// Non-blocking single-frame passive CAR-CAN capture (never locks up LELink2)
-async function sniffCanFrame(canId, timeoutMs = 220) {
+async function sniffCanFrame(canId, timeoutMs = 210) {
   try {
     await sendCmd(`AT CRA ${canId}`, 800);
     rxBuffer = '';
     const framePromise = new Promise((resolve) => {
-      sniffTargetId = canId;
-      sniffResolve = resolve;
-      setTimeout(() => {
-        if (sniffResolve) {
-          sniffResolve = null;
-          sniffTargetId = null;
-          resolve(null);
-        }
-      }, timeoutMs);
+      sniffTargetId = canId; sniffResolve = resolve;
+      setTimeout(() => { if (sniffResolve) { sniffResolve = null; sniffTargetId = null; resolve(null); } }, timeoutMs);
     });
     await writeChunkSafe(textEncoder.encode('AT MA\r'));
     const frame = await framePromise;
-    // Immediately abort AT MA with CR and wait briefly for prompt
     try { await sendCmd('', 450); } catch (e) {}
     return frame;
   } catch (e) {
-    sniffResolve = null;
-    sniffTargetId = null;
+    sniffResolve = null; sniffTargetId = null;
     return null;
   }
 }
@@ -601,8 +687,7 @@ function parseHexBytes(frame, idLen = 3) {
 }
 
 async function pollClimateAndAux() {
-  // Capture 0x510 (Heater/Aux), 0x54F (A/C, Cabin, Coolant), 0x54C (Outside Temp)
-  const f510 = await sniffCanFrame('510', 220);
+  const f510 = await sniffCanFrame('510', 210);
   if (f510) {
     const b = parseHexBytes(f510);
     if (b.length >= 5) {
@@ -613,8 +698,7 @@ async function pollClimateAndAux() {
       canPower.hasLiveCan = true;
     }
   }
-
-  const f54f = await sniffCanFrame('54F', 220);
+  const f54f = await sniffCanFrame('54F', 210);
   if (f54f) {
     const b = parseHexBytes(f54f);
     if (b.length >= 8) {
@@ -624,18 +708,31 @@ async function pollClimateAndAux() {
       canPower.hasLiveCan = true;
     }
   }
-
-  const f54c = await sniffCanFrame('54C', 220);
+  const f54c = await sniffCanFrame('54C', 210);
   if (f54c) {
     const b = parseHexBytes(f54c);
-    if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) {
-      canPower.outTempF = cToF((b[6] / 2) - 41);
-    }
+    if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) canPower.outTempF = cToF((b[6] / 2) - 41);
   }
-
-  // Restore strict hardware filter back to LBC (0x7BB)
   await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
   await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
+}
+
+async function poll12V() {
+  try {
+    const r = await sendCmd('AT RV', 900);
+    const m = r.match(/(\d+\.\d+)/);
+    if (m) {
+      volt12V = parseFloat(m[1]);
+      const elOv = document.getElementById('v12Ov');
+      const elSt = document.getElementById('v12Status');
+      const color = volt12V >= 12.6 ? 'var(--green)' : (volt12V >= 12.1 ? 'var(--orange)' : 'var(--red)');
+      const lbl = volt12V >= 13.0 ? 'Charging (Healthy)' : (volt12V >= 12.6 ? 'Healthy' : (volt12V >= 12.1 ? 'Weak' : 'Critical!'));
+      elOv.textContent = volt12V.toFixed(1) + ' V';
+      elOv.style.color = color;
+      elSt.textContent = `${volt12V.toFixed(1)} V · ${lbl}`;
+      elSt.style.color = color;
+    }
+  } catch (e) {}
 }
 
 async function initCan() {
@@ -686,11 +783,40 @@ async function bindBestProfile(server) {
   throw new Error('No compatible OBD UART service found.');
 }
 
+async function attachAndStart(device) {
+  bleDevice = device;
+  bleDevice.addEventListener('gattserverdisconnected', () => {
+    pollingActive = false;
+    releaseWakeLock();
+    updateConnButtons(false);
+    document.getElementById('st').textContent = 'Disconnected';
+    logNote('BLE link dropped. Tap Connect BLE to reconnect.');
+  });
+
+  document.getElementById('st').textContent = 'Linking...';
+  bleServer = await bleDevice.gatt.connect();
+  await sleep(150);
+
+  const bound = await bindBestProfile(bleServer);
+  rxChar = bound.rx; txChar = bound.tx;
+  await rxChar.startNotifications();
+  rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
+  updateConnButtons(true);
+  acquireWakeLock();
+
+  document.getElementById('st').textContent = 'Init CAN...';
+  await initCan();
+  await poll12V();
+  logNote(`Live on ${bleDevice.name || 'LELink²'} (${bound.label})`);
+  startPollingLoop();
+}
+
 async function handleConnectBtn() {
   haptic(25);
   if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
     pollingActive = false;
     bleDevice.gatt.disconnect();
+    releaseWakeLock();
     updateConnButtons(false);
     logNote('Disconnected from BLE dongle.');
     return;
@@ -699,45 +825,35 @@ async function handleConnectBtn() {
     logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
     return;
   }
-  let stage = 'Scan';
   try {
     document.getElementById('st').textContent = 'Scanning...';
     logNote('Select your LELink² adapter in the popup...');
-    bleDevice = await navigator.bluetooth.requestDevice({
+    const dev = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
       optionalServices: OBD_BLE_SERVICES
     });
-    bleDevice.addEventListener('gattserverdisconnected', () => {
-      pollingActive = false;
-      updateConnButtons(false);
-      document.getElementById('st').textContent = 'Disconnected';
-      logNote('BLE link dropped. Tap Connect BLE to reconnect.');
-    });
-
-    stage = 'GATT Connect';
-    document.getElementById('st').textContent = 'Linking...';
-    bleServer = await bleDevice.gatt.connect();
-    await sleep(150);
-
-    stage = 'Service Bind';
-    const bound = await bindBestProfile(bleServer);
-    rxChar = bound.rx;
-    txChar = bound.tx;
-    await rxChar.startNotifications();
-    rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
-    updateConnButtons(true);
-
-    stage = 'CAN Init';
-    document.getElementById('st').textContent = 'Init CAN...';
-    await initCan();
-    logNote(`Live on ${bleDevice.name || 'LELink²'} (${bound.label})`);
-    startPollingLoop();
+    await attachAndStart(dev);
   } catch (err) {
     document.getElementById('st').textContent = 'Ready';
-    logNote(`BLE [${stage}]: ${err.message}`);
+    logNote(`BLE: ${err.message}`);
     updateConnButtons(false);
   }
 }
+
+// Auto-Reconnect previously paired BLE device on startup (when supported by Chrome)
+window.addEventListener('load', async () => {
+  if (navigator.bluetooth && typeof navigator.bluetooth.getDevices === 'function') {
+    try {
+      const devices = await navigator.bluetooth.getDevices();
+      if (devices && devices.length) {
+        logNote(`Auto-reconnecting to ${devices[0].name || 'saved BLE dongle'}...`);
+        await attachAndStart(devices[0]);
+      }
+    } catch (e) {
+      logNote('LeafPulse v4.0 · Tap Connect BLE when Leaf is ON');
+    }
+  }
+});
 
 function updateConnButtons(connected) {
   const cBtn = document.getElementById('connectBtn');
@@ -753,7 +869,93 @@ function resetLink() {
   logNote('Flushing ELM327 buffer (AT PC / AT WS)...');
 }
 
-// --- LBC Decoders (ZE0 2011-2012 Calibrated) ---
+// --- DTC Fault Scanner & Clearer (UDS on 79B / 7BB) ---
+function decodeUdsDtc(b1, b2) {
+  const prefixes = ['P', 'C', 'B', 'U'];
+  const p = prefixes[(b1 >> 6) & 0x03];
+  const d1 = (b1 >> 4) & 0x03;
+  const d2 = (b1 & 0x0F).toString(16).toUpperCase();
+  const d3 = ((b2 >> 4) & 0x0F).toString(16).toUpperCase();
+  const d4 = (b2 & 0x0F).toString(16).toUpperCase();
+  return `${p}${d1}${d2}${d3}${d4}`;
+}
+
+async function scanDtcs() {
+  haptic(20);
+  if (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected) {
+    document.getElementById('dtcList').textContent = 'Connect your BLE adapter first.';
+    return;
+  }
+  pausedForTask = true;
+  document.getElementById('dtcCountLbl').textContent = 'Scanning...';
+  await sleep(350);
+  try {
+    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
+    await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
+    const lines = await queryLbc('1902FF');
+    const p = parseIsotp(lines);
+    const found = [];
+    // UDS 19 02 response starts with 0x59 0x02 <availabilityMask>, followed by 4-byte records (DTC_Hi, DTC_Mid, DTC_Lo, Status)
+    if (p.length >= 7 && p[0] === 0x59 && p[1] === 0x02) {
+      for (let i = 3; i + 3 < p.length; i += 4) {
+        const code = decodeUdsDtc(p[i], p[i + 1]);
+        if (code !== 'P0000') {
+          found.push({ code, desc: LEAF_DTC_MAP[code] || 'LBC / Battery Controller Fault Code' });
+        }
+      }
+    }
+    activeDtcs = found;
+    renderDtcs();
+    if (latestSnap) updateBuyerVerdict(latestSnap);
+  } catch (e) {
+    document.getElementById('dtcCountLbl').textContent = 'Scan Failed';
+  }
+  pausedForTask = false;
+}
+
+function renderDtcs() {
+  const listEl = document.getElementById('dtcList');
+  const cntEl = document.getElementById('dtcCountLbl');
+  if (!activeDtcs.length) {
+    cntEl.textContent = '0 Faults (Clean)';
+    cntEl.style.color = 'var(--green)';
+    listEl.innerHTML = '<span style="color:var(--green);font-weight:600;">No active battery controller fault codes found.</span>';
+  } else {
+    cntEl.textContent = `${activeDtcs.length} Found`;
+    cntEl.style.color = 'var(--red)';
+    listEl.innerHTML = activeDtcs.map(d => `<div class="dtc-item"><div class="dtc-code">${d.code}</div><div>${d.desc}</div></div>`).join('');
+  }
+}
+
+async function clearDtcs() {
+  haptic(30);
+  if (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected) return;
+  const btn = document.getElementById('clearDtcBtn');
+  if (Date.now() - clearArmTime > 4000) {
+    clearArmTime = Date.now();
+    btn.textContent = 'Tap Again to Clear';
+    setTimeout(() => { btn.textContent = 'Clear Faults'; }, 4000);
+    return;
+  }
+  btn.textContent = 'Clearing...';
+  pausedForTask = true;
+  await sleep(350);
+  try {
+    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
+    await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
+    await sendCmd('14FFFFFF', 2000);
+    await sleep(300);
+    activeDtcs = [];
+    renderDtcs();
+    logNote('LBC fault codes cleared.');
+  } catch (e) {
+    logNote('Clear DTC command did not complete.');
+  }
+  btn.textContent = 'Clear Faults';
+  pausedForTask = false;
+}
+
+// --- LBC Decoders (All Leaf Years 2011-2025) ---
 function parseIsotp(lines) {
   const out = [];
   for (let raw of lines) {
@@ -783,13 +985,41 @@ function decodeGroup01(p, cells) {
     : (((d[18] << 8) | d[19]) * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
 
-  const hx = Math.round((((d[26] << 8) | d[27]) / 100.0) * 10) / 10;
-  const rawSoc = ((d[29] << 16) | (d[30] << 8) | d[31]) / 10000.0;
+  // Detect ZE1 (40/62 kWh) vs ZE0/AZE0 (24/30 kWh)
+  let useZe1 = false;
+  if (selectedProfile !== 'auto') {
+    useZe1 = PACK_SPECS[selectedProfile].ze1;
+  } else if (d.length >= 41) {
+    const testSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
+    const testAh = ((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0;
+    if (testSoc >= 0 && testSoc <= 105 && testAh > 75 && testAh < 200) useZe1 = true;
+  }
+
+  let hx, rawSoc, ah;
+  if (useZe1) {
+    hx = Math.round((((d[28] << 8) | d[29]) / 100.0) * 10) / 10;
+    rawSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
+    ah = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
+  } else {
+    hx = Math.round((((d[26] << 8) | d[27]) / 100.0) * 10) / 10;
+    rawSoc = ((d[29] << 16) | (d[30] << 8) | d[31]) / 10000.0;
+    ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
+  }
+
+  // Pick nominal pack capacity
+  let spec;
+  if (selectedProfile !== 'auto') {
+    spec = PACK_SPECS[selectedProfile];
+  } else if (useZe1) {
+    spec = ah > 125 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
+  } else {
+    spec = ah > 68 ? PACK_SPECS.aze0_30 : PACK_SPECS.ze0_24;
+  }
+
   const soc = Math.max(0, Math.min(100, Math.round(rawSoc * 10) / 10));
-  const ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
-  const soh = Math.max(0, Math.min(100, Math.round(((ah / 65.6) * 100.0) * 10) / 10));
+  const soh = Math.max(0, Math.min(100, Math.round(((ah / spec.ahMax) * 100.0) * 10) / 10));
   const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
-  return { volts, amps, kw, soc, soh, hx, ah };
+  return { volts, amps, kw, soc, soh, hx, ah, packLabel: spec.label, kwhUsable: spec.kwhUsable };
 }
 
 function decodeCells(p) {
@@ -825,54 +1055,33 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : 18.0;
   const avgF = cToF(avgC);
 
-  const remainKwh = Math.round(21.3 * (stats.soh / 100) * (stats.soc / 100) * 100) / 100;
+  const remainKwh = Math.round(stats.kwhUsable * (stats.soh / 100) * (stats.soc / 100) * 100) / 100;
   const drivableKwh = Math.max(0, remainKwh - 0.85);
   const milesMild = Math.round(drivableKwh * 3.5 * 10) / 10;
   const milesWinter = Math.round(drivableKwh * 2.5 * 10) / 10;
 
-  // Power & Amps Breakdown (reconciled against live HV pack sensor)
-  const totalW = Math.round(stats.volts * stats.amps); // + = discharge, - = charge/regen
-  const absTotalW = Math.abs(totalW);
+  const totalW = Math.round(stats.volts * stats.amps);
   const safeV = Math.max(stats.volts, 280);
-
   const heaterW = canPower.heaterW;
   const acW = canPower.acW;
-  // If CAR-CAN Aux hasn't reported non-zero yet while discharging at idle, attribute baseline (up to 350W) to 12V Aux
   let auxW = canPower.auxW;
-  if (auxW === 0 && totalW > 40) {
-    auxW = Math.min(350, Math.max(0, totalW - heaterW - acW));
-  }
+  if (auxW === 0 && totalW > 40) auxW = Math.min(350, Math.max(0, totalW - heaterW - acW));
 
-  let motorW = 0;
-  let isRegen = false;
-  let isCharging = false;
-
+  let motorW = 0, isRegen = false, isCharging = false;
   if (stats.amps < -1.5) {
-    // Distinguish plugged-in Charging vs. driving Regen Braking (simple check: steady low kW vs regen spike)
-    // Both flow into battery; below 6.6kW steady shows Charging card, >6.6kW moving is Regen
-    if (stats.kw > 6.8 && heaterW === 0) {
-      isRegen = true;
-      motorW = totalW; // Negative watts = regen into battery
-    } else {
-      isCharging = true;
-      motorW = 0;
-    }
+    if (stats.kw > 6.8 && heaterW === 0) { isRegen = true; motorW = totalW; }
+    else { isCharging = true; motorW = 0; }
   } else {
     motorW = Math.max(0, totalW - heaterW - acW - auxW);
   }
 
   const pwr = {
-    totalW,
-    motorW,
-    heaterW,
-    acW,
-    auxW,
+    totalW, motorW, heaterW, acW, auxW,
     motorA: Math.round((motorW / safeV) * 100) / 100,
     heaterA: Math.round((heaterW / safeV) * 100) / 100,
     acA: Math.round((acW / safeV) * 100) / 100,
     auxA: Math.round((auxW / safeV) * 100) / 100,
-    isRegen,
-    isCharging
+    isRegen, isCharging
   };
 
   const grade = stats.soh >= 80 ? 'Excellent' : (stats.soh >= 65 ? 'Good' : (stats.soh >= 45 ? 'Aged' : 'Degraded'));
@@ -884,7 +1093,7 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
 
   let chg = { charge_type: 'Driving', min_to_80: 0, min_to_100: 0, dash_min_to_100: 0, charge_bottleneck: '' };
   if (isCharging) {
-    const fullKwh = 21.3 * (stats.soh / 100);
+    const fullKwh = stats.kwhUsable * (stats.soh / 100);
     const kwhTo80 = Math.max(0, fullKwh * (Math.max(0, 80 - stats.soc) / 100));
     const kwh80To100 = Math.max(0, fullKwh * (Math.max(0, 100 - Math.max(stats.soc, 80)) / 100));
     const liveKw = Math.max(stats.kw, 0.4);
@@ -914,12 +1123,87 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   };
 }
 
+// --- Buyer's Report Verdict, PDF Print, Share & CSV ---
+function getVerdict(d) {
+  if (d.soh >= 75 && maxSagMv <= 35 && activeDtcs.length === 0) {
+    return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy pack (${d.soh}% SOH, Hx ${d.hx}%) with tight cell balance (${maxSagMv} mV max spread) and no battery fault codes.` };
+  }
+  if (d.soh >= 50 && maxSagMv <= 60) {
+    return { title: 'NEGOTIATE PRICE', color: 'var(--orange)', desc: `Moderate wear (${d.soh}% SOH, ${maxSagMv} mV max cell spread). Verify winter range fits your commute and price accordingly.` };
+  }
+  return { title: 'LOCAL COMMUTER / SWAP CANDIDATE', color: 'var(--red)', desc: `Heavy degradation (${d.soh}% SOH, Hx ${d.hx}%) or high cell sag (${maxSagMv} mV on #${worstSagCell}). Only buy at deep discount or for a pack swap.` };
+}
+
+function updateBuyerVerdict(d) {
+  const v = getVerdict(d);
+  document.getElementById('repModelLbl').textContent = d.packLabel;
+  const tEl = document.getElementById('verdictTitle');
+  tEl.textContent = v.title;
+  tEl.style.color = v.color;
+  document.getElementById('verdictDesc').textContent = v.desc;
+}
+
+function printBuyerReport() {
+  haptic(20);
+  if (!latestSnap) { logNote('Connect to your Leaf first to generate a PDF report.'); return; }
+  const d = latestSnap;
+  const v = getVerdict(d);
+  const dt = new Date().toLocaleString();
+  document.getElementById('printReport').innerHTML = `
+    <h1>LeafPulse Pre-Purchase Battery Inspection</h1>
+    <div class="pr-sub">Generated ${dt} · Detected Pack: ${d.packLabel}</div>
+    <div class="pr-verdict">
+      <div style="font-size:17px;font-weight:800;">VERDICT: ${v.title}</div>
+      <div style="margin-top:4px;font-size:13px;">${v.desc}</div>
+    </div>
+    <table>
+      <tr><th>Metric</th><th>Measured Value</th><th>Metric</th><th>Measured Value</th></tr>
+      <tr><td>Battery Health (SOH)</td><td><b>${d.soh}%</b> (${d.ah} Ah)</td><td>True Charge (SOC)</td><td><b>${d.soc.toFixed(1)}%</b> (${d.remainKwh} kWh)</td></tr>
+      <tr><td>Internal Conductance (Hx)</td><td><b>${d.hx}%</b></td><td>Pack Voltage</td><td><b>${d.volts} V</b></td></tr>
+      <tr><td>Est. Mild / Winter Range</td><td><b>${d.milesMild} mi / ${d.milesWinter} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
+      <tr><td>96-Cell Spread (Live)</td><td><b>${d.delta} mV</b> (${d.vMin}–${d.vMax} mV)</td><td>Max Sag Recorded</td><td><b>${maxSagMv} mV</b> (Cell #${worstSagCell})</td></tr>
+      <tr><td>12V Aux Battery</td><td><b>${volt12V ? volt12V.toFixed(1) + ' V' : 'Not read'}</b></td><td>Active LBC Faults</td><td><b>${activeDtcs.length}</b> ${activeDtcs.map(x=>x.code).join(', ')}</td></tr>
+    </table>
+    <div style="font-size:11px;color:#555;">Generated directly from live Nissan Leaf LBC telemetry via LeafPulse OBD.</div>
+  `;
+  window.print();
+}
+
+async function shareBuyerReport() {
+  haptic(18);
+  if (!latestSnap) { logNote('Connect to your Leaf first to share a report.'); return; }
+  const d = latestSnap;
+  const v = getVerdict(d);
+  const txt = `LeafPulse Battery Inspection (${d.packLabel})\nVerdict: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | Pack: ${d.volts}V\nCells: ${d.vMin}-${d.vMax} mV (${d.delta} mV spread, Max Sag ${maxSagMv} mV on #${worstSagCell})\n12V Battery: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'} | Faults: ${activeDtcs.length}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {}
+  }
+  try { await navigator.clipboard.writeText(txt); logNote('Buyer report copied to clipboard.'); } catch (e) {}
+}
+
+function exportCellsCsv() {
+  haptic(18);
+  if (!latestSnap) { logNote('Connect to your Leaf first to export CSV.'); return; }
+  const d = latestSnap;
+  let csv = 'Cell,Voltage_mV\n';
+  d.cells.forEach((mv, i) => { csv += `${i + 1},${mv}\n`; });
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `leafpulse_cells_${Date.now()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  logNote('96-cell CSV snapshot downloaded.');
+}
+
+// --- Live Polling Loop ---
 async function startPollingLoop() {
   if (pollingActive) return;
   pollingActive = true;
   let cycle = 0;
 
   while (pollingActive && bleDevice && bleDevice.gatt.connected) {
+    if (pausedForTask) { await sleep(200); continue; }
     const t0 = performance.now();
     try {
       if (forceResetFlag) {
@@ -934,10 +1218,8 @@ async function startPollingLoop() {
         const tr = decodeTemps(parseIsotp(l04));
         if (tr.length) cachedTemps = tr;
       }
-      // Sniff passive CAR-CAN climate/aux frames every 3rd cycle without slowing LBC
-      if (cycle % 3 === 1) {
-        await pollClimateAndAux();
-      }
+      if (cycle % 3 === 1 && !pausedForTask) await pollClimateAndAux();
+      if (cycle % 10 === 2 && !pausedForTask) await poll12V();
       cycle++;
 
       const cells = decodeCells(parseIsotp(l02));
@@ -945,7 +1227,9 @@ async function startPollingLoop() {
 
       if (stats && cells.length === 96) {
         const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
-        renderHUD(buildSnapshot(stats, cells, cachedTemps, hzVal));
+        const snap = buildSnapshot(stats, cells, cachedTemps, hzVal);
+        latestSnap = snap;
+        renderHUD(snap);
       } else {
         recoveries++;
         document.getElementById('st').textContent = 'RECOVERING';
@@ -989,7 +1273,6 @@ function renderHUD(d) {
   document.getElementById('summary').textContent = d.balMsg;
   document.getElementById('soh').textContent = d.soh + '%';
   document.getElementById('delta').textContent = d.delta + ' mV';
-  document.getElementById('temp').textContent = d.avgF + '°F';
 
   const ring = document.getElementById('ringFg');
   ring.style.strokeDashoffset = CIRC * (1 - Math.max(0, Math.min(100, d.soc)) / 100);
@@ -997,7 +1280,7 @@ function renderHUD(d) {
   ring.style.stroke = color;
   document.getElementById('dot').style.background = color;
 
-  // --- Power Breakdown (Overview + Power Tab) ---
+  // Power Breakdown
   const sumLoadW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
   const pctM = Math.round((Math.abs(pwr.motorW) / sumLoadW) * 100);
   const pctH = Math.round((pwr.heaterW / sumLoadW) * 100);
@@ -1023,14 +1306,12 @@ function renderHUD(d) {
   const climateW = pwr.heaterW + pwr.acW;
   const rcEl = document.getElementById('rangeCost');
   if (climateW >= 250) {
-    const miPerHr = ((climateW / 1000) * 3.2).toFixed(1);
-    rcEl.textContent = `Climate draw (${(climateW/1000).toFixed(2)} kW) is costing ~${miPerHr} mi/hr of range.`;
+    rcEl.textContent = `Climate draw (${(climateW/1000).toFixed(2)} kW) is costing ~${((climateW/1000)*3.2).toFixed(1)} mi/hr of range.`;
     rcEl.classList.add('visible');
   } else {
     rcEl.classList.remove('visible');
   }
 
-  // Power Lab Deep View
   document.getElementById('pwrModeLbl').textContent = pwr.isRegen ? 'REGEN BRAKING INTO PACK' : (pwr.isCharging ? 'CHARGING INTO PACK' : 'TOTAL BATTERY DRAW');
   const bigAmpsEl = document.getElementById('pwrBigAmps');
   bigAmpsEl.innerHTML = `${d.amps} <span>A</span>`;
@@ -1053,11 +1334,8 @@ function renderHUD(d) {
   document.getElementById('tCab').textContent = canPower.cabinTempF !== null ? `${canPower.cabinTempF}°F` : '--°F';
   document.getElementById('tCool').textContent = canPower.coolantTempF !== null ? `${canPower.coolantTempF}°F` : '--°F';
 
-  // --- 96-Cell Array & Sag Tracker ---
-  if (d.delta > 55 && Date.now() - lastWarnTime > 8000) {
-    haptic([45, 70, 45]);
-    lastWarnTime = Date.now();
-  }
+  // 96 Cells & Buyer Verdict
+  if (d.delta > 55 && Date.now() - lastWarnTime > 8000) { haptic([45, 70, 45]); lastWarnTime = Date.now(); }
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
   document.getElementById('hz').textContent = `${d.hz} Hz · ${recoveries} auto-heals`;
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
@@ -1065,6 +1343,8 @@ function renderHUD(d) {
   document.getElementById('cMaxSag').textContent = maxSagMv + ' mV';
   document.getElementById('cWorstCell').textContent = '#' + worstSagCell;
   document.getElementById('cSagNote').textContent = `Weakest pouch pair recorded this session is Cell #${worstSagCell} (${maxSagMv} mV max spread).`;
+
+  updateBuyerVerdict(d);
 
   latestCells = d.cells;
   if (lastScrubIdx < 0) document.getElementById('scrubInfo').textContent = `Avg ${d.vAvg} mV`;
