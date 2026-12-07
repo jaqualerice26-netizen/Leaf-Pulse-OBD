@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5</title>
+<title>LeafPulse v5.1</title>
 <style>
   :root {
     --bg: #030508;
@@ -44,7 +44,7 @@
   }
 
   /* Header */
-  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
   .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 12px var(--amber); animation: pulse 1.8s infinite; flex-shrink: 0; }
   @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.82); } }
@@ -63,10 +63,22 @@
   .pill-btn.success { background: rgba(34,229,132,0.18); border-color: rgba(34,229,132,0.45); color: var(--green); }
   .pill-btn:active { transform: scale(0.92); }
 
-  .hint-strip {
-    font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: 10px; padding: 0 4px;
+  /* Quick Hero Control Bar (% vs Miles + ECO vs Drive) */
+  .quick-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    margin-bottom: 10px;
   }
+  .seg-pill {
+    display: inline-flex; background: rgba(255,255,255,0.07); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px; gap: 2px;
+  }
+  .seg-opt {
+    border: none; background: transparent; color: var(--muted);
+    padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s var(--spring);
+  }
+  .seg-opt.active { background: rgba(37,208,255,0.22); color: #ffffff; }
+  .seg-opt.eco.active { background: rgba(34,229,132,0.22); color: var(--green); }
 
   /* Views */
   .view { display: none; }
@@ -90,10 +102,10 @@
     color: rgba(143,161,181,0.65);
   }
 
-  /* Hero Charge & Rate */
+  /* Hero Charge & Range */
   .hero { display: flex; align-items: center; justify-content: space-between; padding: 18px; border-radius: 26px; }
-  .ring-wrap { position: relative; width: 126px; height: 126px; flex-shrink: 0; }
-  svg.ring { transform: rotate(-90deg); width: 126px; height: 126px; }
+  .ring-wrap { position: relative; width: 130px; height: 130px; flex-shrink: 0; cursor: pointer; }
+  svg.ring { transform: rotate(-90deg); width: 130px; height: 130px; }
   circle.bg { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 11; }
   circle.fg {
     fill: none; stroke: var(--green); stroke-width: 11; stroke-linecap: round;
@@ -101,43 +113,33 @@
     transition: stroke-dashoffset 0.6s var(--spring), stroke 0.45s ease;
   }
   .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .soc-num { font-size: 27px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .soc-num { font-size: 28px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
   .soc-sub { font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
 
   .hero-info { flex: 1; padding-left: 16px; }
-  .miles-big { font-size: 31px; font-weight: 800; letter-spacing: -1px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .miles-big { font-size: 32px; font-weight: 800; letter-spacing: -1px; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .miles-big span { font-size: 14px; font-weight: 600; color: var(--muted); }
   .tag-pill {
     display: inline-block; margin-top: 7px; padding: 4px 10px; border-radius: 9px;
     background: rgba(37, 208, 255, 0.16); border: 1px solid rgba(37, 208, 255, 0.3);
     color: var(--cyan); font-size: 11.5px; font-weight: 700;
   }
-  .hero-note { margin-top: 8px; font-size: 12px; color: #c7d4e3; line-height: 1.32; }
+  .hero-note { margin-top: 8px; font-size: 12px; color: #c7d4e3; line-height: 1.34; }
 
-  /* Bold Core Telemetry Meters: kWh Reservoir, Voltage Rail, Current Flow Gauge */
+  /* Bold Core Telemetry Meters */
   .core-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
   .meter-card {
     background: var(--card-hi); border: 1px solid var(--border); border-radius: 20px;
     padding: 12px 11px; display: flex; flex-direction: column; justify-content: space-between;
     box-shadow: 0 10px 24px rgba(0,0,0,0.35);
   }
-  .meter-top { display: flex; justify-content: space-between; align-items: center; }
   .meter-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); }
   .meter-big { font-size: 21px; font-weight: 800; margin: 6px 0 8px; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
   .meter-big span { font-size: 12px; font-weight: 700; color: var(--muted); }
 
-  /* Style A: kWh Vertical Reservoir Bar */
-  .kwh-track {
-    height: 10px; width: 100%; background: rgba(255,255,255,0.08);
-    border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.06);
-  }
-  .kwh-fill {
-    height: 100%; width: 0%; border-radius: 999px;
-    background: linear-gradient(90deg, var(--amber), var(--green));
-    transition: width 0.55s var(--spring);
-  }
+  .kwh-track { height: 10px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
+  .kwh-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--amber), var(--green)); transition: width 0.55s var(--spring); }
 
-  /* Style B: Voltage Precision Segmented Scale */
   .volt-track {
     position: relative; height: 10px; width: 100%;
     background: linear-gradient(90deg, rgba(255,77,90,0.25), rgba(255,176,32,0.25), rgba(34,229,132,0.3));
@@ -149,16 +151,8 @@
     transition: left 0.55s var(--spring);
   }
 
-  /* Style C: Amps Bidirectional Flow Gauge */
-  .amp-track {
-    position: relative; height: 10px; width: 100%;
-    background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden;
-  }
-  .amp-fill {
-    height: 100%; width: 0%; border-radius: 999px;
-    background: linear-gradient(90deg, var(--cyan), var(--blue));
-    transition: width 0.45s var(--spring), background 0.3s;
-  }
+  .amp-track { height: 10px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
+  .amp-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--blue)); transition: width 0.45s var(--spring), background 0.3s; }
   .meter-foot { font-size: 10.5px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
 
   /* Charge Time & Verdict Card */
@@ -196,7 +190,7 @@
   .leg-amps { font-size: 13.5px; font-weight: 800; }
   .leg-watts { font-size: 10.5px; color: var(--muted); }
 
-  /* Mini Tile Grid (Customizable via Long-Press) */
+  /* Mini Tile Grid */
   .tile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
   .mini-tile {
     position: relative;
@@ -238,7 +232,7 @@
   .grade-badge { padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 800; background: rgba(34,229,132,0.16); color: var(--green); flex-shrink: 0; }
   .insight-text { font-size: 12.5px; line-height: 1.4; color: #dce6f2; }
 
-  /* Tools & Widget Picker Modal */
+  /* Tools & Modal */
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .btn-row .pill-btn { flex: 1; text-align: center; }
   .verdict-box { border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
@@ -291,7 +285,7 @@
   #printReport { display: none; }
   @media print {
     body { background: #ffffff !important; color: #111111 !important; padding: 0 !important; }
-    .header, .hint-strip, .view, .ble-note, .dock, .modal-backdrop { display: none !important; }
+    .header, .quick-bar, .view, .ble-note, .dock, .modal-backdrop { display: none !important; }
     #printReport { display: block !important; font-family: -apple-system, sans-serif; padding: 18px; color: #111; }
     #printReport h1 { margin: 0 0 4px; font-size: 22px; }
     #printReport .pr-sub { color: #555; font-size: 12px; margin-bottom: 14px; }
@@ -315,61 +309,68 @@
     </div>
   </div>
 
-  <div class="hint-strip">
-    <span>Long-press any customizable card to pick its widget</span>
-    <button class="pill-btn" style="padding:3px 9px;font-size:10.5px;" onclick="resetLayout()">Default Layout</button>
+  <!-- Instant 1-Tap View Switcher (% vs Miles) & Drive Mode (ECO vs Drive) -->
+  <div class="quick-bar">
+    <div class="seg-pill" title="Switch primary display">
+      <button class="seg-opt active" id="unit-pct" onclick="setHeroUnit('pct')">% Charge</button>
+      <button class="seg-opt" id="unit-mi" onclick="setHeroUnit('mi')">Miles Left</button>
+    </div>
+    <div class="seg-pill" title="Efficiency calibration">
+      <button class="seg-opt eco active" id="drv-eco" onclick="setDriveMode('eco')">ECO (3.5)</button>
+      <button class="seg-opt" id="drv-std" onclick="setDriveMode('std')">Drive (3.1)</button>
+    </div>
   </div>
 
   <!-- TAB 1: OVERVIEW -->
   <div id="view-overview" class="view active">
-    <div class="card hero" onclick="haptic(12)">
-      <div class="ring-wrap">
+    <div class="card hero">
+      <div class="ring-wrap" onclick="toggleHeroUnit()" title="Tap to switch % / Miles">
         <svg class="ring" viewBox="0 0 126 126">
           <circle class="bg" cx="63" cy="63" r="54"></circle>
           <circle class="fg" id="ringFg" cx="63" cy="63" r="54"></circle>
         </svg>
         <div class="ring-center">
-          <div class="soc-num" id="soc">--%</div>
-          <div class="soc-sub" id="ringSub">True Charge</div>
+          <div class="soc-num" id="ringBig">--%</div>
+          <div class="soc-sub" id="ringSub">Tap to Flip</div>
         </div>
       </div>
       <div class="hero-info">
-        <div class="miles-big" id="heroBig">-- <span>mi</span></div>
-        <div class="tag-pill" id="heroTag">Winter: -- mi</div>
-        <div class="hero-note" id="heroOpinion">Connect your BLE dongle to see real pack &amp; range outlook.</div>
+        <div class="miles-big" id="heroSideBig">-- <span>mi</span></div>
+        <div class="tag-pill" id="heroTag">ECO 3.5 mi/kWh · Drive: -- mi</div>
+        <div class="hero-note" id="heroOpinion">Tap the ring or top pill anytime to switch between % Charge and plain Miles Left.</div>
       </div>
     </div>
 
-    <!-- Bold Core Telemetry Meters: kWh Capacity, Voltage, Current Amps -->
+    <!-- Bold Core Telemetry Meters -->
     <div class="core-grid">
       <div class="meter-card">
-        <div class="meter-top"><span class="meter-lbl">Pack kWh</span></div>
+        <div class="meter-lbl">Pack kWh</div>
         <div class="meter-big" id="mKwh">-- <span>kWh</span></div>
         <div class="kwh-track"><div class="kwh-fill" id="kwhFill"></div></div>
-        <div class="meter-foot" id="mKwhSub">of -- kWh cap</div>
+        <div class="meter-foot" id="mKwhSub">Cap -- kWh (--% SOH)</div>
       </div>
 
       <div class="meter-card">
-        <div class="meter-top"><span class="meter-lbl">HV Pack</span></div>
+        <div class="meter-lbl">HV Pack</div>
         <div class="meter-big" id="mVolt" style="color:var(--cyan);">-- <span>V</span></div>
         <div class="volt-track"><div class="volt-needle" id="voltNeedle"></div></div>
         <div class="meter-foot" id="mVoltSub">Avg -- mV/cell</div>
       </div>
 
       <div class="meter-card">
-        <div class="meter-top"><span class="meter-lbl">Live Current</span></div>
+        <div class="meter-lbl">Live Current</div>
         <div class="meter-big" id="mAmps" style="color:var(--green);">-- <span>A</span></div>
         <div class="amp-track"><div class="amp-fill" id="ampFill"></div></div>
         <div class="meter-foot" id="mAmpsSub">-- kW flow</div>
       </div>
     </div>
 
-    <!-- Charging Estimates + Dash Comparison + Practical Verdict -->
+    <!-- Charging Card -->
     <div class="card charge-card" id="chargeCard">
       <div class="chg-grid">
         <div class="chg-stat"><div class="lbl">Est. To 80%</div><div class="val" id="t80">--m</div></div>
         <div class="chg-stat"><div class="lbl">Est. To 100%</div><div class="val" id="t100">--m</div></div>
-        <div class="chg-stat"><div class="lbl">Dash 240V Ref</div><div class="val" id="tdash" style="color:var(--amber);">2h 00m</div></div>
+        <div class="chg-stat"><div class="lbl">3.6kW Curve</div><div class="val" id="tdash" style="color:var(--amber);">--m</div></div>
       </div>
       <div class="verdict-line" id="chgVerdict">Calculating realistic charge time &amp; pack limits...</div>
     </div>
@@ -387,7 +388,7 @@
       <div class="mini-tile" id="tile-3" data-slot="tile3"><div id="render-tile3"></div></div>
     </div>
 
-    <!-- Customizable Slot B (Pack Health & Practical Outlook) -->
+    <!-- Customizable Slot B -->
     <div class="card slot-editable" id="slot-b" data-slot="slotB">
       <div class="slot-tag" id="tag-slotB">PACK OUTLOOK</div>
       <div id="render-slotB"></div>
@@ -443,14 +444,14 @@
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">Live Thermal &amp; Dash Telemetry</div>
+        <div class="card-title">Live Thermal &amp; Range Telemetry</div>
         <div class="card-sub" id="canSrcBadge">CAR-CAN Ready</div>
       </div>
       <div class="temp-grid">
         <div class="t-box"><div class="t-lbl">Pack</div><div class="t-val" id="tPack">--°F</div></div>
         <div class="t-box"><div class="t-lbl">Outside</div><div class="t-val" id="tOut">--°F</div></div>
         <div class="t-box"><div class="t-lbl">Cabin</div><div class="t-val" id="tCab">--°F</div></div>
-        <div class="t-box"><div class="t-lbl">Dash Est</div><div class="t-val" id="tDashMi">-- mi</div></div>
+        <div class="t-box"><div class="t-lbl">ECO Est</div><div class="t-val" id="tDashMi">-- mi</div></div>
       </div>
     </div>
   </div>
@@ -469,10 +470,10 @@
       </div>
     </div>
 
-    <div class="metrics">
-      <div class="m-card"><div class="m-lbl">Capacity (AHr)</div><div class="m-val" id="cAhr">--</div></div>
-      <div class="m-card"><div class="m-lbl">Conductance Hx</div><div class="m-val" id="cHx">--%</div></div>
-      <div class="m-card"><div class="m-lbl">Cell Spread</div><div class="m-val" id="cSpread">-- mV</div></div>
+    <div class="metrics" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;">
+      <div class="meter-card"><div class="meter-lbl">Capacity</div><div class="meter-big" id="cAhr" style="font-size:18px;">--</div></div>
+      <div class="meter-card"><div class="meter-lbl">Conductance</div><div class="meter-big" id="cHx" style="font-size:18px;">--%</div></div>
+      <div class="meter-card"><div class="meter-lbl">Cell Spread</div><div class="meter-big" id="cSpread" style="font-size:18px;">-- mV</div></div>
     </div>
 
     <div class="card insight">
@@ -513,7 +514,7 @@
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">12V Aux Battery &amp; Pack Generation</div>
+        <div class="card-title">12V Aux &amp; Layout Controls</div>
         <div class="card-sub" id="v12Status">-- V</div>
       </div>
       <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
@@ -524,12 +525,14 @@
         <option value="ze1_40">2018+ ZE1 · 40 kWh (115.4 Ah)</option>
         <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (176.0 Ah)</option>
       </select>
+      <div class="btn-row">
+        <button class="pill-btn" onclick="resetLayout()">Reset Long-Press Widgets</button>
+      </div>
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.0 · Manual Control · Long-Press Widgets Enabled</div>
+  <div class="ble-note" id="bleLog">LeafPulse v5.1 · Calibrated 3.5 mi/kWh ECO &amp; 3.6 kW Charger</div>
 
-  <!-- Long-Press Widget Selector Modal -->
   <div class="modal-backdrop" id="widgetModal" onclick="closeWidgetModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-title" id="modalTitle">Choose Widget</div>
@@ -579,12 +582,11 @@ const KNOWN_PROFILES = [
 ];
 const OBD_BLE_SERVICES = KNOWN_PROFILES.map(p => p.service);
 
-// Customizable Widget Registry (User chooses manually via long-press)
 const WIDGET_CATALOG = {
   power_split:   { title: 'POWER SPLIT',   label: 'Live Amp Breakdown' },
   pack_outlook:  { title: 'PACK OUTLOOK',  label: 'Degradation & Realistic Verdict' },
   cell_summary:  { title: 'CELL BALANCE',  label: '96-Cell Spread & Balance Status' },
-  charge_timers: { title: 'CHARGE TIMERS', label: '80% / 100% & Dash 240V Reference' }
+  charge_timers: { title: 'CHARGE TIMERS', label: '80% / 100% & 3.6 kW Charger Curve' }
 };
 
 const TILE_CATALOG = {
@@ -593,7 +595,7 @@ const TILE_CATALOG = {
   v12:    { label: '12V Aux' },
   hx:     { label: 'Conductance Hx' },
   temp:   { label: 'Pack Temp' },
-  dashMi: { label: 'Dash Miles' }
+  dashMi: { label: 'ECO Miles' }
 };
 
 const DEFAULT_LAYOUT = {
@@ -605,7 +607,37 @@ const DEFAULT_LAYOUT = {
 };
 
 let layout = Object.assign({}, DEFAULT_LAYOUT, JSON.parse(localStorage.getItem('lp_v5_layout') || '{}'));
+let heroUnit = localStorage.getItem('lp_hero_unit') || 'pct'; // 'pct' | 'mi'
+let driveMode = localStorage.getItem('lp_drive_mode') || 'eco'; // 'eco' | 'std'
 let activeModalSlot = null;
+
+function syncTopPills() {
+  document.getElementById('unit-pct').classList.toggle('active', heroUnit === 'pct');
+  document.getElementById('unit-mi').classList.toggle('active', heroUnit === 'mi');
+  document.getElementById('drv-eco').classList.toggle('active', driveMode === 'eco');
+  document.getElementById('drv-std').classList.toggle('active', driveMode === 'std');
+}
+syncTopPills();
+
+function setHeroUnit(u) {
+  haptic(14);
+  heroUnit = u;
+  localStorage.setItem('lp_hero_unit', u);
+  syncTopPills();
+  if (latestSnap) renderHUD(latestSnap);
+}
+
+function toggleHeroUnit() {
+  setHeroUnit(heroUnit === 'pct' ? 'mi' : 'pct');
+}
+
+function setDriveMode(m) {
+  haptic(14);
+  driveMode = m;
+  localStorage.setItem('lp_drive_mode', m);
+  syncTopPills();
+  if (latestSnap) renderHUD(latestSnap);
+}
 
 const barsEl = document.getElementById('bars');
 for (let i = 0; i < 96; i++) {
@@ -625,7 +657,7 @@ let clearArmTime = 0;
 let selectedProfile = localStorage.getItem('lp_profile') || 'auto';
 document.getElementById('packProfile').value = selectedProfile;
 
-let canPower = { heaterW: 0, acW: 0, auxW: 0, outTempF: null, cabinTempF: null, dashMiles: null, hasLiveCan: false };
+let canPower = { heaterW: 0, acW: 0, auxW: 0, outTempF: null, cabinTempF: null, gids: null, hasLiveCan: false };
 
 let bleDevice = null;
 let bleServer = null;
@@ -889,12 +921,13 @@ async function pollClimateAndAux() {
     const b = parseHexBytes(f54c);
     if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) canPower.outTempF = cToF((b[6] / 2) - 41);
   }
+  // 0x5B3 bytes 4-5 (12-bit) hold Leaf GIDs (1 GID = 80 Wh)
   const f5b3 = await sniffCanFrame('5B3', 210);
   if (f5b3) {
     const b = parseHexBytes(f5b3);
-    if (b.length >= 2) {
-      const rawMi = ((b[0] << 8) | b[1]) & 0x0FFF;
-      if (rawMi > 0 && rawMi < 400) canPower.dashMiles = rawMi;
+    if (b.length >= 6) {
+      const rawGids = ((b[4] & 0x03) << 8) | b[5];
+      if (rawGids > 0 && rawGids < 800) canPower.gids = rawGids;
     }
   }
   await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
@@ -1225,11 +1258,15 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
 
   const healthCapKwh = Math.round(stats.kwhUsable * (stats.soh / 100) * 100) / 100;
   const remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
-  const drivableKwh = Math.max(0, remainKwh - 0.85);
-  const milesMild = Math.round(drivableKwh * 3.5 * 10) / 10;
-  const milesWinter = Math.round(drivableKwh * 2.5 * 10) / 10;
 
-  // Power & 12V Aux allocation (reflects active 12V/USB load when 12V system is active)
+  // Calibrated to your real 3.5 mi/kWh ECO efficiency & 1.18 kWh Turtle reserve:
+  // At 5.48 kWh (67.3% SOC): (5.48 - 1.18) * 3.5 = 15.05 mi (matches your dash's 15 miles)
+  const reserveKwh = 1.18;
+  const drivableKwh = Math.max(0, remainKwh - reserveKwh);
+  const milesEco = Math.round(drivableKwh * 3.5 * 10) / 10;
+  const milesStd = Math.max(0, Math.round((milesEco - 2.2) * 10) / 10);
+  const fullEcoMiles = Math.round(Math.max(0, healthCapKwh - reserveKwh) * 3.5);
+
   const totalW = Math.round(stats.volts * stats.amps);
   const safeV = Math.max(stats.volts, 280);
   const heaterW = canPower.heaterW;
@@ -1260,53 +1297,45 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
     isRegen, isCharging
   };
 
-  // Honest, specific pack assessment: distinguish true pack degradation from cell imbalance
   const isBalanced = spread <= 30;
   const balanceText = isBalanced
     ? `All 96 cells are well balanced (${spread} mV spread)—no weak cell issue; low range is normal pack degradation (${stats.soh}% SOH).`
     : `Cell spread is ${spread} mV (lowest #${weakIdx} at ${vMin} mV). Combine with ${stats.soh}% SOH to judge usable range.`;
 
-  const dashRefMi = canPower.dashMiles !== null ? canPower.dashMiles : Math.round(milesWinter);
   const practicalOutlook = isCharging
-    ? `${stats.soh}% SOH pack holds ${healthCapKwh} kWh max (${remainKwh} kWh now). Real winter range at 100% will be ~${Math.round(healthCapKwh * 2.5)} mi—plan local trips accordingly.`
-    : `Degraded ${stats.soh}% SOH pack (${healthCapKwh} kWh max, ${remainKwh} kWh left). Expect ~${milesWinter} winter mi (dash shows ~${dashRefMi} mi)—keep charging frequent for short local runs.`;
+    ? `At 100% charge (${healthCapKwh} kWh max), expect ~${fullEcoMiles} mi in ECO (~${Math.max(0, fullEcoMiles - 3)} mi in Drive). Cells are ${isBalanced ? 'balanced' : 'showing spread'}.`
+    : `${stats.soh}% SOH pack (${remainKwh} kWh left). Expect ~${milesEco} mi in ECO or ~${milesStd} mi in Drive before Turtle reserve.`;
 
-  // Charging estimates: realistic taper-aware estimate vs. Leaf 240V dash reference (120 min default on 2012 Leaf)
+  // Calibrated to 2012 Leaf 3.6 kW charger (~3.3 kW net into pack + gentle CV taper above 92% SOC)
+  // At 67.3% SOC (2.66 kWh needed): 2.66 / 3.3 = 48m + 12m taper = 1h 00m (matches dash 240V 1:00)
   let chg = {
-    charge_type: 'Driving', min_to_80: 0, min_to_100: 0, dash_ref_label: '2h 00m',
+    charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_36_label: '1h 00m',
     verdict: practicalOutlook
   };
   if (isCharging) {
+    const kwhNeeded = Math.max(0, healthCapKwh - remainKwh);
     const kwhTo80 = Math.max(0, healthCapKwh * (Math.max(0, 80 - stats.soc) / 100));
-    const kwh80To100 = Math.max(0, healthCapKwh * (Math.max(0, 100 - Math.max(stats.soc, 80)) / 100));
-    const liveKw = Math.max(stats.kw, 0.5);
-    const cType = liveKw >= 10 ? 'DC Fast (CHAdeMO)' : (liveKw >= 2.2 ? 'Level 2 (240V)' : 'Level 1 (120V)');
+    const kwh80To100 = Math.max(0, kwhNeeded - kwhTo80);
+    const cType = stats.kw >= 10 ? 'DC Fast (CHAdeMO)' : (stats.kw >= 2.2 ? 'Level 2 (240V · 3.6kW)' : 'Level 1 (120V)');
 
-    let tf = 1.0, tempNote = `Pack at ${avgF}°F.`;
-    if (avgC < 10) { tf = 0.75; tempNote = `Cold pack (${avgF}°F) slows intake slightly.`; }
-    else if (avgC > 35) { tf = 0.82; tempNote = `Warm pack (${avgF}°F) tapers near top.`; }
+    // Use net charger acceptance (~3.3 kW on Level 2) so momentary voltage swings don't skew time
+    const netRateKw = stats.kw >= 10 ? Math.min(stats.kw, 44) : (stats.kw >= 2.2 ? 3.3 : 1.15);
+    const min80 = Math.round((kwhTo80 / netRateKw) * 60);
+    const taperAdd = stats.soc < 92 ? 12 : Math.round(((100 - stats.soc) / 8) * 12);
+    const min100 = Math.round((kwhNeeded / netRateKw) * 60) + taperAdd;
 
-    const effKw = Math.max(0.6, liveKw * tf);
-    const min80 = Math.round((kwhTo80 / effKw) * 60);
-    const cvKw = Math.min(effKw * 0.55, 1.45);
-    const min100 = min80 + Math.round((kwh80To100 / Math.max(0.35, cvKw)) * 60);
-
-    // Leaf 240V dash timer scales with remaining charge fraction against a ~2h full 240V cycle
-    const dashEstMins = Math.max(15, Math.round(((100 - stats.soc) / 100) * 120));
-    const dashRefLabel = fmtMins(dashEstMins);
-
-    const verdict = `${tempNote} Dash 240V timer shows ~${dashRefLabel}, but real completion to 100% takes ~${fmtMins(min100)} due to CV taper. ${practicalOutlook}`;
-    chg = { charge_type: cType, min_to_80: min80, min_to_100: min100, dash_ref_label: dashRefLabel, verdict };
+    const verdict = `3.6 kW Level 2 curve estimates ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${practicalOutlook}`;
+    chg = { charge_type: cType, min_to_80: min80, min_to_100: min100, curve_36_label: fmtMins(min100), verdict };
   }
 
   return {
-    hz: hzVal, ...stats, healthCapKwh, remainKwh, milesMild, milesWinter,
+    hz: hzVal, ...stats, healthCapKwh, remainKwh, milesEco, milesStd, fullEcoMiles,
     isBalanced, balanceText, practicalOutlook, avgF,
     cells, vMin, vMax, vAvg, spread, weakIdx, pwr, chg
   };
 }
 
-// --- Widget Renderers (Manual selection only) ---
+// --- Widget Renderers ---
 function renderEmptyWidgets() {
   renderWidgetInto('slotA', layout.slotA, null);
   renderWidgetInto('slotB', layout.slotB, null);
@@ -1340,9 +1369,9 @@ function renderTileInto(tileKey, metricId, d) {
     val = d ? d.avgF + '°F' : '--°F';
     sub = d ? `${d.cells.length} sensors` : 'Thermal';
   } else if (metricId === 'dashMi') {
-    lbl = 'Dash Range';
-    val = (canPower.dashMiles !== null) ? canPower.dashMiles + ' mi' : (d ? d.milesWinter + ' mi' : '-- mi');
-    sub = 'Instrument ref';
+    lbl = 'ECO Range';
+    val = d ? d.milesEco + ' mi' : '-- mi';
+    sub = d ? `Drive: ${d.milesStd} mi` : '3.5 mi/kWh';
   }
   el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-val">${val}</div><div class="mini-sub">${sub}</div>`;
 }
@@ -1389,13 +1418,13 @@ function renderWidgetInto(slotKey, widgetId, d) {
   } else if (widgetId === 'charge_timers') {
     const t80 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_80) : '--';
     const t100 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_100) : '--';
-    const tref = d && d.pwr.isCharging ? d.chg.dash_ref_label : '2h 00m';
-    const note = d ? d.chg.verdict : 'Connect while plugged in to compare realistic charge time vs. dash 240V reference.';
+    const tref = d && d.pwr.isCharging ? d.chg.curve_36_label : '--';
+    const note = d ? d.chg.verdict : 'Connect while plugged in to view 3.6 kW charger completion times.';
     bodyEl.innerHTML = `
       <div class="chg-grid" style="margin-top:6px;">
         <div class="chg-stat"><div class="lbl">Est. 80%</div><div class="val">${t80}</div></div>
         <div class="chg-stat"><div class="lbl">Est. 100%</div><div class="val">${t100}</div></div>
-        <div class="chg-stat"><div class="lbl">Dash 240V</div><div class="val" style="color:var(--amber);">${tref}</div></div>
+        <div class="chg-stat"><div class="lbl">3.6kW Curve</div><div class="val" style="color:var(--amber);">${tref}</div></div>
       </div>
       <div class="verdict-line">${note}</div>`;
   }
@@ -1407,9 +1436,9 @@ function getVerdict(d) {
     return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no LBC fault codes.` };
   }
   if (d.soh >= 50 && d.spread <= 60) {
-    return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate capacity loss (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV cell spread. Price for ~${d.milesWinter} mi winter range.` };
+    return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate capacity loss (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV cell spread. Price for ~${d.fullEcoMiles} mi full ECO range.` };
   }
-  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${d.hx}%), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips or pack swap.` };
+  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${d.hx}%), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullEcoMiles} mi full ECO) or pack swap.` };
 }
 
 function updateBuyerVerdict(d) {
@@ -1434,7 +1463,7 @@ function printBuyerReport() {
       <tr><th>Metric</th><th>Value</th><th>Metric</th><th>Value</th></tr>
       <tr><td>Battery Health (SOH)</td><td><b>${d.soh}%</b> (${d.ah} Ah)</td><td>True Charge (SOC)</td><td><b>${d.soc.toFixed(1)}%</b> (${d.remainKwh} kWh)</td></tr>
       <tr><td>Conductance (Hx)</td><td><b>${d.hx}%</b></td><td>HV Pack Voltage</td><td><b>${d.volts} V</b></td></tr>
-      <tr><td>Mild / Winter Range</td><td><b>${d.milesMild} mi / ${d.milesWinter} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
+      <tr><td>ECO / Drive Range</td><td><b>${d.milesEco} mi / ${d.milesStd} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
       <tr><td>96-Cell Spread</td><td><b>${d.spread} mV</b> (${d.vMin}–${d.vMax} mV)</td><td>12V Aux Battery</td><td><b>${volt12V ? volt12V.toFixed(1) + ' V' : 'N/A'}</b></td></tr>
     </table>`;
   window.print();
@@ -1445,7 +1474,7 @@ async function shareBuyerReport() {
   if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
   const d = latestSnap;
   const v = getVerdict(d);
-  const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\n96-Cell Spread: ${d.spread} mV (${d.vMin}–${d.vMax} mV) | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
+  const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEco} mi ECO / ${d.milesStd} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
 }
@@ -1515,30 +1544,51 @@ function renderHUD(d) {
   document.getElementById('chargeCard').classList.toggle('visible', pwr.isCharging);
 
   document.getElementById('st').textContent = 'CONNECTED';
-  document.getElementById('soc').textContent = d.soc.toFixed(1) + '%';
-  document.getElementById('ringSub').textContent = pwr.isCharging ? 'Charging' : (pwr.isRegen ? 'Regen' : 'True Charge');
 
+  const activeMiles = driveMode === 'eco' ? d.milesEco : d.milesStd;
+  const altMiles = driveMode === 'eco' ? d.milesStd : d.milesEco;
+  const modeLabel = driveMode === 'eco' ? 'ECO' : 'Drive';
+  const altLabel = driveMode === 'eco' ? 'Drive' : 'ECO';
+
+  // Hero Ring & Side Readout swap cleanly based on user's % vs Miles selection
   const ring = document.getElementById('ringFg');
   ring.style.strokeDashoffset = CIRC * (1 - Math.max(0, Math.min(100, d.soc)) / 100);
   const ringColor = pwr.isCharging ? '#25d0ff' : (d.soc > 35 ? '#22e584' : (d.soc > 18 ? '#ffb020' : '#ff4d5a'));
   ring.style.stroke = ringColor;
   document.getElementById('dot').style.background = ringColor;
 
-  if (pwr.isCharging) {
-    document.getElementById('heroBig').innerHTML = `+${d.kw} <span>kW</span>`;
-    document.getElementById('heroTag').textContent = `${chg.charge_type} · ${Math.abs(d.amps)}A`;
-    document.getElementById('heroOpinion').textContent = d.practicalOutlook;
-    document.getElementById('t80').textContent = fmtMins(chg.min_to_80);
-    document.getElementById('t100').textContent = fmtMins(chg.min_to_100);
-    document.getElementById('tdash').textContent = chg.dash_ref_label;
-    document.getElementById('chgVerdict').textContent = chg.verdict;
+  if (heroUnit === 'mi') {
+    document.getElementById('ringBig').textContent = Math.round(activeMiles) + ' mi';
+    document.getElementById('ringSub').textContent = `${modeLabel} · Tap %`;
+    if (pwr.isCharging) {
+      document.getElementById('heroSideBig').innerHTML = `${d.soc.toFixed(1)}<span>%</span> · +${d.kw}<span>kW</span>`;
+      document.getElementById('heroTag').textContent = `${altLabel}: ${altMiles} mi · ${chg.charge_type}`;
+    } else {
+      document.getElementById('heroSideBig').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
+      document.getElementById('heroTag').textContent = `${altLabel}: ${altMiles} mi`;
+    }
   } else {
-    document.getElementById('heroBig').innerHTML = `${d.milesMild} <span>mi</span>`;
-    document.getElementById('heroTag').textContent = `Winter: ${d.milesWinter} mi`;
-    document.getElementById('heroOpinion').textContent = d.practicalOutlook;
+    document.getElementById('ringBig').textContent = d.soc.toFixed(1) + '%';
+    document.getElementById('ringSub').textContent = pwr.isCharging ? 'Charging · Tap mi' : 'Charge · Tap mi';
+    if (pwr.isCharging) {
+      document.getElementById('heroSideBig').innerHTML = `${activeMiles} <span>mi</span> <span style="color:var(--cyan);font-size:15px;">+${d.kw}kW</span>`;
+      document.getElementById('heroTag').textContent = `${modeLabel} · ${altLabel}: ${altMiles} mi`;
+    } else {
+      document.getElementById('heroSideBig').innerHTML = `${activeMiles} <span>mi</span>`;
+      document.getElementById('heroTag').textContent = `${modeLabel} · ${altLabel}: ${altMiles} mi`;
+    }
   }
 
-  // Bold Core Telemetry Meters: kWh, Voltage, Amps
+  document.getElementById('heroOpinion').textContent = d.practicalOutlook;
+
+  if (pwr.isCharging) {
+    document.getElementById('t80').textContent = fmtMins(chg.min_to_80);
+    document.getElementById('t100').textContent = fmtMins(chg.min_to_100);
+    document.getElementById('tdash').textContent = chg.curve_36_label;
+    document.getElementById('chgVerdict').textContent = chg.verdict;
+  }
+
+  // Bold Core Telemetry Meters
   document.getElementById('mKwh').innerHTML = `${d.remainKwh} <span>kWh</span>`;
   document.getElementById('kwhFill').style.width = Math.max(4, Math.min(100, (d.remainKwh / Math.max(1, d.kwhUsable)) * 100)) + '%';
   document.getElementById('mKwhSub').textContent = `Cap ${d.healthCapKwh} kWh (${d.soh}% SOH)`;
@@ -1558,7 +1608,6 @@ function renderHUD(d) {
     : 'linear-gradient(90deg, var(--amber), var(--red))';
   document.getElementById('mAmpsSub').textContent = `${pwr.isCharging ? '+' : ''}${d.kw} kW flow`;
 
-  // Render customizable slots & tiles
   renderWidgetInto('slotA', layout.slotA, d);
   renderWidgetInto('slotB', layout.slotB, d);
   renderTileInto('tile1', layout.tile1, d);
@@ -1592,9 +1641,9 @@ function renderHUD(d) {
   document.getElementById('tPack').textContent = d.avgF + '°F';
   document.getElementById('tOut').textContent = canPower.outTempF !== null ? `${canPower.outTempF}°F` : '--°F';
   document.getElementById('tCab').textContent = canPower.cabinTempF !== null ? `${canPower.cabinTempF}°F` : '--°F';
-  document.getElementById('tDashMi').textContent = canPower.dashMiles !== null ? `${canPower.dashMiles} mi` : `${d.milesWinter} mi`;
+  document.getElementById('tDashMi').textContent = `${d.milesEco} mi`;
 
-  // 96-Cell Array (Accurate degradation wording)
+  // 96-Cell Array
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
   document.getElementById('hz').textContent = `${d.hz} Hz · ${recoveries} auto-heals`;
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
