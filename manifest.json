@@ -1,9 +1,9 @@
 {
   "name": "LeafPulse OBD",
   "short_name": "LeafPulse",
-  "id": "/Leaf-Pulse-OBD/",
-  "start_url": "/Leaf-Pulse-OBD/",
-  "scope": "/Leaf-Pulse-OBD/",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",
@@ -11,8 +11,9 @@
   "icons": [
     {
       "src": "icon.jpg",
-      "sizes": "192x192 512x512 1024x1024",
-      "purpose": "any maskable"
+      "sizes": "512x512",
+      "type": "image/jpg",
+      "purpose": "any"
     }
   ]
 }
