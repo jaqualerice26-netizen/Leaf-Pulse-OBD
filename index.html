@@ -137,5 +137,575 @@
   .footer { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 10px; }
   .ble-note {
     margin-top: 12px; font-size: 11.5px; color: var(--muted); text-align: center;
-    background: rgba(255,2
-                     
+    background: rgba(255,255,255,0.04); border-radius: 12px; padding: 8px 10px;
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand"><div class="dot" id="dot"></div> LeafPulse <span id="st" style="font-size:12px;color:var(--muted);font-weight:500;">Ready</span></div>
+    <div class="hdr-actions">
+      <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Connect BLE</button>
+      <button class="pill-btn" id="resetBtn" onclick="resetLink()" style="display:none;">Reset</button>
+    </div>
+  </div>
+
+  <div class="seg-wrap">
+    <button class="seg-btn active" id="btn-live" onclick="setSource('live')">Live BLE</button>
+    <button class="seg-btn" id="btn-drive" onclick="setSource('drive')">Demo Drive</button>
+    <button class="seg-btn" id="btn-charge" onclick="setSource('charge')">Demo Charge</button>
+  </div>
+
+  <div class="hero" onclick="haptic(12)">
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 132 132">
+        <circle class="bg" cx="66" cy="66" r="56"></circle>
+        <circle class="fg" id="ringFg" cx="66" cy="66" r="56"></circle>
+      </svg>
+      <div class="ring-center">
+        <div class="soc-num" id="soc">--%</div>
+        <div class="soc-sub" id="ringSub">True Charge</div>
+      </div>
+    </div>
+    <div class="hero-info">
+      <div class="miles-big" id="heroBig">-- <span>mi</span></div>
+      <div class="tag-pill" id="heroTag">Winter: -- mi</div>
+      <div class="kwh-line" id="kwh">-- kWh left · -- V</div>
+    </div>
+  </div>
+
+  <div class="charge-card" id="chargeCard" onclick="haptic(12)">
+    <div class="chg-grid">
+      <div class="chg-stat"><div class="lbl">True To 80%</div><div class="val" id="t80">--m</div></div>
+      <div class="chg-stat"><div class="lbl">True To 100%</div><div class="val" id="t100">--m</div></div>
+      <div class="chg-stat"><div class="lbl">Car Dash Guess</div><div class="val" id="tdash" style="color:#ff9f0a;">--m</div></div>
+    </div>
+    <div class="chg-why" id="chgWhy">Analyzing charging thermal &amp; taper limits...</div>
+  </div>
+
+  <div class="insight" onclick="haptic(10)">
+    <div class="grade-badge" id="grade">--</div>
+    <div class="insight-text" id="summary">Tap Connect BLE with your Leaf turned ON (close LeafSpy first).</div>
+  </div>
+
+  <div class="metrics">
+    <div class="m-card" onclick="haptic(10)"><div class="m-lbl">Battery Health</div><div class="m-val" id="soh">--%</div></div>
+    <div class="m-card" onclick="haptic(10)"><div class="m-lbl">Cell Balance</div><div class="m-val" id="delta">-- mV</div></div>
+    <div class="m-card" onclick="haptic(10)"><div class="m-lbl">Pack Temp</div><div class="m-val" id="temp">--°F</div></div>
+  </div>
+
+  <div class="pack-card">
+    <div class="pack-hdr">
+      <div class="pack-title">96-Cell Health Array <span style="color:var(--muted);font-weight:400;font-size:12px;">(Slide finger)</span></div>
+      <div class="scrub-pill" id="scrubInfo">Avg -- mV</div>
+    </div>
+    <div class="bars" id="bars"></div>
+    <div class="footer">
+      <span id="minmax">Low: -- mV · High: -- mV</span>
+      <span id="hz">0.0 Hz · 0 auto-heals</span>
+    </div>
+  </div>
+
+  <div class="ble-note" id="bleLog">Direct Web Bluetooth · Supports LELink, Veepeak BLE, Vgate iCar Pro &amp; OBDLink CX</div>
+
+<script>
+const CIRC = 2 * Math.PI * 56;
+const LBC_REQ_ID = '79B';
+const LBC_RESP_ID = '7BB';
+
+// All common BLE OBD-II GATT service UUIDs (LELink FFE0, Veepeak/OBDLink FFF0, Vgate 18F0, UARTs)
+const OBD_BLE_SERVICES = [
+  0xffe0,
+  0xfff0,
+  0x18f0,
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '0000fff0-0000-1000-8000-00805f9b34fb',
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f',
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+];
+
+const barsEl = document.getElementById('bars');
+for (let i = 0; i < 96; i++) {
+  const b = document.createElement('div');
+  b.className = 'bar';
+  b.id = 'b' + i;
+  barsEl.appendChild(b);
+}
+
+let activeSource = 'live'; // 'live' | 'drive' | 'charge'
+let latestCells = [];
+let lastScrubIdx = -1;
+let lastWarnTime = 0;
+let demoTimer = null;
+let demoTick = 0;
+
+// BLE Connection State
+let bleDevice = null;
+let bleServer = null;
+let txChar = null;
+let rxChar = null;
+let rxBuffer = '';
+let pendingResolve = null;
+let pendingTimer = null;
+let pollingActive = false;
+let forceResetFlag = false;
+let recoveries = 0;
+let cachedTemps = [];
+const textDecoder = new TextDecoder('ascii');
+const textEncoder = new TextEncoder();
+
+function haptic(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch (e) {} } }
+function logNote(msg) { document.getElementById('bleLog').textContent = msg; }
+function fmtMins(m) {
+  if (m <= 0) return 'Done';
+  const h = Math.floor(m / 60), r = m % 60;
+  return h > 0 ? `${h}h ${r}m` : `${r}m`;
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function handleScrub(clientX) {
+  if (!latestCells.length) return;
+  const rect = barsEl.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
+  const idx = Math.floor(ratio * 96);
+  if (idx !== lastScrubIdx) {
+    if (lastScrubIdx >= 0) document.getElementById('b' + lastScrubIdx).classList.remove('active');
+    document.getElementById('b' + idx).classList.add('active');
+    lastScrubIdx = idx;
+    haptic(8);
+    document.getElementById('scrubInfo').textContent = `Cell #${idx + 1}: ${latestCells[idx]} mV`;
+  }
+}
+barsEl.addEventListener('touchstart', (e) => handleScrub(e.touches[0].clientX), { passive: true });
+barsEl.addEventListener('touchmove', (e) => handleScrub(e.touches[0].clientX), { passive: true });
+barsEl.addEventListener('touchend', () => {
+  if (lastScrubIdx >= 0) document.getElementById('b' + lastScrubIdx).classList.remove('active');
+  lastScrubIdx = -1;
+});
+barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
+
+// --- Mode Switcher ---
+function setSource(src) {
+  haptic(18);
+  activeSource = src;
+  ['live', 'drive', 'charge'].forEach(s => {
+    document.getElementById('btn-' + s).classList.toggle('active', s === src);
+  });
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+
+  if (src === 'drive' || src === 'charge') {
+    runDemoLoop(src);
+  } else {
+    if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+      if (!pollingActive) startPollingLoop();
+    } else {
+      document.getElementById('st').textContent = 'Tap Connect BLE';
+      document.getElementById('summary').textContent = 'Tap Connect BLE above with your 2012 Leaf turned ON.';
+    }
+  }
+}
+
+// --- BLE Transport ---
+function onBleNotify(event) {
+  const chunk = textDecoder.decode(event.target.value);
+  rxBuffer += chunk;
+  if (rxBuffer.includes('>') && pendingResolve) {
+    const out = rxBuffer.replace(/>/g, '').trim();
+    rxBuffer = '';
+    clearTimeout(pendingTimer);
+    const res = pendingResolve;
+    pendingResolve = null;
+    res(out);
+  }
+}
+
+async function sendCmd(cmd, timeoutMs = 2500) {
+  if (!txChar || !bleDevice || !bleDevice.gatt.connected) throw new Error('Not connected');
+  rxBuffer = '';
+  // Register listener promise BEFORE writing (BLE replies can arrive before write resolves)
+  const waitReply = new Promise((resolve, reject) => {
+    pendingResolve = resolve;
+    pendingTimer = setTimeout(() => {
+      pendingResolve = null;
+      reject(new Error(`Timeout on ${cmd}`));
+    }, timeoutMs);
+  });
+
+  const payload = textEncoder.encode(cmd + '\r');
+  for (let i = 0; i < payload.length; i += 20) {
+    const slice = payload.slice(i, i + 20);
+    if (txChar.properties.writeWithoutResponse) {
+      await txChar.writeValueWithoutResponse(slice);
+    } else {
+      await txChar.writeValue(slice);
+    }
+  }
+  return waitReply;
+}
+
+async function initCan() {
+  const cmds = [
+    'AT PC',
+    'AT WS',
+    'AT E0',
+    'AT L0',
+    'AT S0',
+    'AT H1',
+    'AT SP 6',
+    `AT SH ${LBC_REQ_ID}`,
+    `AT CRA ${LBC_RESP_ID}`,
+    'AT CFC1',
+    `AT FC SH ${LBC_REQ_ID}`,
+    'AT FC SD 30 00 00',
+    'AT FC SM 1',
+    'AT ST 19'
+  ];
+  for (const c of cmds) {
+    await sendCmd(c, 2500);
+    await sleep(35);
+  }
+}
+
+async function queryLbc(pid) {
+  try {
+    const resp = await sendCmd(pid, 2200);
+    if (!resp || /NO DATA|ERROR|BUFFER FULL|\?/.test(resp)) throw new Error(resp || 'Empty');
+    return resp.split(/[\r\n]+/);
+  } catch (err) {
+    try { await sendCmd('AT PC', 800); } catch (e) {}
+    return [];
+  }
+}
+
+async function handleConnectBtn() {
+  haptic(25);
+  if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+    pollingActive = false;
+    bleDevice.gatt.disconnect();
+    updateConnButtons(false);
+    logNote('Disconnected from BLE dongle.');
+    return;
+  }
+  if (!navigator.bluetooth) {
+    logNote('Web Bluetooth requires Chrome on Android over HTTPS (GitHub Pages).');
+    document.getElementById('summary').textContent = 'Open this page in Chrome on Android to use Bluetooth.';
+    return;
+  }
+  try {
+    setSource('live');
+    document.getElementById('st').textContent = 'Scanning...';
+    logNote('Pick your LELink / BLE OBD-II adapter in the popup...');
+    bleDevice = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: OBD_BLE_SERVICES
+    });
+    bleDevice.addEventListener('gattserverdisconnected', () => {
+      pollingActive = false;
+      updateConnButtons(false);
+      if (activeSource === 'live') {
+        document.getElementById('st').textContent = 'Disconnected';
+        logNote('BLE link dropped. Tap Connect BLE to reconnect.');
+      }
+    });
+
+    document.getElementById('st').textContent = 'Linking...';
+    bleServer = await bleDevice.gatt.connect();
+    const services = await bleServer.getPrimaryServices();
+
+    txChar = null;
+    rxChar = null;
+    for (const svc of services) {
+      const chars = await svc.getCharacteristics();
+      let candRx = null, candTx = null;
+      for (const ch of chars) {
+        if (ch.properties.notify || ch.properties.indicate) candRx = ch;
+        if (ch.properties.write || ch.properties.writeWithoutResponse) candTx = ch;
+      }
+      if (candRx && candTx) {
+        rxChar = candRx;
+        txChar = candTx;
+        logNote(`Connected to ${bleDevice.name || 'BLE OBD'} (${svc.uuid.slice(4, 8).toUpperCase()})`);
+        break;
+      }
+    }
+    if (!rxChar || !txChar) throw new Error('No OBD UART service found on this BLE device.');
+
+    await rxChar.startNotifications();
+    rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
+    updateConnButtons(true);
+
+    document.getElementById('st').textContent = 'Init CAN...';
+    await initCan();
+    startPollingLoop();
+  } catch (err) {
+    document.getElementById('st').textContent = 'Ready';
+    logNote(`BLE: ${err.message}`);
+    updateConnButtons(false);
+  }
+}
+
+function updateConnButtons(connected) {
+  const cBtn = document.getElementById('connectBtn');
+  const rBtn = document.getElementById('resetBtn');
+  cBtn.textContent = connected ? 'Disconnect' : 'Connect BLE';
+  cBtn.classList.toggle('primary', !connected);
+  rBtn.style.display = connected ? 'inline-block' : 'none';
+}
+
+function resetLink() {
+  haptic([35, 40, 65]);
+  forceResetFlag = true;
+  logNote('Flushing ELM327 buffer (AT PC / AT WS)...');
+}
+
+// --- ISO-TP & Leaf ZE0 Decoders ---
+function parseIsotp(lines) {
+  const out = [];
+  for (let raw of lines) {
+    const line = raw.trim().toUpperCase().replace(/\s+/g, '');
+    if (!line.startsWith(LBC_RESP_ID) || line.length < 5) continue;
+    const hex = line.slice(3);
+    const pci = parseInt(hex[0], 16);
+    if (Number.isNaN(pci)) continue;
+    let start = -1;
+    if (pci === 0 || pci === 2) start = 2;
+    else if (pci === 1) start = 4;
+    if (start < 0) continue;
+    for (let i = start; i + 1 < hex.length; i += 2) {
+      const b = parseInt(hex.slice(i, i + 2), 16);
+      if (!Number.isNaN(b)) out.push(b);
+    }
+  }
+  return out;
+}
+
+function decodeGroup01(p) {
+  if (p.length < 38 || p[0] !== 0x61 || p[1] !== 0x01) return null;
+  const d = p.slice(2);
+  const rawI = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3];
+  const amps = Math.round((rawI / 1024.0) * 10) / 10;
+  const volts = Math.round((((d[20] << 8) | d[21]) * 0.5) * 10) / 10;
+  const hx = Math.round((((d[26] << 8) | d[27]) * 0.025) * 10) / 10;
+  const soc = Math.round((((d[30] << 16) | (d[31] << 8) | d[32]) / 10000.0) * 10) / 10;
+  const ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
+  const soh = Math.round(((ah / 66.25) * 100.0) * 10) / 10;
+  const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
+  return { volts, amps, kw, soc, soh, hx, ah };
+}
+
+function decodeCells(p) {
+  if (p.length < 194 || p[0] !== 0x61 || p[1] !== 0x02) return [];
+  const cells = [];
+  for (let i = 2; i < 194; i += 2) {
+    cells.push((p[i] << 8) | p[i + 1]);
+  }
+  return cells;
+}
+
+function decodeTemps(p) {
+  if (p.length < 14 || p[0] !== 0x61 || p[1] !== 0x04) return [];
+  const d = p.slice(2);
+  const res = [];
+  for (const idx of [2, 5, 8, 11]) {
+    if (idx < d.length) res.push(d[idx] > 127 ? d[idx] - 256 : d[idx]);
+  }
+  return res;
+}
+
+// --- Multi-Variable Charging & Health Model ---
+function buildSnapshot(stats, cells, tempsC, statusLabel, hzVal) {
+  let vMin = 9999, vMax = 0, sum = 0, weakIdx = 1;
+  for (let i = 0; i < cells.length; i++) {
+    const v = cells[i];
+    sum += v;
+    if (v < vMin) { vMin = v; weakIdx = i + 1; }
+    if (v > vMax) vMax = v;
+  }
+  const vAvg = Math.round(sum / cells.length);
+  const delta = vMax - vMin;
+  const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : 18.0;
+  const avgF = Math.round((avgC * 9 / 5) + 32);
+
+  const usableKwh = Math.round(21.3 * (stats.soh / 100) * (stats.soc / 100) * 100) / 100;
+  const milesMild = Math.round(usableKwh * 3.8 * 10) / 10;
+  const milesWinter = Math.round(usableKwh * 2.5 * 10) / 10;
+  const isCharging = stats.amps < -0.8;
+
+  const grade = stats.soh >= 80 ? 'Excellent' : (stats.soh >= 65 ? 'Good' : (stats.soh >= 45 ? 'Aged' : 'Degraded'));
+  const balMsg = delta <= 25
+    ? `All 96 cells balanced (${delta} mV spread).`
+    : (delta <= 55
+      ? `Mild dip on Cell #${weakIdx} (${delta} mV) — normal under load.`
+      : `Watch Cell #${weakIdx}: ${delta} mV sag detected.`);
+
+  let chg = {
+    charge_type: 'Driving / Ready', min_to_80: 0, min_to_100: 0, dash_min_to_100: 0,
+    charge_bottleneck: 'Plug in charger to see live kW acceptance & true finish time.'
+  };
+
+  if (isCharging) {
+    const fullKwh = 21.3 * (stats.soh / 100);
+    const kwhTo80 = Math.max(0, fullKwh * (Math.max(0, 80 - stats.soc) / 100));
+    const kwh80To100 = Math.max(0, fullKwh * (Math.max(0, 100 - Math.max(stats.soc, 80)) / 100));
+    const liveKw = Math.max(stats.kw, 0.4);
+    const cType = liveKw >= 10 ? 'DC Fast (CHAdeMO)' : (liveKw >= 2.2 ? 'Level 2 (240V)' : 'Level 1 (120V)');
+
+    let tf = 1.0, reason = `Ideal Pack Temp (${avgF}°F): Accepting full available charger current.`;
+    if (avgC < 0) { tf = 0.52; reason = `Freezing Pack (${avgF}°F): BMS heavily throttling charge current to prevent lithium plating.`; }
+    else if (avgC < 10) { tf = 0.72; reason = `Cold Pack (${avgF}°F): High internal resistance slowing intake until battery warms.`; }
+    else if (avgC > 42) { tf = 0.58; reason = `Hot Pack (${avgF}°F): Thermal protection tapering charge speed.`; }
+    else if (avgC > 35) { tf = 0.80; reason = `Warm Pack (${avgF}°F): Mild thermal taper active.`; }
+
+    const hxFactor = Math.max(0.68, Math.min(1.0, 0.65 + (Math.max(stats.hx, 15) / 100) * 0.45));
+    const effBulkKw = Math.max(0.5, liveKw * tf * hxFactor);
+    const min80 = Math.round((kwhTo80 / effBulkKw) * 60);
+    const cvKw = liveKw > 2.2 ? Math.min(effBulkKw * 0.52, 1.45) : effBulkKw * 0.72;
+    const balPen = Math.round(Math.max(0, (delta - 20) * 0.45));
+    const min100 = min80 + Math.round((kwh80To100 / Math.max(0.3, cvKw)) * 60) + balPen;
+    const dash100 = Math.round(((kwhTo80 + kwh80To100) / Math.max(0.6, liveKw)) * 60);
+
+    if (stats.soc >= 80) reason = `Top-End Taper (${Math.round(stats.soc)}% SOC): Slowing down to balance Cell #${weakIdx} (${delta} mV spread).`;
+    else if (delta > 45) reason += ` Cell #${weakIdx} lagging (${delta} mV) will extend top-off balancing.`;
+
+    chg = { charge_type: cType, min_to_80: min80, min_to_100: min100, dash_min_to_100: dash100, charge_bottleneck: reason };
+  }
+
+  return {
+    status: statusLabel, mode: isCharging ? 'CHARGE' : 'DRIVE', hz: hzVal, ...stats,
+    usable_kwh: usableKwh, true_miles_mild: milesMild, true_miles_winter: milesWinter,
+    health_grade: grade, health_summary: balMsg, avg_temp_f: avgF,
+    cells_mv: cells, v_min: vMin, v_max: vMax, v_avg: vAvg, delta_mv: delta,
+    weakest_cell: weakIdx, recoveries, ...chg
+  };
+}
+
+// --- Live BLE Polling Loop ---
+async function startPollingLoop() {
+  if (pollingActive) return;
+  pollingActive = true;
+  let tempTick = 0;
+
+  while (pollingActive && activeSource === 'live' && bleDevice && bleDevice.gatt.connected) {
+    const t0 = performance.now();
+    try {
+      if (forceResetFlag) {
+        forceResetFlag = false;
+        recoveries++;
+        await initCan();
+      }
+      const l01 = await queryLbc('2101');
+      const l02 = await queryLbc('2102');
+      if (tempTick % 8 === 0) {
+        const l04 = await queryLbc('2104');
+        const tr = decodeTemps(parseIsotp(l04));
+        if (tr.length) cachedTemps = tr;
+      }
+      tempTick++;
+
+      const stats = decodeGroup01(parseIsotp(l01));
+      const cells = decodeCells(parseIsotp(l02));
+
+      if (stats && cells.length === 96) {
+        const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
+        renderHUD(buildSnapshot(stats, cells, cachedTemps, 'CONNECTED', hzVal));
+      } else {
+        recoveries++;
+        document.getElementById('st').textContent = 'RECOVERING';
+        document.getElementById('hz').textContent = `0.0 Hz · ${recoveries} auto-heals`;
+      }
+    } catch (err) {
+      recoveries++;
+      document.getElementById('st').textContent = 'RECOVERING';
+    }
+    const elapsed = performance.now() - t0;
+    if (elapsed < 450) await sleep(450 - elapsed);
+  }
+  pollingActive = false;
+}
+
+// --- Demo Simulator ---
+function runDemoLoop(mode) {
+  const tickFn = () => {
+    demoTick++;
+    const chg = mode === 'charge';
+    const amps = chg ? -8.4 : Math.round(28.0 * Math.max(0.1, Math.sin(demoTick * 0.2)) * 10) / 10;
+    const base = chg ? (3865 + (demoTick % 40)) : (3820 - Math.round(amps * 0.6));
+    const cells = [];
+    for (let i = 0; i < 96; i++) cells.push(base + Math.floor(Math.random() * 7) - 3);
+    cells[13] -= chg ? 26 : Math.round(15 + amps * 0.8);
+    cells[62] -= 15;
+    const volts = Math.round((cells.reduce((a, b) => a + b, 0) / 1000) * 10) / 10;
+    const kw = Math.round(((volts * Math.abs(amps)) / 1000) * 100) / 100;
+    const stats = {
+      volts, amps, kw,
+      soc: chg ? Math.round((54 + (demoTick * 0.08) % 32) * 10) / 10 : 58.4,
+      soh: 40.2, hx: 34.8, ah: 26.63
+    };
+    const temps = chg ? [4, 3, 4, 3] : [15, 16, 15, 14];
+    renderHUD(buildSnapshot(stats, cells, temps, chg ? 'DEMO CHARGE' : 'DEMO DRIVE', 2.5));
+  };
+  tickFn();
+  demoTimer = setInterval(tickFn, 400);
+}
+
+// --- UI Renderer ---
+function renderHUD(d) {
+  const isChg = d.mode === 'CHARGE';
+  document.body.classList.toggle('charging', isChg);
+  document.getElementById('chargeCard').classList.toggle('visible', isChg);
+
+  document.getElementById('st').textContent = d.status;
+  document.getElementById('soc').textContent = Math.round(d.soc) + '%';
+  document.getElementById('ringSub').textContent = isChg ? 'Charging' : 'True Charge';
+
+  if (isChg) {
+    document.getElementById('heroBig').innerHTML = `+${d.kw} <span>kW</span>`;
+    document.getElementById('heroTag').textContent = `${d.charge_type} · ${Math.abs(d.amps)}A`;
+    document.getElementById('t80').textContent = fmtMins(d.min_to_80);
+    document.getElementById('t100').textContent = fmtMins(d.min_to_100);
+    document.getElementById('tdash').textContent = fmtMins(d.dash_min_to_100);
+    document.getElementById('chgWhy').textContent = d.charge_bottleneck;
+  } else {
+    document.getElementById('heroBig').innerHTML = `${d.true_miles_mild} <span>mi</span>`;
+    document.getElementById('heroTag').textContent = `Winter: ${d.true_miles_winter} mi`;
+  }
+
+  document.getElementById('kwh').textContent = `${d.usable_kwh} kWh · ${d.volts} V`;
+  document.getElementById('grade').textContent = d.health_grade;
+  document.getElementById('summary').textContent = d.health_summary;
+  document.getElementById('soh').textContent = d.soh + '%';
+  document.getElementById('delta').textContent = d.delta_mv + ' mV';
+  document.getElementById('temp').textContent = d.avg_temp_f + '°F';
+
+  const ring = document.getElementById('ringFg');
+  ring.style.strokeDashoffset = CIRC * (1 - Math.max(0, Math.min(100, d.soc)) / 100);
+  const color = isChg ? '#0a84ff' : (d.soc > 35 ? '#30d158' : (d.soc > 18 ? '#ff9f0a' : '#ff453a'));
+  ring.style.stroke = color;
+  document.getElementById('dot').style.background = color;
+
+  if (d.delta_mv > 55 && Date.now() - lastWarnTime > 8000) {
+    haptic([45, 70, 45]);
+    lastWarnTime = Date.now();
+  }
+
+  document.getElementById('minmax').textContent = `Low: ${d.v_min} mV (#${d.weakest_cell}) · High: ${d.v_max} mV`;
+  document.getElementById('hz').textContent = `${d.hz} Hz · ${d.recoveries} auto-heals`;
+
+  if (d.cells_mv && d.cells_mv.length === 96) {
+    latestCells = d.cells_mv;
+    if (lastScrubIdx < 0) document.getElementById('scrubInfo').textContent = `Avg ${d.v_avg} mV`;
+    const floor = Math.min(d.v_min - 18, 3550);
+    const span = Math.max((d.v_max + 15) - floor, 100);
+    for (let i = 0; i < 96; i++) {
+      const mv = d.cells_mv[i];
+      const bar = document.getElementById('b' + i);
+      bar.style.height = Math.max(6, Math.min(100, ((mv - floor) / span) * 100)) + '%';
+      bar.classList.toggle('weak', mv <= d.v_min + 12 && d.delta_mv > 25);
+    }
+  }
+}
+</script>
+</body>
+</html>
