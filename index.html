@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5.2</title>
+<title>LeafPulse v5.3</title>
 <style>
   :root {
     --bg: #030508;
@@ -327,9 +327,9 @@
     </div>
   </div>
 
-  <!-- Row 2: Adjustable mi/kWh + AUTO Trip Average Recorder -->
+  <!-- Row 2: Model-Calibrated ECO / Drive + Custom +/- + AUTO Trip Recorder -->
   <div class="quick-bar">
-    <div class="seg-pill" title="Efficiency calibration">
+    <div class="seg-pill" title="Model-calibrated efficiency">
       <button class="seg-opt eco active" id="eff-eco" onclick="setEffMode('eco')">ECO 3.5</button>
       <button class="seg-opt" id="eff-drv" onclick="setEffMode('drv')">Drive 3.1</button>
       <button class="seg-opt" id="eff-auto" onclick="setEffMode('auto')">AUTO</button>
@@ -356,8 +356,8 @@
       </div>
       <div class="hero-info">
         <div class="miles-big" id="heroSideBig">-- <span>mi</span></div>
-        <div class="tag-pill" id="heroTag">3.50 mi/kWh · Trip: 0.0 mi</div>
-        <div class="hero-note" id="heroOpinion">Tap the ring or %/Miles pill to switch views. Set AUTO to record trip distance &amp; average mi/kWh.</div>
+        <div class="tag-pill" id="heroTag">3.50 mi/kWh · 2011-12 ZE0</div>
+        <div class="hero-note" id="heroOpinion">Low-end real-world ECO &amp; Drive baselines calibrated per Leaf model. Tap AUTO to learn your live trip average.</div>
       </div>
     </div>
 
@@ -390,7 +390,7 @@
       <div class="chg-grid">
         <div class="chg-stat"><div class="lbl">Est. To 80%</div><div class="val" id="t80">--m</div></div>
         <div class="chg-stat"><div class="lbl">Est. To 100%</div><div class="val" id="t100">--m</div></div>
-        <div class="chg-stat"><div class="lbl">3.6kW Curve</div><div class="val" id="tdash" style="color:var(--amber);">--m</div></div>
+        <div class="chg-stat"><div class="lbl" id="chgRateLbl">3.6kW Curve</div><div class="val" id="tdash" style="color:var(--amber);">--m</div></div>
       </div>
       <div class="verdict-line" id="chgVerdict">Calculating realistic charge time &amp; pack limits...</div>
     </div>
@@ -539,11 +539,11 @@
       </div>
       <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
         <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
-        <option value="ze0_24">2011–2012 ZE0 · 24 kWh (65.6 Ah)</option>
-        <option value="aze0_24">2013–2017 AZE0 · 24 kWh (65.6 Ah)</option>
-        <option value="aze0_30">2016–2017 AZE0 · 30 kWh (79.5 Ah)</option>
-        <option value="ze1_40">2018+ ZE1 · 40 kWh (115.4 Ah)</option>
-        <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (176.0 Ah)</option>
+        <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
+        <option value="aze0_24">2013–2017 AZE0 · 24 kWh (ECO 3.7 / Drive 3.3)</option>
+        <option value="aze0_30">2016–2017 AZE0 · 30 kWh (ECO 3.6 / Drive 3.2)</option>
+        <option value="ze1_40">2018–2025 ZE1 · 40 kWh (ECO 3.7 / Drive 3.3)</option>
+        <option value="ze1_62">2019–2025 ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
       </select>
       <div class="btn-row">
         <button class="pill-btn" onclick="forgetSavedDevice()">Forget Saved Dongle</button>
@@ -552,7 +552,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.2 · Auto-Unfreeze · BLE Auto-Connect · Trip Recorder</div>
+  <div class="ble-note" id="bleLog">LeafPulse v5.3 · Model-Calibrated ECO &amp; Drive Baselines (2011–2025)</div>
 
   <div class="modal-backdrop" id="widgetModal" onclick="closeWidgetModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
@@ -576,12 +576,13 @@ const CIRC = 2 * Math.PI * 54;
 const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
 
+// Model-specific low-end real-world ECO & Drive mi/kWh, Turtle buffer, and onboard AC charger kW
 const PACK_SPECS = {
-  ze0_24:  { label: '2011-12 ZE0 24 kWh',  ahMax: 65.6,  kwhUsable: 21.3, ze1: false },
-  aze0_24: { label: '2013-17 AZE0 24 kWh', ahMax: 65.6,  kwhUsable: 21.3, ze1: false },
-  aze0_30: { label: '2016-17 AZE0 30 kWh', ahMax: 79.5,  kwhUsable: 28.0, ze1: false },
-  ze1_40:  { label: '2018+ ZE1 40 kWh',    ahMax: 115.4, kwhUsable: 38.0, ze1: true  },
-  ze1_62:  { label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, ze1: true }
+  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false },
+  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false },
+  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 79.5,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false },
+  ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true  },
+  ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true  }
 };
 
 const LEAF_DTC_MAP = {
@@ -607,7 +608,7 @@ const WIDGET_CATALOG = {
   power_split:   { title: 'POWER SPLIT',   label: 'Live Amp Breakdown' },
   pack_outlook:  { title: 'PACK OUTLOOK',  label: 'Degradation & Realistic Verdict' },
   cell_summary:  { title: 'CELL BALANCE',  label: '96-Cell Spread & Balance Status' },
-  charge_timers: { title: 'CHARGE TIMERS', label: '80% / 100% & 3.6 kW Charger Curve' }
+  charge_timers: { title: 'CHARGE TIMERS', label: '80% / 100% & Onboard Charger Curve' }
 };
 
 const TILE_CATALOG = {
@@ -622,12 +623,12 @@ const TILE_CATALOG = {
 const DEFAULT_LAYOUT = { slotA: 'power_split', slotB: 'pack_outlook', tile1: 'soh', tile2: 'spread', tile3: 'v12' };
 let layout = Object.assign({}, DEFAULT_LAYOUT, JSON.parse(localStorage.getItem('lp_v5_layout') || '{}'));
 let heroUnit = localStorage.getItem('lp_hero_unit') || 'pct';
-let bleMode = localStorage.getItem('lp_ble_mode') || 'auto'; // 'auto' | 'manual'
-let effMode = localStorage.getItem('lp_eff_mode') || 'eco';  // 'eco' | 'drv' | 'auto'
+let bleMode = localStorage.getItem('lp_ble_mode') || 'auto';
+let effMode = localStorage.getItem('lp_eff_mode') || 'eco';
 let customEff = parseFloat(localStorage.getItem('lp_custom_eff') || '3.5');
 let learnedEff = parseFloat(localStorage.getItem('lp_learned_eff') || '3.5');
+let detectedSpec = PACK_SPECS.ze0_24;
 
-// Trip recorder state (persisted so manual refreshes keep trip progress)
 let tripData = Object.assign(
   { miles: 0, netKwhUsed: 0, lastTickMs: null, lastSpeedKph: 0 },
   JSON.parse(localStorage.getItem('lp_trip_v52') || '{}')
@@ -635,14 +636,21 @@ let tripData = Object.assign(
 
 let activeModalSlot = null;
 
+function getCurrentModelSpec() {
+  if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) return PACK_SPECS[selectedProfile];
+  return detectedSpec || PACK_SPECS.ze0_24;
+}
+
 function getActiveEff() {
-  if (effMode === 'eco') return 3.5;
-  if (effMode === 'drv') return 3.1;
-  if (effMode === 'auto') return tripData.miles >= 0.4 && tripData.netKwhUsed > 0.02 ? learnedEff : learnedEff;
+  const spec = getCurrentModelSpec();
+  if (effMode === 'eco') return spec.ecoEff;
+  if (effMode === 'drv') return spec.drvEff;
+  if (effMode === 'auto') return tripData.miles >= 0.15 && tripData.netKwhUsed > 0.01 ? learnedEff : spec.ecoEff;
   return customEff;
 }
 
 function syncControls() {
+  const spec = getCurrentModelSpec();
   document.getElementById('unit-pct').classList.toggle('active', heroUnit === 'pct');
   document.getElementById('unit-mi').classList.toggle('active', heroUnit === 'mi');
 
@@ -652,8 +660,12 @@ function syncControls() {
     ? 'Disconnect'
     : (bleMode === 'auto' ? 'Auto Connect' : 'Pick Dongle');
 
-  document.getElementById('eff-eco').classList.toggle('active', effMode === 'eco');
-  document.getElementById('eff-drv').classList.toggle('active', effMode === 'drv');
+  const ecoBtn = document.getElementById('eff-eco');
+  const drvBtn = document.getElementById('eff-drv');
+  ecoBtn.textContent = `ECO ${spec.ecoEff.toFixed(1)}`;
+  drvBtn.textContent = `Drive ${spec.drvEff.toFixed(1)}`;
+  ecoBtn.classList.toggle('active', effMode === 'eco');
+  drvBtn.classList.toggle('active', effMode === 'drv');
   document.getElementById('eff-auto').classList.toggle('active', effMode === 'auto');
   document.getElementById('effReadout').textContent = getActiveEff().toFixed(2);
 
@@ -677,10 +689,11 @@ function setBleMode(m) {
 
 function setEffMode(m) {
   haptic(14);
+  const spec = getCurrentModelSpec();
   effMode = m;
   localStorage.setItem('lp_eff_mode', m);
-  if (m === 'eco') customEff = 3.5;
-  if (m === 'drv') customEff = 3.1;
+  if (m === 'eco') customEff = spec.ecoEff;
+  if (m === 'drv') customEff = spec.drvEff;
   syncControls();
   if (latestSnap) renderHUD(latestSnap);
 }
@@ -865,11 +878,8 @@ async function unfreezeAndResume() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    unfreezeAndResume();
-  } else {
-    releaseWakeLock();
-  }
+  if (document.visibilityState === 'visible') unfreezeAndResume();
+  else releaseWakeLock();
 });
 window.addEventListener('pageshow', (ev) => {
   if (ev.persisted) unfreezeAndResume();
@@ -887,7 +897,12 @@ function switchTab(name) {
 function onProfileChange() {
   selectedProfile = document.getElementById('packProfile').value;
   localStorage.setItem('lp_profile', selectedProfile);
+  if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) {
+    detectedSpec = PACK_SPECS[selectedProfile];
+  }
   haptic(12);
+  syncControls();
+  if (latestSnap) renderHUD(latestSnap);
 }
 
 function resetPeaks() { haptic(20); peakAmps = 0; }
@@ -1017,7 +1032,6 @@ async function pollClimateAndAux() {
     const b = parseHexBytes(f54c);
     if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) canPower.outTempF = cToF((b[6] / 2) - 41);
   }
-  // Vehicle speed frame (0x284 on ZE0/AZE0) for AUTO trip distance integration
   const f284 = await sniffCanFrame('284', 200);
   if (f284) {
     const b = parseHexBytes(f284);
@@ -1129,7 +1143,6 @@ async function attachAndStart(device) {
   startPollingLoop();
 }
 
-// Auto-connect defaults to saved previous device; if none saved, opens scanner with OBD services & closest/strongest signal
 async function attemptSmartAutoConnect(interactiveScan) {
   if (!navigator.bluetooth) {
     logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
@@ -1213,9 +1226,7 @@ async function handleConnectBtn() {
 window.addEventListener('load', async () => {
   syncControls();
   renderEmptyWidgets();
-  if (bleMode === 'auto') {
-    await attemptSmartAutoConnect(false);
-  }
+  if (bleMode === 'auto') await attemptSmartAutoConnect(false);
 });
 
 function updateConnButtons(connected) {
@@ -1372,10 +1383,12 @@ function decodeGroup01(p, cells) {
   else if (useZe1) spec = ah > 125 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
   else spec = ah > 68 ? PACK_SPECS.aze0_30 : PACK_SPECS.ze0_24;
 
+  detectedSpec = spec;
+
   const soc = Math.max(0, Math.min(100, Math.round(rawSoc * 10) / 10));
   const soh = Math.max(0, Math.min(100, Math.round(((ah / spec.ahMax) * 100.0) * 10) / 10));
   const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
-  return { volts, amps, kw, soc, soh, hx, ah, packLabel: spec.label, kwhUsable: spec.kwhUsable };
+  return { volts, amps, kw, soc, soh, hx, ah, spec };
 }
 
 function decodeCells(p) {
@@ -1399,7 +1412,6 @@ function updateTripRecorder(stats) {
   const now = Date.now();
   if (tripData.lastTickMs && now > tripData.lastTickMs) {
     const dtSec = Math.min(10, (now - tripData.lastTickMs) / 1000);
-    // Integrate energy flow (+ = discharge kW, - = regen kW) during non-charging movement/drive
     if (stats.amps > -1.5 && canPower.speedKph > 1.5) {
       const mph = canPower.speedKph * 0.621371;
       tripData.miles += (mph / 3600) * dtSec;
@@ -1420,6 +1432,7 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   updateTripRecorder(stats);
   syncControls();
 
+  const { spec } = stats;
   let vMin = 9999, vMax = 0, sum = 0, weakIdx = 1;
   for (let i = 0; i < cells.length; i++) {
     const v = cells[i];
@@ -1434,14 +1447,17 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : 18.0;
   const avgF = cToF(avgC);
 
-  const healthCapKwh = Math.round(stats.kwhUsable * (stats.soh / 100) * 100) / 100;
+  const healthCapKwh = Math.round(spec.kwhUsable * (stats.soh / 100) * 100) / 100;
   const remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
 
   const activeEff = getActiveEff();
-  const reserveKwh = 1.18;
-  const drivableKwh = Math.max(0, remainKwh - reserveKwh);
+  const drivableKwh = Math.max(0, remainKwh - spec.reserveKwh);
+  const fullDrivableKwh = Math.max(0, healthCapKwh - spec.reserveKwh);
+
   const milesSelected = Math.round(drivableKwh * activeEff * 10) / 10;
-  const fullSelectedMiles = Math.round(Math.max(0, healthCapKwh - reserveKwh) * activeEff);
+  const milesEcoModel = Math.round(drivableKwh * spec.ecoEff * 10) / 10;
+  const milesDrvModel = Math.round(drivableKwh * spec.drvEff * 10) / 10;
+  const fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
 
   const totalW = Math.round(stats.volts * stats.amps);
   const safeV = Math.max(stats.volts, 280);
@@ -1483,27 +1499,31 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
     : `${activeEff.toFixed(2)} mi/kWh`;
 
   const practicalOutlook = isCharging
-    ? `At 100% (${healthCapKwh} kWh max), expect ~${fullSelectedMiles} mi at ${effTagText}. Cells are ${isBalanced ? 'balanced' : 'showing spread'}.`
-    : `${stats.soh}% SOH pack (${remainKwh} kWh left). Expect ~${milesSelected} mi at ${effTagText}.`;
+    ? `${spec.label} (${stats.soh}% SOH): At 100% (${healthCapKwh} kWh max), expect ~${fullSelectedMiles} mi at ${effTagText}. Cells are ${isBalanced ? 'balanced' : 'showing spread'}.`
+    : `${spec.label} (${stats.soh}% SOH, ${remainKwh} kWh left): ~${milesEcoModel} mi ECO / ~${milesDrvModel} mi Drive (${milesSelected} mi @ ${activeEff.toFixed(2)}).`;
 
+  const chargerKwLabel = spec.l2NetKw <= 3.5 ? '3.6kW Curve' : '6.6kW Curve';
   let chg = {
-    charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_36_label: '--',
+    charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_label: '--', charger_title: chargerKwLabel,
     verdict: practicalOutlook
   };
   if (isCharging) {
     const kwhNeeded = Math.max(0, healthCapKwh - remainKwh);
     const kwhTo80 = Math.max(0, healthCapKwh * (Math.max(0, 80 - stats.soc) / 100));
-    const cType = stats.kw >= 10 ? 'DC Fast (CHAdeMO)' : (stats.kw >= 2.2 ? 'Level 2 (240V · 3.6kW)' : 'Level 1 (120V)');
-    const netRateKw = stats.kw >= 10 ? Math.min(stats.kw, 44) : (stats.kw >= 2.2 ? 3.3 : 1.15);
+    const cType = stats.kw >= 10
+      ? 'DC Fast (CHAdeMO)'
+      : (stats.kw >= 2.2 ? `Level 2 (240V · ${spec.l2NetKw <= 3.5 ? '3.6kW' : '6.6kW'})` : 'Level 1 (120V)');
+    const netRateKw = stats.kw >= 10 ? Math.min(stats.kw, 44) : (stats.kw >= 2.2 ? spec.l2NetKw : 1.15);
     const min80 = Math.round((kwhTo80 / netRateKw) * 60);
     const taperAdd = stats.soc < 92 ? 12 : Math.round(((100 - stats.soc) / 8) * 12);
     const min100 = Math.round((kwhNeeded / netRateKw) * 60) + taperAdd;
-    const verdict = `3.6 kW charger curve: ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${practicalOutlook}`;
-    chg = { charge_type: cType, min_to_80: min80, min_to_100: min100, curve_36_label: fmtMins(min100), verdict };
+    const verdict = `${chargerKwLabel}: ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${practicalOutlook}`;
+    chg = { charge_type: cType, min_to_80: min80, min_to_100: min100, curve_label: fmtMins(min100), charger_title: chargerKwLabel, verdict };
   }
 
   return {
-    hz: hzVal, ...stats, healthCapKwh, remainKwh, milesSelected, fullSelectedMiles, activeEff,
+    hz: hzVal, ...stats, packLabel: spec.label, kwhUsable: spec.kwhUsable,
+    healthCapKwh, remainKwh, milesSelected, milesEcoModel, milesDrvModel, fullSelectedMiles, activeEff,
     isBalanced, balanceText, practicalOutlook, avgF,
     cells, vMin, vMax, vAvg, spread, weakIdx, pwr, chg
   };
@@ -1580,13 +1600,14 @@ function renderWidgetInto(slotKey, widgetId, d) {
   } else if (widgetId === 'charge_timers') {
     const t80 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_80) : '--';
     const t100 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_100) : '--';
-    const tref = d && d.pwr.isCharging ? d.chg.curve_36_label : '--';
-    const note = d ? d.chg.verdict : 'Connect while plugged in to view 3.6 kW charger completion times.';
+    const tref = d && d.pwr.isCharging ? d.chg.curve_label : '--';
+    const title = d ? d.chg.charger_title : 'Charger Curve';
+    const note = d ? d.chg.verdict : 'Connect while plugged in to view onboard charger completion times.';
     bodyEl.innerHTML = `
       <div class="chg-grid" style="margin-top:6px;">
         <div class="chg-stat"><div class="lbl">Est. 80%</div><div class="val">${t80}</div></div>
         <div class="chg-stat"><div class="lbl">Est. 100%</div><div class="val">${t100}</div></div>
-        <div class="chg-stat"><div class="lbl">3.6kW Curve</div><div class="val" style="color:var(--amber);">${tref}</div></div>
+        <div class="chg-stat"><div class="lbl">${title}</div><div class="val" style="color:var(--amber);">${tref}</div></div>
       </div>
       <div class="verdict-line">${note}</div>`;
   }
@@ -1625,7 +1646,7 @@ function printBuyerReport() {
       <tr><th>Metric</th><th>Value</th><th>Metric</th><th>Value</th></tr>
       <tr><td>Battery Health (SOH)</td><td><b>${d.soh}%</b> (${d.ah} Ah)</td><td>True Charge (SOC)</td><td><b>${d.soc.toFixed(1)}%</b> (${d.remainKwh} kWh)</td></tr>
       <tr><td>Conductance (Hx)</td><td><b>${d.hx}%</b></td><td>HV Pack Voltage</td><td><b>${d.volts} V</b></td></tr>
-      <tr><td>Est. Range (${d.activeEff.toFixed(2)} mi/kWh)</td><td><b>${d.milesSelected} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
+      <tr><td>ECO / Drive Range</td><td><b>${d.milesEcoModel} mi / ${d.milesDrvModel} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
       <tr><td>96-Cell Spread</td><td><b>${d.spread} mV</b> (${d.vMin}–${d.vMax} mV)</td><td>12V Aux Battery</td><td><b>${volt12V ? volt12V.toFixed(1) + ' V' : 'N/A'}</b></td></tr>
     </table>`;
   window.print();
@@ -1636,7 +1657,7 @@ async function shareBuyerReport() {
   if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
   const d = latestSnap;
   const v = getVerdict(d);
-  const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesSelected} mi @ ${d.activeEff.toFixed(2)} mi/kWh\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
+  const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
 }
@@ -1661,7 +1682,7 @@ async function startPollingLoop() {
   pollingActive = true;
   let cycle = 0;
 
-  while (pollingActive && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+  while (pollingActive && bleDevice && bleDevice.gatt.connected) {
     if (pausedForTask) { await sleep(200); continue; }
     const t0 = performance.now();
     try {
@@ -1723,13 +1744,14 @@ function renderHUD(d) {
     document.getElementById('heroSideBig').innerHTML = `${d.milesSelected} <span>mi</span>`;
   }
 
-  document.getElementById('heroTag').textContent = `${d.activeEff.toFixed(2)} mi/kWh · Trip ${tripData.miles.toFixed(1)} mi`;
+  document.getElementById('heroTag').textContent = `${d.activeEff.toFixed(2)} mi/kWh · ${d.packLabel}`;
   document.getElementById('heroOpinion').textContent = d.practicalOutlook;
 
   if (pwr.isCharging) {
     document.getElementById('t80').textContent = fmtMins(chg.min_to_80);
     document.getElementById('t100').textContent = fmtMins(chg.min_to_100);
-    document.getElementById('tdash').textContent = chg.curve_36_label;
+    document.getElementById('chgRateLbl').textContent = chg.charger_title;
+    document.getElementById('tdash').textContent = chg.curve_label;
     document.getElementById('chgVerdict').textContent = chg.verdict;
   }
 
