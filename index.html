@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5.5</title>
+<title>LeafPulse v5.6</title>
 <style>
   :root {
     --bg: #030508;
@@ -553,16 +553,16 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.5 · Auto-Connect Popup on Load · Filtered Scanner</div>
+  <div class="ble-note" id="bleLog">LeafPulse v5.6 · Direct Wake-Connect (Zero-Picker Ready)</div>
 
-  <!-- Immediate Auto-Connect Popup on Load/Refresh -->
+  <!-- Quick-Connect Popup -->
   <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
-      <div class="modal-title" id="acTitle">Auto-Connect Scanner</div>
-      <div class="modal-sub" id="acDesc">Ready to link your saved scanner or scan for the strongest nearby OBD BLE signal.</div>
-      <button class="pill-btn primary" style="width:100%;padding:12px;font-size:13.5px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Saved Scanner</button>
+      <div class="modal-title" id="acTitle">Quick-Connect Scanner</div>
+      <div class="modal-sub" id="acDesc">Tap below to connect directly to your scanner.</div>
+      <button class="pill-btn primary" style="width:100%;padding:12px;font-size:13.5px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Scanner</button>
       <div class="btn-row">
-        <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">Scan Strongest Signal</button>
+        <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">Open Scanner List</button>
         <button class="pill-btn" onclick="closeAutoConnectModal()">Later</button>
       </div>
     </div>
@@ -791,22 +791,73 @@ function fmtMins(m) {
   return h > 0 ? `${h}h ${r}m` : `${r}m`;
 }
 
-// --- Auto-Connect Popup on Load / Refresh ---
-function showAutoConnectModal() {
+// --- Direct Permitted-Device Lookup & Wake-Up (Skips Chrome Picker when Flag Enabled) ---
+async function findPermittedDevice() {
+  if (!navigator.bluetooth || typeof navigator.bluetooth.getDevices !== 'function') return null;
+  try {
+    const permitted = await navigator.bluetooth.getDevices();
+    if (!permitted || !permitted.length) return null;
+    const savedId = localStorage.getItem('lp_last_dev_id');
+    return (savedId && permitted.find(d => d.id === savedId)) || permitted[0];
+  } catch (e) {
+    return null;
+  }
+}
+
+async function wakeAndConnectPermitted(device, timeoutMs = 3500) {
+  if (!device) throw new Error('No permitted device');
+  if (device.gatt && device.gatt.connected) {
+    await attachAndStart(device);
+    return;
+  }
+  if (typeof device.watchAdvertisements === 'function') {
+    document.getElementById('st').textContent = 'Waking BLE...';
+    logNote(`Listening for ${device.name || 'saved scanner'} signal (no picker)...`);
+    const ac = new AbortController();
+    const seen = new Promise((resolve) => {
+      const onAdv = () => {
+        device.removeEventListener('advertisementreceived', onAdv);
+        resolve(true);
+      };
+      device.addEventListener('advertisementreceived', onAdv, { once: true });
+      setTimeout(() => {
+        device.removeEventListener('advertisementreceived', onAdv);
+        resolve(false);
+      }, timeoutMs);
+    });
+    try {
+      await device.watchAdvertisements({ signal: ac.signal });
+      await seen;
+    } catch (e) {
+      // Proceed to direct gatt.connect() even if watchAdvertisements isn't supported
+    } finally {
+      try { ac.abort(); } catch (e) {}
+    }
+  }
+  await attachAndStart(device);
+}
+
+// --- Quick-Connect Popup ---
+async function showAutoConnectModal() {
   if (isBleConnected() || bleMode !== 'auto') return;
-  const savedName = localStorage.getItem('lp_last_dev_name');
+  const permittedDev = await findPermittedDevice();
+  const savedName = (permittedDev && permittedDev.name) || localStorage.getItem('lp_last_dev_name');
   const titleEl = document.getElementById('acTitle');
   const descEl = document.getElementById('acDesc');
   const primBtn = document.getElementById('acPrimaryBtn');
 
-  if (savedName) {
-    titleEl.textContent = `Auto-Connect: ${savedName}`;
-    descEl.textContent = `Previous scanner saved (${savedName}). Tap below to connect right away, or scan for the strongest nearby signal.`;
+  if (permittedDev) {
+    titleEl.textContent = `Direct Connect: ${savedName || 'OBD Scanner'}`;
+    descEl.textContent = `Direct 1-tap link ready—connects straight to ${savedName || 'your scanner'} without opening the scanning menu.`;
+    primBtn.textContent = `Connect ${savedName || 'Scanner'} Directly`;
+  } else if (savedName) {
+    titleEl.textContent = `Quick-Connect: ${savedName}`;
+    descEl.textContent = `Tap below to link ${savedName}. (To skip Chrome's picker permanently on refresh, enable #enable-web-bluetooth-new-permissions-backend in chrome://flags.)`;
     primBtn.textContent = `Connect ${savedName}`;
   } else {
     titleEl.textContent = 'Auto-Connect Nearest Scanner';
-    descEl.textContent = 'No previous scanner saved. Tap below to open the filtered scanner and pick the strongest signal.';
-    primBtn.textContent = 'Open Auto Scanner';
+    descEl.textContent = 'Tap below to find and link your OBD BLE scanner.';
+    primBtn.textContent = 'Find & Connect Scanner';
   }
   document.getElementById('autoConnectModal').classList.add('open');
 }
@@ -819,7 +870,7 @@ function closeAutoConnectModal(e) {
 async function runAutoConnectFromPopup(forcePicker) {
   haptic(20);
   closeAutoConnectModal();
-  await attemptSmartAutoConnect(forcePicker || !localStorage.getItem('lp_last_dev_id'));
+  await attemptSmartAutoConnect(forcePicker);
 }
 
 // --- Long-Press Widget Customization ---
@@ -910,14 +961,14 @@ async function unfreezeAndResume() {
   clearPendingCommand();
   tripData.lastTickMs = Date.now();
   if (!bleDevice) {
-    if (bleMode === 'auto') showAutoConnectModal();
+    if (bleMode === 'auto') await autoConnectOnLoad();
     return;
   }
   acquireWakeLock();
   try {
     if (!isBleConnected()) {
       pollingActive = false;
-      await attachAndStart(bleDevice);
+      await wakeAndConnectPermitted(bleDevice);
     } else if (!pollingActive) {
       startPollingLoop();
     }
@@ -1158,7 +1209,7 @@ async function bindBestProfile(server) {
 
 async function openFilteredScannerPicker() {
   document.getElementById('st').textContent = 'Scanning...';
-  logNote('Opening filtered scanner—choose the strongest/closest dongle...');
+  logNote('Opening filtered scanner—tap your OBD dongle...');
   const dev = await navigator.bluetooth.requestDevice({
     filters: [
       { namePrefix: 'LELink' },
@@ -1216,23 +1267,20 @@ function onGattDisconnected() {
   logNote('BLE link dropped. Tap Auto Connect to reconnect.');
 }
 
-async function attemptSmartAutoConnect(interactiveScan) {
+async function attemptSmartAutoConnect(forcePicker) {
   if (!navigator.bluetooth) {
     logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
     return;
   }
   try {
-    if (typeof navigator.bluetooth.getDevices === 'function') {
-      const permitted = await navigator.bluetooth.getDevices();
-      const savedId = localStorage.getItem('lp_last_dev_id');
-      const prevDev = savedId ? permitted.find(d => d.id === savedId) : null;
-      const targetDev = prevDev || (!interactiveScan && permitted.length ? permitted[0] : null);
-      if (targetDev) {
+    if (!forcePicker) {
+      const permittedDev = await findPermittedDevice();
+      if (permittedDev) {
         try {
-          await attachAndStart(targetDev);
+          await wakeAndConnectPermitted(permittedDev);
           return;
         } catch (directErr) {
-          logNote(`Saved link (${targetDev.name || 'BLE'}) unavailable—opening scanner...`);
+          logNote(`Direct wake failed (${directErr.message})—opening scanner...`);
         }
       }
     }
@@ -1243,6 +1291,21 @@ async function attemptSmartAutoConnect(interactiveScan) {
     logNote(`BLE: ${err.message}`);
     updateConnButtons(false);
   }
+}
+
+// On page load/refresh: if Chrome remembers the device (flag enabled), connect straight away with ZERO popup!
+async function autoConnectOnLoad() {
+  if (isBleConnected() || bleMode !== 'auto') return;
+  const permittedDev = await findPermittedDevice();
+  if (permittedDev) {
+    try {
+      await wakeAndConnectPermitted(permittedDev, 3500);
+      return;
+    } catch (e) {
+      logNote(`Auto-reconnect waiting for car/dongle (${e.message})`);
+    }
+  }
+  showAutoConnectModal();
 }
 
 async function handleConnectBtn() {
@@ -1270,7 +1333,7 @@ async function handleConnectBtn() {
       updateConnButtons(false);
     }
   } else {
-    showAutoConnectModal();
+    await attemptSmartAutoConnect(false);
   }
 }
 
@@ -1278,7 +1341,7 @@ window.addEventListener('load', () => {
   syncControls();
   renderEmptyWidgets();
   if (bleMode === 'auto') {
-    setTimeout(() => showAutoConnectModal(), 180);
+    setTimeout(() => autoConnectOnLoad(), 180);
   }
 });
 
