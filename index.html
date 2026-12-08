@@ -768,7 +768,7 @@
       <div class="acc-body">
         <div class="verdict-box">
           <div class="verdict-title" id="verdictTitle">AWAITING LIVE CAN TELEMETRY</div>
-          <div class="verdict-desc" id="verdictDesc">Connect your BLE scanner with the Leaf ON to generate a live SOH, Hx, cell-balance, and fault verdict. Last live session stays cached offline for PDF export.</div>
+          <div class="verdict-desc" id="verdictDesc">Connect your scanner with the Leaf ON to generate a live SOH, Hx, cell-balance, and fault verdict. Last live session stays cached offline for PDF export.</div>
         </div>
         <div class="report-preview-kv" id="reportPreviewGrid">
           <div>SOH: <b id="rpSoh">--</b></div>
@@ -811,9 +811,9 @@
         <div class="acc-right"><span class="card-sub" id="dtcCountLbl">Ready</span><span class="acc-chev">▾</span></div>
       </div>
       <div class="acc-body">
-        <div class="dtc-list" id="dtcList" style="margin-top:0;">Scans LBC (Battery), VCM (Vehicle), Charger/Inverter, ABS, and BCM modules.</div>
+        <div class="dtc-list" id="dtcList" style="margin-top:0;">Scans LBC (Battery), VCM (Vehicle), Charger, Inverter (784), ABS (740), and BCM modules (UDS + KWP).</div>
         <div class="btn-row">
-          <button class="pill-btn success" onclick="scanDtcs()">Scan All 5 ECUs</button>
+          <button class="pill-btn success" onclick="scanDtcs()">Scan All 6 ECUs</button>
           <button class="pill-btn danger" id="clearDtcBtn" onclick="clearDtcs()">Clear Faults</button>
         </div>
       </div>
@@ -891,7 +891,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v6.5 · Project Cockpit</div>
+  <div class="ble-note" id="bleLog">LeafPulse v6.6 · Project Cockpit</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
@@ -990,7 +990,8 @@ const ECU_TARGETS = [
   { name: 'LBC', req: '79B', resp: '7BB' },
   { name: 'VCM', req: '797', resp: '79A' },
   { name: 'CHG', req: '792', resp: '793' },
-  { name: 'ABS', req: '784', resp: '78C' },
+  { name: 'INV', req: '784', resp: '78C' },
+  { name: 'ABS', req: '740', resp: '760' },
   { name: 'BCM', req: '745', resp: '765' }
 ];
 
@@ -1107,6 +1108,7 @@ let lastScrubIdx = -1;
 let peakAmps = 0;
 let volt12V = null;
 let activeDtcs = [];
+let dtcScanState = { scanned: false, respondedEcus: [], silentEcus: [] };
 let clearArmTime = 0;
 let tpmsPsi = { fl: null, fr: null, rl: null, rr: null };
 let loggingActive = false;
@@ -1119,7 +1121,16 @@ let gpsWatchId = null;
 let selectedProfile = localStorage.getItem('lp_profile') || 'auto';
 document.getElementById('packProfile').value = selectedProfile;
 
-let canPower = { heaterW: 0, acW: 0, auxW: 0, outTempF: null, cabinTempF: null, speedKph: 0, hasLiveCan: false };
+let canPower = {
+  heaterW: 0, acW: 0, auxW: 0,
+  outTempF: null, cabinTempF: null,
+  speedKph: 0, lastSpeedMs: 0,
+  hasLiveCan: false
+};
+
+let cachedGroup61 = { soh: null, hx: null, supported: true };
+let lbcFailStreak = 0;
+let busDiagStatus = null; // null | 'CAR_OFF' | 'NO_LBC'
 
 let bleDevice = null;
 let bleServer = null;
@@ -1142,10 +1153,19 @@ let wakeLock = null;
 const textDecoder = new TextDecoder('ascii');
 const textEncoder = new TextEncoder();
 
+// --- Single-flight BLE Bus Mutex ---
+let busQueue = Promise.resolve();
+function withBusLock(fn) {
+  const next = busQueue.then(fn, fn);
+  busQueue = next.catch(() => {});
+  return next;
+}
+
 function haptic(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch (e) {} } }
 function logNote(msg) { document.getElementById('bleLog').textContent = msg; }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function cToF(c) { return Math.round((c * 9 / 5) + 32); }
+function fmtHx(hx) { return (hx !== null && hx !== undefined) ? `${hx}%` : '--%'; }
 function fmtMins(m) {
   if (m <= 0) return 'Done';
   const h = Math.floor(m / 60), r = m % 60;
@@ -1227,7 +1247,7 @@ function syncControls() {
 function openControlsModal() { haptic(14); syncControls(); document.getElementById('controlsModal').classList.add('open'); }
 function closeControlsModal(e) { if (e && e.target !== e.currentTarget) return; document.getElementById('controlsModal').classList.remove('open'); }
 
-function setHeroUnit(u) { haptic(14); heroUnit = u; localStorage.setItem('lp_hero_unit', u); syncControls(); if (latestSnap) renderHUD(latestSnap, !isBleConnected()); }
+function setHeroUnit(u) { haptic(14); heroUnit = u; localStorage.setItem('lp_hero_unit', u); syncControls(); if (latestSnap) renderHUD(latestSnap, !isBleConnected() || Boolean(busDiagStatus)); }
 function toggleHeroUnit() { setHeroUnit(heroUnit === 'pct' ? 'mi' : 'pct'); }
 
 function setBleMode(m) {
@@ -1240,7 +1260,7 @@ function setEffMode(m) {
   if (m === 'eco') customEff = spec.ecoEff;
   if (m === 'drv') customEff = spec.drvEff;
   syncControls();
-  if (latestSnap) { recalcSnapEfficiency(latestSnap); renderHUD(latestSnap, !isBleConnected()); }
+  if (latestSnap) { recalcSnapEfficiency(latestSnap); renderHUD(latestSnap, !isBleConnected() || Boolean(busDiagStatus)); }
 }
 
 function stepEff(delta) {
@@ -1249,7 +1269,7 @@ function stepEff(delta) {
   effMode = 'custom'; customEff = next;
   localStorage.setItem('lp_eff_mode', 'custom'); localStorage.setItem('lp_custom_eff', String(next));
   syncControls();
-  if (latestSnap) { recalcSnapEfficiency(latestSnap); renderHUD(latestSnap, !isBleConnected()); }
+  if (latestSnap) { recalcSnapEfficiency(latestSnap); renderHUD(latestSnap, !isBleConnected() || Boolean(busDiagStatus)); }
 }
 
 function resetTripRecorder() {
@@ -1257,7 +1277,7 @@ function resetTripRecorder() {
   tripData = { miles: 0, netKwhUsed: 0, lastTickMs: Date.now(), lastSpeedKph: 0 };
   localStorage.setItem('lp_trip_v52', JSON.stringify(tripData));
   logNote('Trip distance & kWh/mi recorder reset.');
-  if (latestSnap) renderHUD(latestSnap, !isBleConnected());
+  if (latestSnap) renderHUD(latestSnap, !isBleConnected() || Boolean(busDiagStatus));
 }
 
 function forgetSavedDevice() {
@@ -1361,7 +1381,7 @@ async function runAutoConnectFromPopup(forcePicker) {
 // --- Long-Press Widget Customization ---
 function saveLayout() {
   localStorage.setItem('lp_v5_layout', JSON.stringify(layout));
-  if (latestSnap) renderHUD(latestSnap, !isBleConnected()); else renderEmptyWidgets();
+  if (latestSnap) renderHUD(latestSnap, !isBleConnected() || Boolean(busDiagStatus)); else renderEmptyWidgets();
 }
 function resetLayout() { haptic(20); layout = Object.assign({}, DEFAULT_LAYOUT); saveLayout(); logNote('Reset widget layout to default.'); }
 
@@ -1401,7 +1421,7 @@ bindLongPress(document.getElementById('tile-1'), 'tile1', true);
 bindLongPress(document.getElementById('tile-2'), 'tile2', true);
 bindLongPress(document.getElementById('tile-3'), 'tile3', true);
 
-// --- Offline Last-Session Cache (Throttled to 5s during live polling) ---
+// --- Offline Last-Session Cache ---
 function persistLastSession(snap, force = false) {
   const now = Date.now();
   if (!force && now - lastPersistMs < 5000) return;
@@ -1412,6 +1432,7 @@ function persistLastSession(snap, force = false) {
       volt12V,
       tpmsPsi,
       activeDtcs,
+      dtcScanState,
       vehicleVin,
       savedAt: now
     }));
@@ -1430,8 +1451,10 @@ function restoreLastSession() {
       document.getElementById('v12HdrPill').textContent = volt12V.toFixed(1) + 'V';
     }
     if (saved.tpmsPsi) { tpmsPsi = saved.tpmsPsi; renderTpmsUI(); }
-    if (Array.isArray(saved.activeDtcs) && saved.activeDtcs.length) {
-      activeDtcs = saved.activeDtcs; renderDtcs();
+    if (saved.dtcScanState) dtcScanState = saved.dtcScanState;
+    if (Array.isArray(saved.activeDtcs)) {
+      activeDtcs = saved.activeDtcs;
+      if (dtcScanState.scanned) renderDtcs();
     }
     if (saved.vehicleVin) vehicleVin = saved.vehicleVin;
     if (saved.snap.spec && PACK_SPECS[saved.snap.spec.id]) detectedSpec = PACK_SPECS[saved.snap.spec.id];
@@ -1531,14 +1554,23 @@ function onBleNotify(event) {
     for (const raw of lines) {
       const clean = raw.trim().toUpperCase().replace(/\s+/g, '');
       if (clean.startsWith(sniffTargetId) && clean.length >= 11) {
-        const res = sniffResolve; sniffResolve = null; sniffTargetId = null; res(clean); return;
+        const res = sniffResolve;
+        sniffResolve = null;
+        sniffTargetId = null;
+        res(clean);
+        break;
       }
     }
   }
   if (rxBuffer.includes('>') && pendingResolve) {
     const out = rxBuffer.replace(/>/g, '').trim();
-    rxBuffer = ''; clearTimeout(pendingTimer); pendingTimer = null;
-    const res = pendingResolve; pendingResolve = null; pendingReject = null; res(out);
+    rxBuffer = '';
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+    const res = pendingResolve;
+    pendingResolve = null;
+    pendingReject = null;
+    res(out);
   }
 }
 
@@ -1551,12 +1583,18 @@ async function writeChunkSafe(slice) {
   else await txChar.writeValue(slice);
 }
 
-async function sendCmd(cmd, timeoutMs = 2400) {
+async function sendCmd(cmd, timeoutMs = 2600) {
   if (!txChar || !isBleConnected()) throw new Error('Not connected');
   rxBuffer = '';
   const waitReply = new Promise((resolve, reject) => {
-    pendingResolve = resolve; pendingReject = reject;
-    pendingTimer = setTimeout(() => { pendingResolve = null; pendingReject = null; pendingTimer = null; reject(new Error(`Timeout on ${cmd}`)); }, timeoutMs);
+    pendingResolve = resolve;
+    pendingReject = reject;
+    pendingTimer = setTimeout(() => {
+      pendingResolve = null;
+      pendingReject = null;
+      pendingTimer = null;
+      reject(new Error(`Timeout on ${cmd || 'CR'}`));
+    }, timeoutMs);
   });
   const payload = textEncoder.encode(cmd + '\r');
   for (let i = 0; i < payload.length; i += 16) {
@@ -1567,24 +1605,59 @@ async function sendCmd(cmd, timeoutMs = 2400) {
 }
 
 async function restoreLbcBus() {
-  await sendCmd(`AT SH ${LBC_REQ_ID}`, 750);
-  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 750);
-  await sendCmd(`AT FC SH ${LBC_REQ_ID}`, 750);
+  await sendCmd(`AT SH ${LBC_REQ_ID}`, 850);
+  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 850);
+  await sendCmd('AT CFC1', 850);
+  await sendCmd(`AT FC SH ${LBC_REQ_ID}`, 850);
+  await sendCmd('AT FC SD 30 00 20', 850);
+  await sendCmd('AT FC SM 1', 850);
 }
 
-async function sniffCanFrame(canId, timeoutMs = 220) {
+// Prompt-safe AT MA sniff: never wipes an already-arrived '>'
+async function sniffCanFrame(canId, timeoutMs = 260) {
   try {
-    await sendCmd(`AT CRA ${canId}`, 750);
+    await sendCmd(`AT CRA ${canId}`, 800);
     rxBuffer = '';
     const framePromise = new Promise((resolve) => {
-      sniffTargetId = canId; sniffResolve = resolve;
-      setTimeout(() => { if (sniffResolve) { sniffResolve = null; sniffTargetId = null; resolve(null); } }, timeoutMs);
+      sniffTargetId = canId;
+      sniffResolve = resolve;
+      setTimeout(() => {
+        if (sniffResolve) {
+          sniffResolve = null;
+          sniffTargetId = null;
+          resolve(null);
+        }
+      }, timeoutMs);
     });
     await writeChunkSafe(textEncoder.encode('AT MA\r'));
     const frame = await framePromise;
-    try { await sendCmd('', 450); } catch (e) {}
+
+    // Exit AT MA cleanly without hanging if '>' already arrived
+    if (!rxBuffer.includes('>')) {
+      const waitPrompt = new Promise((resolve) => {
+        pendingResolve = resolve;
+        pendingReject = () => resolve('');
+        pendingTimer = setTimeout(() => {
+          pendingResolve = null;
+          pendingReject = null;
+          pendingTimer = null;
+          resolve('');
+        }, 420);
+      });
+      await writeChunkSafe(textEncoder.encode('\r'));
+      await waitPrompt;
+    }
+    rxBuffer = '';
+    // Confirm clean command prompt
+    try { await sendCmd('AT', 600); } catch (e) {}
     return frame;
-  } catch (e) { sniffResolve = null; sniffTargetId = null; return null; }
+  } catch (e) {
+    sniffResolve = null;
+    sniffTargetId = null;
+    rxBuffer = '';
+    try { await sendCmd('AT', 600); } catch (err) {}
+    return null;
+  }
 }
 
 function parseHexBytes(frame, idLen = 3) {
@@ -1619,18 +1692,27 @@ async function pollVinOnce() {
   } catch (e) {}
 }
 
+async function pollGroup61() {
+  if (!cachedGroup61.supported) return;
+  try {
+    const lines = await queryLbc('2161');
+    const p = parseIsotp(lines, LBC_RESP_ID);
+    if (p.length >= 3 && p[0] === 0x7F && p[1] === 0x21) {
+      cachedGroup61.supported = false;
+      return;
+    }
+    const g61 = decodeGroup61(p);
+    if (g61) {
+      cachedGroup61.soh = g61.soh;
+      if (g61.hx !== null) cachedGroup61.hx = g61.hx;
+    }
+  } catch (e) {}
+}
+
+// CAR-CAN only (pins 6/14) — EV-CAN 510 removed; speed persists across missed frames
 async function pollClimateAndAux() {
   try {
-    const f510 = await sniffCanFrame('510', 220);
-    if (f510) {
-      const b = parseHexBytes(f510);
-      if (b.length >= 5) {
-        const rawHeat = (b[3] >> 1) & 0x3F; if (rawHeat < 0x3F) canPower.heaterW = rawHeat * 250;
-        const rawAux = (b[4] >> 4) & 0x0F; if (rawAux < 0x0F) canPower.auxW = rawAux * 100;
-        canPower.hasLiveCan = true;
-      }
-    }
-    const f54f = await sniffCanFrame('54F', 220);
+    const f54f = await sniffCanFrame('54F', 240);
     if (f54f) {
       const b = parseHexBytes(f54f);
       if (b.length >= 8) {
@@ -1639,19 +1721,27 @@ async function pollClimateAndAux() {
         canPower.hasLiveCan = true;
       }
     }
-    const f54c = await sniffCanFrame('54C', 220);
+    const f54c = await sniffCanFrame('54C', 240);
     if (f54c) {
       const b = parseHexBytes(f54c);
-      if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) canPower.outTempF = cToF((b[6] / 2) - 41);
+      if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) {
+        canPower.outTempF = cToF((b[6] / 2) - 41);
+        canPower.hasLiveCan = true;
+      }
     }
-    const f284 = await sniffCanFrame('284', 220);
+    const f284 = await sniffCanFrame('284', 240);
     if (f284) {
       const b = parseHexBytes(f284);
       if (b.length >= 6) {
         const kph = (((b[4] & 0x01) << 8) | b[5]) * 0.5;
-        canPower.speedKph = (kph >= 0 && kph < 240) ? kph : 0;
+        if (kph >= 0 && kph < 240) {
+          canPower.speedKph = kph;
+          canPower.lastSpeedMs = Date.now();
+          canPower.hasLiveCan = true;
+        }
       }
-    } else {
+    } else if (Date.now() - canPower.lastSpeedMs > 4000) {
+      // Only decay speed to 0 after 4s without a fresh reading
       canPower.speedKph = 0;
     }
   } finally {
@@ -1673,29 +1763,64 @@ async function poll12V() {
   } catch (e) {}
 }
 
+async function diagnoseBusFailure() {
+  await poll12V();
+  let carCanAlive = false;
+  try {
+    const f284 = await sniffCanFrame('284', 260);
+    const f54f = f284 ? null : await sniffCanFrame('54F', 260);
+    carCanAlive = Boolean(f284 || f54f);
+  } finally {
+    try { await restoreLbcBus(); } catch (e) {}
+  }
+
+  const vStr = volt12V !== null ? `${volt12V.toFixed(1)}V` : 'unknown 12V';
+  if (carCanAlive) {
+    busDiagStatus = 'NO_LBC';
+    document.getElementById('st').textContent = 'NO LBC';
+    logNote(`LBC (79B) silent while CAR-CAN is active (${vStr}). On 2011–12 ZE0, LBC requires EV-CAN (pins 12/13); on 2018+ ZE1, ensure car is fully ON (READY).`);
+  } else {
+    busDiagStatus = 'CAR_OFF';
+    document.getElementById('st').textContent = 'CAR OFF';
+    logNote(`No CAN traffic (${vStr}) — car is OFF/asleep. Turn Leaf fully ON (READY) to stream live telemetry.`);
+  }
+  document.getElementById('dot').style.background = 'var(--amber)';
+  if (latestSnap) renderHUD(latestSnap, true);
+}
+
 async function initCan() {
   const cmds = [
-    'AT PC', 'AT WS', 'AT E0', 'AT L0', 'AT S0', 'AT H1', 'AT SP 6',
-    `AT SH ${LBC_REQ_ID}`, `AT CRA ${LBC_RESP_ID}`,
-    'AT CFC1', `AT FC SH ${LBC_REQ_ID}`, 'AT FC SD 30 00 00', 'AT FC SM 1', 'AT ST 19'
+    'AT PC',
+    'AT WS',
+    'AT E0',
+    'AT L0',
+    'AT S0',
+    'AT H1',
+    'AT AL',
+    'AT CAF1',
+    'AT SP 6',
+    `AT SH ${LBC_REQ_ID}`,
+    `AT CRA ${LBC_RESP_ID}`,
+    'AT CFC1',
+    `AT FC SH ${LBC_REQ_ID}`,
+    'AT FC SD 30 00 20',
+    'AT FC SM 1',
+    'AT ST 64'
   ];
   for (const c of cmds) {
     if (!isBleConnected()) throw new Error('Disconnected during init');
     logNote(`Init: ${c}...`);
-    await sendCmd(c, 2500);
+    await sendCmd(c, 2600);
     await sleep(30);
   }
 }
 
-async function queryLbc(pid) {
+async function queryLbc(pid, timeoutMs = 2600) {
   try {
-    const resp = await sendCmd(pid, 2300);
-    if (!resp || /NO DATA|ERROR|BUFFER FULL|\?/.test(resp)) throw new Error(resp || 'Empty');
+    const resp = await sendCmd(pid, timeoutMs);
+    if (!resp || /NO DATA|ERROR|BUFFER FULL|CAN ERROR|STOPPED|\?/.test(resp)) throw new Error(resp || 'Empty');
     return resp.split(/[\r\n]+/);
   } catch (err) {
-    if (isBleConnected() && !forceResetFlag && pollingActive && !pausedForTask) {
-      try { await sendCmd('AT PC', 650); } catch (e) {}
-    }
     return [];
   }
 }
@@ -1739,6 +1864,9 @@ async function openFilteredScannerPicker() {
 async function attachAndStart(device) {
   if (!device) throw new Error('No BLE device selected');
   userManuallyDisconnected = false;
+  lbcFailStreak = 0;
+  busDiagStatus = null;
+  cachedGroup61 = { soh: null, hx: null, supported: true };
   bleDevice = device;
   if (device.id) localStorage.setItem('lp_last_dev_id', device.id);
   if (device.name) localStorage.setItem('lp_last_dev_name', device.name);
@@ -1763,9 +1891,12 @@ async function attachAndStart(device) {
   acquireWakeLock();
 
   document.getElementById('st').textContent = 'INIT CAN';
-  await initCan();
-  await pollVinOnce();
-  await poll12V();
+  await withBusLock(async () => {
+    await initCan();
+    await pollVinOnce();
+    await pollGroup61();
+    await poll12V();
+  });
   tripData.lastTickMs = Date.now();
   logNote(`Live on ${device.name || 'LELink²'} (${bound.label})`);
   startPollingLoop();
@@ -1781,6 +1912,7 @@ function onGattDisconnected() {
 
 async function disconnectBleCleanly() {
   userManuallyDisconnected = true; pollingActive = false; forceResetFlag = false; isResetting = false;
+  busDiagStatus = null;
   clearPendingCommand('User Disconnected');
   if (latestSnap) persistLastSession(latestSnap, true);
   document.getElementById('st').textContent = latestSnap ? 'CACHED' : 'OFFLINE';
@@ -1859,16 +1991,23 @@ async function resetLink() {
   const rBtn = document.getElementById('resetBtn');
   rBtn.textContent = '...';
   document.getElementById('st').textContent = 'RESET';
-  logNote('Resetting ELM327 CAN link (AT PC / AT WS)...');
+  logNote('Resetting ELM327 CAN link (AT PC / AT WS / AT AL)...');
 
-  pollingActive = false; forceResetFlag = false; clearPendingCommand('User Reset');
+  pollingActive = false; forceResetFlag = false; lbcFailStreak = 0; busDiagStatus = null;
+  clearPendingCommand('User Reset');
   await sleep(160);
 
   try {
     if (!bleDevice) throw new Error('No scanner linked');
     if (!isBleConnected()) { await wakeAndConnectPermitted(bleDevice, 2500); }
     else {
-      recoveries++; await initCan(); await pollVinOnce(); await poll12V();
+      await withBusLock(async () => {
+        recoveries++;
+        await initCan();
+        await pollVinOnce();
+        await pollGroup61();
+        await poll12V();
+      });
       logNote(`CAN link reset complete on ${bleDevice.name || 'LELink²'}.`);
       startPollingLoop();
     }
@@ -1881,7 +2020,7 @@ async function resetLink() {
   }
 }
 
-// --- TPMS Readout (CAR-CAN 385 1Hz + BCM 745/765 Fallback) ---
+// --- TPMS Readout (CAR-CAN 385 + BCM 745/765 Fallback, Bus-Locked) ---
 function renderTpmsUI() {
   const fmt = (x) => x !== null && x !== undefined ? `${x.toFixed(1)} PSI` : '-- PSI';
   document.getElementById('psiFL').textContent = fmt(tpmsPsi.fl);
@@ -1897,55 +2036,50 @@ async function readTpmsPressures() {
   if (!isBleConnected()) { logNote('Connect scanner first to read TPMS.'); return; }
   pausedForTask = true;
   document.getElementById('tpmsHdrVal').textContent = 'Reading...';
-  await sleep(180);
   try {
-    const rawToPsi = (v) => (v > 10 && v < 250) ? Math.round(v * 0.25 * 10) / 10 : null;
-    let gotAny = false;
+    await withBusLock(async () => {
+      const rawToPsi = (v) => (v > 10 && v < 250) ? Math.round(v * 0.25 * 10) / 10 : null;
+      let gotAny = false;
 
-    const f385 = await sniffCanFrame('385', 1300);
-    if (f385) {
-      const b = parseHexBytes(f385);
-      if (b.length >= 6) {
-        const cand = { fl: rawToPsi(b[2]), fr: rawToPsi(b[3]), rl: rawToPsi(b[4]), rr: rawToPsi(b[5]) };
-        if (cand.fl || cand.fr || cand.rl || cand.rr) {
-          tpmsPsi = cand;
-          gotAny = true;
+      const f385 = await sniffCanFrame('385', 1300);
+      if (f385) {
+        const b = parseHexBytes(f385);
+        if (b.length >= 6) {
+          const cand = { fl: rawToPsi(b[2]), fr: rawToPsi(b[3]), rl: rawToPsi(b[4]), rr: rawToPsi(b[5]) };
+          if (cand.fl || cand.fr || cand.rl || cand.rr) { tpmsPsi = cand; gotAny = true; }
         }
       }
-    }
 
-    if (!gotAny) {
-      await sendCmd('AT SH 745', 800);
-      await sendCmd('AT CRA 765', 800);
-      await sendCmd('AT FC SH 745', 800);
-      const lines = await queryLbc('2102');
-      const p = parseIsotp(lines, '765');
-      if (p.length >= 6 && p[0] === 0x61 && p[1] === 0x02) {
-        const cand = { fl: rawToPsi(p[2]), fr: rawToPsi(p[3]), rl: rawToPsi(p[4]), rr: rawToPsi(p[5]) };
-        if (cand.fl || cand.fr || cand.rl || cand.rr) {
-          tpmsPsi = cand;
-          gotAny = true;
+      if (!gotAny) {
+        await sendCmd('AT SH 745', 850);
+        await sendCmd('AT CRA 765', 850);
+        await sendCmd('AT FC SH 745', 850);
+        const lines = await queryLbc('2102');
+        const p = parseIsotp(lines, '765');
+        if (p.length >= 6 && p[0] === 0x61 && p[1] === 0x02) {
+          const cand = { fl: rawToPsi(p[2]), fr: rawToPsi(p[3]), rl: rawToPsi(p[4]), rr: rawToPsi(p[5]) };
+          if (cand.fl || cand.fr || cand.rl || cand.rr) { tpmsPsi = cand; gotAny = true; }
         }
       }
-    }
 
-    if (gotAny) {
-      renderTpmsUI();
-      if (latestSnap) persistLastSession(latestSnap, true);
-      logNote('TPMS wheel pressures updated.');
-    } else {
-      document.getElementById('tpmsHdrVal').textContent = 'Drive to Wake';
-      logNote('TPMS sensors sleep when parked—drive >15 mph briefly to wake sensors.');
-    }
+      if (gotAny) {
+        renderTpmsUI();
+        if (latestSnap) persistLastSession(latestSnap, true);
+        logNote('TPMS wheel pressures updated.');
+      } else {
+        document.getElementById('tpmsHdrVal').textContent = 'Drive to Wake';
+        logNote('TPMS sensors sleep when parked—drive >15 mph briefly to wake sensors.');
+      }
+      await restoreLbcBus();
+    });
   } catch (e) {
     document.getElementById('tpmsHdrVal').textContent = 'Timeout';
   } finally {
-    try { await restoreLbcBus(); } catch (e) {}
     pausedForTask = false;
   }
 }
 
-// --- Multi-ECU Fault Scanner & Clearer ---
+// --- Multi-ECU Fault Scanner & Clearer (UDS + KWP2000, Verified Responses) ---
 function decodeUdsDtc(b1, b2) {
   const prefixes = ['P', 'C', 'B', 'U'];
   return `${prefixes[(b1 >> 6) & 0x03]}${(b1 >> 4) & 0x03}${(b1 & 0x0F).toString(16).toUpperCase()}${((b2 >> 4) & 0x0F).toString(16).toUpperCase()}${(b2 & 0x0F).toString(16).toUpperCase()}`;
@@ -1954,31 +2088,62 @@ function decodeUdsDtc(b1, b2) {
 async function scanDtcs() {
   haptic(20);
   if (!isBleConnected()) { document.getElementById('dtcList').textContent = 'Connect your BLE adapter first.'; return; }
-  pausedForTask = true; document.getElementById('dtcCountLbl').textContent = 'Scanning...';
-  await sleep(250);
+  pausedForTask = true;
+  document.getElementById('dtcCountLbl').textContent = 'Scanning...';
   const found = [];
+  const respondedEcus = [];
+  const silentEcus = [];
+
   try {
-    for (const ecu of ECU_TARGETS) {
-      await sendCmd(`AT SH ${ecu.req}`, 800);
-      await sendCmd(`AT CRA ${ecu.resp}`, 800);
-      await sendCmd(`AT FC SH ${ecu.req}`, 800);
-      const rawLines = await queryLbc('1902FF');
-      const cleaned = parseIsotp(rawLines, ecu.resp);
-      if (cleaned.length >= 7 && cleaned[0] === 0x59 && cleaned[1] === 0x02) {
-        for (let i = 3; i + 3 < cleaned.length; i += 4) {
-          const code = decodeUdsDtc(cleaned[i], cleaned[i + 1]);
-          if (code !== 'P0000' && code !== 'U3FFF') {
-            found.push({ ecu: ecu.name, code, desc: LEAF_DTC_MAP[code] || `${ecu.name} Controller Fault Code` });
+    await withBusLock(async () => {
+      for (const ecu of ECU_TARGETS) {
+        await sendCmd(`AT SH ${ecu.req}`, 850);
+        await sendCmd(`AT CRA ${ecu.resp}`, 850);
+        await sendCmd(`AT FC SH ${ecu.req}`, 850);
+
+        let ecuOk = false;
+        // 1. Try UDS 19 02 FF (2018+ ZE1 & some AZE0 modules)
+        const udsLines = await queryLbc('1902FF', 1400);
+        const uds = parseIsotp(udsLines, ecu.resp);
+        if (uds.length >= 3 && uds[0] === 0x59 && uds[1] === 0x02) {
+          ecuOk = true;
+          for (let i = 3; i + 3 < uds.length; i += 4) {
+            const code = decodeUdsDtc(uds[i], uds[i + 1]);
+            if (code !== 'P0000' && code !== 'U3FFF') {
+              found.push({ ecu: ecu.name, code, desc: LEAF_DTC_MAP[code] || `${ecu.name} Controller Fault Code` });
+            }
           }
         }
+
+        // 2. Fallback to KWP2000 18 00 FF 00 (2011–2017 ZE0/AZE0 modules)
+        if (!ecuOk) {
+          const kwpLines = await queryLbc('1800FF00', 1400);
+          const kwp = parseIsotp(kwpLines, ecu.resp);
+          if (kwp.length >= 2 && kwp[0] === 0x58) {
+            ecuOk = true;
+            const count = kwp[1];
+            for (let i = 2, n = 0; n < count && i + 2 < kwp.length; i += 3, n++) {
+              const code = decodeUdsDtc(kwp[i], kwp[i + 1]);
+              if (code !== 'P0000' && code !== 'U3FFF') {
+                found.push({ ecu: ecu.name, code, desc: LEAF_DTC_MAP[code] || `${ecu.name} Controller Fault Code` });
+              }
+            }
+          }
+        }
+
+        if (ecuOk) respondedEcus.push(ecu.name);
+        else silentEcus.push(ecu.name);
       }
-    }
-    activeDtcs = found; renderDtcs();
+      await restoreLbcBus();
+    });
+
+    activeDtcs = found;
+    dtcScanState = { scanned: true, respondedEcus, silentEcus };
+    renderDtcs();
     if (latestSnap) { updateBuyerVerdict(latestSnap); persistLastSession(latestSnap, true); }
   } catch (e) {
     document.getElementById('dtcCountLbl').textContent = 'Scan Interrupted';
   } finally {
-    try { await restoreLbcBus(); } catch (e) {}
     pausedForTask = false;
   }
 }
@@ -1986,12 +2151,33 @@ async function scanDtcs() {
 function renderDtcs() {
   const listEl = document.getElementById('dtcList');
   const cntEl = document.getElementById('dtcCountLbl');
+  const total = ECU_TARGETS.length;
+  const respCount = dtcScanState.respondedEcus.length;
+
+  if (!dtcScanState.scanned) {
+    cntEl.textContent = 'Ready';
+    cntEl.style.color = 'var(--cyan)';
+    return;
+  }
+  if (respCount === 0) {
+    cntEl.textContent = `0/${total} ECUs`;
+    cntEl.style.color = 'var(--red)';
+    listEl.innerHTML = '<span style="color:var(--red);font-weight:600;">No ECUs responded to UDS or KWP fault queries. Ensure car is ON (READY) and check bus connection—cannot verify 0 faults.</span>';
+    return;
+  }
   if (!activeDtcs.length) {
-    cntEl.textContent = '0 Faults'; cntEl.style.color = 'var(--green)';
-    listEl.innerHTML = '<span style="color:var(--green);font-weight:600;">No active fault codes across LBC, VCM, Charger, ABS, or BCM.</span>';
+    const partial = dtcScanState.silentEcus.length > 0;
+    cntEl.textContent = partial ? `0 Faults (${respCount}/${total})` : '0 Faults (Verified)';
+    cntEl.style.color = partial ? 'var(--amber)' : 'var(--green)';
+    listEl.innerHTML = partial
+      ? `<span style="color:var(--amber);font-weight:600;">0 faults in ${dtcScanState.respondedEcus.join(', ')}.</span> <span style="color:var(--muted);">No reply from: ${dtcScanState.silentEcus.join(', ')}.</span>`
+      : `<span style="color:var(--green);font-weight:600;">Verified 0 active fault codes across all ${total} ECUs (${dtcScanState.respondedEcus.join(', ')}).</span>`;
   } else {
-    cntEl.textContent = `${activeDtcs.length} Faults`; cntEl.style.color = 'var(--red)';
-    listEl.innerHTML = activeDtcs.map(d => `<div class="dtc-item"><div class="dtc-code">[${d.ecu}] ${d.code}</div><div>${d.desc}</div></div>`).join('');
+    cntEl.textContent = `${activeDtcs.length} Faults`;
+    cntEl.style.color = 'var(--red)';
+    const silentNote = dtcScanState.silentEcus.length
+      ? `<div class="safe-note">No reply from: ${dtcScanState.silentEcus.join(', ')}</div>` : '';
+    listEl.innerHTML = activeDtcs.map(d => `<div class="dtc-item"><div class="dtc-code">[${d.ecu}] ${d.code}</div><div>${d.desc}</div></div>`).join('') + silentNote;
   }
 }
 
@@ -2002,21 +2188,31 @@ async function clearDtcs() {
     clearArmTime = Date.now(); btn.textContent = 'Tap Again to Clear';
     setTimeout(() => { btn.textContent = 'Clear Faults'; }, 4000); return;
   }
-  btn.textContent = 'Clearing...'; pausedForTask = true; await sleep(250);
+  btn.textContent = 'Clearing...'; pausedForTask = true;
   try {
-    for (const ecu of ECU_TARGETS) {
-      await sendCmd(`AT SH ${ecu.req}`, 800);
-      await sendCmd(`AT CRA ${ecu.resp}`, 800);
-      await sendCmd(`AT FC SH ${ecu.req}`, 800);
-      try { await sendCmd('14FFFFFF', 1500); } catch (e) {}
-    }
-    activeDtcs = []; renderDtcs();
+    await withBusLock(async () => {
+      for (const ecu of ECU_TARGETS) {
+        await sendCmd(`AT SH ${ecu.req}`, 850);
+        await sendCmd(`AT CRA ${ecu.resp}`, 850);
+        await sendCmd(`AT FC SH ${ecu.req}`, 850);
+        const udsClr = await queryLbc('14FFFFFF', 1400);
+        const p = parseIsotp(udsClr, ecu.resp);
+        if (!p.length || p[0] !== 0x54) {
+          await queryLbc('14FF00', 1400); // KWP2000 clear fallback
+        }
+      }
+      await restoreLbcBus();
+    });
+    activeDtcs = [];
+    dtcScanState = { scanned: false, respondedEcus: [], silentEcus: [] };
+    document.getElementById('dtcList').textContent = 'Clear commands sent to all 6 ECUs. Tap Scan All 6 ECUs to verify.';
+    document.getElementById('dtcCountLbl').textContent = 'Cleared';
+    document.getElementById('dtcCountLbl').style.color = 'var(--amber)';
     if (latestSnap) { updateBuyerVerdict(latestSnap); persistLastSession(latestSnap, true); }
-    logNote('Cleared fault codes across all 5 ECUs.');
+    logNote('Sent UDS/KWP clear commands across all 6 ECUs.');
   } catch (e) {
     logNote('Clear DTC command did not complete.');
   } finally {
-    try { await restoreLbcBus(); } catch (e) {}
     btn.textContent = 'Clear Faults'; pausedForTask = false;
   }
 }
@@ -2091,57 +2287,113 @@ function clearTelemetryLog() {
   document.getElementById('gpsStatusTxt').textContent = 'Cleared logged rows.';
 }
 
-// --- Length-Safe ISO-TP Parser & Verified LBC Decoders ---
+// --- Dual-Mode ISO-TP Parser (CAF1 Colon, CAF1 Direct, and Raw PCI) ---
+function pushHexBytes(hex, arr, maxLen = null) {
+  for (let i = 0; i + 1 < hex.length; i += 2) {
+    if (maxLen !== null && arr.length >= maxLen) break;
+    const b = parseInt(hex.slice(i, i + 2), 16);
+    if (!Number.isNaN(b)) arr.push(b);
+  }
+}
+
 function parseIsotp(lines, respId = LBC_RESP_ID) {
-  const out = [];
+  if (!Array.isArray(lines) || !lines.length) return [];
+  const cleaned = lines
+    .map(l => String(l || '').trim().toUpperCase().replace(/\s+/g, ''))
+    .filter(Boolean);
+
   let expectedLen = null;
-  for (let raw of lines) {
-    const line = raw.trim().toUpperCase().replace(/\s+/g, '');
-    if (!line.startsWith(respId) || line.length < 5) continue;
-    const hex = line.slice(3);
-    const pci = parseInt(hex[0], 16);
-    if (Number.isNaN(pci)) continue;
-    if (pci === 0) {
-      const sfLen = parseInt(hex[1], 16);
-      if (Number.isNaN(sfLen)) continue;
-      for (let i = 2; i + 1 < hex.length && out.length < sfLen; i += 2) {
-        const b = parseInt(hex.slice(i, i + 2), 16);
-        if (!Number.isNaN(b)) out.push(b);
-      }
-      return out;
-    } else if (pci === 1 && hex.length >= 4) {
-      expectedLen = parseInt(hex.slice(1, 4), 16);
-      for (let i = 4; i + 1 < hex.length; i += 2) {
-        const b = parseInt(hex.slice(i, i + 2), 16);
-        if (!Number.isNaN(b)) out.push(b);
-      }
-    } else if (pci === 2) {
-      for (let i = 2; i + 1 < hex.length; i += 2) {
-        const b = parseInt(hex.slice(i, i + 2), 16);
-        if (!Number.isNaN(b)) out.push(b);
-      }
+  const colonChunks = [];
+  const idLines = [];
+  const colonRe = new RegExp(`^(?:${respId})?([0-9A-F]+):([0-9A-F]+)$`);
+
+  for (const line of cleaned) {
+    if (/^[0-9A-F]{3}$/.test(line) && line !== respId) {
+      expectedLen = parseInt(line, 16);
+      continue;
+    }
+    const cm = line.match(colonRe);
+    if (cm) {
+      colonChunks.push(cm[2]);
+      continue;
+    }
+    if (line.startsWith(respId) && line.length > respId.length) {
+      idLines.push(line.slice(respId.length));
     }
   }
-  if (expectedLen !== null && out.length > expectedLen) return out.slice(0, expectedLen);
+
+  // Format 1: Stock ELM327 / LELink CAF1 colon-numbered lines (7BB0:6101...)
+  if (colonChunks.length) {
+    const out = [];
+    for (const hex of colonChunks) pushHexBytes(hex, out, expectedLen);
+    return out;
+  }
+
+  if (!idLines.length) return [];
+
+  // Format 2: Raw ISO-TP (PCI 0x single frame or 1xxx + 2x multi-frame)
+  const firstHex = idLines[0];
+  const firstPci = parseInt(firstHex[0], 16);
+
+  if (idLines.length === 1 && firstPci === 0 && firstHex.length >= 4) {
+    const sfLen = parseInt(firstHex[1], 16);
+    const svc = firstHex.slice(2, 4);
+    const looksLikeUdsSvc = ['61', '59', '58', '54', '41', '7F'].includes(svc);
+    if (!Number.isNaN(sfLen) && sfLen > 0 && sfLen <= 7 && firstHex.length >= 2 + sfLen * 2 && looksLikeUdsSvc) {
+      const out = [];
+      pushHexBytes(firstHex.slice(2), out, sfLen);
+      return out;
+    }
+  }
+
+  if (firstPci === 1 && firstHex.length >= 6 && (idLines.length === 1 || idLines[1][0] === '2')) {
+    const rawLen = parseInt(firstHex.slice(1, 4), 16);
+    const out = [];
+    pushHexBytes(firstHex.slice(4), out, rawLen);
+    for (let k = 1; k < idLines.length; k++) {
+      if (idLines[k][0] === '2') pushHexBytes(idLines[k].slice(2), out, rawLen);
+    }
+    return out;
+  }
+
+  // Format 3: Stock CAF1 un-numbered lines (7BB6101... with PCI already stripped)
+  const out = [];
+  for (const hex of idLines) pushHexBytes(hex, out, expectedLen);
   return out;
 }
 
-function decodeShunts(p) {
-  if (p.length < 26 || p[0] !== 0x61 || p[1] !== 0x06) return null;
-  const active = new Set();
+// --- Verified LBC Decoders ---
+function decodeGroup61(p) {
+  if (p.length < 4 || p[0] !== 0x61 || p[1] !== 0x61) return null;
   const d = p.slice(2);
-  for (let i = 0; i < 24; i++) {
-    const nib = d[i] & 0x0F;
-    if (nib & 0x08) active.add(i * 4 + 0);
-    if (nib & 0x04) active.add(i * 4 + 1);
-    if (nib & 0x02) active.add(i * 4 + 2);
-    if (nib & 0x01) active.add(i * 4 + 3);
+  const soh = Math.round((((d[0] << 8) | d[1]) / 100.0) * 10) / 10;
+  if (soh <= 0 || soh > 105) return null;
+  let hx = null;
+  if (d.length >= 4) {
+    const candHx = Math.round((((d[2] << 8) | d[3]) / 100.0) * 10) / 10;
+    if (candHx > 5 && candHx <= 130) hx = candHx;
+  }
+  return { soh: Math.min(100, soh), hx };
+}
+
+function decodeShunts(p) {
+  // Real Leaf shunt map: 12 bytes (96 bits), 8 bits/byte, LSB of byte 0 = cell #1
+  if (p.length < 14 || p[0] !== 0x61 || p[1] !== 0x06) return null;
+  const d = p.slice(2, 14);
+  if (d.every(b => b === 0xFF)) return null;
+  const active = new Set();
+  for (let byteIdx = 0; byteIdx < 12; byteIdx++) {
+    const val = d[byteIdx];
+    for (let bit = 0; bit < 8; bit++) {
+      if (val & (1 << bit)) active.add(byteIdx * 8 + bit);
+    }
   }
   return active;
 }
 
 function decodeGroup01(p, cells) {
-  if (p.length < 38 || p[0] !== 0x61 || p[1] !== 0x01) return null;
+  // Exact length gating: 41 (24kWh), 43 (30kWh), 53 (ZE1). Drop 44-byte ZE1 wake frames!
+  if (p.length < 41 || p.length === 44 || p[0] !== 0x61 || p[1] !== 0x01) return null;
   const d = p.slice(2);
   const rawI = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3];
   const amps = (Math.round((-rawI / 1024.0) * 10) / 10) || 0;
@@ -2151,20 +2403,15 @@ function decodeGroup01(p, cells) {
     : (((d[18] << 8) | d[19]) * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
 
-  let hardwareZe1 = false;
-  if (vehicleChassis === 'AZ1' || (vehicleYear && vehicleYear >= 2018)) hardwareZe1 = true;
-  else if (vehicleChassis === 'AZ0' || (vehicleYear && vehicleYear <= 2017)) hardwareZe1 = false;
-  else if (d.length >= 41) {
-    const testSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
-    const testAh = ((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0;
-    if (testSoc >= 0 && testSoc <= 105 && testAh > 70 && testAh < 195) hardwareZe1 = true;
-  }
+  const isZe1Frame = p.length >= 50;
+  const is30Frame = p.length === 43;
 
-  let hx, rawSoc, ah;
-  if (hardwareZe1) {
-    hx = Math.round((((d[28] << 8) | d[29]) / 100.0) * 10) / 10;
+  let hx = null;
+  let rawSoc, ah;
+  if (isZe1Frame) {
     rawSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
     ah = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
+    hx = cachedGroup61.hx; // Do not use ZE1 2101 bytes 28-29 as Hx
   } else {
     hx = Math.round((((d[26] << 8) | d[27]) / 100.0) * 10) / 10;
     rawSoc = ((d[29] << 16) | (d[30] << 8) | d[31]) / 10000.0;
@@ -2172,23 +2419,36 @@ function decodeGroup01(p, cells) {
   }
 
   let hwSpec;
-  if (hardwareZe1) hwSpec = ah > 125 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
-  else if (ah > 68) hwSpec = PACK_SPECS.aze0_30;
-  else if (vehicleYear && vehicleYear >= 2013 && vehicleYear <= 2017) hwSpec = PACK_SPECS.aze0_24;
-  else hwSpec = PACK_SPECS.ze0_24;
+  if (isZe1Frame) {
+    // Distinguish 40 vs 62 kWh accurately even on a degraded 62 kWh pack (<125 Ah)
+    if (cachedGroup61.soh && cachedGroup61.soh > 10) {
+      const impliedAhMax = ah / (cachedGroup61.soh / 100.0);
+      hwSpec = impliedAhMax > 140 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
+    } else if (selectedProfile === 'ze1_62' || ah > 122) {
+      hwSpec = PACK_SPECS.ze1_62;
+    } else {
+      hwSpec = PACK_SPECS.ze1_40;
+    }
+  } else if (is30Frame || ah > 68) {
+    hwSpec = PACK_SPECS.aze0_30;
+  } else if (vehicleYear && vehicleYear >= 2013 && vehicleYear <= 2017) {
+    hwSpec = PACK_SPECS.aze0_24;
+  } else {
+    hwSpec = PACK_SPECS.ze0_24;
+  }
   detectedSpec = hwSpec;
 
   if (!vehicleVin) {
     document.getElementById('vinStatusLbl').textContent =
-      `Hardware Detected: ${hardwareZe1 ? 'ZE1 (2018+)' : 'ZE0/AZE0 (2011–17)'} · ${ah} Ah · 96 cells`;
+      `Hardware Detected: ${isZe1Frame ? 'ZE1 (2018+)' : (is30Frame ? 'AZE0 30 kWh' : 'ZE0/AZE0 24 kWh')} · ${ah} Ah · ${p.length}B`;
   }
 
   let activeSpec = hwSpec;
   let mismatchReason = null;
   if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) {
     const manualSpec = PACK_SPECS[selectedProfile];
-    if (manualSpec.ze1 !== hardwareZe1) {
-      mismatchReason = `You selected ${manualSpec.label}, but this car's battery controller is ${hardwareZe1 ? '2018+ ZE1' : '2011–2017 ZE0/AZE0'} (${ah} Ah). Keeping true hardware readings so SOH isn't faked.`;
+    if (manualSpec.ze1 !== isZe1Frame) {
+      mismatchReason = `You selected ${manualSpec.label}, but this car's battery controller is ${isZe1Frame ? '2018+ ZE1' : '2011–2017 ZE0/AZE0'} (${ah} Ah). Keeping true hardware readings so SOH isn't faked.`;
       activeSpec = hwSpec;
     } else if (vehicleYear && (vehicleYear < manualSpec.yrMin || vehicleYear > manualSpec.yrMax)) {
       mismatchReason = `VIN reports a ${vehicleYear} Leaf, which conflicts with ${manualSpec.label}.`;
@@ -2202,7 +2462,8 @@ function decodeGroup01(p, cells) {
   }
 
   const soc = Math.max(0, Math.min(100, Math.round(rawSoc * 10) / 10));
-  const soh = Math.max(0, Math.min(100, Math.round(((ah / activeSpec.ahMax) * 100.0) * 10) / 10));
+  const sohFromAh = Math.max(0, Math.min(100, Math.round(((ah / activeSpec.ahMax) * 100.0) * 10) / 10));
+  const soh = (cachedGroup61.soh !== null) ? cachedGroup61.soh : sohFromAh;
   const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
   return { volts, amps, kw, soc, soh, hx, ah, spec: activeSpec, mismatchReason };
 }
@@ -2210,7 +2471,11 @@ function decodeGroup01(p, cells) {
 function decodeCells(p) {
   if (p.length < 194 || p[0] !== 0x61 || p[1] !== 0x02) return [];
   const cells = [];
-  for (let i = 2; i < 194; i += 2) cells.push((p[i] << 8) | p[i + 1]);
+  for (let i = 2; i < 194; i += 2) {
+    const mv = (p[i] << 8) | p[i + 1];
+    if (mv === 0xFFFF || mv < 2000 || mv > 4500) return []; // Drop corrupted/sleeping cell frames
+    cells.push(mv);
+  }
   return cells;
 }
 
@@ -2218,7 +2483,13 @@ function decodeTemps(p) {
   if (p.length < 14 || p[0] !== 0x61 || p[1] !== 0x04) return [];
   const d = p.slice(2);
   const res = [];
-  for (const idx of [2, 5, 8, 11]) if (idx < d.length) res.push(d[idx] > 127 ? d[idx] - 256 : d[idx]);
+  for (const idx of [2, 5, 8, 11]) {
+    if (idx >= d.length) continue;
+    const raw = d[idx];
+    if (raw === 0xFF || raw === 0x7F) continue; // Ignore unused sensor slots
+    const c = raw > 127 ? raw - 256 : raw;
+    if (c >= -40 && c <= 85) res.push(c);
+  }
   return res;
 }
 
@@ -2348,8 +2619,8 @@ function renderTileInto(tileKey, metricId, d) {
   else if (metricId === 'spread') { lbl = 'Cell Spread'; val = d ? d.spread + ' mV' : '-- mV'; sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells'; }
   else if (metricId === 'v12') { lbl = '12V Aux'; val = volt12V !== null ? volt12V.toFixed(1) + ' V' : '-- V'; sub = volt12V !== null ? (volt12V >= 12.6 ? 'Healthy' : 'Check') : 'Polling'; }
   else if (metricId === 'gids') { lbl = 'Energy GIDs'; val = d ? String(d.gids) : '--'; sub = d ? `${d.remainKwh} kWh` : '77.5 Wh/u'; }
-  else if (metricId === 'hx') { lbl = 'Hx Health'; val = d ? d.hx + '%' : '--%'; sub = 'Conductance'; }
-  else if (metricId === 'temp') { lbl = 'Pack Temp'; val = d ? d.avgF + '°F' : '--°F'; sub = '4 sensors'; }
+  else if (metricId === 'hx') { lbl = 'Hx Health'; val = d ? fmtHx(d.hx) : '--%'; sub = 'Conductance'; }
+  else if (metricId === 'temp') { lbl = 'Pack Temp'; val = d ? d.avgF + '°F' : '--°F'; sub = 'Pack sensors'; }
   else if (metricId === 'dashMi') { lbl = 'Trip Avg'; val = learnedEff.toFixed(2); sub = `${tripData.miles.toFixed(1)} mi`; }
   el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-val">${val}</div><div class="mini-sub">${sub}</div>`;
 }
@@ -2409,7 +2680,7 @@ function renderWidgetInto(slotKey, widgetId, d) {
   }
 }
 
-// --- Buyer Report Insight + Dealership-Grade Pure-JS Vector PDF Maker ---
+// --- Buyer Report Insight + Pure-JS Vector PDF Maker ---
 function getVerdict(d) {
   if (!d) {
     return {
@@ -2419,9 +2690,20 @@ function getVerdict(d) {
     };
   }
   if (d.mismatchReason) return { title: 'MODEL MISMATCH — FIX PROFILE FIRST', color: 'var(--red)', desc: `${d.mismatchReason} Tap Auto-Fix to generate an accurate Buyer's Report.` };
-  if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no active fault codes.` };
+  const dtcVerifiedClean = dtcScanState.scanned && dtcScanState.respondedEcus.length > 0 && activeDtcs.length === 0;
+  const dtcFailed = dtcScanState.scanned && dtcScanState.respondedEcus.length === 0;
+  if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) {
+    if (dtcVerifiedClean) {
+      return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and verified 0 fault codes.` };
+    }
+    return {
+      title: dtcFailed ? 'PACK HEALTHY — FAULT SCAN FAILED' : 'STRONG PACK — RUN ECU SCAN',
+      color: 'var(--amber)',
+      desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread). Run a successful Multi-ECU DTC scan before final purchase.`
+    };
+  }
   if (d.soh >= 50 && d.spread <= 60) return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate wear (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV spread. Price for ~${d.fullSelectedMiles} mi full range.` };
-  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${d.hx}%), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
+  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${fmtHx(d.hx)}), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
 }
 
 function updateBuyerVerdict(d) {
@@ -2433,7 +2715,7 @@ function updateBuyerVerdict(d) {
   document.getElementById('verdictDesc').textContent = v.desc;
 
   document.getElementById('rpSoh').textContent = d ? `${d.soh}% (${d.ah} Ah)` : '--';
-  document.getElementById('rpHx').textContent = d ? `${d.hx}% / ${d.gids ?? '--'}` : '--';
+  document.getElementById('rpHx').textContent = d ? `${fmtHx(d.hx)} / ${d.gids ?? '--'}` : '--';
   document.getElementById('rpSoc').textContent = d ? `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)` : '--';
   document.getElementById('rpSpread').textContent = d ? `${d.spread} mV` : '--';
   document.getElementById('rpVolts').textContent = d ? `${d.volts} V` : '--';
@@ -2504,7 +2786,7 @@ function buildStyledPdfBytes(report) {
   }
 
   ops.push('0.85 0.89 0.93 RG 0.5 w 40 50 m 572 50 l S');
-  textAt('F1', 8.5, 42, 34, 'Generated directly from Nissan Leaf CAN/LBC telemetry via LeafPulse v6.5.', '0.45 0.52 0.60');
+  textAt('F1', 8.5, 42, 34, 'Generated directly from Nissan Leaf CAN/LBC telemetry via LeafPulse v6.6.', '0.45 0.52 0.60');
 
   const streamContent = ops.join('\n');
   const objects = [
@@ -2535,21 +2817,29 @@ function downloadBuyerPdf() {
   haptic(22);
   const d = latestSnap;
   const v = getVerdict(d);
-  const dtcSummary = activeDtcs.length
-    ? activeDtcs.map(x => `[${x.ecu}] ${x.code}: ${x.desc}`).join(' | ')
-    : 'No active fault codes scanned across LBC, VCM, Charger, ABS, and BCM.';
+  let dtcSummary;
+  if (!dtcScanState.scanned) {
+    dtcSummary = 'Multi-ECU DTC scan has not been run yet.';
+  } else if (dtcScanState.respondedEcus.length === 0) {
+    dtcSummary = 'Multi-ECU DTC scan failed (0/6 ECUs responded) — fault status unverified.';
+  } else if (activeDtcs.length) {
+    dtcSummary = activeDtcs.map(x => `[${x.ecu}] ${x.code}: ${x.desc}`).join(' | ');
+  } else {
+    dtcSummary = `Verified 0 active fault codes in: ${dtcScanState.respondedEcus.join(', ')}.` +
+      (dtcScanState.silentEcus.length ? ` (No reply from: ${dtcScanState.silentEcus.join(', ')})` : '');
+  }
 
   const fPsi = (p) => (p !== null && p !== undefined) ? Math.round(p) : '--';
   const tpmsStr = `${fPsi(tpmsPsi.fl)}/${fPsi(tpmsPsi.fr)}/${fPsi(tpmsPsi.rl)}/${fPsi(tpmsPsi.rr)} PSI`;
   const rows = d
     ? [
         ['Battery Health (SOH)', `${d.soh}% (${d.ah} Ah)`, 'True Charge (SOC)', `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)`],
-        ['Conductance (Hx)', `${d.hx}%`, 'Energy GIDs', `${d.gids ?? '--'} (Cap ${d.healthCapKwh} kWh)`],
+        ['Conductance (Hx)', fmtHx(d.hx), 'Energy GIDs', `${d.gids ?? '--'} (Cap ${d.healthCapKwh} kWh)`],
         ['HV Pack Voltage', `${d.volts} V (Avg ${d.vAvg} mV)`, 'Live Current', `${d.amps} A (${d.kw} kW)`],
         ['ECO / Drive Range', `${d.milesEcoModel} / ${d.milesDrvModel} mi`, 'Full-Charge Est.', `~${d.fullSelectedMiles} mi (${d.activeEff.toFixed(2)} mi/kWh)`],
         ['96-Cell Spread', `${d.spread} mV (${d.isBalanced ? 'Balanced' : 'Spread'})`, 'Low / High Cell', `#${d.weakIdx} ${d.vMin} / ${d.vMax} mV`],
         ['Pack Temp / Shunts', `${d.avgF} F (${shuntCells.size} active)`, '12V Aux Battery', volt12V !== null ? `${volt12V.toFixed(1)} V` : 'N/A'],
-        ['TPMS (FL/FR/RL/RR)', tpmsStr, 'Scan Mode', isBleConnected() ? 'Live CAN Stream' : 'Cached Session']
+        ['TPMS (FL/FR/RL/RR)', tpmsStr, 'Scan Mode', (isBleConnected() && !busDiagStatus) ? 'Live CAN Stream' : 'Cached Session']
       ]
     : [
         ['Selected Profile', getCurrentModelSpec().label, '12V Aux Battery', volt12V !== null ? `${volt12V.toFixed(1)} V` : 'N/A'],
@@ -2574,7 +2864,7 @@ async function shareBuyerReport() {
   const d = latestSnap;
   const v = getVerdict(d);
   const txt = d
-    ? `LeafPulse Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}% | GIDs: ${d.gids ?? '--'}\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`
+    ? `LeafPulse Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${fmtHx(d.hx)} | GIDs: ${d.gids ?? '--'}\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`
     : `LeafPulse Report (${getCurrentModelSpec().label})\nVerdict: ${v.title}\n${v.desc}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
@@ -2588,7 +2878,7 @@ function exportCellsCsv() {
   logNote('96-cell CSV exported.');
 }
 
-// --- Live Polling Loop ---
+// --- Live Polling Loop (Bus-Locked) ---
 async function startPollingLoop() {
   if (pollingActive) return;
   pollingActive = true;
@@ -2598,41 +2888,68 @@ async function startPollingLoop() {
     if (pausedForTask) { await sleep(200); continue; }
     const t0 = performance.now();
     try {
-      if (forceResetFlag) { forceResetFlag = false; recoveries++; await initCan(); }
-      const l01 = await queryLbc('2101');
-      if (!pollingActive || !isBleConnected()) break;
-      const l02 = await queryLbc('2102');
-      if (!pollingActive || !isBleConnected()) break;
-      if (cycle % 6 === 0) {
-        const tr = decodeTemps(parseIsotp(await queryLbc('2104'), LBC_RESP_ID));
-        if (tr.length) cachedTemps = tr;
-      }
-      if (cycle % 8 === 4 && !pausedForTask && pollingActive) {
-        const sh = decodeShunts(parseIsotp(await queryLbc('2106'), LBC_RESP_ID));
-        if (sh) shuntCells = sh;
-      }
-      if (cycle % 3 === 1 && !pausedForTask && pollingActive) await pollClimateAndAux();
-      if (cycle % 10 === 2 && !pausedForTask && pollingActive) await poll12V();
-      cycle++;
+      let snap = null;
+      await withBusLock(async () => {
+        if (!pollingActive || !isBleConnected() || pausedForTask) return;
+        if (forceResetFlag) { forceResetFlag = false; recoveries++; await initCan(); }
 
-      const cells = decodeCells(parseIsotp(l02, LBC_RESP_ID));
-      const stats = decodeGroup01(parseIsotp(l01, LBC_RESP_ID), cells);
-      if (stats && cells.length === 96) {
-        const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
-        const snap = buildSnapshot(stats, cells, cachedTemps, hzVal);
+        const l01 = await queryLbc('2101');
+        if (!pollingActive || !isBleConnected()) return;
+        const l02 = await queryLbc('2102');
+        if (!pollingActive || !isBleConnected()) return;
+
+        if (cycle % 6 === 0) {
+          const tr = decodeTemps(parseIsotp(await queryLbc('2104'), LBC_RESP_ID));
+          if (tr.length) cachedTemps = tr;
+        }
+        if (cycle % 8 === 4 && !pausedForTask && pollingActive) {
+          const sh = decodeShunts(parseIsotp(await queryLbc('2106'), LBC_RESP_ID));
+          if (sh) shuntCells = sh;
+        }
+        if (cycle % 12 === 6 && !pausedForTask && pollingActive) {
+          await pollGroup61();
+        }
+        if (cycle % 3 === 1 && !pausedForTask && pollingActive) {
+          await pollClimateAndAux();
+        }
+        if (cycle % 10 === 2 && !pausedForTask && pollingActive) {
+          await poll12V();
+        }
+        cycle++;
+
+        const cells = decodeCells(parseIsotp(l02, LBC_RESP_ID));
+        const stats = decodeGroup01(parseIsotp(l01, LBC_RESP_ID), cells);
+        if (stats && cells.length === 96) {
+          lbcFailStreak = 0;
+          busDiagStatus = null;
+          const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
+          snap = buildSnapshot(stats, cells, cachedTemps, hzVal);
+        } else if (pollingActive && isBleConnected()) {
+          lbcFailStreak++;
+          recoveries++;
+          if (lbcFailStreak >= 3) {
+            await diagnoseBusFailure();
+          } else {
+            document.getElementById('st').textContent = 'RECOVER';
+          }
+        }
+      });
+
+      if (snap) {
         latestSnap = snap;
         persistLastSession(snap, false);
         appendTelemetryRow(snap);
         renderHUD(snap, false);
-      } else if (pollingActive && isBleConnected()) {
-        recoveries++; document.getElementById('st').textContent = 'RECOVER';
       }
     } catch (err) {
       if (!pollingActive || !isBleConnected()) break;
-      recoveries++; document.getElementById('st').textContent = 'RECOVER';
+      lbcFailStreak++;
+      recoveries++;
+      document.getElementById('st').textContent = 'RECOVER';
     }
     const elapsed = performance.now() - t0;
-    if (elapsed < 400 && pollingActive) await sleep(400 - elapsed);
+    const waitMs = busDiagStatus ? 1800 : 400;
+    if (elapsed < waitMs && pollingActive) await sleep(waitMs - elapsed);
   }
   pollingActive = false;
 }
@@ -2652,18 +2969,19 @@ function renderHUD(d, isCached = false) {
     mmBanner.classList.remove('visible');
   }
 
-  document.getElementById('st').textContent = isCached ? 'CACHED' : 'LIVE';
+  const statusText = !isCached ? 'LIVE' : (busDiagStatus === 'NO_LBC' ? 'NO LBC' : (busDiagStatus === 'CAR_OFF' ? 'CAR OFF' : 'CACHED'));
+  document.getElementById('st').textContent = statusText;
   const accentColor = isCached ? '#ffb020' : (pwr.isCharging ? '#24d2ff' : (d.soc > 35 ? '#1fe886' : (d.soc > 18 ? '#ffb020' : '#ff4757')));
   document.getElementById('dot').style.background = accentColor;
   document.getElementById('dot').style.boxShadow = `0 0 12px ${accentColor}`;
 
   if (heroUnit === 'mi') {
     document.getElementById('heroPrimary').innerHTML = `${Math.round(d.milesSelected)}<span>mi</span>`;
-    document.getElementById('heroPrimarySub').textContent = isCached ? 'LAST EST. RANGE' : (pwr.isCharging ? 'EST. RANGE · CHARGING' : 'EST. RANGE');
+    document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST RANGE' : (pwr.isCharging ? 'EST. RANGE · CHARGING' : 'EST. RANGE');
     document.getElementById('heroSecondary').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
   } else {
     document.getElementById('heroPrimary').innerHTML = `${d.soc.toFixed(1)}<span>%</span>`;
-    document.getElementById('heroPrimarySub').textContent = isCached ? 'LAST TRUE CHARGE' : (pwr.isCharging ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE'));
+    document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST CHARGE' : (pwr.isCharging ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE'));
     document.getElementById('heroSecondary').innerHTML = `${d.milesSelected} <span>mi</span>`;
   }
 
@@ -2755,7 +3073,7 @@ function renderHUD(d, isCached = false) {
   document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${shuntCells.size} shunts`;
   document.getElementById('histMeta').textContent = `GIDs ${d.gids ?? '--'} · ${d.vMin}–${d.vMax} mV`;
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
-  document.getElementById('cHx').textContent = d.hx + '%';
+  document.getElementById('cHx').textContent = fmtHx(d.hx);
   document.getElementById('cSpread').textContent = d.spread + ' mV';
   document.getElementById('cBalanceBadge').textContent = d.isBalanced ? 'BALANCED' : 'SPREAD';
   document.getElementById('cBalanceNote').textContent = d.balanceText;
