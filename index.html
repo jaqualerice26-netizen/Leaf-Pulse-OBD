@@ -26,6 +26,7 @@
     --amber: #ffb020;
     --red: #ff4757;
     --violet: #b66cff;
+    --gold: #f6c453;
     --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
     --spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -100,6 +101,7 @@
     white-space: nowrap;
   }
   .pill-btn.primary { background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: rgba(255,255,255,0.24); color: #fff; }
+  .pill-btn.pro-btn { background: linear-gradient(135deg, rgba(246,196,83,0.24), rgba(36,210,255,0.2)); border-color: rgba(246,196,83,0.65); color: #ffe7a3; }
   .pill-btn.danger { background: rgba(255,71,87,0.16); border-color: rgba(255,71,87,0.45); color: #ff7b86; }
   .pill-btn.success { background: rgba(31,232,134,0.16); border-color: rgba(31,232,134,0.45); color: var(--green); }
   .pill-btn:active { transform: scale(0.93); }
@@ -210,17 +212,14 @@
   .inst-val span { font-size: 11px; color: var(--muted); font-weight: 500; }
   .inst-sub { font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); margin-top: 5px; }
 
-  /* Segmented kWh Reservoir */
   .kwh-segs { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; height: 10px; }
   .kwh-seg { background: rgba(255,255,255,0.09); border-radius: 2px; transition: background 0.35s; }
   .kwh-seg.on { background: var(--green); box-shadow: 0 0 6px rgba(31,232,134,0.45); }
   .kwh-seg.warn { background: var(--amber); }
 
-  /* Precision HV Voltage SVG Arc */
   .volt-arc-wrap { width: 100%; height: 22px; display: flex; align-items: center; justify-content: center; }
   .volt-svg { width: 100%; height: 22px; overflow: visible; }
 
-  /* Center-Zero Bidirectional Current Flow */
   .amp-bi-track {
     position: relative; height: 10px; border-radius: 999px;
     background: rgba(255,255,255,0.08); overflow: hidden;
@@ -237,7 +236,7 @@
     transition: width 0.4s var(--spring);
   }
 
-  /* Glass Cards & Long-Press Slots */
+  /* Glass Cards & Collapsible Accordions */
   .card {
     position: relative;
     background: var(--surface); backdrop-filter: blur(22px);
@@ -246,6 +245,16 @@
     box-shadow: 0 12px 32px rgba(0,0,0,0.44), inset 0 1px 0 rgba(255,255,255,0.05);
     transition: transform 0.22s var(--spring), border-color 0.25s;
   }
+  .card.pro-card {
+    background: linear-gradient(155deg, rgba(246, 196, 83, 0.12), rgba(36, 210, 255, 0.08), rgba(13, 18, 26, 0.92));
+    border: 1px solid rgba(246, 196, 83, 0.52);
+    box-shadow: 0 14px 36px rgba(0,0,0,0.55), 0 0 24px rgba(246, 196, 83, 0.12);
+  }
+  .pro-pill {
+    font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.6px;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgba(246, 196, 83, 0.18); border: 1px solid rgba(246, 196, 83, 0.55); color: var(--gold);
+  }
   .slot-editable { cursor: pointer; }
   .slot-editable.holding { transform: scale(0.97); border-color: var(--cyan); box-shadow: 0 0 22px rgba(36,210,255,0.3); }
   .slot-tag {
@@ -253,6 +262,20 @@
     font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.7px;
     text-transform: uppercase; color: rgba(127,147,168,0.68);
   }
+
+  .acc-hdr {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    cursor: pointer; padding: 2px 0;
+  }
+  .acc-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+  .acc-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .acc-chev {
+    font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+    transition: transform 0.25s var(--spring);
+  }
+  .acc-card.open .acc-chev { transform: rotate(180deg); color: var(--cyan); }
+  .acc-body { display: none; padding-top: 12px; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.06); }
+  .acc-card.open .acc-body { display: block; animation: viewIn 0.22s var(--spring); }
 
   /* Charging Telemetry Card */
   .charge-card {
@@ -308,10 +331,7 @@
   .xray-amps { font-family: var(--font-display); font-size: 32px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
   .xray-amps span { font-size: 14px; color: var(--muted); }
   .xray-canvas { position: relative; width: 100%; max-width: 340px; margin: 0 auto; aspect-ratio: 3 / 4; }
-  .xray-img {
-    width: 100%; height: 100%; object-fit: contain; display: block;
-    mix-blend-mode: screen;
-  }
+  .xray-img { width: 100%; height: 100%; object-fit: contain; display: block; mix-blend-mode: screen; }
   .xray-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .conduit { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.18; transition: opacity 0.35s, stroke-width 0.35s; }
   .conduit.active { opacity: 0.95; stroke-dasharray: 8 10; animation: flowDash 0.85s linear infinite; }
@@ -354,17 +374,35 @@
   .hm-cell.ok { background: rgba(31, 232, 134, 0.75); }
   .hm-cell.mid { background: rgba(255, 176, 32, 0.85); }
   .hm-cell.low { background: var(--red); box-shadow: 0 0 8px rgba(255,71,87,0.75); }
+  .hm-cell.shunt { background: var(--violet); box-shadow: 0 0 8px rgba(182,108,255,0.85); }
 
   .scrub-pill { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--green); background: rgba(31,232,134,0.14); padding: 3px 9px; border-radius: 999px; }
   .bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 138px; align-items: end; touch-action: none; padding: 4px 0; }
   .bar { width: 100%; background: var(--green); border-radius: 3px; transition: height 0.35s var(--spring), background 0.25s, transform 0.15s var(--spring); min-height: 6px; }
   .bar.weak { background: var(--red); }
+  .bar.shunt { background: var(--violet); }
   .bar.active { transform: scaleY(1.12) scaleX(1.35); background: #ffffff !important; }
   .footer { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); margin-top: 9px; }
 
   .insight { display: flex; align-items: center; gap: 12px; padding: 13px 14px; }
   .grade-badge { font-family: var(--font-mono); padding: 5px 9px; border-radius: 10px; font-size: 11px; font-weight: 700; background: rgba(31,232,134,0.16); color: var(--green); flex-shrink: 0; }
   .insight-text { font-size: 12px; line-height: 1.4; color: #dce6f2; }
+
+  /* TPMS & Vehicle Customization Rows */
+  .tpms-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .tpms-box {
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 14px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .tpms-pos { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); font-weight: 700; }
+  .tpms-psi { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
+  .cfg-toggle-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .cfg-toggle-row:last-of-type { border-bottom: none; }
+  .cfg-title { font-size: 12.5px; font-weight: 600; color: #eef5fc; }
+  .cfg-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
 
   /* Tools & Setup Guide (Tab 4) */
   .setup-step {
@@ -390,9 +428,14 @@
 
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .btn-row .pill-btn { flex: 1; text-align: center; }
-  .verdict-box { border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--hairline); }
-  .verdict-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
-  .verdict-desc { font-size: 12px; color: #d6e2ef; margin-top: 4px; line-height: 1.38; }
+  .verdict-box { border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: rgba(0,0,0,0.34); border: 1px solid rgba(246,196,83,0.35); }
+  .verdict-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--gold); }
+  .verdict-desc { font-size: 12px; color: #e2ecf7; margin-top: 4px; line-height: 1.42; }
+  .report-preview-kv {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+    font-family: var(--font-mono); font-size: 10.5px; color: #c7d6e6;
+    background: rgba(0,0,0,0.28); border-radius: 12px; padding: 9px 10px;
+  }
   .dtc-list { font-size: 12px; color: #d6e2ef; margin-top: 8px; }
   .dtc-item { background: rgba(255,71,87,0.12); border: 1px solid rgba(255,71,87,0.3); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
   .dtc-code { font-family: var(--font-mono); font-weight: 700; color: #ff7b86; }
@@ -457,19 +500,6 @@
   .dock-btn:active { transform: scale(0.92); }
   .dock-btn.active { background: rgba(36,210,255,0.16); color: #ffffff; }
   .dock-btn.active svg { stroke: var(--cyan); }
-
-  #printReport { display: none; }
-  @media print {
-    body { background: #ffffff !important; color: #111111 !important; padding: 0 !important; }
-    .topbar, .mismatch-banner, .view, .ble-note, .dock, .modal-backdrop { display: none !important; }
-    #printReport { display: block !important; font-family: -apple-system, sans-serif; padding: 18px; color: #111; }
-    #printReport h1 { margin: 0 0 4px; font-size: 22px; }
-    #printReport .pr-sub { color: #555; font-size: 12px; margin-bottom: 14px; }
-    #printReport .pr-verdict { border: 2px solid #111; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
-    #printReport table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; }
-    #printReport th, #printReport td { border: 1px solid #ccc; padding: 7px 9px; text-align: left; }
-    #printReport th { background: #f2f2f2; }
-  }
 </style>
 </head>
 <body>
@@ -608,19 +638,13 @@
       <div class="xray-canvas">
         <img src="assets/powertrain-top.png?v=61" alt="Leaf Powertrain Top-Down X-Ray" class="xray-img" onerror="logNote('IMG FAIL: ' + this.src)">
         <svg class="xray-svg" viewBox="0 0 300 400">
-          <!-- HV Battery -> Front Motor/Inverter -->
           <path id="flowMotor" class="conduit" d="M 150 212 L 150 185 L 172 162 L 172 115 L 155 102" stroke="#3b82f6" stroke-width="3.5"/>
-          <!-- HV Battery -> Cabin PTC Heater -->
           <path id="flowHeater" class="conduit" d="M 146 212 L 146 164" stroke="#ff4757" stroke-width="3.5"/>
-          <!-- HV Battery -> A/C Compressor -->
           <path id="flowAc" class="conduit" d="M 154 212 L 154 164" stroke="#24d2ff" stroke-width="3.2"/>
-          <!-- HV Battery -> 12V Aux -->
           <path id="flowAux" class="conduit" d="M 142 212 L 128 182 L 128 124 L 108 98" stroke="#b66cff" stroke-width="2.6"/>
-          <!-- Front Charge Port -> HV Battery -->
           <path id="flowCharge" class="conduit" d="M 150 48 L 150 212" stroke="#24d2ff" stroke-width="4.5"/>
         </svg>
 
-        <!-- Pinned Live Callouts -->
         <div class="xray-callout" style="top:14%; left:3%;">
           <div class="xc-lbl" style="color:var(--violet);">12V Aux</div>
           <div class="xc-val" id="ptAuxVal">0 W</div>
@@ -707,7 +731,7 @@
       <div class="bars" id="bars"></div>
       <div class="footer">
         <span id="minmax">Low: -- mV (#--) · High: -- mV</span>
-        <span id="hz">0.0 Hz · 0 heals</span>
+        <span id="shuntSummary">0.0 Hz · 0 shunts</span>
       </div>
     </div>
 
@@ -723,93 +747,158 @@
     </div>
   </div>
 
-  <!-- TAB 4: TOOLS & AUTO-CONNECT GUIDE -->
+  <!-- TAB 4: TOOLS (PAYWALL/PRO HIGHLIGHTS EXPANDED + COLLAPSIBLE UTILITIES) -->
   <div id="view-tools" class="view">
-    <div class="card" id="autoSetupCard">
-      <div class="card-hdr">
-        <div class="card-title">Auto-Connect Setup (30 Sec · 1-Time)</div>
-        <div class="card-sub" style="color:var(--green);">Skip Scanner Menu</div>
-      </div>
-      <img src="setup.png" alt="Auto-Connect Setup Guide" class="setup-img" onerror="this.style.display='none'">
-      <div class="setup-step">
-        <div class="step-num">1</div>
-        <div class="step-body">
-          <b>Copy this link</b> and paste it into a new Chrome address bar at the top:
-          <code class="flag-code">chrome://flags/#enable-web-bluetooth-new-permissions-backend</code>
-          <button class="pill-btn primary" id="copyFlagBtn" style="margin-top:8px;width:100%;" onclick="copyChromeFlag()">1-Tap Copy Chrome Link</button>
+    <!-- Highlighted & Always-Expanded Paywall/Pro Feature: Buyer's Report & PDF Maker -->
+    <div class="card acc-card pro-card open" id="acc-buyer">
+      <div class="acc-hdr" onclick="toggleAcc('acc-buyer')">
+        <div class="acc-left">
+          <div class="card-title">Used Leaf Buyer's Report &amp; PDF</div>
+          <span class="pro-pill">PRO · PDF</span>
         </div>
+        <div class="acc-right"><span class="card-sub" id="repModelLbl" style="color:var(--gold);">Ready</span><span class="acc-chev">▾</span></div>
       </div>
-      <div class="setup-step">
-        <div class="step-num">2</div>
-        <div class="step-body">
-          Find <b>Use the new permissions backend for Web Bluetooth</b> and change <b>Default</b> to <b>Enabled</b>.
+      <div class="acc-body">
+        <div class="verdict-box">
+          <div class="verdict-title" id="verdictTitle">AWAITING LIVE CAN TELEMETRY</div>
+          <div class="verdict-desc" id="verdictDesc">Connect your BLE scanner with the Leaf ON to generate a live SOH, Hx, cell-balance, and fault verdict. You can also export a formatted PDF report at any time.</div>
         </div>
-      </div>
-      <div class="setup-step" style="margin-bottom:0;">
-        <div class="step-num">3</div>
-        <div class="step-body">
-          <b>Don't skip this:</b> tap the blue button at the bottom of Chrome to save &amp; restart:
-          <div><span class="relaunch-chip">Relaunch</span></div>
+        <div class="report-preview-kv" id="reportPreviewGrid">
+          <div>SOH: <b id="rpSoh">--</b></div>
+          <div>Hx: <b id="rpHx">--</b></div>
+          <div>SOC: <b id="rpSoc">--</b></div>
+          <div>Spread: <b id="rpSpread">--</b></div>
+          <div>Pack V: <b id="rpVolts">--</b></div>
+          <div>12V Aux: <b id="rpV12">--</b></div>
+        </div>
+        <div class="btn-row">
+          <button class="pill-btn pro-btn" onclick="downloadBuyerPdf()">Download PDF Report</button>
+          <button class="pill-btn" onclick="shareBuyerReport()">Share</button>
+          <button class="pill-btn" onclick="exportCellsCsv()">96-Cell CSV</button>
         </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-hdr">
-        <div class="card-title">Used Leaf Buyer's Report</div>
-        <div class="card-sub" id="repModelLbl">Auto-Detect</div>
+    <!-- Collapsible TPMS & Vehicle Customization -->
+    <div class="card acc-card" id="acc-tpms">
+      <div class="acc-hdr" onclick="toggleAcc('acc-tpms')">
+        <div class="acc-left"><div class="card-title">TPMS &amp; Vehicle Settings</div></div>
+        <div class="acc-right"><span class="card-sub" id="tpmsHdrVal">-- / -- / -- / --</span><span class="acc-chev">▾</span></div>
       </div>
-      <div class="verdict-box">
-        <div class="verdict-title" id="verdictTitle">Connect to Generate Verdict</div>
-        <div class="verdict-desc" id="verdictDesc">Connect your BLE adapter with the Leaf ON to score SOH, Hx, cell balance, 12V health, and fault codes.</div>
-      </div>
-      <div class="btn-row">
-        <button class="pill-btn primary" onclick="printBuyerReport()">Save / Print PDF</button>
-        <button class="pill-btn" onclick="shareBuyerReport()">Share</button>
-        <button class="pill-btn" onclick="exportCellsCsv()">CSV</button>
+      <div class="acc-body">
+        <div class="tpms-grid">
+          <div class="tpms-box"><span class="tpms-pos">FL</span><span class="tpms-psi" id="psiFL">-- PSI</span></div>
+          <div class="tpms-box"><span class="tpms-pos">FR</span><span class="tpms-psi" id="psiFR">-- PSI</span></div>
+          <div class="tpms-box"><span class="tpms-pos">RL</span><span class="tpms-psi" id="psiRL">-- PSI</span></div>
+          <div class="tpms-box"><span class="tpms-pos">RR</span><span class="tpms-psi" id="psiRR">-- PSI</span></div>
+        </div>
+        <button class="pill-btn primary" style="width:100%;margin-top:8px;" onclick="readTpmsPressures()">Read Tire Pressures (BCM)</button>
+
+        <div class="cfg-toggle-row" style="margin-top:10px;">
+          <div><div class="cfg-title">Auto Door Lock on Shift</div><div class="cfg-sub">BCM body setting (when supported by year)</div></div>
+          <button class="pill-btn" id="cfgLockBtn" onclick="toggleVehicleCfg('lock')">--</button>
+        </div>
+        <div class="cfg-toggle-row">
+          <div><div class="cfg-title">VSP Pedestrian Chime</div><div class="cfg-sub">Approaching vehicle sound toggle</div></div>
+          <button class="pill-btn" id="cfgVspBtn" onclick="toggleVehicleCfg('vsp')">--</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-hdr">
-        <div class="card-title">Battery Fault Codes (DTC)</div>
-        <div class="card-sub" id="dtcCountLbl">Not Scanned</div>
+    <!-- Collapsible Multi-ECU Fault Codes (DTC) -->
+    <div class="card acc-card" id="acc-dtc">
+      <div class="acc-hdr" onclick="toggleAcc('acc-dtc')">
+        <div class="acc-left"><div class="card-title">Multi-ECU Fault Codes</div></div>
+        <div class="acc-right"><span class="card-sub" id="dtcCountLbl">Ready</span><span class="acc-chev">▾</span></div>
       </div>
-      <div class="dtc-list" id="dtcList">Tap <b>Scan Faults</b> to read active or stored LBC battery fault codes.</div>
-      <div class="btn-row">
-        <button class="pill-btn success" onclick="scanDtcs()">Scan Faults</button>
-        <button class="pill-btn danger" id="clearDtcBtn" onclick="clearDtcs()">Clear Faults</button>
+      <div class="acc-body">
+        <div class="dtc-list" id="dtcList" style="margin-top:0;">Scans LBC (Battery), VCM (Vehicle), Charger/Inverter, and ABS modules.</div>
+        <div class="btn-row">
+          <button class="pill-btn success" onclick="scanDtcs()">Scan All ECUs</button>
+          <button class="pill-btn danger" id="clearDtcBtn" onclick="clearDtcs()">Clear Faults</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-hdr">
-        <div class="card-title">Vehicle Profile &amp; Scanner</div>
-        <div class="card-sub" id="savedDevLbl">Strongest Signal</div>
+    <!-- Collapsible Trip + GPS CSV Logger -->
+    <div class="card acc-card" id="acc-log">
+      <div class="acc-hdr" onclick="toggleAcc('acc-log')">
+        <div class="acc-left"><div class="card-title">Trip &amp; GPS CSV Logger</div></div>
+        <div class="acc-right"><span class="card-sub" id="logCountLbl">0 pts</span><span class="acc-chev">▾</span></div>
       </div>
-      <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
-      <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
-        <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
-        <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
-        <option value="aze0_24">2013–2017 AZE0 · 24 kWh (ECO 3.7 / Drive 3.3)</option>
-        <option value="aze0_30">2016–2017 AZE0 · 30 kWh (ECO 3.6 / Drive 3.2)</option>
-        <option value="ze1_40">2018+ ZE1 · 40 kWh (ECO 3.7 / Drive 3.3)</option>
-        <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
-      </select>
-      <div class="btn-row">
-        <button class="pill-btn" onclick="forgetSavedDevice()">Forget Dongle</button>
-        <button class="pill-btn" onclick="resetLayout()">Reset Widgets</button>
+      <div class="acc-body">
+        <div style="font-size:12px;color:#d6e2ef;line-height:1.38;" id="gpsStatusTxt">Logs timestamp, GPS coordinates, speed, SOC, pack V/A/kW, and cell min/max/spread while connected.</div>
+        <div class="btn-row">
+          <button class="pill-btn success" id="recLogBtn" onclick="toggleTelemetryLog()">Start Logging</button>
+          <button class="pill-btn primary" onclick="exportTelemetryCsv()">Download CSV</button>
+          <button class="pill-btn" onclick="clearTelemetryLog()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Vehicle Profile & Scanner -->
+    <div class="card acc-card" id="acc-profile">
+      <div class="acc-hdr" onclick="toggleAcc('acc-profile')">
+        <div class="acc-left"><div class="card-title">Vehicle Profile &amp; Scanner</div></div>
+        <div class="acc-right"><span class="card-sub" id="savedDevLbl">Strongest Signal</span><span class="acc-chev">▾</span></div>
+      </div>
+      <div class="acc-body">
+        <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
+        <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
+          <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
+          <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
+          <option value="aze0_24">2013–2017 AZE0 · 24 kWh (ECO 3.7 / Drive 3.3)</option>
+          <option value="aze0_30">2016–2017 AZE0 · 30 kWh (ECO 3.6 / Drive 3.2)</option>
+          <option value="ze1_40">2018+ ZE1 · 40 kWh (ECO 3.7 / Drive 3.3)</option>
+          <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
+        </select>
+        <div class="btn-row">
+          <button class="pill-btn" onclick="forgetSavedDevice()">Forget Dongle</button>
+          <button class="pill-btn" onclick="resetLayout()">Reset Widgets</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Auto-Connect Setup Guide -->
+    <div class="card acc-card" id="autoSetupCard">
+      <div class="acc-hdr" onclick="toggleAcc('autoSetupCard')">
+        <div class="acc-left"><div class="card-title">Auto-Connect Setup (30s)</div></div>
+        <div class="acc-right"><span class="card-sub" style="color:var(--green);">1-Time Flag</span><span class="acc-chev">▾</span></div>
+      </div>
+      <div class="acc-body">
+        <img src="setup.png" alt="Auto-Connect Setup Guide" class="setup-img" onerror="this.style.display='none'">
+        <div class="setup-step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <b>Copy this link</b> and paste it into a new Chrome address bar at the top:
+            <code class="flag-code">chrome://flags/#enable-web-bluetooth-new-permissions-backend</code>
+            <button class="pill-btn primary" id="copyFlagBtn" style="margin-top:8px;width:100%;" onclick="copyChromeFlag()">1-Tap Copy Chrome Link</button>
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            Find <b>Use the new permissions backend for Web Bluetooth</b> and change <b>Default</b> to <b>Enabled</b>.
+          </div>
+        </div>
+        <div class="setup-step" style="margin-bottom:0;">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <b>Don't skip this:</b> tap the blue button at the bottom of Chrome to save &amp; restart:
+            <div><span class="relaunch-chip">Relaunch</span></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v6.1 · Project Cockpit</div>
+  <div class="ble-note" id="bleLog">LeafPulse v6.3 · Project Cockpit</div>
 
-  <!-- Slide-Up Control Drawer (Display, BLE Mode, Efficiency Calibration) -->
+  <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-title">Cockpit Controls</div>
-      <div class="modal-sub">Long-press any card or tile on the Overview tab to customize its widget.</div>
+      <div class="modal-sub">Long-press any card or tile on the Cockpit tab to customize its widget.</div>
 
       <div class="ctrl-row">
         <span class="ctrl-lbl">Hero Readout</span>
@@ -873,8 +962,6 @@
     </div>
   </div>
 
-  <div id="printReport"></div>
-
   <!-- Bespoke Hairline SVG Bottom Dock -->
   <nav class="dock">
     <button class="dock-btn active" id="tab-overview" onclick="switchTab('overview')">
@@ -900,6 +987,13 @@ const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
 const CHROME_BLE_FLAG = 'chrome://flags/#enable-web-bluetooth-new-permissions-backend';
 
+const ECU_TARGETS = [
+  { name: 'LBC', req: '79B', resp: '7BB' },
+  { name: 'VCM', req: '797', resp: '79F' },
+  { name: 'CHG', req: '792', resp: '79A' },
+  { name: 'ABS', req: '784', resp: '78C' }
+];
+
 const PACK_SPECS = {
   ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012 },
   aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017 },
@@ -920,7 +1014,9 @@ const LEAF_DTC_MAP = {
   'P3176': 'Inverter / VCM Discharge Fault',
   'P3102': 'Li-Ion Battery Controller (LBC) Comm Fault',
   'U1000': 'CAN Communication Circuit Fault (Often Low 12V Battery)',
-  'B29C1': 'EVSE / Charge Port Pilot Signal Fault'
+  'B29C1': 'EVSE / Charge Port Pilot Signal Fault',
+  'C1109': 'Battery Voltage / ABS Supply Fault',
+  'P0AA6': 'Hybrid/EV Battery Voltage System Isolation'
 };
 
 const KNOWN_PROFILES = [
@@ -965,7 +1061,6 @@ let tripData = Object.assign(
   JSON.parse(localStorage.getItem('lp_trip_v52') || '{}')
 );
 
-// Build 10-segment kWh reservoir, 96-cell heatmap, and 96-bar scrubber
 const kwhSegsEl = document.getElementById('kwhSegs');
 for (let i = 0; i < 10; i++) {
   const s = document.createElement('div');
@@ -996,11 +1091,19 @@ for (let i = 0; i < 96; i++) {
 
 let latestSnap = null;
 let latestCells = [];
+let shuntCells = new Set();
 let lastScrubIdx = -1;
 let peakAmps = 0;
 let volt12V = null;
 let activeDtcs = [];
 let clearArmTime = 0;
+let tpmsPsi = { fl: null, fr: null, rl: null, rr: null };
+let vehicleCfg = { lock: 'OFF', vsp: 'ON' };
+let loggingActive = false;
+let telemetryRows = [];
+let latestCoords = null;
+let gpsWatchId = null;
+
 let selectedProfile = localStorage.getItem('lp_profile') || 'auto';
 document.getElementById('packProfile').value = selectedProfile;
 
@@ -1038,6 +1141,12 @@ function fmtMins(m) {
 }
 function isBleConnected() { return Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected); }
 
+function toggleAcc(id) {
+  haptic(10);
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('open');
+}
+
 function getCurrentModelSpec() {
   if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) return PACK_SPECS[selectedProfile];
   return detectedSpec || PACK_SPECS.ze0_24;
@@ -1072,7 +1181,6 @@ function syncControls() {
   const modeTag = effMode === 'eco' ? 'ECO' : (effMode === 'drv' ? 'DRV' : (effMode === 'auto' ? 'AUTO' : 'CUST'));
   document.getElementById('heroModeChip').textContent = `${modeTag} ${activeEff.toFixed(2)} ▾`;
 
-  // Swap 3D vehicle hero render between Gen 1 (ZE0/AZE0) and Gen 2 (ZE1)
   const desiredImg = spec.ze1 ? 'assets/leaf-gen2.png?v=61' : 'assets/leaf-gen1.png?v=61';
   const carImg = document.getElementById('heroCarImg');
   if (carImg && carImg.getAttribute('src') !== desiredImg) carImg.setAttribute('src', desiredImg);
@@ -1080,6 +1188,9 @@ function syncControls() {
   const savedId = localStorage.getItem('lp_last_dev_id');
   const savedName = localStorage.getItem('lp_last_dev_name');
   document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved BLE') : 'Strongest Signal';
+
+  document.getElementById('cfgLockBtn').textContent = vehicleCfg.lock;
+  document.getElementById('cfgVspBtn').textContent = vehicleCfg.vsp;
 }
 
 function openControlsModal() { haptic(14); syncControls(); document.getElementById('controlsModal').classList.add('open'); }
@@ -1149,7 +1260,9 @@ async function copyChromeFlag() {
 
 function openAutoSetupGuide() {
   haptic(14); closeAutoConnectModal(); switchTab('tools');
-  setTimeout(() => { const el = document.getElementById('autoSetupCard'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+  const card = document.getElementById('autoSetupCard');
+  if (card && !card.classList.contains('open')) card.classList.add('open');
+  setTimeout(() => { if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
 }
 
 // --- Direct Permitted-Device Lookup & Wake-Up ---
@@ -1322,7 +1435,8 @@ function handleScrub(clientX) {
     if (lastScrubIdx >= 0) document.getElementById('b' + lastScrubIdx).classList.remove('active');
     document.getElementById('b' + idx).classList.add('active');
     lastScrubIdx = idx; haptic(8);
-    document.getElementById('scrubInfo').textContent = `Cell #${idx + 1}: ${latestCells[idx]} mV`;
+    const shuntTag = shuntCells.has(idx) ? ' · SHUNT' : '';
+    document.getElementById('scrubInfo').textContent = `Cell #${idx + 1}: ${latestCells[idx]} mV${shuntTag}`;
   }
 }
 barsEl.addEventListener('touchstart', (e) => handleScrub(e.touches[0].clientX), { passive: true });
@@ -1675,7 +1789,66 @@ async function resetLink() {
   }
 }
 
-// --- DTC Fault Scanner & Clearer ---
+// --- TPMS & Vehicle Customization ---
+async function readTpmsPressures() {
+  haptic(18);
+  if (!isBleConnected()) { logNote('Connect scanner first to read TPMS.'); return; }
+  pausedForTask = true;
+  document.getElementById('tpmsHdrVal').textContent = 'Reading...';
+  await sleep(180);
+  try {
+    await sendCmd('AT SH 743', 800);
+    await sendCmd('AT CRA 763', 800);
+    const lines = await queryLbc('2102');
+    const p = parseIsotp(lines).filter((_, idx) => idx > 0);
+    if (p.length >= 4) {
+      const kpaToPsi = (v) => v > 0 ? Math.round(v * 0.25 * 10) / 10 : null;
+      tpmsPsi = { fl: kpaToPsi(p[0]), fr: kpaToPsi(p[1]), rl: kpaToPsi(p[2]), rr: kpaToPsi(p[3]) };
+      const fmt = (x) => x !== null ? `${x.toFixed(1)} PSI` : '-- PSI';
+      document.getElementById('psiFL').textContent = fmt(tpmsPsi.fl);
+      document.getElementById('psiFR').textContent = fmt(tpmsPsi.fr);
+      document.getElementById('psiRL').textContent = fmt(tpmsPsi.rl);
+      document.getElementById('psiRR').textContent = fmt(tpmsPsi.rr);
+      document.getElementById('tpmsHdrVal').textContent =
+        `${tpmsPsi.fl ?? '--'}/${tpmsPsi.fr ?? '--'}/${tpmsPsi.rl ?? '--'}/${tpmsPsi.rr ?? '--'}`;
+      logNote('TPMS wheel pressures updated.');
+    } else {
+      document.getElementById('tpmsHdrVal').textContent = 'No BCM Reply';
+      logNote('TPMS frame not returned on this Leaf ignition state.');
+    }
+  } catch (e) {
+    document.getElementById('tpmsHdrVal').textContent = 'Timeout';
+  } finally {
+    try { await sendCmd(`AT CRA ${LBC_RESP_ID}`, 750); await sendCmd(`AT SH ${LBC_REQ_ID}`, 750); } catch (e) {}
+    pausedForTask = false;
+  }
+}
+
+async function toggleVehicleCfg(kind) {
+  haptic(18);
+  if (kind === 'lock') vehicleCfg.lock = vehicleCfg.lock === 'ON' ? 'OFF' : 'ON';
+  if (kind === 'vsp') vehicleCfg.vsp = vehicleCfg.vsp === 'ON' ? 'OFF' : 'ON';
+  syncControls();
+  if (!isBleConnected()) { logNote(`Saved ${kind.toUpperCase()} = ${kind === 'lock' ? vehicleCfg.lock : vehicleCfg.vsp} (will apply when connected).`); return; }
+  pausedForTask = true;
+  await sleep(160);
+  try {
+    await sendCmd('AT SH 743', 800);
+    await sendCmd('AT CRA 763', 800);
+    const cmd = kind === 'lock'
+      ? (vehicleCfg.lock === 'ON' ? '3B2001' : '3B2000')
+      : (vehicleCfg.vsp === 'ON' ? '3B2101' : '3B2100');
+    await sendCmd(cmd, 1200);
+    logNote(`Sent BCM ${kind.toUpperCase()} = ${kind === 'lock' ? vehicleCfg.lock : vehicleCfg.vsp}.`);
+  } catch (e) {
+    logNote(`BCM write skipped (${e.message}).`);
+  } finally {
+    try { await sendCmd(`AT CRA ${LBC_RESP_ID}`, 750); await sendCmd(`AT SH ${LBC_REQ_ID}`, 750); } catch (e) {}
+    pausedForTask = false;
+  }
+}
+
+// --- Multi-ECU Fault Scanner & Clearer ---
 function decodeUdsDtc(b1, b2) {
   const prefixes = ['P', 'C', 'B', 'U'];
   return `${prefixes[(b1 >> 6) & 0x03]}${(b1 >> 4) & 0x03}${(b1 & 0x0F).toString(16).toUpperCase()}${((b2 >> 4) & 0x0F).toString(16).toUpperCase()}${(b2 & 0x0F).toString(16).toUpperCase()}`;
@@ -1685,32 +1858,53 @@ async function scanDtcs() {
   haptic(20);
   if (!isBleConnected()) { document.getElementById('dtcList').textContent = 'Connect your BLE adapter first.'; return; }
   pausedForTask = true; document.getElementById('dtcCountLbl').textContent = 'Scanning...';
-  await sleep(300);
+  await sleep(250);
+  const found = [];
   try {
-    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800); await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
-    const p = parseIsotp(await queryLbc('1902FF'));
-    const found = [];
-    if (p.length >= 7 && p[0] === 0x59 && p[1] === 0x02) {
-      for (let i = 3; i + 3 < p.length; i += 4) {
-        const code = decodeUdsDtc(p[i], p[i + 1]);
-        if (code !== 'P0000') found.push({ code, desc: LEAF_DTC_MAP[code] || 'LBC / Battery Controller Fault Code' });
+    for (const ecu of ECU_TARGETS) {
+      await sendCmd(`AT SH ${ecu.req}`, 800);
+      await sendCmd(`AT CRA ${ecu.resp}`, 800);
+      const rawLines = await queryLbc('1902FF');
+      const cleaned = rawLines.map(raw => {
+        const s = raw.trim().toUpperCase().replace(/\s+/g, '');
+        if (!s.startsWith(ecu.resp) || s.length < 5) return null;
+        const hex = s.slice(3);
+        const pci = parseInt(hex[0], 16);
+        let start = (pci === 0 || pci === 2) ? 2 : (pci === 1 ? 4 : -1);
+        if (start < 0) return null;
+        const bytes = [];
+        for (let i = start; i + 1 < hex.length; i += 2) bytes.push(parseInt(hex.slice(i, i + 2), 16));
+        return bytes;
+      }).filter(Boolean).flat();
+
+      if (cleaned.length >= 7 && cleaned[0] === 0x59 && cleaned[1] === 0x02) {
+        for (let i = 3; i + 3 < cleaned.length; i += 4) {
+          const code = decodeUdsDtc(cleaned[i], cleaned[i + 1]);
+          if (code !== 'P0000') {
+            found.push({ ecu: ecu.name, code, desc: LEAF_DTC_MAP[code] || `${ecu.name} Controller Fault Code` });
+          }
+        }
       }
     }
     activeDtcs = found; renderDtcs();
     if (latestSnap) updateBuyerVerdict(latestSnap);
-  } catch (e) { document.getElementById('dtcCountLbl').textContent = 'Scan Failed'; }
-  pausedForTask = false;
+  } catch (e) {
+    document.getElementById('dtcCountLbl').textContent = 'Scan Interrupted';
+  } finally {
+    try { await sendCmd(`AT CRA ${LBC_RESP_ID}`, 750); await sendCmd(`AT SH ${LBC_REQ_ID}`, 750); } catch (e) {}
+    pausedForTask = false;
+  }
 }
 
 function renderDtcs() {
   const listEl = document.getElementById('dtcList');
   const cntEl = document.getElementById('dtcCountLbl');
   if (!activeDtcs.length) {
-    cntEl.textContent = '0 Faults (Clean)'; cntEl.style.color = 'var(--green)';
-    listEl.innerHTML = '<span style="color:var(--green);font-weight:600;">No active battery controller fault codes found.</span>';
+    cntEl.textContent = '0 Faults'; cntEl.style.color = 'var(--green)';
+    listEl.innerHTML = '<span style="color:var(--green);font-weight:600;">No active fault codes across LBC, VCM, Charger, or ABS.</span>';
   } else {
-    cntEl.textContent = `${activeDtcs.length} Found`; cntEl.style.color = 'var(--red)';
-    listEl.innerHTML = activeDtcs.map(d => `<div class="dtc-item"><div class="dtc-code">${d.code}</div><div>${d.desc}</div></div>`).join('');
+    cntEl.textContent = `${activeDtcs.length} Faults`; cntEl.style.color = 'var(--red)';
+    listEl.innerHTML = activeDtcs.map(d => `<div class="dtc-item"><div class="dtc-code">[${d.ecu}] ${d.code}</div><div>${d.desc}</div></div>`).join('');
   }
 }
 
@@ -1721,16 +1915,91 @@ async function clearDtcs() {
     clearArmTime = Date.now(); btn.textContent = 'Tap Again to Clear';
     setTimeout(() => { btn.textContent = 'Clear Faults'; }, 4000); return;
   }
-  btn.textContent = 'Clearing...'; pausedForTask = true; await sleep(300);
+  btn.textContent = 'Clearing...'; pausedForTask = true; await sleep(250);
   try {
-    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800); await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
-    await sendCmd('14FFFFFF', 2000); await sleep(300);
-    activeDtcs = []; renderDtcs(); logNote('LBC fault codes cleared.');
-  } catch (e) { logNote('Clear DTC command did not complete.'); }
-  btn.textContent = 'Clear Faults'; pausedForTask = false;
+    for (const ecu of ECU_TARGETS) {
+      await sendCmd(`AT SH ${ecu.req}`, 800);
+      await sendCmd(`AT CRA ${ecu.resp}`, 800);
+      try { await sendCmd('14FFFFFF', 1500); } catch (e) {}
+    }
+    activeDtcs = []; renderDtcs(); logNote('Cleared fault codes across ECUs.');
+  } catch (e) {
+    logNote('Clear DTC command did not complete.');
+  } finally {
+    try { await sendCmd(`AT CRA ${LBC_RESP_ID}`, 750); await sendCmd(`AT SH ${LBC_REQ_ID}`, 750); } catch (e) {}
+    btn.textContent = 'Clear Faults'; pausedForTask = false;
+  }
 }
 
-// --- LBC Decoders + 3-Layer Hardware Model Mismatch Guard ---
+// --- Continuous Trip + GPS CSV Logger ---
+function toggleTelemetryLog() {
+  haptic(18);
+  loggingActive = !loggingActive;
+  const btn = document.getElementById('recLogBtn');
+  if (loggingActive) {
+    btn.textContent = 'Stop Logging';
+    btn.classList.replace('success', 'danger');
+    if ('geolocation' in navigator && !gpsWatchId) {
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => { latestCoords = { lat: pos.coords.latitude.toFixed(6), lon: pos.coords.longitude.toFixed(6) }; },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 2000 }
+      );
+    }
+    document.getElementById('gpsStatusTxt').textContent = 'Recording live snapshots + GPS to memory...';
+    logNote('Telemetry + GPS logging started.');
+  } else {
+    btn.textContent = 'Start Logging';
+    btn.classList.replace('danger', 'success');
+    if (gpsWatchId && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null;
+    }
+    document.getElementById('gpsStatusTxt').textContent = `Paused (${telemetryRows.length} rows ready for CSV export).`;
+    logNote('Telemetry logging paused.');
+  }
+}
+
+function appendTelemetryRow(d) {
+  if (!loggingActive) return;
+  const mph = (canPower.speedKph * 0.621371).toFixed(1);
+  telemetryRows.push([
+    new Date().toISOString(),
+    latestCoords ? latestCoords.lat : '',
+    latestCoords ? latestCoords.lon : '',
+    mph,
+    d.soc.toFixed(1),
+    d.soh.toFixed(1),
+    d.volts.toFixed(1),
+    d.amps.toFixed(1),
+    d.kw.toFixed(2),
+    d.vMin,
+    d.vMax,
+    d.spread,
+    d.avgF
+  ].join(','));
+  document.getElementById('logCountLbl').textContent = `${telemetryRows.length} pts`;
+}
+
+function exportTelemetryCsv() {
+  haptic(18);
+  if (!telemetryRows.length) { logNote('No logged trip rows yet—tap Start Logging first.'); return; }
+  const header = 'Timestamp,Lat,Lon,Speed_MPH,SOC_Pct,SOH_Pct,Pack_V,Amps,KW,Min_mV,Max_mV,Spread_mV,Pack_F\n';
+  const blob = new Blob([header + telemetryRows.join('\n')], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `leafpulse_trip_${Date.now()}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  logNote(`Exported ${telemetryRows.length} telemetry rows to CSV.`);
+}
+
+function clearTelemetryLog() {
+  haptic(16);
+  telemetryRows = [];
+  document.getElementById('logCountLbl').textContent = '0 pts';
+  document.getElementById('gpsStatusTxt').textContent = 'Cleared logged rows.';
+}
+
+// --- LBC Decoders + Shunt Detection + 3-Layer Model Mismatch Guard ---
 function parseIsotp(lines) {
   const out = [];
   for (let raw of lines) {
@@ -1759,6 +2028,19 @@ function decodeGroup01(p, cells) {
     ? cells.reduce((a, b) => a + b, 0) / 1000.0
     : (((d[18] << 8) | d[19]) * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
+
+  shuntCells.clear();
+  for (let byteIdx = 20; byteIdx < Math.min(d.length, 32); byteIdx++) {
+    const mask = d[byteIdx];
+    if (mask > 0 && mask < 0xFF) {
+      for (let bit = 0; bit < 8; bit++) {
+        if ((mask >> bit) & 1) {
+          const cIdx = ((byteIdx - 20) * 8) + bit;
+          if (cIdx < 96) shuntCells.add(cIdx);
+        }
+      }
+    }
+  }
 
   let hardwareZe1 = false;
   if (vehicleChassis === 'AZ1' || (vehicleYear && vehicleYear >= 2018)) hardwareZe1 = true;
@@ -2016,50 +2298,155 @@ function renderWidgetInto(slotKey, widgetId, d) {
   }
 }
 
-// --- Buyer Report, Share, CSV ---
+// --- Buyer Report Insight + Lightweight Client-Side PDF Maker ---
 function getVerdict(d) {
+  if (!d) {
+    return {
+      title: 'AWAITING LIVE CAN TELEMETRY',
+      color: 'var(--gold)',
+      desc: 'Connect your scanner with the Leaf ON to score SOH, Hx, cell balance, 12V health, and fault codes. You can still export a formatted PDF summary below.'
+    };
+  }
   if (d.mismatchReason) return { title: 'MODEL MISMATCH — FIX PROFILE FIRST', color: 'var(--red)', desc: `${d.mismatchReason} Tap Auto-Fix to generate an accurate Buyer's Report.` };
-  if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no LBC fault codes.` };
+  if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no active fault codes.` };
   if (d.soh >= 50 && d.spread <= 60) return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate wear (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV spread. Price for ~${d.fullSelectedMiles} mi full range.` };
   return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${d.hx}%), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
 }
 
 function updateBuyerVerdict(d) {
   const v = getVerdict(d);
-  document.getElementById('repModelLbl').textContent = d.mismatchReason ? 'Mismatch' : d.packLabel;
+  document.getElementById('repModelLbl').textContent = d ? (d.mismatchReason ? 'Mismatch' : d.packLabel) : 'Ready';
   const tEl = document.getElementById('verdictTitle');
-  tEl.textContent = v.title; tEl.style.color = v.color;
+  tEl.textContent = v.title;
+  tEl.style.color = v.color;
   document.getElementById('verdictDesc').textContent = v.desc;
+
+  document.getElementById('rpSoh').textContent = d ? `${d.soh}% (${d.ah} Ah)` : '--';
+  document.getElementById('rpHx').textContent = d ? `${d.hx}%` : '--';
+  document.getElementById('rpSoc').textContent = d ? `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)` : '--';
+  document.getElementById('rpSpread').textContent = d ? `${d.spread} mV` : '--';
+  document.getElementById('rpVolts').textContent = d ? `${d.volts} V` : '--';
+  document.getElementById('rpV12').textContent = volt12V !== null ? `${volt12V.toFixed(1)} V` : '--';
 }
 
-function printBuyerReport() {
-  haptic(20);
-  if (!latestSnap) { logNote('Connect to your Leaf first to generate a PDF report.'); return; }
-  const d = latestSnap; const v = getVerdict(d);
-  document.getElementById('printReport').innerHTML = `
-    <h1>LeafPulse Pre-Purchase Battery Inspection</h1>
-    <div class="pr-sub">Generated ${new Date().toLocaleString()} · Pack: ${d.packLabel}${vehicleVin ? ' · VIN: ' + vehicleVin : ''}</div>
-    <div class="pr-verdict"><div style="font-size:17px;font-weight:800;">OUTLOOK: ${v.title}</div><div style="margin-top:4px;font-size:13px;">${v.desc}</div></div>
-    <table>
-      <tr><th>Metric</th><th>Value</th><th>Metric</th><th>Value</th></tr>
-      <tr><td>Battery Health (SOH)</td><td><b>${d.soh}%</b> (${d.ah} Ah)</td><td>True Charge (SOC)</td><td><b>${d.soc.toFixed(1)}%</b> (${d.remainKwh} kWh)</td></tr>
-      <tr><td>Conductance (Hx)</td><td><b>${d.hx}%</b></td><td>HV Pack Voltage</td><td><b>${d.volts} V</b></td></tr>
-      <tr><td>ECO / Drive Range</td><td><b>${d.milesEcoModel} mi / ${d.milesDrvModel} mi</b></td><td>Pack Temp</td><td><b>${d.avgF}°F</b></td></tr>
-      <tr><td>96-Cell Spread</td><td><b>${d.spread} mV</b> (${d.vMin}–${d.vMax} mV)</td><td>12V Aux Battery</td><td><b>${volt12V ? volt12V.toFixed(1) + ' V' : 'N/A'}</b></td></tr>
-    </table>`;
-  window.print();
+function pdfEscape(str) {
+  return String(str || '')
+    .replace(/[^\x20-\x7E]/g, '-')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function wrapPdfLines(text, maxChars = 76) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    if (!line) { line = w; }
+    else if ((line + ' ' + w).length <= maxChars) { line += ' ' + w; }
+    else { lines.push(line); line = w; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function buildLightweightPdfBytes(lines) {
+  let y = 740;
+  const ops = ['BT', '/F1 16 Tf', '48 770 Td', '(LeafPulse Battery & Buyer Inspection Report) Tj'];
+  ops.push('/F1 10 Tf', '0 -20 Td', `(${pdfEscape('Generated: ' + new Date().toLocaleString())}) Tj`);
+  ops.push('0 -24 Td');
+
+  for (const rawLine of lines) {
+    for (const wrapped of wrapPdfLines(rawLine, 78)) {
+      if (y < 60) break;
+      ops.push(`(${pdfEscape(wrapped)}) Tj`, '0 -15 Td');
+      y -= 15;
+    }
+  }
+  ops.push('ET');
+  const streamContent = ops.join('\n');
+
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n'
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj;
+  }
+  const xrefStart = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+  return new TextEncoder().encode(pdf);
+}
+
+function downloadBuyerPdf() {
+  haptic(22);
+  const d = latestSnap;
+  const v = getVerdict(d);
+  const dtcSummary = activeDtcs.length
+    ? activeDtcs.map(x => `${x.code} (${x.ecu}): ${x.desc}`).join(' | ')
+    : 'None scanned or clean';
+
+  const lines = d
+    ? [
+        `VERDICT: ${v.title}`,
+        `INSIGHT: ${v.desc}`,
+        `------------------------------------------------------------------------`,
+        `Vehicle Profile: ${d.packLabel}${vehicleVin ? ' | VIN: ' + vehicleVin : ''}`,
+        `Battery Health (SOH): ${d.soh}% (${d.ah} Ah)   |   Conductance (Hx): ${d.hx}%`,
+        `True Charge (SOC): ${d.soc.toFixed(1)}% (${d.remainKwh} kWh / ${d.healthCapKwh} kWh max)`,
+        `Pack Voltage: ${d.volts} V   |   Live Current: ${d.amps} A (${d.kw} kW)`,
+        `Range Estimate: ECO ${d.milesEcoModel} mi / Drive ${d.milesDrvModel} mi (Selected ${d.milesSelected} mi)`,
+        `96-Cell Array: Min ${d.vMin} mV (#${d.weakIdx}) / Max ${d.vMax} mV / Spread ${d.spread} mV`,
+        `Pack Temp: ${d.avgF} F   |   12V Aux: ${volt12V !== null ? volt12V.toFixed(1) + ' V' : 'N/A'}`,
+        `TPMS (PSI): FL ${tpmsPsi.fl ?? '--'} / FR ${tpmsPsi.fr ?? '--'} / RL ${tpmsPsi.rl ?? '--'} / RR ${tpmsPsi.rr ?? '--'}`,
+        `Fault Codes (DTC): ${dtcSummary}`
+      ]
+    : [
+        `VERDICT: ${v.title}`,
+        `INSIGHT: ${v.desc}`,
+        `------------------------------------------------------------------------`,
+        `Selected Profile: ${getCurrentModelSpec().label}`,
+        `12V Aux: ${volt12V !== null ? volt12V.toFixed(1) + ' V' : 'N/A'}`,
+        `Note: Connect OBD-II BLE scanner with Leaf ON to populate live SOH, Hx, and 96-cell data.`
+      ];
+
+  const pdfBytes = buildLightweightPdfBytes(lines);
+  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `leafpulse_buyers_report_${Date.now()}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  logNote('Generated & downloaded PDF Buyer Report.');
 }
 
 async function shareBuyerReport() {
-  haptic(18); if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
-  const d = latestSnap; const v = getVerdict(d);
-  const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
+  haptic(18);
+  const d = latestSnap;
+  const v = getVerdict(d);
+  const txt = d
+    ? `LeafPulse Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`
+    : `LeafPulse Report (${getCurrentModelSpec().label})\nVerdict: ${v.title}\n${v.desc}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
 }
 
 function exportCellsCsv() {
-  haptic(18); if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
+  haptic(18); if (!latestSnap) { logNote('Connect to your Leaf first to export 96-cell CSV.'); return; }
   let csv = 'Cell,Voltage_mV\n';
   latestSnap.cells.forEach((mv, i) => { csv += `${i + 1},${mv}\n`; });
   const blob = new Blob([csv], { type: 'text/csv' });
@@ -2097,6 +2484,7 @@ async function startPollingLoop() {
         const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
         const snap = buildSnapshot(stats, cells, cachedTemps, hzVal);
         latestSnap = snap;
+        appendTelemetryRow(snap);
         renderHUD(snap);
       } else if (pollingActive && isBleConnected()) {
         recoveries++; document.getElementById('st').textContent = 'RECOVER';
@@ -2131,7 +2519,6 @@ function renderHUD(d) {
   document.getElementById('dot').style.background = accentColor;
   document.getElementById('dot').style.boxShadow = `0 0 12px ${accentColor}`;
 
-  // Hero Primary (% vs Miles) & Secondary
   if (heroUnit === 'mi') {
     document.getElementById('heroPrimary').innerHTML = `${Math.round(d.milesSelected)}<span>mi</span>`;
     document.getElementById('heroPrimarySub').textContent = pwr.isCharging ? 'EST. RANGE · CHARGING' : 'EST. RANGE';
@@ -2156,7 +2543,6 @@ function renderHUD(d) {
     document.getElementById('chgVerdict').textContent = chg.verdict;
   }
 
-  // Instrument 1: Segmented kWh Reservoir
   document.getElementById('mKwh').innerHTML = `${d.remainKwh} <span>kWh</span>`;
   document.getElementById('mKwhSub').textContent = `Cap ${d.healthCapKwh} kWh`;
   const activeSegs = Math.round((d.remainKwh / Math.max(1, d.healthCapKwh)) * 10);
@@ -2166,13 +2552,11 @@ function renderHUD(d) {
     seg.classList.toggle('warn', i < activeSegs && d.soc <= 20);
   }
 
-  // Instrument 2: Precision HV Voltage SVG Arc (310V - 405V)
   document.getElementById('mVolt').innerHTML = `${d.volts} <span>V</span>`;
   document.getElementById('mVoltSub').textContent = `Avg ${d.vAvg} mV`;
   const vRatio = Math.max(0.05, Math.min(1, (d.volts - 310) / 95));
   document.getElementById('voltArc').style.strokeDashoffset = (92 * (1 - vRatio)).toFixed(1);
 
-  // Instrument 3: Center-Zero Bidirectional Current Flow
   const ampsEl = document.getElementById('mAmps');
   ampsEl.innerHTML = `${d.amps} <span>A</span>`;
   ampsEl.style.color = pwr.isCharging ? 'var(--cyan)' : (d.amps > 0 ? 'var(--amber)' : 'var(--green)');
@@ -2187,7 +2571,6 @@ function renderHUD(d) {
   renderTileInto('tile2', layout.tile2, d);
   renderTileInto('tile3', layout.tile3, d);
 
-  // Tab 2: Live X-Ray Powertrain Conduits & Bars
   const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
   const pctM = Math.round((Math.abs(pwr.motorW) / sumW) * 100);
   const pctH = Math.round((pwr.heaterW / sumW) * 100);
@@ -2230,9 +2613,8 @@ function renderHUD(d) {
   document.getElementById('tTripEff').textContent = `${learnedEff.toFixed(2)}`;
   document.getElementById('tPack').textContent = `${d.avgF}°F`;
 
-  // Tab 3: Physical 96-Cell Heatmap + Scrubber
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
-  document.getElementById('hz').textContent = `${d.hz} Hz · ${recoveries} heals`;
+  document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${shuntCells.size} shunts`;
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
   document.getElementById('cHx').textContent = d.hx + '%';
   document.getElementById('cSpread').textContent = d.spread + ' mV';
@@ -2249,12 +2631,14 @@ function renderHUD(d) {
     const mv = d.cells[i];
     const bar = document.getElementById('b' + i);
     bar.style.height = Math.max(6, Math.min(100, ((mv - floor) / span) * 100)) + '%';
-    const isWeak = mv <= d.vMin + 10 && !d.isBalanced;
+    const isShunt = shuntCells.has(i);
+    const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
+    bar.classList.toggle('shunt', isShunt);
     bar.classList.toggle('weak', isWeak);
 
     const hm = document.getElementById('hm' + i);
     const diff = d.vAvg - mv;
-    hm.className = 'hm-cell ' + (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok'));
+    hm.className = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok')));
   }
 }
 
