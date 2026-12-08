@@ -1,7 +1,24 @@
-const CACHE = 'leafpulse-v61';
+const CACHE = 'leafpulse-v71';
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+const PRECACHE_URLS = [
+  './',
+  './index.html',
+  './styles.css',
+  './manifest.json',
+  './js/state.js',
+  './js/ble-transport.js',
+  './js/decoders.js',
+  './js/diagnostics.js',
+  './js/reports.js',
+  './js/ui.js'
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(PRECACHE_URLS))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {

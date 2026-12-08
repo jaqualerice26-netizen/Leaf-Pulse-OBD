@@ -1,0 +1,335 @@
+// LeafPulse v7.1 — Web Bluetooth GATT Transport, Bus Mutex, & Raw CAN Log
+
+import {
+  LBC_REQ_ID,
+  LBC_RESP_ID,
+  KNOWN_PROFILES,
+  OBD_BLE_SERVICES,
+  RAW_CAN_LOG_MAX,
+  state,
+  uiHooks,
+  storageGet,
+  sleep,
+  isBleConnected
+} from './state.js';
+
+const textDecoder = new TextDecoder('ascii');
+const textEncoder = new TextEncoder();
+
+// --- Single-flight BLE Bus Mutex ---
+let busQueue = Promise.resolve();
+export function withBusLock(fn) {
+  const next = busQueue.then(fn, fn);
+  busQueue = next.catch(() => {});
+  return next;
+}
+
+// --- Raw CAN / ELM327 120-Entry Ring Buffer ---
+function formatTimestamp() {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+export function pushRawCanLog(dir, text) {
+  const payload = String(text ?? '')
+    .replace(/[\r\n]+/g, ' | ')
+    .trim();
+  const entry = `[${formatTimestamp()}] ${dir}: ${payload || '(empty)'}`;
+  state.rawCanLog.push(entry);
+  while (state.rawCanLog.length > RAW_CAN_LOG_MAX) {
+    state.rawCanLog.shift();
+  }
+  uiHooks.onRawCanLog();
+  return entry;
+}
+
+export function clearRawCanLogBuffer() {
+  state.rawCanLog.length = 0;
+  uiHooks.onRawCanLog();
+}
+
+export function clearPendingCommand(reason = 'Aborted') {
+  if (state.pendingTimer) {
+    clearTimeout(state.pendingTimer);
+    state.pendingTimer = null;
+  }
+  const rej = state.pendingReject;
+  state.pendingResolve = null;
+  state.pendingReject = null;
+  if (rej) {
+    try { rej(new Error(reason)); } catch (e) {}
+  }
+  const sRes = state.sniffResolve;
+  state.sniffResolve = null;
+  state.sniffTargetId = null;
+  if (sRes) {
+    try { sRes(null); } catch (e) {}
+  }
+  state.rxBuffer = '';
+  state.pausedForTask = false;
+}
+
+export function onBleNotify(event) {
+  const chunk = textDecoder.decode(event.target.value);
+  state.rxBuffer += chunk;
+  if (state.sniffTargetId && state.sniffResolve) {
+    const lines = state.rxBuffer.split(/[\r\n]+/);
+    for (const raw of lines) {
+      const clean = raw.trim().toUpperCase().replace(/\s+/g, '');
+      if (clean.startsWith(state.sniffTargetId) && clean.length >= 11) {
+        const res = state.sniffResolve;
+        state.sniffResolve = null;
+        state.sniffTargetId = null;
+        res(clean);
+        break;
+      }
+    }
+  }
+  if (state.rxBuffer.includes('>') && state.pendingResolve) {
+    const out = state.rxBuffer.replace(/>/g, '').trim();
+    state.rxBuffer = '';
+    clearTimeout(state.pendingTimer);
+    state.pendingTimer = null;
+    const res = state.pendingResolve;
+    state.pendingResolve = null;
+    state.pendingReject = null;
+    res(out);
+  }
+}
+
+export async function writeChunkSafe(slice) {
+  if (!state.txChar) throw new Error('No TX characteristic');
+  if (state.txChar.properties && state.txChar.properties.writeWithoutResponse && typeof state.txChar.writeValueWithoutResponse === 'function') {
+    try {
+      await state.txChar.writeValueWithoutResponse(slice);
+      return;
+    } catch (e) {}
+  }
+  if (typeof state.txChar.writeValueWithResponse === 'function') {
+    await state.txChar.writeValueWithResponse(slice);
+  } else {
+    await state.txChar.writeValue(slice);
+  }
+}
+
+export async function sendCmd(cmd, timeoutMs = 5000) {
+  if (!state.txChar || !isBleConnected()) throw new Error('Not connected');
+  state.rxBuffer = '';
+  pushRawCanLog('TX', cmd || '<CR>');
+
+  const waitReply = new Promise((resolve, reject) => {
+    state.pendingResolve = (out) => {
+      pushRawCanLog('RX', out || '(empty)');
+      resolve(out);
+    };
+    state.pendingReject = reject;
+    state.pendingTimer = setTimeout(() => {
+      state.pendingResolve = null;
+      state.pendingReject = null;
+      state.pendingTimer = null;
+      pushRawCanLog('ERR', `Timeout on ${cmd || 'CR'} (${timeoutMs}ms)`);
+      reject(new Error(`Timeout on ${cmd || 'CR'}`));
+    }, timeoutMs);
+  });
+
+  const payload = textEncoder.encode(cmd + '\r');
+  try {
+    for (let i = 0; i < payload.length; i += 16) {
+      await writeChunkSafe(payload.slice(i, i + 16));
+      if (i + 16 < payload.length) await sleep(18);
+    }
+  } catch (err) {
+    if (state.pendingTimer) {
+      clearTimeout(state.pendingTimer);
+      state.pendingTimer = null;
+    }
+    state.pendingResolve = null;
+    state.pendingReject = null;
+    pushRawCanLog('ERR', `TX write failed (${cmd || 'CR'}): ${err.message}`);
+    throw err;
+  }
+
+  return waitReply;
+}
+
+export async function restoreLbcBus() {
+  await sendCmd(`AT SH ${LBC_REQ_ID}`, 1200);
+  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 1200);
+  await sendCmd('AT CFC1', 1200);
+  await sendCmd(`AT FC SH ${LBC_REQ_ID}`, 1200);
+  await sendCmd('AT FC SD 30 00 20', 1200);
+  await sendCmd('AT FC SM 1', 1200);
+}
+
+// Prompt-safe AT MA sniff: never wipes an already-arrived '>'
+export async function sniffCanFrame(canId, timeoutMs = 280) {
+  try {
+    await sendCmd(`AT CRA ${canId}`, 1000);
+    state.rxBuffer = '';
+    let sniffTimer = null;
+    const framePromise = new Promise((resolve) => {
+      state.sniffTargetId = canId;
+      const done = (val) => {
+        if (sniffTimer) {
+          clearTimeout(sniffTimer);
+          sniffTimer = null;
+        }
+        if (state.sniffResolve === done) {
+          state.sniffResolve = null;
+          state.sniffTargetId = null;
+        }
+        resolve(val);
+      };
+      state.sniffResolve = done;
+      sniffTimer = setTimeout(() => done(null), timeoutMs);
+    });
+    await writeChunkSafe(textEncoder.encode('AT MA\r'));
+    const frame = await framePromise;
+
+    if (!state.rxBuffer.includes('>')) {
+      const waitPrompt = new Promise((resolve) => {
+        state.pendingResolve = resolve;
+        state.pendingReject = () => resolve('');
+        state.pendingTimer = setTimeout(() => {
+          state.pendingResolve = null;
+          state.pendingReject = null;
+          state.pendingTimer = null;
+          resolve('');
+        }, 450);
+      });
+      await writeChunkSafe(textEncoder.encode('\r'));
+      await waitPrompt;
+    }
+    state.rxBuffer = '';
+    try { await sendCmd('AT', 800); } catch (e) {}
+    return frame;
+  } catch (e) {
+    state.sniffResolve = null;
+    state.sniffTargetId = null;
+    state.rxBuffer = '';
+    try { await sendCmd('AT', 800); } catch (err) {}
+    return null;
+  }
+}
+
+export function parseHexBytes(frame, idLen = 3) {
+  if (!frame || frame.length < idLen + 2) return [];
+  const hex = frame.slice(idLen);
+  const bytes = [];
+  for (let i = 0; i + 1 < hex.length; i += 2) {
+    const b = parseInt(hex.slice(i, i + 2), 16);
+    if (!Number.isNaN(b)) bytes.push(b);
+  }
+  return bytes;
+}
+
+export async function initCan() {
+  const cmds = [
+    'AT PC',
+    'AT WS',
+    'AT E0',
+    'AT L0',
+    'AT S0',
+    'AT H1',
+    'AT AL',
+    'AT CAF1',
+    'AT SP 6',
+    `AT SH ${LBC_REQ_ID}`,
+    `AT CRA ${LBC_RESP_ID}`,
+    'AT CFC1',
+    `AT FC SH ${LBC_REQ_ID}`,
+    'AT FC SD 30 00 20',
+    'AT FC SM 1',
+    'AT ST FF'
+  ];
+  for (const c of cmds) {
+    if (!isBleConnected()) throw new Error('Disconnected during init');
+    uiHooks.logNote(`Init: ${c}...`);
+    await sendCmd(c, 3000);
+    await sleep(30);
+  }
+}
+
+export async function queryLbc(pid, timeoutMs = 5000) {
+  try {
+    const resp = await sendCmd(pid, timeoutMs);
+    if (!resp || /NO DATA|ERROR|BUFFER FULL|CAN ERROR|STOPPED|\?/.test(resp)) {
+      throw new Error(resp || 'Empty');
+    }
+    return resp.split(/[\r\n]+/);
+  } catch (err) {
+    return [];
+  }
+}
+
+export async function bindBestProfile(server) {
+  for (const prof of KNOWN_PROFILES) {
+    try {
+      const svc = await server.getPrimaryService(prof.service);
+      const r = await svc.getCharacteristic(prof.rx);
+      const t = (prof.tx === prof.rx) ? r : await svc.getCharacteristic(prof.tx);
+      if ((r.properties.notify || r.properties.indicate) && (t.properties.write || t.properties.writeWithoutResponse)) {
+        return { rx: r, tx: t, label: prof.name };
+      }
+    } catch (e) {}
+  }
+  const services = await server.getPrimaryServices();
+  for (const svc of services) {
+    const chars = await svc.getCharacteristics();
+    let candRx = null, candTx = null;
+    for (const ch of chars) {
+      if ((ch.properties.notify || ch.properties.indicate) && !candRx) candRx = ch;
+      if ((ch.properties.writeWithoutResponse || ch.properties.write) && !candTx) candTx = ch;
+    }
+    if (candRx && candTx) {
+      return { rx: candRx, tx: candTx, label: `Auto (${svc.uuid.slice(4, 8).toUpperCase()})` };
+    }
+  }
+  throw new Error('No compatible OBD UART service found.');
+}
+
+export async function openFilteredScannerPicker() {
+  uiHooks.setStatus('SCANNING');
+  uiHooks.logNote('Opening filtered scanner—tap your OBD dongle...');
+  return navigator.bluetooth.requestDevice({
+    filters: [
+      { namePrefix: 'LELink' }, { namePrefix: 'OBD' }, { namePrefix: 'Vgate' },
+      { namePrefix: 'IOS-Vlink' }, { services: [0xffe0] }, { services: [0xfff0] }
+    ],
+    optionalServices: OBD_BLE_SERVICES
+  }).catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OBD_BLE_SERVICES }));
+}
+
+export async function findPermittedDevice() {
+  if (typeof navigator === 'undefined' || !navigator.bluetooth || typeof navigator.bluetooth.getDevices !== 'function') {
+    return null;
+  }
+  try {
+    const permitted = await navigator.bluetooth.getDevices();
+    if (!permitted || !permitted.length) return null;
+    const savedId = storageGet('lp_last_dev_id');
+    return (savedId && permitted.find(d => d.id === savedId)) || permitted[0];
+  } catch (e) {
+    return null;
+  }
+}
+
+export async function acquireWakeLock() {
+  if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+  try {
+    state.wakeLock = await navigator.wakeLock.request('screen');
+    uiHooks.setWakeBadge(true);
+    state.wakeLock.addEventListener('release', () => uiHooks.setWakeBadge(false));
+  } catch (e) {}
+}
+
+export function releaseWakeLock() {
+  if (state.wakeLock) {
+    try { state.wakeLock.release(); } catch (e) {}
+    state.wakeLock = null;
+  }
+  uiHooks.setWakeBadge(false);
+}

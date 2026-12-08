@@ -1,0 +1,1359 @@
+// LeafPulse v7.1 — Cockpit HUD, X-Ray Conduits, 96-Cell Map, Console & App Entry
+
+import {
+  LBC_RESP_ID,
+  CHROME_BLE_FLAG,
+  ECU_TARGETS,
+  PACK_SPECS,
+  WIDGET_CATALOG,
+  TILE_CATALOG,
+  DEFAULT_LAYOUT,
+  state,
+  uiHooks,
+  storageGet,
+  storageSet,
+  storageRemove,
+  resetStateDebounce,
+  haptic,
+  sleep,
+  fmtHx,
+  fmtSoh,
+  fmtMins,
+  isBleConnected,
+  getCurrentModelSpec,
+  getActiveEff,
+  recalcSnapEfficiency,
+  persistLastSession,
+  restoreLastSessionData
+} from './state.js';
+
+import {
+  withBusLock,
+  clearRawCanLogBuffer,
+  clearPendingCommand,
+  onBleNotify,
+  initCan,
+  queryLbc,
+  bindBestProfile,
+  openFilteredScannerPicker,
+  findPermittedDevice,
+  acquireWakeLock,
+  releaseWakeLock
+} from './ble-transport.js';
+
+import {
+  parseIsotp,
+  decodeShunts,
+  decodeGroup01,
+  decodeCells,
+  decodeTemps,
+  computeVehiclePowerState,
+  buildSnapshot
+} from './decoders.js';
+
+import {
+  pollVinOnce,
+  pollGroup61,
+  pollChargeCountsOnce,
+  pollClimateAndAux,
+  poll12V,
+  diagnoseBusFailure,
+  readTpmsPressures,
+  scanDtcs,
+  clearDtcs,
+  executeManualCanCmd
+} from './diagnostics.js';
+
+import {
+  getVerdict,
+  downloadBuyerPdf,
+  shareBuyerReport,
+  exportCellsCsv,
+  toggleTelemetryLog,
+  appendTelemetryRow,
+  exportTelemetryCsv,
+  clearTelemetryLog
+} from './reports.js';
+
+// --- DOM Initialization ---
+const kwhSegsEl = document.getElementById('kwhSegs');
+for (let i = 0; i < 10; i++) {
+  const s = document.createElement('div');
+  s.className = 'kwh-seg';
+  s.id = 'ks' + i;
+  kwhSegsEl.appendChild(s);
+}
+
+const hmLeft = document.getElementById('hmLeft');
+const hmRight = document.getElementById('hmRight');
+const hmRear = document.getElementById('hmRear');
+for (let i = 0; i < 96; i++) {
+  const cell = document.createElement('div');
+  cell.className = 'hm-cell';
+  cell.id = 'hm' + i;
+  if (i < 24) hmLeft.appendChild(cell);
+  else if (i < 48) hmRight.appendChild(cell);
+  else hmRear.appendChild(cell);
+}
+
+const barsEl = document.getElementById('bars');
+for (let i = 0; i < 96; i++) {
+  const b = document.createElement('div');
+  b.className = 'bar';
+  b.id = 'b' + i;
+  barsEl.appendChild(b);
+}
+
+const histBarsEl = document.getElementById('histBars');
+for (let i = 0; i < 12; i++) {
+  const hb = document.createElement('div');
+  hb.className = 'h-bar';
+  hb.id = 'hb' + i;
+  hb.style.height = '4px';
+  histBarsEl.appendChild(hb);
+}
+
+document.getElementById('packProfile').value = state.selectedProfile;
+
+// --- Core UI Helpers ---
+export function logNote(msg) {
+  const el = document.getElementById('bleLog');
+  if (el) el.textContent = msg;
+}
+
+export function flushRawCanConsole() {
+  const cntEl = document.getElementById('rawCountLbl');
+  if (cntEl) {
+    const n = state.rawCanLog.length;
+    cntEl.textContent = n === 1 ? '1 line' : `${n} lines`;
+  }
+  const card = document.getElementById('acc-console');
+  const box = document.getElementById('rawCanBox');
+  if (box && card && card.classList.contains('open')) {
+    box.textContent = state.rawCanLog.length
+      ? state.rawCanLog.join('\n')
+      : 'Waiting for ELM327 / CAN traffic...';
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+export function toggleAcc(id) {
+  haptic(10);
+  const el = document.getElementById(id);
+  if (!el) return;
+  const isOpen = el.classList.toggle('open');
+  if (id === 'acc-console' && isOpen) {
+    flushRawCanConsole();
+  }
+}
+
+export async function sendManualCanCmd() {
+  haptic(14);
+  const input = document.getElementById('manualCanInput');
+  const sendBtn = document.getElementById('manualCanSendBtn');
+  if (!input) return;
+  const cmd = input.value.trim();
+  if (!cmd) return;
+  if (sendBtn) sendBtn.disabled = true;
+  try {
+    const ok = await executeManualCanCmd(cmd);
+    if (ok) input.value = '';
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+    flushRawCanConsole();
+  }
+}
+
+export async function copyRawCanLog() {
+  haptic(14);
+  const txt = state.rawCanLog.join('\n');
+  if (!txt) {
+    logNote('Raw CAN console is empty.');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(txt);
+    logNote(`Copied ${state.rawCanLog.length} raw CAN log lines to clipboard.`);
+  } catch (e) {
+    logNote('Select and copy directly from the console box.');
+  }
+}
+
+export function clearRawCanLog() {
+  haptic(14);
+  clearRawCanLogBuffer();
+  flushRawCanConsole();
+  logNote('Cleared raw CAN console buffer.');
+}
+
+// --- Real Vehicle Power State Indicator Renderer ---
+export function renderVehiclePowerUI(vp) {
+  state.vehiclePower = vp;
+  const pill = document.getElementById('readyPill');
+  const txt = document.getElementById('readyPillTxt');
+  const bar = document.getElementById('dtcStateBar');
+
+  if (pill && txt) {
+    pill.classList.remove('is-ready', 'is-charging', 'is-ign');
+    if (vp.mode === 'READY') {
+      pill.classList.add('is-ready');
+      txt.textContent = 'READY';
+    } else if (vp.mode === 'CHARGING') {
+      pill.classList.add('is-charging');
+      txt.textContent = 'CHARGING';
+    } else if (vp.mode === 'IGN_ON') {
+      pill.classList.add('is-ign');
+      txt.textContent = 'IGN ON';
+    } else {
+      txt.textContent = 'OFF';
+    }
+  }
+
+  if (bar) {
+    bar.classList.remove('ok', 'warn');
+    if (vp.mode === 'IGN_ON') bar.classList.add('ok');
+    else if (vp.mode === 'READY' || vp.mode === 'CHARGING') bar.classList.add('warn');
+    bar.textContent = vp.note;
+  }
+}
+
+export function updateConnButtons(connected) {
+  const cBtn = document.getElementById('connectBtn');
+  const rBtn = document.getElementById('resetBtn');
+  cBtn.textContent = connected ? 'Disconnect' : (state.bleMode === 'auto' ? 'Connect' : 'Pick');
+  cBtn.classList.toggle('primary', !connected);
+  cBtn.classList.toggle('danger', connected);
+  rBtn.style.display = connected ? 'inline-block' : 'none';
+}
+
+export function syncControls() {
+  const spec = getCurrentModelSpec();
+  document.getElementById('unit-pct').classList.toggle('active', state.heroUnit === 'pct');
+  document.getElementById('unit-mi').classList.toggle('active', state.heroUnit === 'mi');
+  document.getElementById('ble-auto').classList.toggle('active', state.bleMode === 'auto');
+  document.getElementById('ble-man').classList.toggle('active', state.bleMode === 'manual');
+  updateConnButtons(isBleConnected());
+
+  const ecoBtn = document.getElementById('eff-eco');
+  const drvBtn = document.getElementById('eff-drv');
+  ecoBtn.textContent = `ECO ${spec.ecoEff.toFixed(1)}`;
+  drvBtn.textContent = `Drive ${spec.drvEff.toFixed(1)}`;
+  ecoBtn.classList.toggle('active', state.effMode === 'eco');
+  drvBtn.classList.toggle('active', state.effMode === 'drv');
+  document.getElementById('eff-auto').classList.toggle('active', state.effMode === 'auto');
+
+  const activeEff = getActiveEff();
+  document.getElementById('effReadout').textContent = activeEff.toFixed(2);
+  const modeTag = state.effMode === 'eco' ? 'ECO' : (state.effMode === 'drv' ? 'DRV' : (state.effMode === 'auto' ? 'AUTO' : 'CUST'));
+  document.getElementById('heroModeChip').textContent = `${modeTag} ${activeEff.toFixed(2)} ▾`;
+
+  const desiredImg = spec.ze1 ? 'assets/leaf-gen2.png?v=61' : 'assets/leaf-gen1.png?v=61';
+  const carImg = document.getElementById('heroCarImg');
+  if (carImg && carImg.getAttribute('src') !== desiredImg) carImg.setAttribute('src', desiredImg);
+
+  const savedId = storageGet('lp_last_dev_id');
+  const savedName = storageGet('lp_last_dev_name');
+  document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved BLE') : 'Strongest Signal';
+}
+
+export function openControlsModal() {
+  haptic(14);
+  syncControls();
+  document.getElementById('controlsModal').classList.add('open');
+}
+
+export function closeControlsModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('controlsModal').classList.remove('open');
+}
+
+export function setHeroUnit(u) {
+  haptic(14);
+  state.heroUnit = u;
+  storageSet('lp_hero_unit', u);
+  syncControls();
+  if (state.latestSnap) renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
+}
+
+export function toggleHeroUnit() {
+  setHeroUnit(state.heroUnit === 'pct' ? 'mi' : 'pct');
+}
+
+export function setBleMode(m) {
+  haptic(14);
+  state.bleMode = m;
+  storageSet('lp_ble_mode', m);
+  syncControls();
+  if (m === 'auto' && !isBleConnected()) {
+    closeControlsModal();
+    showAutoConnectModal();
+  }
+}
+
+export function setEffMode(m) {
+  haptic(14);
+  const spec = getCurrentModelSpec();
+  state.effMode = m;
+  storageSet('lp_eff_mode', m);
+  if (m === 'eco') state.customEff = spec.ecoEff;
+  if (m === 'drv') state.customEff = spec.drvEff;
+  syncControls();
+  if (state.latestSnap) {
+    recalcSnapEfficiency(state.latestSnap);
+    renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
+  }
+}
+
+export function stepEff(delta) {
+  haptic(12);
+  const next = Math.max(1.5, Math.min(6.0, Math.round((getActiveEff() + delta) * 10) / 10));
+  state.effMode = 'custom';
+  state.customEff = next;
+  storageSet('lp_eff_mode', 'custom');
+  storageSet('lp_custom_eff', String(next));
+  syncControls();
+  if (state.latestSnap) {
+    recalcSnapEfficiency(state.latestSnap);
+    renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
+  }
+}
+
+export function resetTripRecorder() {
+  haptic(20);
+  state.tripData = { miles: 0, netKwhUsed: 0, lastTickMs: Date.now(), lastSpeedKph: 0 };
+  storageSet('lp_trip_v52', JSON.stringify(state.tripData));
+  logNote('Trip distance & kWh/mi recorder reset.');
+  if (state.latestSnap) renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
+}
+
+export function forgetSavedDevice() {
+  haptic(20);
+  storageRemove('lp_last_dev_id');
+  storageRemove('lp_last_dev_name');
+  syncControls();
+  logNote('Cleared saved dongle—Auto Connect will pick strongest signal.');
+}
+
+export function autoFixModelProfile() {
+  haptic(20);
+  state.selectedProfile = 'auto';
+  storageSet('lp_profile', 'auto');
+  document.getElementById('packProfile').value = 'auto';
+  document.getElementById('mismatchBanner').classList.remove('visible');
+  syncControls();
+  logNote(`Auto-fixed model profile to ${state.detectedSpec.label}.`);
+}
+
+export function chooseZe1PackSize(specId) {
+  haptic(20);
+  if (!PACK_SPECS[specId]) return;
+  state.selectedProfile = specId;
+  storageSet('lp_profile', specId);
+  document.getElementById('packProfile').value = specId;
+  document.getElementById('holdBanner').classList.remove('visible');
+  syncControls();
+  logNote(`Locked ZE1 pack profile to ${PACK_SPECS[specId].label}.`);
+}
+
+export async function copyChromeFlag() {
+  haptic(18);
+  const btn = document.getElementById('copyFlagBtn');
+  try {
+    await navigator.clipboard.writeText(CHROME_BLE_FLAG);
+    btn.textContent = 'Copied! Paste in Chrome Address Bar';
+    logNote('Copied Chrome flag URL—paste it into a new Chrome tab.');
+  } catch (e) {
+    btn.textContent = 'Select & Copy the Cyan Link Above';
+  }
+  setTimeout(() => { btn.textContent = '1-Tap Copy Chrome Link'; }, 3500);
+}
+
+export function openAutoSetupGuide() {
+  haptic(14);
+  closeAutoConnectModal();
+  switchTab('tools');
+  const card = document.getElementById('autoSetupCard');
+  if (card && !card.classList.contains('open')) card.classList.add('open');
+  setTimeout(() => { if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+}
+
+// --- Quick-Connect Modal ---
+export async function showAutoConnectModal() {
+  if (isBleConnected() || state.bleMode !== 'auto') return;
+  const permittedDev = await findPermittedDevice();
+  const savedName = (permittedDev && permittedDev.name) || storageGet('lp_last_dev_name');
+  const titleEl = document.getElementById('acTitle');
+  const descEl = document.getElementById('acDesc');
+  const primBtn = document.getElementById('acPrimaryBtn');
+
+  if (permittedDev) {
+    titleEl.textContent = `Direct Link: ${savedName || 'OBD Scanner'}`;
+    descEl.textContent = `1-tap direct link ready—connects straight to ${savedName || 'your scanner'} without opening the scanning menu.`;
+    primBtn.textContent = `Connect ${savedName || 'Scanner'}`;
+  } else if (savedName) {
+    titleEl.textContent = `Connect ${savedName}`;
+    descEl.textContent = `Tap below to link ${savedName}, or tap 30s Auto Setup to skip the Chrome picker permanently.`;
+    primBtn.textContent = `Connect ${savedName}`;
+  } else {
+    titleEl.textContent = 'Link OBD-II Scanner';
+    descEl.textContent = 'Turn your Leaf ON and tap below to connect your BLE scanner.';
+    primBtn.textContent = 'Find & Connect Scanner';
+  }
+  document.getElementById('autoConnectModal').classList.add('open');
+}
+
+export function closeAutoConnectModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('autoConnectModal').classList.remove('open');
+}
+
+export async function runAutoConnectFromPopup(forcePicker) {
+  haptic(20);
+  closeAutoConnectModal();
+  state.userManuallyDisconnected = false;
+  await attemptSmartAutoConnect(forcePicker);
+}
+
+// --- Long-Press Widget Customization ---
+export function saveLayout() {
+  storageSet('lp_v5_layout', JSON.stringify(state.layout));
+  if (state.latestSnap) renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
+  else renderEmptyWidgets();
+}
+
+export function resetLayout() {
+  haptic(20);
+  state.layout = Object.assign({}, DEFAULT_LAYOUT);
+  saveLayout();
+  logNote('Reset widget layout to default.');
+}
+
+function bindLongPress(el, slotKey, isTile) {
+  let timer = null;
+  const start = () => {
+    timer = setTimeout(() => {
+      el.classList.add('holding');
+      haptic(30);
+      openWidgetModal(slotKey, isTile);
+    }, 450);
+  };
+  const cancel = () => { clearTimeout(timer); el.classList.remove('holding'); };
+  el.addEventListener('touchstart', start, { passive: true });
+  el.addEventListener('touchend', cancel);
+  el.addEventListener('touchcancel', cancel);
+  el.addEventListener('mousedown', start);
+  el.addEventListener('mouseup', cancel);
+  el.addEventListener('mouseleave', cancel);
+}
+
+export function openWidgetModal(slotKey, isTile) {
+  document.getElementById('modalTitle').textContent = isTile ? 'Choose Metric Tile' : 'Choose Card Widget';
+  const catalog = isTile ? TILE_CATALOG : WIDGET_CATALOG;
+  const current = state.layout[slotKey];
+  const optsEl = document.getElementById('modalOptions');
+  optsEl.innerHTML = '';
+  Object.keys(catalog).forEach(id => {
+    const btn = document.createElement('button');
+    btn.className = 'opt-btn' + (current === id ? ' selected' : '');
+    btn.innerHTML = `<span>${catalog[id].label}</span><span>${current === id ? 'Active' : 'Select'}</span>`;
+    btn.onclick = () => { haptic(15); state.layout[slotKey] = id; saveLayout(); closeWidgetModal(); };
+    optsEl.appendChild(btn);
+  });
+  document.getElementById('widgetModal').classList.add('open');
+}
+
+export function closeWidgetModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('widgetModal').classList.remove('open');
+  document.querySelectorAll('.holding').forEach(n => n.classList.remove('holding'));
+}
+
+bindLongPress(document.getElementById('slot-a'), 'slotA', false);
+bindLongPress(document.getElementById('slot-b'), 'slotB', false);
+bindLongPress(document.getElementById('tile-1'), 'tile1', true);
+bindLongPress(document.getElementById('tile-2'), 'tile2', true);
+bindLongPress(document.getElementById('tile-3'), 'tile3', true);
+
+// --- Tabs, Profile & Peaks ---
+export function switchTab(name) {
+  haptic(14);
+  ['overview', 'power', 'cells', 'tools'].forEach(t => {
+    document.getElementById('view-' + t).classList.toggle('active', t === name);
+    document.getElementById('tab-' + t).classList.toggle('active', t === name);
+  });
+}
+
+export function onProfileChange() {
+  state.selectedProfile = document.getElementById('packProfile').value;
+  storageSet('lp_profile', state.selectedProfile);
+  haptic(12);
+  syncControls();
+  if (state.selectedProfile !== 'auto') document.getElementById('holdBanner').classList.remove('visible');
+  if (!isBleConnected()) {
+    document.getElementById('mismatchBanner').classList.remove('visible');
+    if (state.latestSnap) {
+      recalcSnapEfficiency(state.latestSnap);
+      renderHUD(state.latestSnap, true);
+    }
+  }
+}
+
+export function resetPeaks() {
+  haptic(20);
+  state.peakAmps = 0;
+  state.vehicleStats.peakSpread = 0;
+  state.vehicleStats.peakSpreadAmps = 0;
+  state.vehicleStats.peakWeakIdx = 0;
+  if (state.latestSnap) {
+    persistLastSession(state.latestSnap, true);
+    renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
+  }
+  logNote('Reset peak current & peak under-load cell sag.');
+}
+
+// --- 96-Cell Touch Scrubber ---
+function handleScrub(clientX) {
+  if (!state.latestCells.length) return;
+  const rect = barsEl.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
+  const idx = Math.floor(ratio * 96);
+  if (idx !== state.lastScrubIdx) {
+    if (state.lastScrubIdx >= 0) document.getElementById('b' + state.lastScrubIdx).classList.remove('active');
+    document.getElementById('b' + idx).classList.add('active');
+    state.lastScrubIdx = idx;
+    haptic(8);
+    const shuntTag = state.shuntCells.has(idx) ? ' · SHUNT' : '';
+    const mv = state.latestCells[idx];
+    document.getElementById('scrubInfo').textContent = (mv === null || mv === undefined)
+      ? `Cell #${idx + 1}: N/A (FFFF)${shuntTag}`
+      : `Cell #${idx + 1}: ${mv} mV${shuntTag}`;
+  }
+}
+barsEl.addEventListener('touchstart', (e) => handleScrub(e.touches[0].clientX), { passive: true });
+barsEl.addEventListener('touchmove', (e) => handleScrub(e.touches[0].clientX), { passive: true });
+barsEl.addEventListener('touchend', () => {
+  if (state.lastScrubIdx >= 0) document.getElementById('b' + state.lastScrubIdx).classList.remove('active');
+  state.lastScrubIdx = -1;
+});
+barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
+
+const manualInputEl = document.getElementById('manualCanInput');
+if (manualInputEl) {
+  manualInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      sendManualCanCmd();
+    }
+  });
+}
+
+// --- TPMS & DTC UI Renderers ---
+export function renderTpmsUI() {
+  const fmt = (x) => (x !== null && x !== undefined && x >= 15) ? `${x.toFixed(1)} PSI` : '-- PSI';
+  document.getElementById('psiFL').textContent = fmt(state.tpmsPsi.fl);
+  document.getElementById('psiFR').textContent = fmt(state.tpmsPsi.fr);
+  document.getElementById('psiRL').textContent = fmt(state.tpmsPsi.rl);
+  document.getElementById('psiRR').textContent = fmt(state.tpmsPsi.rr);
+  document.getElementById('tpmsHdrVal').textContent =
+    `${state.tpmsPsi.fl ?? '--'}/${state.tpmsPsi.fr ?? '--'}/${state.tpmsPsi.rl ?? '--'}/${state.tpmsPsi.rr ?? '--'}`;
+}
+
+export function renderDtcs() {
+  const listEl = document.getElementById('dtcList');
+  const cntEl = document.getElementById('dtcCountLbl');
+  const total = ECU_TARGETS.length;
+  const respCount = state.dtcScanState.respondedEcus.length;
+
+  if (!state.dtcScanState.scanned) {
+    cntEl.textContent = 'Ready';
+    cntEl.style.color = 'var(--cyan)';
+    return;
+  }
+  if (respCount === 0) {
+    cntEl.textContent = `0/${total} ECUs`;
+    cntEl.style.color = 'var(--red)';
+    listEl.innerHTML = '<span style="color:var(--red);font-weight:600;">No ECUs responded to UDS or KWP fault queries. Ensure car is ON and check bus connection—cannot verify 0 faults.</span>';
+    return;
+  }
+  if (!state.activeDtcs.length) {
+    const partial = state.dtcScanState.silentEcus.length > 0;
+    cntEl.textContent = partial ? `0 Faults (${respCount}/${total})` : '0 Faults (Verified)';
+    cntEl.style.color = partial ? 'var(--amber)' : 'var(--green)';
+    listEl.innerHTML = partial
+      ? `<span style="color:var(--amber);font-weight:600;">0 faults in ${state.dtcScanState.respondedEcus.join(', ')}.</span> <span style="color:var(--muted);">No reply from: ${state.dtcScanState.silentEcus.join(', ')} (opposite CAN pin pair on 2011–12 Leaf).</span>`
+      : `<span style="color:var(--green);font-weight:600;">Verified 0 active fault codes across all ${total} ECUs (${state.dtcScanState.respondedEcus.join(', ')}).</span>`;
+  } else {
+    cntEl.textContent = `${state.activeDtcs.length} Faults`;
+    cntEl.style.color = 'var(--red)';
+    const silentNote = state.dtcScanState.silentEcus.length
+      ? `<div class="safe-note">No reply from: ${state.dtcScanState.silentEcus.join(', ')} (on 2011–12 Leaf, LBC/CHG are on EV-CAN pins 12/13 and VCM/ABS/BCM are on CAR-CAN pins 6/14).</div>` : '';
+    listEl.innerHTML = state.activeDtcs.map(d =>
+      `<div class="dtc-item ${d.isHard ? '' : 'pending'}">
+        <div class="dtc-top"><span class="dtc-code">[${d.ecu}] ${d.code}</span><span class="dtc-tag">${d.status || 'STORED'}</span></div>
+        <div>${d.desc}</div>
+      </div>`
+    ).join('') + silentNote;
+  }
+}
+
+// --- Widget & Tile Renderers ---
+export function renderEmptyWidgets() {
+  renderWidgetInto('slotA', state.layout.slotA, null);
+  renderWidgetInto('slotB', state.layout.slotB, null);
+  renderTileInto('tile1', state.layout.tile1, null);
+  renderTileInto('tile2', state.layout.tile2, null);
+  renderTileInto('tile3', state.layout.tile3, null);
+}
+
+export function renderTileInto(tileKey, metricId, d) {
+  const el = document.getElementById('render-' + tileKey);
+  if (!el) return;
+  let lbl = '', val = '--', sub = '';
+  const vs = state.vehicleStats;
+
+  if (metricId === 'soh') {
+    lbl = 'Health SOH';
+    val = d ? fmtSoh(d.soh, d.sohSource) : '--%';
+    sub = d ? (d.soh === null ? 'Awaiting 2161' : `${d.ah} Ah`) : 'Pack cap';
+  } else if (metricId === 'spread') {
+    lbl = 'Cell Spread';
+    val = d ? d.spread + ' mV' : '-- mV';
+    sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells';
+  } else if (metricId === 'v12') {
+    lbl = '12V Aux';
+    val = state.volt12V !== null ? state.volt12V.toFixed(1) + ' V' : '-- V';
+    sub = state.volt12V !== null ? (state.volt12V >= 12.6 ? 'Healthy' : 'Check') : 'Polling';
+  } else if (metricId === 'gids') {
+    lbl = 'Energy GIDs';
+    val = (d && d.gids !== null && d.gids !== undefined) ? String(d.gids) : '--';
+    sub = (d && d.remainKwh !== null && d.remainKwh !== undefined) ? `${d.remainKwh} kWh` : '77.5 Wh/u';
+  } else if (metricId === 'hx') {
+    lbl = 'Hx Health';
+    val = d ? fmtHx(d.hx) : '--%';
+    sub = 'Conductance';
+  } else if (metricId === 'temp') {
+    lbl = 'Pack Temp';
+    val = (d && d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
+    sub = 'Pack sensors';
+  } else if (metricId === 'dashMi') {
+    lbl = 'Trip Avg';
+    val = state.learnedEff.toFixed(2);
+    sub = `${state.tripData.miles.toFixed(1)} mi`;
+  } else if (metricId === 'odo') {
+    lbl = 'Odometer';
+    val = vs.odo !== null ? vs.odo.toLocaleString() : '--';
+    sub = vs.odo !== null ? 'CAR-CAN 0x5C5' : 'Awaiting 5C5';
+  } else if (metricId === 'qc') {
+    lbl = 'Quick Charges';
+    val = vs.qc !== null ? String(vs.qc) : '--';
+    sub = 'CHAdeMO (VCM)';
+  } else if (metricId === 'l1l2') {
+    lbl = 'L1/L2 Charges';
+    val = vs.l1l2 !== null ? String(vs.l1l2) : '--';
+    sub = 'AC plugs (VCM)';
+  } else if (metricId === 'sag') {
+    lbl = 'Peak Load Sag';
+    val = vs.peakSpread > 0 ? `${vs.peakSpread} mV` : '--';
+    sub = vs.peakSpread > 0 ? `@ ${vs.peakSpreadAmps}A (#${vs.peakWeakIdx})` : 'Load ≥15A';
+  }
+
+  el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-val">${val}</div><div class="mini-sub">${sub}</div>`;
+}
+
+export function renderWidgetInto(slotKey, widgetId, d) {
+  const tagEl = document.getElementById('tag-' + slotKey);
+  const bodyEl = document.getElementById('render-' + slotKey);
+  if (!tagEl || !bodyEl) return;
+  tagEl.textContent = WIDGET_CATALOG[widgetId]?.title || 'WIDGET';
+
+  if (widgetId === 'power_split') {
+    const pwr = d ? d.pwr : { totalW: 0, motorW: 0, heaterW: 0, acW: 0, auxW: 0, motorA: 0, heaterA: 0, acA: 0, auxA: 0, isRegen: false };
+    const amps = d ? d.amps : 0;
+    const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
+    const pctM = Math.round((Math.abs(pwr.motorW) / sumW) * 100);
+    const pctH = Math.round((pwr.heaterW / sumW) * 100);
+    const pctA = Math.round((pwr.acW / sumW) * 100);
+    const pctX = Math.round((pwr.auxW / sumW) * 100);
+    bodyEl.innerHTML = `
+      <div class="card-hdr" style="padding-right:76px;">
+        <div class="card-title">Live Amp Breakdown</div>
+        <div class="card-sub">${amps} A · ${pwr.totalW} W</div>
+      </div>
+      <div class="stack-bar">
+        <div class="seg motor" style="width:${pctM}%"></div>
+        <div class="seg heater" style="width:${pctH}%"></div>
+        <div class="seg ac" style="width:${pctA}%"></div>
+        <div class="seg aux" style="width:${pctX}%"></div>
+      </div>
+      <div class="legend-grid">
+        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--blue)"></span>${pwr.isRegen ? 'Regen' : 'Motor'}</div><div class="leg-val"><div class="leg-amps">${pwr.motorA} A</div><div class="leg-watts">${pwr.motorW} W</div></div></div>
+        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--red)"></span>Heater</div><div class="leg-val"><div class="leg-amps">${pwr.heaterA} A</div><div class="leg-watts">${pwr.heaterW} W</div></div></div>
+        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--cyan)"></span>A/C</div><div class="leg-val"><div class="leg-amps">${pwr.acA} A</div><div class="leg-watts">${pwr.acW} W</div></div></div>
+        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux</div><div class="leg-val"><div class="leg-amps">${pwr.auxA} A</div><div class="leg-watts">${pwr.auxW} W</div></div></div>
+      </div>`;
+  } else if (widgetId === 'pack_outlook') {
+    const badge = d ? (d.soh === null ? 'HOLD' : (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED')) : 'READY';
+    const text = d ? d.practicalOutlook : 'Connect your scanner to view live pack capacity & range outlook.';
+    bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
+  } else if (widgetId === 'cell_summary') {
+    const badge = d ? (d.isBalanced ? 'BALANCED' : 'SPREAD') : '96 CELLS';
+    const text = d ? d.balanceText : '96-cell voltage balance & degradation analysis.';
+    bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
+  } else if (widgetId === 'charge_timers') {
+    const t80 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_80) : '--';
+    const t100 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_100) : '--';
+    const tref = d && d.pwr.isCharging ? d.chg.curve_label : '--';
+    const title = d ? d.chg.charger_title : 'Charger Curve';
+    const note = d ? d.chg.verdict : 'Plug in to view onboard charger completion times.';
+    bodyEl.innerHTML = `
+      <div class="chg-grid" style="margin-top:6px;">
+        <div class="chg-stat"><div class="lbl">Est. 80%</div><div class="val">${t80}</div></div>
+        <div class="chg-stat"><div class="lbl">Est. 100%</div><div class="val">${t100}</div></div>
+        <div class="chg-stat"><div class="lbl">${title}</div><div class="val" style="color:var(--amber);">${tref}</div></div>
+      </div>
+      <div class="verdict-line">${note}</div>`;
+  }
+}
+
+export function updateBuyerVerdict(d) {
+  const v = getVerdict(d);
+  document.getElementById('repModelLbl').textContent = d ? (d.mismatchReason ? 'Mismatch' : d.packLabel) : 'Ready';
+  const tEl = document.getElementById('verdictTitle');
+  tEl.textContent = v.title;
+  tEl.style.color = v.color;
+  document.getElementById('verdictDesc').textContent = v.desc;
+
+  document.getElementById('rpSoh').textContent = d ? `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)` : '--';
+  document.getElementById('rpHx').textContent = d ? `${fmtHx(d.hx)} / ${d.gids !== null ? d.gids : '--'}` : '--';
+  document.getElementById('rpSoc').textContent = d ? `${d.soc.toFixed(1)}% (${d.remainKwh !== null ? d.remainKwh + ' kWh' : '--'})` : '--';
+  document.getElementById('rpSpread').textContent = d ? `${d.spread} mV` : '--';
+  document.getElementById('rpVolts').textContent = d ? `${d.volts} V` : '--';
+  document.getElementById('rpV12').textContent = state.volt12V !== null ? `${state.volt12V.toFixed(1)} V` : '--';
+
+  const vs = state.vehicleStats;
+  const odoEl = document.getElementById('rpOdo');
+  const chgEl = document.getElementById('rpCharges');
+  const sagEl = document.getElementById('rpSag');
+  if (odoEl) odoEl.textContent = vs.odo !== null ? vs.odo.toLocaleString() : '--';
+  if (chgEl) chgEl.textContent = (vs.qc !== null || vs.l1l2 !== null) ? `${vs.qc ?? '--'} / ${vs.l1l2 ?? '--'}` : '--';
+  if (sagEl) {
+    sagEl.textContent = vs.peakSpread > 0
+      ? `${vs.peakSpread} mV @ ${vs.peakSpreadAmps} A (Cell #${vs.peakWeakIdx})`
+      : '--';
+  }
+}
+
+// --- Main Cockpit HUD Renderer ---
+export function renderHUD(d, isCached = false) {
+  const { pwr, chg } = d;
+  document.body.classList.toggle('charging', !isCached && pwr.isCharging);
+  document.body.classList.toggle('regen', !isCached && pwr.isRegen);
+  document.getElementById('chargeCard').classList.toggle('visible', !isCached && pwr.isCharging);
+
+  renderVehiclePowerUI(computeVehiclePowerState(d.amps, pwr.isCharging, isCached));
+
+  const mmBanner = document.getElementById('mismatchBanner');
+  if (d.mismatchReason && !isCached) {
+    document.getElementById('mismatchText').textContent = d.mismatchReason;
+    mmBanner.classList.add('visible');
+  } else {
+    mmBanner.classList.remove('visible');
+  }
+
+  const holdBanner = document.getElementById('holdBanner');
+  if (d.ze1HoldAmbiguous && !isCached) {
+    document.getElementById('holdText').textContent =
+      `Measured ${d.ah} Ah on a 2018+ ZE1 frame (88–122 Ah overlap between 40 kWh and 62 kWh). Waiting for 2161 SOH or tap your pack below:`;
+    holdBanner.classList.add('visible');
+  } else {
+    holdBanner.classList.remove('visible');
+  }
+
+  const statusText = !isCached ? 'LIVE' : (state.busDiagStatus === 'NO_LBC' ? 'NO LBC' : (state.busDiagStatus === 'CAR_OFF' ? 'CAR OFF' : 'CACHED'));
+  document.getElementById('st').textContent = statusText;
+  const accentColor = isCached ? '#ffb020' : (pwr.isCharging ? '#24d2ff' : (d.soc > 35 ? '#1fe886' : (d.soc > 18 ? '#ffb020' : '#ff4757')));
+  document.getElementById('dot').style.background = accentColor;
+  document.getElementById('dot').style.boxShadow = `0 0 12px ${accentColor}`;
+
+  const miPrimary = (d.milesSelected !== null && d.milesSelected !== undefined) ? Math.round(d.milesSelected) : '--';
+  const miSecondary = (d.milesSelected !== null && d.milesSelected !== undefined) ? d.milesSelected : '--';
+
+  if (state.heroUnit === 'mi') {
+    document.getElementById('heroPrimary').innerHTML = `${miPrimary}<span>mi</span>`;
+    document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST RANGE' : (pwr.isCharging ? 'EST. RANGE · CHARGING' : 'EST. RANGE');
+    document.getElementById('heroSecondary').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
+  } else {
+    document.getElementById('heroPrimary').innerHTML = `${d.soc.toFixed(1)}<span>%</span>`;
+    document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST CHARGE' : (pwr.isCharging ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE'));
+    document.getElementById('heroSecondary').innerHTML = `${miSecondary} <span>mi</span>`;
+  }
+
+  const barFill = document.getElementById('socBarFill');
+  barFill.style.width = Math.max(3, Math.min(100, d.soc)) + '%';
+  barFill.style.background = (!isCached && pwr.isCharging)
+    ? 'linear-gradient(90deg, #0ea5e9, #24d2ff)'
+    : `linear-gradient(90deg, ${accentColor}, #24d2ff)`;
+  document.getElementById('heroOpinion').textContent = d.practicalOutlook;
+  document.getElementById('heroTag').textContent = d.packLabel;
+
+  if (pwr.isCharging && !isCached) {
+    document.getElementById('t80').textContent = fmtMins(chg.min_to_80);
+    document.getElementById('t100').textContent = fmtMins(chg.min_to_100);
+    document.getElementById('chgRateLbl').textContent = chg.charger_title;
+    document.getElementById('tdash').textContent = chg.curve_label;
+    document.getElementById('chgVerdict').textContent = chg.verdict;
+  }
+
+  const hasKwh = d.remainKwh !== null && d.remainKwh !== undefined && d.healthCapKwh !== null && d.healthCapKwh !== undefined;
+  document.getElementById('mKwh').innerHTML = `${hasKwh ? d.remainKwh : '--'} <span>kWh</span>`;
+  document.getElementById('mKwhSub').textContent = `Cap ${hasKwh ? d.healthCapKwh : '--'} kWh`;
+  const activeSegs = hasKwh ? Math.round((d.remainKwh / Math.max(1, d.healthCapKwh)) * 10) : 0;
+  for (let i = 0; i < 10; i++) {
+    const seg = document.getElementById('ks' + i);
+    seg.classList.toggle('on', i < activeSegs && d.soc > 20);
+    seg.classList.toggle('warn', i < activeSegs && d.soc <= 20);
+  }
+
+  document.getElementById('mVolt').innerHTML = `${d.volts} <span>V</span>`;
+  document.getElementById('mVoltSub').textContent = `Avg ${d.vAvg} mV`;
+  const vRatio = Math.max(0.05, Math.min(1, (d.volts - 310) / 95));
+  document.getElementById('voltArc').style.strokeDashoffset = (92 * (1 - vRatio)).toFixed(1);
+
+  const ampsEl = document.getElementById('mAmps');
+  ampsEl.innerHTML = `${d.amps} <span>A</span>`;
+  ampsEl.style.color = pwr.isCharging ? 'var(--cyan)' : (d.amps > 0 ? 'var(--amber)' : 'var(--green)');
+  document.getElementById('mAmpsSub').textContent = `${pwr.isCharging ? '+' : ''}${d.kw} kW`;
+  const pctFlow = Math.min(50, (Math.abs(d.amps) / 140) * 50);
+  document.getElementById('ampBarNeg').style.width = d.amps < 0 ? pctFlow + '%' : '0%';
+  document.getElementById('ampBarPos').style.width = d.amps > 0 ? pctFlow + '%' : '0%';
+
+  renderWidgetInto('slotA', state.layout.slotA, d);
+  renderWidgetInto('slotB', state.layout.slotB, d);
+  renderTileInto('tile1', state.layout.tile1, d);
+  renderTileInto('tile2', state.layout.tile2, d);
+  renderTileInto('tile3', state.layout.tile3, d);
+
+  const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
+  const pctM = Math.round((Math.abs(pwr.motorW) / sumW) * 100);
+  const pctH = Math.round((pwr.heaterW / sumW) * 100);
+  const pctA = Math.round((pwr.acW / sumW) * 100);
+  const pctX = Math.round((pwr.auxW / sumW) * 100);
+
+  document.getElementById('pwrModeLbl').textContent = pwr.isCharging ? 'CHARGING INTO PACK' : (pwr.isRegen ? 'REGEN INTO PACK' : 'TOTAL BATTERY CURRENT');
+  const bigAmps = document.getElementById('pwrBigAmps');
+  bigAmps.innerHTML = `${d.amps} <span>A</span>`;
+  bigAmps.style.color = pwr.isCharging ? 'var(--cyan)' : (pwr.isRegen ? 'var(--green)' : '#f3f7fc');
+  document.getElementById('pwrBigSub').textContent = `${d.kw} kW · ${d.volts} V · Peak ${state.peakAmps} A`;
+
+  const fMot = document.getElementById('flowMotor');
+  fMot.classList.toggle('active', !isCached && Math.abs(pwr.motorW) > 80);
+  fMot.classList.toggle('reverse', pwr.isRegen);
+  fMot.style.stroke = pwr.isRegen ? '#1fe886' : '#3b82f6';
+  document.getElementById('flowHeater').classList.toggle('active', !isCached && pwr.heaterW > 50);
+  document.getElementById('flowAc').classList.toggle('active', !isCached && pwr.acW > 50);
+  document.getElementById('flowAux').classList.toggle('active', !isCached && pwr.auxW > 20);
+  document.getElementById('flowCharge').classList.toggle('active', !isCached && pwr.isCharging);
+
+  document.getElementById('ptMotorVal').textContent = `${pwr.motorW} W`;
+  document.getElementById('ptHeaterVal').textContent = `${pwr.heaterW} W`;
+  document.getElementById('ptAcVal').textContent = `${pwr.acW} W`;
+  document.getElementById('ptAuxVal').textContent = `${pwr.auxW} W`;
+
+  document.getElementById('pMotorTitle').textContent = pwr.isRegen ? 'Regen Braking' : 'Drivetrain / Motor';
+  document.getElementById('pMotorTxt').innerHTML = `${pwr.motorA} A <span>${pwr.motorW} W (${pctM}%)</span>`;
+  document.getElementById('pMotorBar').style.width = pctM + '%';
+  document.getElementById('pHeaterTxt').innerHTML = `${pwr.heaterA} A <span>${pwr.heaterW} W (${pctH}%)</span>`;
+  document.getElementById('pHeaterBar').style.width = pctH + '%';
+  document.getElementById('pAcTxt').innerHTML = `${pwr.acA} A <span>${pwr.acW} W (${pctA}%)</span>`;
+  document.getElementById('pAcBar').style.width = pctA + '%';
+  document.getElementById('pAuxTxt').innerHTML = `${pwr.auxA} A <span>${pwr.auxW} W (${pctX}%)</span>`;
+  document.getElementById('pAuxBar').style.width = pctX + '%';
+
+  document.getElementById('canSrcBadge').textContent = isCached ? 'Cached' : (state.canPower.hasLiveCan ? 'CAR-CAN Live' : 'LBC Active');
+  document.getElementById('tTripMi').textContent = `${state.tripData.miles.toFixed(1)} mi`;
+  document.getElementById('tTripKwh').textContent = `${state.tripData.netKwhUsed.toFixed(2)} kWh`;
+  document.getElementById('tTripEff').textContent = `${state.learnedEff.toFixed(2)}`;
+  document.getElementById('tPack').textContent = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
+
+  document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
+  document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${state.shuntCells.size} shunts`;
+  document.getElementById('histMeta').textContent = `GIDs ${d.gids !== null && d.gids !== undefined ? d.gids : '--'} · ${d.vMin}–${d.vMax} mV`;
+  document.getElementById('cAhr').textContent = d.ah + ' Ah';
+  document.getElementById('cHx').textContent = fmtHx(d.hx);
+  document.getElementById('cSpread').textContent = d.spread + ' mV';
+  document.getElementById('cBalanceBadge').textContent = d.isBalanced ? 'BALANCED' : 'SPREAD';
+  document.getElementById('cBalanceNote').textContent = d.balanceText;
+
+  updateBuyerVerdict(d);
+
+  state.latestCells = d.cells;
+  if (state.lastScrubIdx < 0) document.getElementById('scrubInfo').textContent = `Avg ${d.vAvg} mV`;
+  const floor = Math.min(d.vMin - 18, 3550);
+  const span = Math.max((d.vMax + 15) - floor, 100);
+  const bins = new Array(12).fill(0);
+  const hSpan = Math.max(12, d.vMax - d.vMin);
+
+  for (let i = 0; i < 96; i++) {
+    const mv = d.cells[i];
+    const bar = document.getElementById('b' + i);
+    const hm = document.getElementById('hm' + i);
+    const isShunt = state.shuntCells.has(i);
+
+    if (mv === null || mv === undefined) {
+      bar.style.height = '10%';
+      bar.classList.toggle('shunt', isShunt);
+      bar.classList.remove('weak');
+      bar.classList.add('na');
+      hm.className = 'hm-cell ' + (isShunt ? 'shunt' : 'na');
+      continue;
+    }
+
+    bar.classList.remove('na');
+    bar.style.height = Math.max(6, Math.min(100, ((mv - floor) / span) * 100)) + '%';
+    const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
+    bar.classList.toggle('shunt', isShunt);
+    bar.classList.toggle('weak', isWeak);
+
+    const diff = d.vAvg - mv;
+    hm.className = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok')));
+
+    const binIdx = Math.min(11, Math.max(0, Math.floor(((mv - d.vMin) / hSpan) * 12)));
+    bins[binIdx]++;
+  }
+
+  const maxBin = Math.max(1, ...bins);
+  for (let b = 0; b < 12; b++) {
+    const hb = document.getElementById('hb' + b);
+    hb.style.height = Math.max(4, Math.round((bins[b] / maxBin) * 46)) + 'px';
+  }
+}
+
+// --- Connection Lifecycle & Polling Loop ---
+export async function wakeAndConnectPermitted(device, timeoutMs = 3500) {
+  if (!device) throw new Error('No permitted device');
+  if (device.gatt && device.gatt.connected) {
+    await attachAndStart(device);
+    return;
+  }
+  if (typeof device.watchAdvertisements === 'function') {
+    document.getElementById('st').textContent = 'WAKING';
+    logNote(`Listening for ${device.name || 'saved scanner'} signal...`);
+    const ac = new AbortController();
+    const seen = new Promise((resolve) => {
+      const onAdv = () => { device.removeEventListener('advertisementreceived', onAdv); resolve(true); };
+      device.addEventListener('advertisementreceived', onAdv, { once: true });
+      setTimeout(() => { device.removeEventListener('advertisementreceived', onAdv); resolve(false); }, timeoutMs);
+    });
+    try { await device.watchAdvertisements({ signal: ac.signal }); await seen; } catch (e) {} finally { try { ac.abort(); } catch (e) {} }
+  }
+  await attachAndStart(device);
+}
+
+export async function attachAndStart(device) {
+  if (!device) throw new Error('No BLE device selected');
+  state.userManuallyDisconnected = false;
+  state.lbcFailStreak = 0;
+  state.busDiagStatus = null;
+  resetStateDebounce();
+  state.cachedGroup61 = { soh: null, hx: null, ah: null, supported: true };
+  state.bleDevice = device;
+  if (device.id) storageSet('lp_last_dev_id', device.id);
+  if (device.name) storageSet('lp_last_dev_name', device.name);
+
+  state.bleDevice.removeEventListener('gattserverdisconnected', onGattDisconnected);
+  state.bleDevice.addEventListener('gattserverdisconnected', onGattDisconnected);
+
+  document.getElementById('st').textContent = 'LINKING';
+  logNote(`Connecting GATT to ${device.name || 'BLE scanner'}...`);
+  state.bleServer = await device.gatt.connect();
+  await sleep(140);
+
+  logNote('Binding UART service...');
+  const bound = await bindBestProfile(state.bleServer);
+  state.rxChar = bound.rx;
+  state.txChar = bound.tx;
+
+  logNote('Enabling BLE notifications...');
+  state.rxChar.removeEventListener('characteristicvaluechanged', onBleNotify);
+  await state.rxChar.startNotifications();
+  state.rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
+  updateConnButtons(true);
+  acquireWakeLock();
+
+  document.getElementById('st').textContent = 'INIT CAN';
+  await withBusLock(async () => {
+    await initCan();
+    await pollVinOnce();
+    await pollGroup61();
+    await pollChargeCountsOnce();
+    await poll12V();
+  });
+  state.tripData.lastTickMs = Date.now();
+  logNote(`Live on ${device.name || 'LELink²'} (${bound.label})`);
+  startPollingLoop();
+}
+
+export function onGattDisconnected() {
+  state.pollingActive = false;
+  resetStateDebounce();
+  clearPendingCommand('GATT Disconnected');
+  releaseWakeLock();
+  updateConnButtons(false);
+  if (state.latestSnap) persistLastSession(state.latestSnap, true);
+  renderVehiclePowerUI(computeVehiclePowerState(0, false, true));
+  document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'OFFLINE';
+  document.getElementById('dot').style.background = 'var(--amber)';
+  if (!state.userManuallyDisconnected) logNote('BLE link dropped. Tap Connect to reconnect.');
+}
+
+export async function disconnectBleCleanly() {
+  state.userManuallyDisconnected = true;
+  state.pollingActive = false;
+  state.forceResetFlag = false;
+  state.isResetting = false;
+  state.busDiagStatus = null;
+  resetStateDebounce();
+  clearPendingCommand('User Disconnected');
+  if (state.latestSnap) persistLastSession(state.latestSnap, true);
+  renderVehiclePowerUI(computeVehiclePowerState(0, false, true));
+  document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'OFFLINE';
+
+  if (state.rxChar) {
+    try { state.rxChar.removeEventListener('characteristicvaluechanged', onBleNotify); } catch (e) {}
+    try { await state.rxChar.stopNotifications(); } catch (e) {}
+  }
+  if (state.bleDevice && state.bleDevice.gatt) {
+    try { state.bleDevice.gatt.disconnect(); } catch (e) {}
+  }
+  state.txChar = null;
+  state.rxChar = null;
+  state.bleServer = null;
+  releaseWakeLock();
+  updateConnButtons(false);
+  document.getElementById('dot').style.background = 'var(--amber)';
+  logNote('Disconnected cleanly. Last session remains cached for review/PDF.');
+}
+
+export async function attemptSmartAutoConnect(forcePicker) {
+  if (!navigator.bluetooth) {
+    logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
+    return;
+  }
+  try {
+    if (!forcePicker) {
+      const permittedDev = await findPermittedDevice();
+      if (permittedDev) {
+        try {
+          await wakeAndConnectPermitted(permittedDev);
+          return;
+        } catch (directErr) {
+          logNote(`Direct wake failed (${directErr.message})—opening scanner...`);
+        }
+      }
+    }
+    const picked = await openFilteredScannerPicker();
+    await attachAndStart(picked);
+  } catch (err) {
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    logNote(`BLE: ${err.message}`);
+    updateConnButtons(false);
+  }
+}
+
+export async function autoConnectOnLoad() {
+  if (isBleConnected() || state.bleMode !== 'auto' || state.userManuallyDisconnected) return;
+  const permittedDev = await findPermittedDevice();
+  if (permittedDev) {
+    try {
+      await wakeAndConnectPermitted(permittedDev, 3500);
+      return;
+    } catch (e) {
+      logNote(`Auto-reconnect waiting for car/dongle (${e.message})`);
+    }
+  }
+  showAutoConnectModal();
+}
+
+export async function handleConnectBtn() {
+  haptic(25);
+  if (isBleConnected() || state.pollingActive) {
+    await disconnectBleCleanly();
+    return;
+  }
+  if (!navigator.bluetooth) {
+    logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
+    return;
+  }
+  state.userManuallyDisconnected = false;
+  if (state.bleMode === 'manual') {
+    try {
+      const picked = await openFilteredScannerPicker();
+      await attachAndStart(picked);
+    } catch (err) {
+      document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+      logNote(`BLE: ${err.message}`);
+      updateConnButtons(false);
+    }
+  } else {
+    await attemptSmartAutoConnect(false);
+  }
+}
+
+export async function resetLink() {
+  if (state.isResetting) return;
+  haptic([35, 40, 65]);
+  state.isResetting = true;
+  const rBtn = document.getElementById('resetBtn');
+  rBtn.textContent = '...';
+  document.getElementById('st').textContent = 'RESET';
+  logNote('Resetting ELM327 CAN link (AT PC / AT WS / AT AL / AT ST FF)...');
+
+  state.pollingActive = false;
+  state.forceResetFlag = false;
+  state.lbcFailStreak = 0;
+  state.busDiagStatus = null;
+  resetStateDebounce();
+  clearPendingCommand('User Reset');
+  await sleep(160);
+
+  try {
+    if (!state.bleDevice) throw new Error('No scanner linked');
+    if (!isBleConnected()) {
+      await wakeAndConnectPermitted(state.bleDevice, 2500);
+    } else {
+      await withBusLock(async () => {
+        state.recoveries++;
+        await initCan();
+        await pollVinOnce();
+        await pollGroup61();
+        await pollChargeCountsOnce();
+        await poll12V();
+      });
+      logNote(`CAN link reset complete on ${state.bleDevice.name || 'LELink²'}.`);
+      startPollingLoop();
+    }
+  } catch (err) {
+    document.getElementById('st').textContent = 'RECOVER';
+    logNote(`Reset error: ${err.message}`);
+    if (isBleConnected()) startPollingLoop();
+  } finally {
+    rBtn.textContent = 'Reset';
+    state.isResetting = false;
+  }
+}
+
+export async function startPollingLoop() {
+  if (state.pollingActive) return;
+  state.pollingActive = true;
+  let cycle = 0;
+
+  while (state.pollingActive && isBleConnected()) {
+    if (state.pausedForTask) { await sleep(200); continue; }
+    const t0 = performance.now();
+    try {
+      let snap = null;
+      await withBusLock(async () => {
+        if (!state.pollingActive || !isBleConnected() || state.pausedForTask) return;
+        if (state.forceResetFlag) {
+          state.forceResetFlag = false;
+          state.recoveries++;
+          await initCan();
+        }
+
+        const l01 = await queryLbc('2101', 5000);
+        if (!state.pollingActive || !isBleConnected()) return;
+        const l02 = await queryLbc('2102', 6000);
+        if (!state.pollingActive || !isBleConnected()) return;
+
+        const need61 = state.cachedGroup61.supported && state.cachedGroup61.soh === null;
+        if ((need61 ? (cycle % 3 === 0) : (cycle % 10 === 5)) && !state.pausedForTask && state.pollingActive) {
+          await pollGroup61();
+        }
+        if (cycle % 6 === 0 && !state.pausedForTask && state.pollingActive) {
+          const tr = decodeTemps(parseIsotp(await queryLbc('2104', 5000), LBC_RESP_ID));
+          if (tr.length) state.cachedTemps = tr;
+        }
+        if (cycle % 8 === 4 && !state.pausedForTask && state.pollingActive) {
+          const sh = decodeShunts(parseIsotp(await queryLbc('2106', 5000), LBC_RESP_ID));
+          if (sh) state.shuntCells = sh;
+        }
+        if (cycle % 2 === 0 && !state.pausedForTask && state.pollingActive) {
+          await pollClimateAndAux(cycle % 4 === 0);
+        }
+        if (cycle % 10 === 2 && !state.pausedForTask && state.pollingActive) {
+          await poll12V();
+        }
+        cycle++;
+
+        const cells = decodeCells(parseIsotp(l02, LBC_RESP_ID));
+        const stats = decodeGroup01(parseIsotp(l01, LBC_RESP_ID), cells);
+        if (stats && cells.length === 96) {
+          state.lbcFailStreak = 0;
+          state.busDiagStatus = null;
+          const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
+          snap = buildSnapshot(stats, cells, state.cachedTemps, hzVal);
+        } else if (state.pollingActive && isBleConnected()) {
+          state.lbcFailStreak++;
+          state.recoveries++;
+          if (state.lbcFailStreak >= 3) {
+            await diagnoseBusFailure();
+          } else {
+            document.getElementById('st').textContent = 'RECOVER';
+          }
+        }
+      });
+
+      if (snap) {
+        state.latestSnap = snap;
+        persistLastSession(snap, false);
+        appendTelemetryRow(snap);
+        renderHUD(snap, false);
+      }
+    } catch (err) {
+      if (!state.pollingActive || !isBleConnected()) break;
+      state.lbcFailStreak++;
+      state.recoveries++;
+      document.getElementById('st').textContent = 'RECOVER';
+    }
+    const elapsed = performance.now() - t0;
+    const waitMs = state.busDiagStatus ? 1800 : 400;
+    if (elapsed < waitMs && state.pollingActive) await sleep(waitMs - elapsed);
+  }
+  state.pollingActive = false;
+}
+
+// --- Session Restore & Screen Wake-Lock Resume ---
+export function restoreLastSession() {
+  const res = restoreLastSessionData();
+  if (!res.restored) return false;
+
+  if (state.volt12V !== null) {
+    const hdr = document.getElementById('v12HdrPill');
+    hdr.textContent = state.volt12V.toFixed(1) + 'V';
+    hdr.style.color = state.volt12V >= 12.6 ? 'var(--green)' : (state.volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
+  }
+  if (state.tpmsPsi && (state.tpmsPsi.fl >= 15 || state.tpmsPsi.fr >= 15 || state.tpmsPsi.rl >= 15 || state.tpmsPsi.rr >= 15)) {
+    renderTpmsUI();
+  }
+  if (state.dtcScanState.scanned) renderDtcs();
+  renderHUD(state.latestSnap, true);
+  logNote(`Showing cached session (${res.minsAgo}m ago) · Tap Connect for live telemetry.`);
+  return true;
+}
+
+async function unfreezeAndResume() {
+  if (state.userManuallyDisconnected) return;
+  clearPendingCommand('Resuming');
+  state.tripData.lastTickMs = Date.now();
+  if (!state.bleDevice) {
+    if (state.bleMode === 'auto') await autoConnectOnLoad();
+    return;
+  }
+  acquireWakeLock();
+  try {
+    if (!isBleConnected()) {
+      state.pollingActive = false;
+      await wakeAndConnectPermitted(state.bleDevice);
+    } else if (!state.pollingActive) {
+      startPollingLoop();
+    }
+  } catch (e) {
+    logNote(`Resume check: ${e.message}`);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') unfreezeAndResume();
+  else releaseWakeLock();
+});
+window.addEventListener('pageshow', (ev) => { if (ev.persisted) unfreezeAndResume(); });
+
+// --- Register UI Hooks for Lower Modules ---
+Object.assign(uiHooks, {
+  logNote,
+  setStatus: (txt) => { const el = document.getElementById('st'); if (el) el.textContent = txt; },
+  setDotColor: (color) => { const el = document.getElementById('dot'); if (el) el.style.background = color; },
+  setWakeBadge: (on) => { const el = document.getElementById('wakeBadge'); if (el) el.classList.toggle('on', on); },
+  setV12Pill: (txt, color) => {
+    const hdr = document.getElementById('v12HdrPill');
+    if (hdr) { hdr.textContent = txt; hdr.style.color = color; }
+  },
+  setVinStatus: (txt) => { const el = document.getElementById('vinStatusLbl'); if (el) el.textContent = txt; },
+  renderVehiclePower: renderVehiclePowerUI,
+  renderHUD,
+  renderTpms: renderTpmsUI,
+  setTpmsHeader: (txt) => { const el = document.getElementById('tpmsHdrVal'); if (el) el.textContent = txt; },
+  renderDtcs,
+  setDtcHeader: (txt, color) => {
+    const el = document.getElementById('dtcCountLbl');
+    if (el) { el.textContent = txt; if (color) el.style.color = color; }
+  },
+  setDtcListHtml: (html) => { const el = document.getElementById('dtcList'); if (el) el.innerHTML = html; },
+  setClearDtcBtnText: (txt) => { const el = document.getElementById('clearDtcBtn'); if (el) el.textContent = txt; },
+  updateBuyerVerdict,
+  syncControls,
+  onRawCanLog: flushRawCanConsole,
+  setGpsStatus: (txt) => { const el = document.getElementById('gpsStatusTxt'); if (el) el.textContent = txt; },
+  setLogCount: (txt) => { const el = document.getElementById('logCountLbl'); if (el) el.textContent = txt; },
+  setRecLogBtn: (active) => {
+    const btn = document.getElementById('recLogBtn');
+    if (!btn) return;
+    btn.textContent = active ? 'Stop Logging' : 'Start Logging';
+    btn.classList.toggle('danger', active);
+    btn.classList.toggle('success', !active);
+  }
+});
+
+// --- Expose Inline HTML Handlers on window ---
+Object.assign(window, {
+  logNote,
+  toggleAcc,
+  openControlsModal,
+  closeControlsModal,
+  setHeroUnit,
+  toggleHeroUnit,
+  setBleMode,
+  setEffMode,
+  stepEff,
+  resetTripRecorder,
+  forgetSavedDevice,
+  autoFixModelProfile,
+  chooseZe1PackSize,
+  copyChromeFlag,
+  openAutoSetupGuide,
+  closeAutoConnectModal,
+  runAutoConnectFromPopup,
+  resetLayout,
+  closeWidgetModal,
+  switchTab,
+  onProfileChange,
+  resetPeaks,
+  handleConnectBtn,
+  resetLink,
+  readTpmsPressures,
+  scanDtcs,
+  clearDtcs,
+  toggleTelemetryLog,
+  exportTelemetryCsv,
+  clearTelemetryLog,
+  downloadBuyerPdf,
+  shareBuyerReport,
+  exportCellsCsv,
+  sendManualCanCmd,
+  copyRawCanLog,
+  clearRawCanLog
+});
+
+// --- Startup ---
+window.addEventListener('load', () => {
+  syncControls();
+  if (!restoreLastSession()) {
+    renderEmptyWidgets();
+    renderVehiclePowerUI(computeVehiclePowerState(0, false, true));
+  }
+  if (state.bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 220);
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}

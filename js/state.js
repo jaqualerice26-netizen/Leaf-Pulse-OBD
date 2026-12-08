@@ -1,0 +1,435 @@
+// LeafPulse v7.1 — Constants, Reactive State, & Persistence
+
+export const APP_VERSION = 'v7.1';
+export const LBC_REQ_ID = '79B';
+export const LBC_RESP_ID = '7BB';
+export const CHROME_BLE_FLAG = 'chrome://flags/#enable-web-bluetooth-new-permissions-backend';
+export const RAW_CAN_LOG_MAX = 120;
+
+export const ECU_TARGETS = [
+  { name: 'LBC', req: '79B', resp: '7BB' },
+  { name: 'VCM', req: '797', resp: '79A' },
+  { name: 'CHG', req: '792', resp: '793' },
+  { name: 'INV', req: '784', resp: '78C' },
+  { name: 'ABS', req: '740', resp: '760' },
+  { name: 'BCM', req: '745', resp: '765' }
+];
+
+export const PACK_SPECS = {
+  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012 },
+  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017 },
+  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 80.0,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false, yrMin: 2016, yrMax: 2017 },
+  ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true,  yrMin: 2018, yrMax: 2026 },
+  ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true,  yrMin: 2019, yrMax: 2026 }
+};
+
+export const VIN_YEAR_MAP = {
+  'B': 2011, 'C': 2012, 'D': 2013, 'E': 2014, 'F': 2015, 'G': 2016, 'H': 2017,
+  'J': 2018, 'K': 2019, 'L': 2020, 'M': 2021, 'N': 2022, 'P': 2023, 'R': 2024, 'S': 2025, 'T': 2026
+};
+
+export const LEAF_DTC_MAP = {
+  'P0A1F': 'Battery Energy Control Module (LBC) Internal Fault',
+  'P0AA6': 'HV Battery Voltage System Isolation / Leakage Fault',
+  'P3049': 'Cell Controller ASIC 1 Voltage Sense Fault',
+  'P304A': 'Cell Controller ASIC 2 Voltage Sense Fault',
+  'P304B': 'Cell Controller ASIC 3 Voltage Sense Fault',
+  'P304C': 'Cell Controller ASIC 4 Voltage Sense Fault',
+  'P304D': 'Cell Controller ASIC 5 Voltage Sense Fault',
+  'P304E': 'Cell Controller ASIC 6 Voltage Sense Fault',
+  'P304F': 'Cell Controller ASIC 7 Voltage Sense Fault',
+  'P3050': 'Cell Controller ASIC 8 Voltage Sense Fault',
+  'P3051': 'Cell Controller ASIC 9 Voltage Sense Fault',
+  'P3052': 'Cell Controller ASIC 10 Voltage Sense Fault',
+  'P3053': 'Cell Controller ASIC 11 Voltage Sense Fault',
+  'P3054': 'Cell Controller ASIC 12 Voltage Sense Fault',
+  'P3055': 'Cell Controller ASIC 1 Communication / Mux Fault',
+  'P3056': 'Cell Controller ASIC 2 Communication / Mux Fault',
+  'P3057': 'Cell Controller ASIC 3 Communication / Mux Fault',
+  'P3058': 'Cell Controller ASIC 4 Communication / Mux Fault',
+  'P3059': 'Cell Controller ASIC 5 Communication / Mux Fault',
+  'P305A': 'Cell Controller ASIC 6 Communication / Mux Fault',
+  'P305B': 'Cell Controller ASIC 7 Communication / Mux Fault',
+  'P305C': 'Cell Controller ASIC 8 Communication / Mux Fault',
+  'P305D': 'Cell Controller ASIC 9 Communication / Mux Fault',
+  'P305E': 'Cell Controller ASIC 10 Communication / Mux Fault',
+  'P305F': 'Cell Controller ASIC 11 Communication / Mux Fault',
+  'P3060': 'Cell Controller ASIC 12 Communication / Mux Fault',
+  'P3061': 'LBC Cell Voltage Sensor Open / Short Circuit',
+  'P3062': 'LBC Cell Voltage / Temperature Sense Circuit',
+  'P30FD': 'LBC HV Contactor / Precharge Status Fault',
+  'P3102': 'Li-Ion Battery Controller (LBC) Comm Fault',
+  'P312F': 'HV Battery Pack Isolation / Leakage Fault',
+  'P3170': 'On-Board Charger Internal Circuit Fault',
+  'P3171': 'On-Board Charger High-Voltage / Thermal Fault',
+  'P3173': 'On-Board Charger AC Input / Rectifier Fault',
+  'P3176': 'Inverter / VCM Discharge Fault',
+  'P31E7': 'HV System Interlock / Service Plug Open',
+  'P33D5': 'LBC Current Sensor / Shunt Calibration Fault',
+  'P33DF': 'LBC Cell Balancing Circuit Fault',
+  'P33E0': 'LBC Cell Over-Voltage Protection Fault',
+  'P33E1': 'LBC Cell Under-Voltage Protection Fault',
+  'P33E6': 'LBC Battery Module Temperature Sensor Fault',
+  'P33E7': 'LBC Weak / Imbalanced Cell Module Detected',
+  'P33ED': 'LBC Internal Memory / Checksum Fault',
+  'P33EE': 'LBC Sub-CPU / Watchdog Fault',
+  'B2801': 'On-Board Charger Internal Power Supply Fault',
+  'B2802': 'On-Board Charger AC Input Voltage Sensor Fault',
+  'B2803': 'On-Board Charger DC Output Voltage Sensor Fault',
+  'B2813': 'On-Board Charger Cooling / Thermal Sensor Fault',
+  'B2814': 'On-Board Charger Power Stage Over-Temp Fault',
+  'B2820': 'On-Board Charger Relay / Contactor Control Fault',
+  'B2821': 'On-Board Charger Precharge / Inrush Circuit Fault',
+  'B2827': 'On-Board Charger PFC Converter Fault',
+  'B2830': 'On-Board Charger DC-DC Stage Fault',
+  'B2840': 'On-Board Charger / PDM AC Charge Interrupt Fault',
+  'B2850': 'Power Delivery Module (PDM) / Charger Circuit Fault',
+  'B2880': 'On-Board Charger Control Pilot / Proximity Fault',
+  'B28A0': 'On-Board Charger Internal Comm / Gate Driver Fault',
+  'B28B0': 'On-Board Charger HV Output Isolation / Relay Fault',
+  'B2900': 'Quick Charge (CHAdeMO) Contactor / Relay Fault',
+  'B2902': 'Quick Charge (CHAdeMO) CAN / Handshake Fault',
+  'B2980': 'Charge Port Lock / Proximity Detection Fault',
+  'B29A0': 'On-Board Charger HV Interlock / Cover Switch Fault',
+  'B29C1': 'EVSE / Charge Port Pilot Signal Circuit Fault',
+  'C1109': 'Battery Voltage / ABS Supply Fault',
+  'C1711': 'BCM Missing TPMS Wheel Sensor Signal',
+  'U1000': 'CAN Communication Circuit Fault (Often Low 12V Battery)',
+  'U1908': 'Charger EV-CAN Communication Timeout',
+  'U190A': 'Charger VCM Message Timeout',
+  'U190B': 'Charger LBC Message Timeout',
+  'U1910': 'Charger CAN Bus Off / Lost Comm'
+};
+
+export const UDS_NRC_MAP = {
+  0x11: 'Service not supported',
+  0x12: 'Sub-function not supported',
+  0x22: 'Conditions not correct (unplug charger & use IGN ON, not READY)',
+  0x31: 'Request out of range',
+  0x33: 'Security access denied',
+  0x78: 'Erase still pending',
+  0x7E: 'Session not supported'
+};
+
+export const KNOWN_PROFILES = [
+  { name: 'LELink (FFE0)', service: 0xffe0, rx: 0xffe1, tx: 0xffe1 },
+  { name: 'OBD BLE (FFF0)', service: 0xfff0, rx: 0xfff1, tx: 0xfff2 },
+  { name: 'Vgate (18F0)',   service: 0x18f0, rx: 0x2af0, tx: 0x2af1 },
+  { name: 'Nordic UART',    service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', rx: '6e400003-b5a3-f393-e0a9-e50e24dcca9e', tx: '6e400002-b5a3-f393-e0a9-e50e24dcca9e' },
+  { name: 'Custom UART',    service: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', rx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', tx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f' }
+];
+export const OBD_BLE_SERVICES = KNOWN_PROFILES.map(p => p.service);
+
+export const WIDGET_CATALOG = {
+  power_split:   { title: 'POWER SPLIT',   label: 'Live Amp Breakdown' },
+  pack_outlook:  { title: 'PACK OUTLOOK',  label: 'Degradation & Realistic Verdict' },
+  cell_summary:  { title: 'CELL BALANCE',  label: '96-Cell Spread & Balance Status' },
+  charge_timers: { title: 'CHARGE TIMERS', label: '80% / 100% & Onboard Charger Curve' }
+};
+
+export const TILE_CATALOG = {
+  soh:    { label: 'Battery Health' },
+  spread: { label: 'Cell Spread' },
+  v12:    { label: '12V Aux' },
+  gids:   { label: 'Energy GIDs' },
+  hx:     { label: 'Conductance Hx' },
+  temp:   { label: 'Pack Temp' },
+  dashMi: { label: 'Trip Average' },
+  odo:    { label: 'Odometer' },
+  qc:     { label: 'Quick Charges' },
+  l1l2:   { label: 'L1/L2 Charges' },
+  sag:    { label: 'Peak Load Sag' }
+};
+
+export const DEFAULT_LAYOUT = {
+  slotA: 'power_split',
+  slotB: 'pack_outlook',
+  tile1: 'soh',
+  tile2: 'spread',
+  tile3: 'v12'
+};
+
+export function storageGet(key, fallback = null) {
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const v = localStorage.getItem(key);
+    return v !== null ? v : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+export function storageSet(key, val) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(key, val);
+  } catch (e) {}
+}
+
+export function storageRemove(key) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(key);
+  } catch (e) {}
+}
+
+function parseJsonSafe(raw, fallback) {
+  try {
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+export const state = {
+  layout: Object.assign({}, DEFAULT_LAYOUT, parseJsonSafe(storageGet('lp_v5_layout'), {})),
+  heroUnit: storageGet('lp_hero_unit', 'pct'),
+  bleMode: storageGet('lp_ble_mode', 'auto'),
+  effMode: storageGet('lp_eff_mode', 'eco'),
+  customEff: parseFloat(storageGet('lp_custom_eff', '3.5')),
+  learnedEff: parseFloat(storageGet('lp_learned_eff', '3.5')),
+  selectedProfile: storageGet('lp_profile', 'auto'),
+
+  detectedSpec: PACK_SPECS.ze0_24,
+  vehicleVin: null,
+  vehicleYear: null,
+  vehicleChassis: null,
+
+  tripData: Object.assign(
+    { miles: 0, netKwhUsed: 0, lastTickMs: null, lastSpeedKph: 0 },
+    parseJsonSafe(storageGet('lp_trip_v52'), {})
+  ),
+
+  latestSnap: null,
+  latestCells: [],
+  shuntCells: new Set(),
+  lastScrubIdx: -1,
+  peakAmps: 0,
+  volt12V: null,
+  activeDtcs: [],
+  dtcScanState: { scanned: false, respondedEcus: [], silentEcus: [] },
+  clearArmTime: 0,
+  tpmsPsi: { fl: null, fr: null, rl: null, rr: null },
+  loggingActive: false,
+  telemetryRows: [],
+  lastLogRowMs: 0,
+  lastPersistMs: 0,
+  latestCoords: null,
+  gpsWatchId: null,
+
+  canPower: {
+    heaterW: 0, acW: 0, auxW: 0,
+    outTempF: null, cabinTempF: null,
+    speedKph: 0, lastSpeedMs: 0,
+    isReady11A: false, last11AMs: 0, shifter11A: null,
+    hasLiveCan: false
+  },
+
+  // Real vehicle power / HV contactor state (never derived from 12V voltage)
+  vehiclePower: {
+    mode: 'OFF',      // 'OFF' | 'IGN_ON' | 'READY' | 'CHARGING'
+    source: 'none',   // '11A' | 'speed' | 'hv_current' | 'none'
+    contactorsClosed: false,
+    note: 'Waiting for live CAN (0x11A + HV current)...'
+  },
+
+  // Consecutive-frame hysteresis counters for HV current state machine
+  stateDebounce: { charge: 0, ready: 0 },
+
+  // Expanded telemetry stats (CAR-CAN 0x5C5, VCM 797->79A, peak load sag)
+  vehicleStats: {
+    odo: null,
+    qc: null,
+    l1l2: null,
+    peakSpread: 0,
+    peakSpreadAmps: 0,
+    peakWeakIdx: 0
+  },
+
+  cachedGroup61: { soh: null, hx: null, ah: null, supported: true },
+  lbcFailStreak: 0,
+  busDiagStatus: null, // null | 'CAR_OFF' | 'NO_LBC'
+
+  // BLE transport runtime handles
+  bleDevice: null,
+  bleServer: null,
+  txChar: null,
+  rxChar: null,
+  rxBuffer: '',
+  pendingResolve: null,
+  pendingReject: null,
+  pendingTimer: null,
+  sniffTargetId: null,
+  sniffResolve: null,
+  pollingActive: false,
+  pausedForTask: false,
+  forceResetFlag: false,
+  userManuallyDisconnected: false,
+  isResetting: false,
+  recoveries: 0,
+  cachedTemps: [],
+  wakeLock: null,
+
+  // Raw CAN / ELM327 diagnostic ring buffer (max 120 entries)
+  rawCanLog: []
+};
+
+// Decoupled UI callbacks registered by js/ui.js so lower layers stay DOM-free & testable
+export const uiHooks = {
+  logNote: () => {},
+  setStatus: () => {},
+  setDotColor: () => {},
+  setWakeBadge: () => {},
+  setV12Pill: () => {},
+  setVinStatus: () => {},
+  renderVehiclePower: () => {},
+  renderHUD: () => {},
+  renderTpms: () => {},
+  setTpmsHeader: () => {},
+  renderDtcs: () => {},
+  setDtcHeader: () => {},
+  setDtcListHtml: () => {},
+  setClearDtcBtnText: () => {},
+  updateBuyerVerdict: () => {},
+  syncControls: () => {},
+  onRawCanLog: () => {},
+  setGpsStatus: () => {},
+  setLogCount: () => {},
+  setRecLogBtn: () => {}
+};
+
+export function resetStateDebounce() {
+  state.stateDebounce.charge = 0;
+  state.stateDebounce.ready = 0;
+}
+
+export function haptic(p) {
+  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    try { navigator.vibrate(p); } catch (e) {}
+  }
+}
+
+export function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+export function cToF(c) {
+  return Math.round((c * 9 / 5) + 32);
+}
+
+export function fmtHx(hx) {
+  return (hx !== null && hx !== undefined) ? `${hx}%` : '--%';
+}
+
+export function fmtSoh(soh, src) {
+  if (soh === null || soh === undefined) return '--%';
+  return src === 'ah_fallback' ? `~${soh}%` : `${soh}%`;
+}
+
+export function fmtMins(m) {
+  if (m === null || m === undefined) return '--';
+  if (m <= 0) return 'Done';
+  const h = Math.floor(m / 60), r = m % 60;
+  return h > 0 ? `${h}h ${r}m` : `${r}m`;
+}
+
+export function isBleConnected() {
+  return Boolean(state.bleDevice && state.bleDevice.gatt && state.bleDevice.gatt.connected);
+}
+
+export function getCurrentModelSpec() {
+  if (state.selectedProfile !== 'auto' && PACK_SPECS[state.selectedProfile]) {
+    return PACK_SPECS[state.selectedProfile];
+  }
+  return state.detectedSpec || PACK_SPECS.ze0_24;
+}
+
+export function getActiveEff() {
+  const spec = getCurrentModelSpec();
+  if (state.effMode === 'eco') return spec.ecoEff;
+  if (state.effMode === 'drv') return spec.drvEff;
+  if (state.effMode === 'auto') {
+    return state.tripData.miles >= 0.15 && state.tripData.netKwhUsed > 0.01 ? state.learnedEff : spec.ecoEff;
+  }
+  return state.customEff;
+}
+
+export function recalcSnapEfficiency(d) {
+  if (!d) return;
+  if (d.ze1HoldAmbiguous || d.remainKwh === null || d.remainKwh === undefined || d.healthCapKwh === null || d.healthCapKwh === undefined) {
+    d.activeEff = getActiveEff();
+    d.milesSelected = null;
+    d.fullSelectedMiles = null;
+    return;
+  }
+  const spec = (d.spec && PACK_SPECS[d.spec.id]) ? PACK_SPECS[d.spec.id] : getCurrentModelSpec();
+  const activeEff = getActiveEff();
+  const drivableKwh = Math.max(0, d.remainKwh - spec.reserveKwh);
+  const fullDrivableKwh = Math.max(0, d.healthCapKwh - spec.reserveKwh);
+  d.activeEff = activeEff;
+  d.milesSelected = Math.round(drivableKwh * activeEff * 10) / 10;
+  d.fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
+}
+
+// --- Offline Last-Session Cache (v7.1 with v70/v69/v68 fallback) ---
+export function persistLastSession(snap, force = false) {
+  const now = Date.now();
+  if (!force && now - state.lastPersistMs < 5000) return;
+  state.lastPersistMs = now;
+  try {
+    storageSet('lp_last_snap_v71', JSON.stringify({
+      snap,
+      volt12V: state.volt12V,
+      tpmsPsi: state.tpmsPsi,
+      activeDtcs: state.activeDtcs,
+      dtcScanState: state.dtcScanState,
+      vehicleVin: state.vehicleVin,
+      vehicleStats: state.vehicleStats,
+      savedAt: now
+    }));
+  } catch (e) {}
+}
+
+export function restoreLastSessionData() {
+  resetStateDebounce();
+  try {
+    const raw = storageGet('lp_last_snap_v71')
+      || storageGet('lp_last_snap_v70')
+      || storageGet('lp_last_snap_v69')
+      || storageGet('lp_last_snap_v68');
+    if (!raw) return { restored: false };
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.snap) return { restored: false };
+
+    state.latestSnap = saved.snap;
+    if (saved.volt12V !== undefined && saved.volt12V !== null) {
+      state.volt12V = saved.volt12V;
+    }
+    if (saved.tpmsPsi && (saved.tpmsPsi.fl >= 15 || saved.tpmsPsi.fr >= 15 || saved.tpmsPsi.rl >= 15 || saved.tpmsPsi.rr >= 15)) {
+      state.tpmsPsi = saved.tpmsPsi;
+    }
+    if (saved.dtcScanState) state.dtcScanState = saved.dtcScanState;
+    if (Array.isArray(saved.activeDtcs)) state.activeDtcs = saved.activeDtcs;
+    if (saved.vehicleVin) state.vehicleVin = saved.vehicleVin;
+
+    if (saved.vehicleStats && typeof saved.vehicleStats === 'object') {
+      state.vehicleStats = {
+        odo: typeof saved.vehicleStats.odo === 'number' ? saved.vehicleStats.odo : null,
+        qc: typeof saved.vehicleStats.qc === 'number' ? saved.vehicleStats.qc : null,
+        l1l2: typeof saved.vehicleStats.l1l2 === 'number' ? saved.vehicleStats.l1l2 : null,
+        peakSpread: typeof saved.vehicleStats.peakSpread === 'number' ? saved.vehicleStats.peakSpread : 0,
+        peakSpreadAmps: typeof saved.vehicleStats.peakSpreadAmps === 'number' ? saved.vehicleStats.peakSpreadAmps : 0,
+        peakWeakIdx: typeof saved.vehicleStats.peakWeakIdx === 'number' ? saved.vehicleStats.peakWeakIdx : 0
+      };
+    }
+
+    if (saved.snap.spec && PACK_SPECS[saved.snap.spec.id]) {
+      state.detectedSpec = PACK_SPECS[saved.snap.spec.id];
+    }
+    recalcSnapEfficiency(state.latestSnap);
+    const minsAgo = Math.max(1, Math.round((Date.now() - (saved.savedAt || Date.now())) / 60000));
+    return { restored: true, minsAgo };
+  } catch (e) {
+    return { restored: false };
+  }
+}
