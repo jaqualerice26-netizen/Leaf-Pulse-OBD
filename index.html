@@ -106,7 +106,7 @@
   .pill-btn.success { background: rgba(31,232,134,0.16); border-color: rgba(31,232,134,0.45); color: var(--green); }
   .pill-btn:active { transform: scale(0.93); }
 
-  /* Model Mismatch Banner */
+  /* Model Mismatch & Pack Hold Banners */
   .mismatch-banner {
     display: none;
     background: linear-gradient(135deg, rgba(255,71,87,0.2), rgba(255,176,32,0.14));
@@ -116,6 +116,16 @@
   .mismatch-banner.visible { display: block; }
   .mismatch-title { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: #ff8a93; letter-spacing: 0.4px; }
   .mismatch-desc { font-size: 12px; color: #f3f7fc; margin: 4px 0 9px; line-height: 1.38; }
+
+  .hold-banner {
+    display: none;
+    background: linear-gradient(135deg, rgba(255,176,32,0.18), rgba(36,210,255,0.12));
+    border: 1px solid rgba(255,176,32,0.55); border-radius: 18px;
+    padding: 12px 14px; margin-bottom: 12px;
+  }
+  .hold-banner.visible { display: block; }
+  .hold-title { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--amber); letter-spacing: 0.4px; }
+  .hold-desc { font-size: 12px; color: #f3f7fc; margin: 4px 0 9px; line-height: 1.38; }
 
   /* Views */
   .view { display: none; }
@@ -375,12 +385,14 @@
   .hm-cell.mid { background: rgba(255, 176, 32, 0.85); }
   .hm-cell.low { background: var(--red); box-shadow: 0 0 8px rgba(255,71,87,0.75); }
   .hm-cell.shunt { background: var(--violet); box-shadow: 0 0 8px rgba(182,108,255,0.85); }
+  .hm-cell.na { background: rgba(255, 255, 255, 0.12); }
 
   .scrub-pill { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--green); background: rgba(31,232,134,0.14); padding: 3px 9px; border-radius: 999px; }
   .bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 132px; align-items: end; touch-action: none; padding: 4px 0; }
   .bar { width: 100%; background: var(--green); border-radius: 3px; transition: height 0.35s var(--spring), background 0.25s, transform 0.15s var(--spring); min-height: 6px; }
   .bar.weak { background: var(--red); }
   .bar.shunt { background: var(--violet); }
+  .bar.na { background: rgba(255,255,255,0.14); }
   .bar.active { transform: scaleY(1.12) scaleX(1.35); background: #ffffff !important; }
   .footer { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); margin-top: 9px; }
 
@@ -524,6 +536,16 @@
     <div class="mismatch-title">⚠ MODEL MISMATCH DETECTED</div>
     <div class="mismatch-desc" id="mismatchText">Selected profile does not match this Leaf's battery hardware.</div>
     <button class="pill-btn primary" style="width:100%;" onclick="autoFixModelProfile()">1-Tap Auto-Fix to Detected Model</button>
+  </div>
+
+  <!-- ZE1 88–122 Ah Ambiguous Pack Size Hold Banner -->
+  <div class="hold-banner" id="holdBanner">
+    <div class="hold-title">⏳ ZE1 PACK SIZE HOLD (40 vs 62 kWh)</div>
+    <div class="hold-desc" id="holdText">Measured capacity is in the 88–122 Ah overlap range between a healthy 40 kWh pack and a degraded 62 kWh pack. Select pack size or wait for 2161 SOH:</div>
+    <div class="btn-row" style="margin-top:0;">
+      <button class="pill-btn primary" onclick="chooseZe1PackSize('ze1_40')">40 kWh ZE1</button>
+      <button class="pill-btn pro-btn" onclick="chooseZe1PackSize('ze1_62')">62 kWh Plus</button>
+    </div>
   </div>
 
   <!-- TAB 1: COCKPIT OVERVIEW -->
@@ -891,7 +913,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v6.6 · Project Cockpit</div>
+  <div class="ble-note" id="bleLog">LeafPulse v6.7 · Project Cockpit</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
@@ -996,8 +1018,8 @@ const ECU_TARGETS = [
 ];
 
 const PACK_SPECS = {
-  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012 },
-  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 65.6,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017 },
+  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012 },
+  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017 },
   aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 79.5,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false, yrMin: 2016, yrMax: 2017 },
   ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true,  yrMin: 2018, yrMax: 2026 },
   ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true,  yrMin: 2019, yrMax: 2026 }
@@ -1128,7 +1150,7 @@ let canPower = {
   hasLiveCan: false
 };
 
-let cachedGroup61 = { soh: null, hx: null, supported: true };
+let cachedGroup61 = { soh: null, hx: null, ah: null, supported: true };
 let lbcFailStreak = 0;
 let busDiagStatus = null; // null | 'CAR_OFF' | 'NO_LBC'
 
@@ -1166,6 +1188,10 @@ function logNote(msg) { document.getElementById('bleLog').textContent = msg; }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function cToF(c) { return Math.round((c * 9 / 5) + 32); }
 function fmtHx(hx) { return (hx !== null && hx !== undefined) ? `${hx}%` : '--%'; }
+function fmtSoh(soh, src) {
+  if (soh === null || soh === undefined) return '--%';
+  return src === 'ah_fallback' ? `~${soh}%` : `${soh}%`;
+}
 function fmtMins(m) {
   if (m <= 0) return 'Done';
   const h = Math.floor(m / 60), r = m % 60;
@@ -1298,6 +1324,17 @@ function autoFixModelProfile() {
   logNote(`Auto-fixed model profile to ${detectedSpec.label}.`);
 }
 
+function chooseZe1PackSize(specId) {
+  haptic(20);
+  if (!PACK_SPECS[specId]) return;
+  selectedProfile = specId;
+  localStorage.setItem('lp_profile', specId);
+  document.getElementById('packProfile').value = specId;
+  document.getElementById('holdBanner').classList.remove('visible');
+  syncControls();
+  logNote(`Locked ZE1 pack profile to ${PACK_SPECS[specId].label}.`);
+}
+
 async function copyChromeFlag() {
   haptic(18);
   const btn = document.getElementById('copyFlagBtn');
@@ -1427,7 +1464,7 @@ function persistLastSession(snap, force = false) {
   if (!force && now - lastPersistMs < 5000) return;
   lastPersistMs = now;
   try {
-    localStorage.setItem('lp_last_snap_v64', JSON.stringify({
+    localStorage.setItem('lp_last_snap_v67', JSON.stringify({
       snap,
       volt12V,
       tpmsPsi,
@@ -1441,7 +1478,7 @@ function persistLastSession(snap, force = false) {
 
 function restoreLastSession() {
   try {
-    const raw = localStorage.getItem('lp_last_snap_v64');
+    const raw = localStorage.getItem('lp_last_snap_v67') || localStorage.getItem('lp_last_snap_v64');
     if (!raw) return false;
     const saved = JSON.parse(raw);
     if (!saved || !saved.snap) return false;
@@ -1519,6 +1556,7 @@ function onProfileChange() {
   selectedProfile = document.getElementById('packProfile').value;
   localStorage.setItem('lp_profile', selectedProfile);
   haptic(12); syncControls();
+  if (selectedProfile !== 'auto') document.getElementById('holdBanner').classList.remove('visible');
   if (!isBleConnected()) {
     document.getElementById('mismatchBanner').classList.remove('visible');
     if (latestSnap) { recalcSnapEfficiency(latestSnap); renderHUD(latestSnap, true); }
@@ -1537,7 +1575,10 @@ function handleScrub(clientX) {
     document.getElementById('b' + idx).classList.add('active');
     lastScrubIdx = idx; haptic(8);
     const shuntTag = shuntCells.has(idx) ? ' · SHUNT' : '';
-    document.getElementById('scrubInfo').textContent = `Cell #${idx + 1}: ${latestCells[idx]} mV${shuntTag}`;
+    const mv = latestCells[idx];
+    document.getElementById('scrubInfo').textContent = (mv === null || mv === undefined)
+      ? `Cell #${idx + 1}: N/A (FFFF)${shuntTag}`
+      : `Cell #${idx + 1}: ${mv} mV${shuntTag}`;
   }
 }
 barsEl.addEventListener('touchstart', (e) => handleScrub(e.touches[0].clientX), { passive: true });
@@ -1583,7 +1624,7 @@ async function writeChunkSafe(slice) {
   else await txChar.writeValue(slice);
 }
 
-async function sendCmd(cmd, timeoutMs = 2600) {
+async function sendCmd(cmd, timeoutMs = 5000) {
   if (!txChar || !isBleConnected()) throw new Error('Not connected');
   rxBuffer = '';
   const waitReply = new Promise((resolve, reject) => {
@@ -1605,18 +1646,18 @@ async function sendCmd(cmd, timeoutMs = 2600) {
 }
 
 async function restoreLbcBus() {
-  await sendCmd(`AT SH ${LBC_REQ_ID}`, 850);
-  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 850);
-  await sendCmd('AT CFC1', 850);
-  await sendCmd(`AT FC SH ${LBC_REQ_ID}`, 850);
-  await sendCmd('AT FC SD 30 00 20', 850);
-  await sendCmd('AT FC SM 1', 850);
+  await sendCmd(`AT SH ${LBC_REQ_ID}`, 1200);
+  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 1200);
+  await sendCmd('AT CFC1', 1200);
+  await sendCmd(`AT FC SH ${LBC_REQ_ID}`, 1200);
+  await sendCmd('AT FC SD 30 00 20', 1200);
+  await sendCmd('AT FC SM 1', 1200);
 }
 
 // Prompt-safe AT MA sniff: never wipes an already-arrived '>'
-async function sniffCanFrame(canId, timeoutMs = 260) {
+async function sniffCanFrame(canId, timeoutMs = 280) {
   try {
-    await sendCmd(`AT CRA ${canId}`, 800);
+    await sendCmd(`AT CRA ${canId}`, 1000);
     rxBuffer = '';
     const framePromise = new Promise((resolve) => {
       sniffTargetId = canId;
@@ -1642,20 +1683,19 @@ async function sniffCanFrame(canId, timeoutMs = 260) {
           pendingReject = null;
           pendingTimer = null;
           resolve('');
-        }, 420);
+        }, 450);
       });
       await writeChunkSafe(textEncoder.encode('\r'));
       await waitPrompt;
     }
     rxBuffer = '';
-    // Confirm clean command prompt
-    try { await sendCmd('AT', 600); } catch (e) {}
+    try { await sendCmd('AT', 800); } catch (e) {}
     return frame;
   } catch (e) {
     sniffResolve = null;
     sniffTargetId = null;
     rxBuffer = '';
-    try { await sendCmd('AT', 600); } catch (err) {}
+    try { await sendCmd('AT', 800); } catch (err) {}
     return null;
   }
 }
@@ -1673,7 +1713,7 @@ function parseHexBytes(frame, idLen = 3) {
 
 async function pollVinOnce() {
   try {
-    const lines = await queryLbc('2181');
+    const lines = await queryLbc('2181', 5000);
     const p = parseIsotp(lines, LBC_RESP_ID);
     if (p.length >= 19 && p[0] === 0x61 && p[1] === 0x81) {
       let ascii = '';
@@ -1695,16 +1735,18 @@ async function pollVinOnce() {
 async function pollGroup61() {
   if (!cachedGroup61.supported) return;
   try {
-    const lines = await queryLbc('2161');
+    const lines = await queryLbc('2161', 5000);
     const p = parseIsotp(lines, LBC_RESP_ID);
     if (p.length >= 3 && p[0] === 0x7F && p[1] === 0x21) {
+      // Negative response (e.g., 7F 21 12 on early 2011-12 LBC that lacks group 2161)
       cachedGroup61.supported = false;
       return;
     }
     const g61 = decodeGroup61(p);
     if (g61) {
-      cachedGroup61.soh = g61.soh;
       if (g61.hx !== null) cachedGroup61.hx = g61.hx;
+      if (g61.soh !== null) cachedGroup61.soh = g61.soh;
+      if (g61.ah !== null) cachedGroup61.ah = g61.ah;
     }
   } catch (e) {}
 }
@@ -1741,7 +1783,6 @@ async function pollClimateAndAux() {
         }
       }
     } else if (Date.now() - canPower.lastSpeedMs > 4000) {
-      // Only decay speed to 0 after 4s without a fresh reading
       canPower.speedKph = 0;
     }
   } finally {
@@ -1751,7 +1792,7 @@ async function pollClimateAndAux() {
 
 async function poll12V() {
   try {
-    const r = await sendCmd('AT RV', 850);
+    const r = await sendCmd('AT RV', 1000);
     const m = r.match(/(\d+\.\d+)/);
     if (m) {
       volt12V = parseFloat(m[1]);
@@ -1767,8 +1808,8 @@ async function diagnoseBusFailure() {
   await poll12V();
   let carCanAlive = false;
   try {
-    const f284 = await sniffCanFrame('284', 260);
-    const f54f = f284 ? null : await sniffCanFrame('54F', 260);
+    const f284 = await sniffCanFrame('284', 280);
+    const f54f = f284 ? null : await sniffCanFrame('54F', 280);
     carCanAlive = Boolean(f284 || f54f);
   } finally {
     try { await restoreLbcBus(); } catch (e) {}
@@ -1805,17 +1846,17 @@ async function initCan() {
     `AT FC SH ${LBC_REQ_ID}`,
     'AT FC SD 30 00 20',
     'AT FC SM 1',
-    'AT ST 64'
+    'AT ST FF'
   ];
   for (const c of cmds) {
     if (!isBleConnected()) throw new Error('Disconnected during init');
     logNote(`Init: ${c}...`);
-    await sendCmd(c, 2600);
+    await sendCmd(c, 3000);
     await sleep(30);
   }
 }
 
-async function queryLbc(pid, timeoutMs = 2600) {
+async function queryLbc(pid, timeoutMs = 5000) {
   try {
     const resp = await sendCmd(pid, timeoutMs);
     if (!resp || /NO DATA|ERROR|BUFFER FULL|CAN ERROR|STOPPED|\?/.test(resp)) throw new Error(resp || 'Empty');
@@ -1866,7 +1907,7 @@ async function attachAndStart(device) {
   userManuallyDisconnected = false;
   lbcFailStreak = 0;
   busDiagStatus = null;
-  cachedGroup61 = { soh: null, hx: null, supported: true };
+  cachedGroup61 = { soh: null, hx: null, ah: null, supported: true };
   bleDevice = device;
   if (device.id) localStorage.setItem('lp_last_dev_id', device.id);
   if (device.name) localStorage.setItem('lp_last_dev_name', device.name);
@@ -1991,7 +2032,7 @@ async function resetLink() {
   const rBtn = document.getElementById('resetBtn');
   rBtn.textContent = '...';
   document.getElementById('st').textContent = 'RESET';
-  logNote('Resetting ELM327 CAN link (AT PC / AT WS / AT AL)...');
+  logNote('Resetting ELM327 CAN link (AT PC / AT WS / AT AL / AT ST FF)...');
 
   pollingActive = false; forceResetFlag = false; lbcFailStreak = 0; busDiagStatus = null;
   clearPendingCommand('User Reset');
@@ -2051,10 +2092,10 @@ async function readTpmsPressures() {
       }
 
       if (!gotAny) {
-        await sendCmd('AT SH 745', 850);
-        await sendCmd('AT CRA 765', 850);
-        await sendCmd('AT FC SH 745', 850);
-        const lines = await queryLbc('2102');
+        await sendCmd('AT SH 745', 1000);
+        await sendCmd('AT CRA 765', 1000);
+        await sendCmd('AT FC SH 745', 1000);
+        const lines = await queryLbc('2102', 4000);
         const p = parseIsotp(lines, '765');
         if (p.length >= 6 && p[0] === 0x61 && p[1] === 0x02) {
           const cand = { fl: rawToPsi(p[2]), fr: rawToPsi(p[3]), rl: rawToPsi(p[4]), rr: rawToPsi(p[5]) };
@@ -2097,13 +2138,12 @@ async function scanDtcs() {
   try {
     await withBusLock(async () => {
       for (const ecu of ECU_TARGETS) {
-        await sendCmd(`AT SH ${ecu.req}`, 850);
-        await sendCmd(`AT CRA ${ecu.resp}`, 850);
-        await sendCmd(`AT FC SH ${ecu.req}`, 850);
+        await sendCmd(`AT SH ${ecu.req}`, 1000);
+        await sendCmd(`AT CRA ${ecu.resp}`, 1000);
+        await sendCmd(`AT FC SH ${ecu.req}`, 1000);
 
         let ecuOk = false;
-        // 1. Try UDS 19 02 FF (2018+ ZE1 & some AZE0 modules)
-        const udsLines = await queryLbc('1902FF', 1400);
+        const udsLines = await queryLbc('1902FF', 2200);
         const uds = parseIsotp(udsLines, ecu.resp);
         if (uds.length >= 3 && uds[0] === 0x59 && uds[1] === 0x02) {
           ecuOk = true;
@@ -2115,9 +2155,8 @@ async function scanDtcs() {
           }
         }
 
-        // 2. Fallback to KWP2000 18 00 FF 00 (2011–2017 ZE0/AZE0 modules)
         if (!ecuOk) {
-          const kwpLines = await queryLbc('1800FF00', 1400);
+          const kwpLines = await queryLbc('1800FF00', 2200);
           const kwp = parseIsotp(kwpLines, ecu.resp);
           if (kwp.length >= 2 && kwp[0] === 0x58) {
             ecuOk = true;
@@ -2192,13 +2231,13 @@ async function clearDtcs() {
   try {
     await withBusLock(async () => {
       for (const ecu of ECU_TARGETS) {
-        await sendCmd(`AT SH ${ecu.req}`, 850);
-        await sendCmd(`AT CRA ${ecu.resp}`, 850);
-        await sendCmd(`AT FC SH ${ecu.req}`, 850);
-        const udsClr = await queryLbc('14FFFFFF', 1400);
+        await sendCmd(`AT SH ${ecu.req}`, 1000);
+        await sendCmd(`AT CRA ${ecu.resp}`, 1000);
+        await sendCmd(`AT FC SH ${ecu.req}`, 1000);
+        const udsClr = await queryLbc('14FFFFFF', 2200);
         const p = parseIsotp(udsClr, ecu.resp);
         if (!p.length || p[0] !== 0x54) {
-          await queryLbc('14FF00', 1400); // KWP2000 clear fallback
+          await queryLbc('14FF00', 2200);
         }
       }
       await restoreLbcBus();
@@ -2259,7 +2298,7 @@ function appendTelemetryRow(d) {
     latestCoords ? latestCoords.lon : '',
     mph,
     d.soc.toFixed(1),
-    d.soh.toFixed(1),
+    d.soh !== null ? d.soh.toFixed(1) : '',
     d.gids,
     d.volts.toFixed(1),
     d.amps.toFixed(1),
@@ -2322,7 +2361,7 @@ function parseIsotp(lines, respId = LBC_RESP_ID) {
     }
   }
 
-  // Format 1: Stock ELM327 / LELink CAF1 colon-numbered lines (7BB0:6101...)
+  // Format 1: Stock ELM327 / LELink CAF1 colon-numbered lines (7BB0:6101... / 1:...)
   if (colonChunks.length) {
     const out = [];
     for (const hex of colonChunks) pushHexBytes(hex, out, expectedLen);
@@ -2364,16 +2403,26 @@ function parseIsotp(lines, respId = LBC_RESP_ID) {
 
 // --- Verified LBC Decoders ---
 function decodeGroup61(p) {
+  // Capture: 61 61 2A F8 1C 6B -> Hx = 110.00 (bytes 2-3), SOH = 72.75 (bytes 4-5), Ah at bytes 14-17
   if (p.length < 4 || p[0] !== 0x61 || p[1] !== 0x61) return null;
-  const d = p.slice(2);
-  const soh = Math.round((((d[0] << 8) | d[1]) / 100.0) * 10) / 10;
-  if (soh <= 0 || soh > 105) return null;
   let hx = null;
-  if (d.length >= 4) {
-    const candHx = Math.round((((d[2] << 8) | d[3]) / 100.0) * 10) / 10;
-    if (candHx > 5 && candHx <= 130) hx = candHx;
+  const candHx = Math.round((((p[2] << 8) | p[3]) / 100.0) * 100) / 100;
+  if (candHx > 0 && candHx <= 130) hx = candHx;
+
+  let soh = null;
+  if (p.length >= 6) {
+    const candSoh = Math.round((((p[4] << 8) | p[5]) / 100.0) * 100) / 100;
+    if (candSoh > 0 && candSoh <= 105) soh = Math.min(100, candSoh);
   }
-  return { soh: Math.min(100, soh), hx };
+
+  let ah = null;
+  if (p.length >= 18) {
+    const rawAh = (((p[14] << 24) >>> 0) + ((p[15] << 16) | (p[16] << 8) | p[17])) / 10000.0;
+    if (rawAh > 10 && rawAh < 220) ah = Math.round(rawAh * 100) / 100;
+  }
+
+  if (hx === null && soh === null && ah === null) return null;
+  return { hx, soh, ah };
 }
 
 function decodeShunts(p) {
@@ -2392,44 +2441,54 @@ function decodeShunts(p) {
 }
 
 function decodeGroup01(p, cells) {
-  // Exact length gating: 41 (24kWh), 43 (30kWh), 53 (ZE1). Drop 44-byte ZE1 wake frames!
-  if (p.length < 41 || p.length === 44 || p[0] !== 0x61 || p[1] !== 0x01) return null;
+  // Exact lengths only: 41 (24kWh), 43 (30kWh), 53 (ZE1 40/62kWh). Drop 44-byte wake frames & non-standard lengths.
+  if ((p.length !== 41 && p.length !== 43 && p.length !== 53) || p[0] !== 0x61 || p[1] !== 0x01) return null;
   const d = p.slice(2);
   const rawI = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3];
   const amps = (Math.round((-rawI / 1024.0) * 10) / 10) || 0;
 
-  const cellSumV = (cells && cells.length === 96)
-    ? cells.reduce((a, b) => a + b, 0) / 1000.0
+  const validCells = Array.isArray(cells) ? cells.filter(v => v !== null && v !== undefined) : [];
+  const cellSumV = validCells.length >= 90
+    ? (validCells.reduce((a, b) => a + b, 0) / validCells.length) * 0.096
     : (((d[18] << 8) | d[19]) * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
 
-  const isZe1Frame = p.length >= 50;
+  const isZe1Frame = p.length === 53;
   const is30Frame = p.length === 43;
 
   let hx = null;
-  let rawSoc, ah;
+  let rawSoc, ah01;
   if (isZe1Frame) {
     rawSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
-    ah = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
-    hx = cachedGroup61.hx; // Do not use ZE1 2101 bytes 28-29 as Hx
+    ah01 = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
+    hx = cachedGroup61.hx; // Verified Hx from group 2161 bytes 2-3
   } else {
-    hx = Math.round((((d[26] << 8) | d[27]) / 100.0) * 10) / 10;
+    hx = cachedGroup61.hx !== null ? cachedGroup61.hx : Math.round((((d[26] << 8) | d[27]) / 100.0) * 100) / 100;
     rawSoc = ((d[29] << 16) | (d[30] << 8) | d[31]) / 10000.0;
-    ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
+    ah01 = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
   }
 
+  // Prefer group-61 Ah (bytes 14-17) when present, fallback to group-1 3-byte Ah
+  const ah = (cachedGroup61.ah !== null) ? cachedGroup61.ah : ah01;
+
   let hwSpec;
+  let ze1HoldAmbiguous = false;
   if (isZe1Frame) {
-    // Distinguish 40 vs 62 kWh accurately even on a degraded 62 kWh pack (<125 Ah)
-    if (cachedGroup61.soh && cachedGroup61.soh > 10) {
+    if (ah > 122) {
+      hwSpec = PACK_SPECS.ze1_62;
+    } else if (cachedGroup61.soh !== null && cachedGroup61.soh > 10) {
       const impliedAhMax = ah / (cachedGroup61.soh / 100.0);
       hwSpec = impliedAhMax > 140 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
-    } else if (selectedProfile === 'ze1_62' || ah > 122) {
-      hwSpec = PACK_SPECS.ze1_62;
+    } else if (selectedProfile === 'ze1_62' || selectedProfile === 'ze1_40') {
+      hwSpec = PACK_SPECS[selectedProfile];
+    } else if (ah >= 88 && ah <= 122) {
+      // Hold 88-122 Ah overlap until 2161 SOH arrives or user selects 40 vs 62 kWh
+      hwSpec = PACK_SPECS.ze1_40;
+      ze1HoldAmbiguous = true;
     } else {
       hwSpec = PACK_SPECS.ze1_40;
     }
-  } else if (is30Frame || ah > 68) {
+  } else if (is30Frame) {
     hwSpec = PACK_SPECS.aze0_30;
   } else if (vehicleYear && vehicleYear >= 2013 && vehicleYear <= 2017) {
     hwSpec = PACK_SPECS.aze0_24;
@@ -2450,6 +2509,9 @@ function decodeGroup01(p, cells) {
     if (manualSpec.ze1 !== isZe1Frame) {
       mismatchReason = `You selected ${manualSpec.label}, but this car's battery controller is ${isZe1Frame ? '2018+ ZE1' : '2011–2017 ZE0/AZE0'} (${ah} Ah). Keeping true hardware readings so SOH isn't faked.`;
       activeSpec = hwSpec;
+    } else if (!isZe1Frame && (manualSpec.id === 'aze0_30') !== is30Frame) {
+      mismatchReason = `You selected ${manualSpec.label}, but this frame is ${is30Frame ? '30 kWh (43B)' : '24 kWh (41B)'}.`;
+      activeSpec = hwSpec;
     } else if (vehicleYear && (vehicleYear < manualSpec.yrMin || vehicleYear > manualSpec.yrMax)) {
       mismatchReason = `VIN reports a ${vehicleYear} Leaf, which conflicts with ${manualSpec.label}.`;
       activeSpec = manualSpec;
@@ -2462,21 +2524,36 @@ function decodeGroup01(p, cells) {
   }
 
   const soc = Math.max(0, Math.min(100, Math.round(rawSoc * 10) / 10));
-  const sohFromAh = Math.max(0, Math.min(100, Math.round(((ah / activeSpec.ahMax) * 100.0) * 10) / 10));
-  const soh = (cachedGroup61.soh !== null) ? cachedGroup61.soh : sohFromAh;
+
+  // Do not invent SOH from Ah unless group 2161 is explicitly unsupported by the ECU
+  let soh = null;
+  let sohSource = 'pending';
+  if (cachedGroup61.soh !== null) {
+    soh = cachedGroup61.soh;
+    sohSource = '2161';
+  } else if (!cachedGroup61.supported && !ze1HoldAmbiguous) {
+    soh = Math.max(0, Math.min(100, Math.round(((ah / activeSpec.ahMax) * 100.0) * 10) / 10));
+    sohSource = 'ah_fallback';
+  }
+
   const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
-  return { volts, amps, kw, soc, soh, hx, ah, spec: activeSpec, mismatchReason };
+  return { volts, amps, kw, soc, soh, sohSource, hx, ah, spec: activeSpec, mismatchReason, ze1HoldAmbiguous };
 }
 
 function decodeCells(p) {
   if (p.length < 194 || p[0] !== 0x61 || p[1] !== 0x02) return [];
   const cells = [];
+  let validCount = 0;
   for (let i = 2; i < 194; i += 2) {
     const mv = (p[i] << 8) | p[i + 1];
-    if (mv === 0xFFFF || mv < 2000 || mv > 4500) return []; // Drop corrupted/sleeping cell frames
-    cells.push(mv);
+    if (mv === 0xFFFF || mv < 2000 || mv > 4500) {
+      cells.push(null); // Mask invalid word instead of throwing away all 96 cells
+    } else {
+      cells.push(mv);
+      validCount++;
+    }
   }
-  return cells;
+  return validCount >= 90 ? cells : [];
 }
 
 function decodeTemps(p) {
@@ -2486,7 +2563,7 @@ function decodeTemps(p) {
   for (const idx of [2, 5, 8, 11]) {
     if (idx >= d.length) continue;
     const raw = d[idx];
-    if (raw === 0xFF || raw === 0x7F) continue; // Ignore unused sensor slots
+    if (raw === 0xFF || raw === 0x7F) continue;
     const c = raw > 127 ? raw - 256 : raw;
     if (c >= -40 && c <= 85) res.push(c);
   }
@@ -2517,20 +2594,26 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   syncControls();
 
   const { spec } = stats;
-  let vMin = 9999, vMax = 0, sum = 0, weakIdx = 1;
+  let vMin = 9999, vMax = 0, sum = 0, validCount = 0, weakIdx = 1;
   for (let i = 0; i < cells.length; i++) {
-    const v = cells[i]; sum += v;
+    const v = cells[i];
+    if (v === null || v === undefined) continue;
+    sum += v;
+    validCount++;
     if (v < vMin) { vMin = v; weakIdx = i + 1; }
     if (v > vMax) vMax = v;
   }
-  const vAvg = Math.round(sum / cells.length);
-  const spread = vMax - vMin;
+  if (validCount === 0) { vMin = 0; vMax = 0; }
+  const vAvg = validCount ? Math.round(sum / validCount) : 0;
+  const spread = validCount ? (vMax - vMin) : 0;
   if (stats.amps > peakAmps) peakAmps = stats.amps;
 
   const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : 18.0;
   const avgF = cToF(avgC);
 
-  const healthCapKwh = Math.round(spec.kwhUsable * (stats.soh / 100) * 100) / 100;
+  // Use verified SOH if available, otherwise compute usable kWh directly from live Ah
+  const capRatio = stats.soh !== null ? (stats.soh / 100) : Math.min(1, stats.ah / spec.ahMax);
+  const healthCapKwh = Math.round(spec.kwhUsable * capRatio * 100) / 100;
   const remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
   const gids = Math.round((remainKwh * 1000) / 77.5);
 
@@ -2571,13 +2654,14 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   };
 
   const isBalanced = spread <= 30;
+  const sohLabel = stats.soh !== null ? `${fmtSoh(stats.soh, stats.sohSource)} SOH` : `${stats.ah} Ah (awaiting 2161 SOH)`;
   const balanceText = isBalanced
-    ? `All 96 cells are well balanced (${spread} mV spread)—no weak cell issue; low range is normal pack degradation (${stats.soh}% SOH).`
-    : `Cell spread is ${spread} mV (lowest #${weakIdx} at ${vMin} mV). Combine with ${stats.soh}% SOH to judge usable range.`;
+    ? `All ${validCount} valid cells are well balanced (${spread} mV spread)—no weak cell issue (${sohLabel}).`
+    : `Cell spread is ${spread} mV (lowest #${weakIdx} at ${vMin} mV). Combine with ${sohLabel} to judge usable range.`;
 
   const practicalOutlook = isCharging
     ? `Charging +${stats.kw} kW · Full pack holds ${healthCapKwh} kWh (~${fullSelectedMiles} mi).`
-    : `${stats.soh}% SOH (${remainKwh} kWh · ${gids} GIDs) · ECO ${milesEcoModel} mi / Drive ${milesDrvModel} mi.`;
+    : `${sohLabel} (${remainKwh} kWh · ${gids} GIDs) · ECO ${milesEcoModel} mi / Drive ${milesDrvModel} mi.`;
 
   const chargerKwLabel = spec.l2NetKw <= 3.5 ? '3.6kW Curve' : '6.6kW Curve';
   let chg = { charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_label: '--', charger_title: chargerKwLabel, verdict: practicalOutlook };
@@ -2596,7 +2680,7 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   }
 
   return {
-    hz: hzVal, ...stats, gids, packLabel: spec.label, kwhUsable: spec.kwhUsable,
+    hz: hzVal, ...stats, gids, packLabel: stats.ze1HoldAmbiguous ? 'ZE1 40/62 kWh (Hold)' : spec.label, kwhUsable: spec.kwhUsable,
     healthCapKwh, remainKwh, milesSelected, milesEcoModel, milesDrvModel, fullSelectedMiles, activeEff,
     isBalanced, balanceText, practicalOutlook, avgF, cells, vMin, vMax, vAvg, spread, weakIdx, pwr, chg
   };
@@ -2615,7 +2699,11 @@ function renderTileInto(tileKey, metricId, d) {
   const el = document.getElementById('render-' + tileKey);
   if (!el) return;
   let lbl = '', val = '--', sub = '';
-  if (metricId === 'soh') { lbl = 'Health SOH'; val = d ? d.soh + '%' : '--%'; sub = d ? `${d.ah} Ah` : 'Pack cap'; }
+  if (metricId === 'soh') {
+    lbl = 'Health SOH';
+    val = d ? fmtSoh(d.soh, d.sohSource) : '--%';
+    sub = d ? (d.soh === null ? 'Awaiting 2161' : `${d.ah} Ah`) : 'Pack cap';
+  }
   else if (metricId === 'spread') { lbl = 'Cell Spread'; val = d ? d.spread + ' mV' : '-- mV'; sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells'; }
   else if (metricId === 'v12') { lbl = '12V Aux'; val = volt12V !== null ? volt12V.toFixed(1) + ' V' : '-- V'; sub = volt12V !== null ? (volt12V >= 12.6 ? 'Healthy' : 'Check') : 'Polling'; }
   else if (metricId === 'gids') { lbl = 'Energy GIDs'; val = d ? String(d.gids) : '--'; sub = d ? `${d.remainKwh} kWh` : '77.5 Wh/u'; }
@@ -2657,7 +2745,7 @@ function renderWidgetInto(slotKey, widgetId, d) {
         <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux</div><div class="leg-val"><div class="leg-amps">${pwr.auxA} A</div><div class="leg-watts">${pwr.auxW} W</div></div></div>
       </div>`;
   } else if (widgetId === 'pack_outlook') {
-    const badge = d ? (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED') : 'READY';
+    const badge = d ? (d.soh === null ? 'HOLD' : (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED')) : 'READY';
     const text = d ? d.practicalOutlook : 'Connect your scanner to view live pack capacity & range outlook.';
     bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
   } else if (widgetId === 'cell_summary') {
@@ -2690,20 +2778,27 @@ function getVerdict(d) {
     };
   }
   if (d.mismatchReason) return { title: 'MODEL MISMATCH — FIX PROFILE FIRST', color: 'var(--red)', desc: `${d.mismatchReason} Tap Auto-Fix to generate an accurate Buyer's Report.` };
+  if (d.ze1HoldAmbiguous || d.soh === null) {
+    return {
+      title: 'AWAITING 2161 SOH / PACK CONFIRMATION',
+      color: 'var(--amber)',
+      desc: `Measured ${d.ah} Ah with ${d.spread} mV spread. Confirm 40 vs 62 kWh or let group 2161 SOH complete before scoring SOH.`
+    };
+  }
   const dtcVerifiedClean = dtcScanState.scanned && dtcScanState.respondedEcus.length > 0 && activeDtcs.length === 0;
   const dtcFailed = dtcScanState.scanned && dtcScanState.respondedEcus.length === 0;
   if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) {
     if (dtcVerifiedClean) {
-      return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and verified 0 fault codes.` };
+      return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${fmtSoh(d.soh, d.sohSource)} SOH pack with balanced cells (${d.spread} mV spread) and verified 0 fault codes.` };
     }
     return {
       title: dtcFailed ? 'PACK HEALTHY — FAULT SCAN FAILED' : 'STRONG PACK — RUN ECU SCAN',
       color: 'var(--amber)',
-      desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread). Run a successful Multi-ECU DTC scan before final purchase.`
+      desc: `Healthy ${fmtSoh(d.soh, d.sohSource)} SOH pack with balanced cells (${d.spread} mV spread). Run a successful Multi-ECU DTC scan before final purchase.`
     };
   }
-  if (d.soh >= 50 && d.spread <= 60) return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate wear (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV spread. Price for ~${d.fullSelectedMiles} mi full range.` };
-  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${fmtHx(d.hx)}), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
+  if (d.soh >= 50 && d.spread <= 60) return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate wear (${fmtSoh(d.soh, d.sohSource)} SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV spread. Price for ~${d.fullSelectedMiles} mi full range.` };
+  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${fmtSoh(d.soh, d.sohSource)} SOH, ${d.healthCapKwh} kWh max, Hx ${fmtHx(d.hx)}), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
 }
 
 function updateBuyerVerdict(d) {
@@ -2714,7 +2809,7 @@ function updateBuyerVerdict(d) {
   tEl.style.color = v.color;
   document.getElementById('verdictDesc').textContent = v.desc;
 
-  document.getElementById('rpSoh').textContent = d ? `${d.soh}% (${d.ah} Ah)` : '--';
+  document.getElementById('rpSoh').textContent = d ? `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)` : '--';
   document.getElementById('rpHx').textContent = d ? `${fmtHx(d.hx)} / ${d.gids ?? '--'}` : '--';
   document.getElementById('rpSoc').textContent = d ? `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)` : '--';
   document.getElementById('rpSpread').textContent = d ? `${d.spread} mV` : '--';
@@ -2786,7 +2881,7 @@ function buildStyledPdfBytes(report) {
   }
 
   ops.push('0.85 0.89 0.93 RG 0.5 w 40 50 m 572 50 l S');
-  textAt('F1', 8.5, 42, 34, 'Generated directly from Nissan Leaf CAN/LBC telemetry via LeafPulse v6.6.', '0.45 0.52 0.60');
+  textAt('F1', 8.5, 42, 34, 'Generated directly from Nissan Leaf CAN/LBC telemetry via LeafPulse v6.7.', '0.45 0.52 0.60');
 
   const streamContent = ops.join('\n');
   const objects = [
@@ -2833,7 +2928,7 @@ function downloadBuyerPdf() {
   const tpmsStr = `${fPsi(tpmsPsi.fl)}/${fPsi(tpmsPsi.fr)}/${fPsi(tpmsPsi.rl)}/${fPsi(tpmsPsi.rr)} PSI`;
   const rows = d
     ? [
-        ['Battery Health (SOH)', `${d.soh}% (${d.ah} Ah)`, 'True Charge (SOC)', `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)`],
+        ['Battery Health (SOH)', `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)`, 'True Charge (SOC)', `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)`],
         ['Conductance (Hx)', fmtHx(d.hx), 'Energy GIDs', `${d.gids ?? '--'} (Cap ${d.healthCapKwh} kWh)`],
         ['HV Pack Voltage', `${d.volts} V (Avg ${d.vAvg} mV)`, 'Live Current', `${d.amps} A (${d.kw} kW)`],
         ['ECO / Drive Range', `${d.milesEcoModel} / ${d.milesDrvModel} mi`, 'Full-Charge Est.', `~${d.fullSelectedMiles} mi (${d.activeEff.toFixed(2)} mi/kWh)`],
@@ -2864,7 +2959,7 @@ async function shareBuyerReport() {
   const d = latestSnap;
   const v = getVerdict(d);
   const txt = d
-    ? `LeafPulse Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${fmtHx(d.hx)} | GIDs: ${d.gids ?? '--'}\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`
+    ? `LeafPulse Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah) | Hx: ${fmtHx(d.hx)} | GIDs: ${d.gids ?? '--'}\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`
     : `LeafPulse Report (${getCurrentModelSpec().label})\nVerdict: ${v.title}\n${v.desc}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
@@ -2873,7 +2968,7 @@ async function shareBuyerReport() {
 function exportCellsCsv() {
   haptic(18); if (!latestSnap) { logNote('Connect to your Leaf first to export 96-cell CSV.'); return; }
   let csv = 'Cell,Voltage_mV,Shunt_Active\n';
-  latestSnap.cells.forEach((mv, i) => { csv += `${i + 1},${mv},${shuntCells.has(i) ? 1 : 0}\n`; });
+  latestSnap.cells.forEach((mv, i) => { csv += `${i + 1},${mv === null ? 'FFFF' : mv},${shuntCells.has(i) ? 1 : 0}\n`; });
   triggerBlobDownload(new Blob([csv], { type: 'text/csv' }), `leafpulse_cells_${Date.now()}.csv`);
   logNote('96-cell CSV exported.');
 }
@@ -2893,21 +2988,23 @@ async function startPollingLoop() {
         if (!pollingActive || !isBleConnected() || pausedForTask) return;
         if (forceResetFlag) { forceResetFlag = false; recoveries++; await initCan(); }
 
-        const l01 = await queryLbc('2101');
+        const l01 = await queryLbc('2101', 5000);
         if (!pollingActive || !isBleConnected()) return;
-        const l02 = await queryLbc('2102');
+        const l02 = await queryLbc('2102', 6000);
         if (!pollingActive || !isBleConnected()) return;
 
-        if (cycle % 6 === 0) {
-          const tr = decodeTemps(parseIsotp(await queryLbc('2104'), LBC_RESP_ID));
+        // Poll group 2161 eagerly until SOH/Hx is captured, then every 10 cycles
+        const need61 = cachedGroup61.supported && cachedGroup61.soh === null;
+        if ((need61 ? (cycle % 3 === 0) : (cycle % 10 === 5)) && !pausedForTask && pollingActive) {
+          await pollGroup61();
+        }
+        if (cycle % 6 === 0 && !pausedForTask && pollingActive) {
+          const tr = decodeTemps(parseIsotp(await queryLbc('2104', 5000), LBC_RESP_ID));
           if (tr.length) cachedTemps = tr;
         }
         if (cycle % 8 === 4 && !pausedForTask && pollingActive) {
-          const sh = decodeShunts(parseIsotp(await queryLbc('2106'), LBC_RESP_ID));
+          const sh = decodeShunts(parseIsotp(await queryLbc('2106', 5000), LBC_RESP_ID));
           if (sh) shuntCells = sh;
-        }
-        if (cycle % 12 === 6 && !pausedForTask && pollingActive) {
-          await pollGroup61();
         }
         if (cycle % 3 === 1 && !pausedForTask && pollingActive) {
           await pollClimateAndAux();
@@ -2967,6 +3064,15 @@ function renderHUD(d, isCached = false) {
     mmBanner.classList.add('visible');
   } else {
     mmBanner.classList.remove('visible');
+  }
+
+  const holdBanner = document.getElementById('holdBanner');
+  if (d.ze1HoldAmbiguous && !isCached) {
+    document.getElementById('holdText').textContent =
+      `Measured ${d.ah} Ah on a 2018+ ZE1 frame (88–122 Ah overlap between 40 kWh and 62 kWh). Waiting for 2161 SOH or tap your pack below:`;
+    holdBanner.classList.add('visible');
+  } else {
+    holdBanner.classList.remove('visible');
   }
 
   const statusText = !isCached ? 'LIVE' : (busDiagStatus === 'NO_LBC' ? 'NO LBC' : (busDiagStatus === 'CAR_OFF' ? 'CAR OFF' : 'CACHED'));
@@ -3090,13 +3196,24 @@ function renderHUD(d, isCached = false) {
   for (let i = 0; i < 96; i++) {
     const mv = d.cells[i];
     const bar = document.getElementById('b' + i);
-    bar.style.height = Math.max(6, Math.min(100, ((mv - floor) / span) * 100)) + '%';
+    const hm = document.getElementById('hm' + i);
     const isShunt = shuntCells.has(i);
+
+    if (mv === null || mv === undefined) {
+      bar.style.height = '10%';
+      bar.classList.toggle('shunt', isShunt);
+      bar.classList.remove('weak');
+      bar.classList.add('na');
+      hm.className = 'hm-cell ' + (isShunt ? 'shunt' : 'na');
+      continue;
+    }
+
+    bar.classList.remove('na');
+    bar.style.height = Math.max(6, Math.min(100, ((mv - floor) / span) * 100)) + '%';
     const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
     bar.classList.toggle('shunt', isShunt);
     bar.classList.toggle('weak', isWeak);
 
-    const hm = document.getElementById('hm' + i);
     const diff = d.vAvg - mv;
     hm.className = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok')));
 
