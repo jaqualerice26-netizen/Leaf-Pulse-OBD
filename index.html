@@ -446,7 +446,7 @@
     font-family: var(--font-mono); font-size: 10.5px; color: #c7d6e6;
     background: rgba(0,0,0,0.28); border-radius: 12px; padding: 9px 10px;
   }
-  .dtc-list { font-size: 12px; color: #d6e2ef; margin-top: 8px; }
+  .dtc-list { font-size: 12px; color: #d6e2ef; margin-top: 8px; line-height: 1.4; }
   .dtc-item { background: rgba(255,71,87,0.12); border: 1px solid rgba(255,71,87,0.3); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
   .dtc-code { font-family: var(--font-mono); font-weight: 700; color: #ff7b86; }
   select.pack-sel { width: 100%; background: rgba(255,255,255,0.07); color: var(--text); border: 1px solid var(--hairline); border-radius: 14px; padding: 10px 12px; font-size: 12.5px; font-weight: 600; outline: none; }
@@ -913,7 +913,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v6.7 · Project Cockpit</div>
+  <div class="ble-note" id="bleLog">LeafPulse v6.8 · Project Cockpit</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
@@ -1020,7 +1020,7 @@ const ECU_TARGETS = [
 const PACK_SPECS = {
   ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012 },
   aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017 },
-  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 79.5,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false, yrMin: 2016, yrMax: 2017 },
+  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 80.0,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false, yrMin: 2016, yrMax: 2017 },
   ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true,  yrMin: 2018, yrMax: 2026 },
   ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true,  yrMin: 2019, yrMax: 2026 }
 };
@@ -1041,6 +1041,16 @@ const LEAF_DTC_MAP = {
   'C1109': 'Battery Voltage / ABS Supply Fault',
   'C1711': 'BCM Missing TPMS Wheel Sensor Signal',
   'P0AA6': 'Hybrid/EV Battery Voltage System Isolation'
+};
+
+const UDS_NRC_MAP = {
+  0x11: 'Service not supported',
+  0x12: 'Sub-function not supported',
+  0x22: 'Conditions not correct (use Ignition ON, not READY)',
+  0x31: 'Request out of range',
+  0x33: 'Security access denied',
+  0x78: 'Erase still pending',
+  0x7E: 'Session not supported'
 };
 
 const KNOWN_PROFILES = [
@@ -1193,6 +1203,7 @@ function fmtSoh(soh, src) {
   return src === 'ah_fallback' ? `~${soh}%` : `${soh}%`;
 }
 function fmtMins(m) {
+  if (m === null || m === undefined) return '--';
   if (m <= 0) return 'Done';
   const h = Math.floor(m / 60), r = m % 60;
   return h > 0 ? `${h}h ${r}m` : `${r}m`;
@@ -1231,6 +1242,12 @@ function getActiveEff() {
 
 function recalcSnapEfficiency(d) {
   if (!d) return;
+  if (d.ze1HoldAmbiguous || d.remainKwh === null || d.remainKwh === undefined || d.healthCapKwh === null || d.healthCapKwh === undefined) {
+    d.activeEff = getActiveEff();
+    d.milesSelected = null;
+    d.fullSelectedMiles = null;
+    return;
+  }
   const spec = (d.spec && PACK_SPECS[d.spec.id]) ? PACK_SPECS[d.spec.id] : getCurrentModelSpec();
   const activeEff = getActiveEff();
   const drivableKwh = Math.max(0, d.remainKwh - spec.reserveKwh);
@@ -1464,7 +1481,7 @@ function persistLastSession(snap, force = false) {
   if (!force && now - lastPersistMs < 5000) return;
   lastPersistMs = now;
   try {
-    localStorage.setItem('lp_last_snap_v67', JSON.stringify({
+    localStorage.setItem('lp_last_snap_v68', JSON.stringify({
       snap,
       volt12V,
       tpmsPsi,
@@ -1478,7 +1495,7 @@ function persistLastSession(snap, force = false) {
 
 function restoreLastSession() {
   try {
-    const raw = localStorage.getItem('lp_last_snap_v67') || localStorage.getItem('lp_last_snap_v64');
+    const raw = localStorage.getItem('lp_last_snap_v68') || localStorage.getItem('lp_last_snap_v67') || localStorage.getItem('lp_last_snap_v64');
     if (!raw) return false;
     const saved = JSON.parse(raw);
     if (!saved || !saved.snap) return false;
@@ -1673,7 +1690,6 @@ async function sniffCanFrame(canId, timeoutMs = 280) {
     await writeChunkSafe(textEncoder.encode('AT MA\r'));
     const frame = await framePromise;
 
-    // Exit AT MA cleanly without hanging if '>' already arrived
     if (!rxBuffer.includes('>')) {
       const waitPrompt = new Promise((resolve) => {
         pendingResolve = resolve;
@@ -1738,7 +1754,6 @@ async function pollGroup61() {
     const lines = await queryLbc('2161', 5000);
     const p = parseIsotp(lines, LBC_RESP_ID);
     if (p.length >= 3 && p[0] === 0x7F && p[1] === 0x21) {
-      // Negative response (e.g., 7F 21 12 on early 2011-12 LBC that lacks group 2161)
       cachedGroup61.supported = false;
       return;
     }
@@ -1751,26 +1766,9 @@ async function pollGroup61() {
   } catch (e) {}
 }
 
-// CAR-CAN only (pins 6/14) — EV-CAN 510 removed; speed persists across missed frames
-async function pollClimateAndAux() {
+// CAR-CAN only (pins 6/14): 284 (wheel speed), 54F (A/C & cabin temp), 54C (ambient temp)
+async function pollClimateAndAux(fullClimate = true) {
   try {
-    const f54f = await sniffCanFrame('54F', 240);
-    if (f54f) {
-      const b = parseHexBytes(f54f);
-      if (b.length >= 8) {
-        if (b[0] > 0 && b[0] < 0xFE) canPower.cabinTempF = cToF((b[0] / 2) - 10);
-        if (b[1] < 0xFE) canPower.acW = b[1] * 50;
-        canPower.hasLiveCan = true;
-      }
-    }
-    const f54c = await sniffCanFrame('54C', 240);
-    if (f54c) {
-      const b = parseHexBytes(f54c);
-      if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) {
-        canPower.outTempF = cToF((b[6] / 2) - 41);
-        canPower.hasLiveCan = true;
-      }
-    }
     const f284 = await sniffCanFrame('284', 240);
     if (f284) {
       const b = parseHexBytes(f284);
@@ -1782,8 +1780,28 @@ async function pollClimateAndAux() {
           canPower.hasLiveCan = true;
         }
       }
-    } else if (Date.now() - canPower.lastSpeedMs > 4000) {
+    } else if (Date.now() - canPower.lastSpeedMs > 4500) {
       canPower.speedKph = 0;
+    }
+
+    if (fullClimate) {
+      const f54f = await sniffCanFrame('54F', 240);
+      if (f54f) {
+        const b = parseHexBytes(f54f);
+        if (b.length >= 8) {
+          if (b[0] > 0 && b[0] < 0xFE) canPower.cabinTempF = cToF((b[0] / 2) - 10);
+          if (b[1] < 0xFE) canPower.acW = b[1] * 50;
+          canPower.hasLiveCan = true;
+        }
+      }
+      const f54c = await sniffCanFrame('54C', 240);
+      if (f54c) {
+        const b = parseHexBytes(f54c);
+        if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) {
+          canPower.outTempF = cToF((b[6] / 2) - 41);
+          canPower.hasLiveCan = true;
+        }
+      }
     }
   } finally {
     try { await restoreLbcBus(); } catch (e) {}
@@ -2120,7 +2138,7 @@ async function readTpmsPressures() {
   }
 }
 
-// --- Multi-ECU Fault Scanner & Clearer (UDS + KWP2000, Verified Responses) ---
+// --- Multi-ECU Fault Scanner & Session-Unlocked Clearer ---
 function decodeUdsDtc(b1, b2) {
   const prefixes = ['P', 'C', 'B', 'U'];
   return `${prefixes[(b1 >> 6) & 0x03]}${(b1 >> 4) & 0x03}${(b1 & 0x0F).toString(16).toUpperCase()}${((b2 >> 4) & 0x0F).toString(16).toUpperCase()}${(b2 & 0x0F).toString(16).toUpperCase()}`;
@@ -2227,28 +2245,104 @@ async function clearDtcs() {
     clearArmTime = Date.now(); btn.textContent = 'Tap Again to Clear';
     setTimeout(() => { btn.textContent = 'Clear Faults'; }, 4000); return;
   }
-  btn.textContent = 'Clearing...'; pausedForTask = true;
+  btn.textContent = 'Clearing...';
+  document.getElementById('dtcCountLbl').textContent = 'Unlocking...';
+  pausedForTask = true;
+
+  const clearedEcus = [];
+  const rejectedEcus = [];
+  const silentEcus = [];
+
   try {
     await withBusLock(async () => {
       for (const ecu of ECU_TARGETS) {
         await sendCmd(`AT SH ${ecu.req}`, 1000);
         await sendCmd(`AT CRA ${ecu.resp}`, 1000);
         await sendCmd(`AT FC SH ${ecu.req}`, 1000);
-        const udsClr = await queryLbc('14FFFFFF', 2200);
+
+        // 1. Unlock Diagnostic Session (Nissan 10 C0 -> UDS 10 03 -> KWP 10 81)
+        let sessionType = 'none';
+        for (const [cmd, tag] of [['10C0', 'nissan'], ['1003', 'uds'], ['1081', 'kwp']]) {
+          const sLines = await queryLbc(cmd, 1500);
+          const s = parseIsotp(sLines, ecu.resp);
+          if (s.length >= 2 && s[0] === 0x50) {
+            sessionType = tag;
+            break;
+          }
+        }
+
+        // 2. Send ClearDiagnosticInformation with 4.2s timeout for non-volatile erase (7F 14 78)
+        let cleared = false;
+        let lastNrc = null;
+
+        const udsClr = await queryLbc('14FFFFFF', 4200);
         const p = parseIsotp(udsClr, ecu.resp);
-        if (!p.length || p[0] !== 0x54) {
-          await queryLbc('14FF00', 2200);
+        if (p.length >= 1 && p[0] === 0x54) {
+          cleared = true;
+        } else if (p.length >= 3 && p[0] === 0x7F && p[1] === 0x14) {
+          lastNrc = p[2];
+        }
+
+        // 3. KWP2000 14FF00 fallback if 14FFFFFF was silent or unsupported
+        if (!cleared && (p.length === 0 || lastNrc === 0x11 || lastNrc === 0x12 || sessionType === 'kwp')) {
+          const kwpClr = await queryLbc('14FF00', 4200);
+          const k = parseIsotp(kwpClr, ecu.resp);
+          if (k.length >= 1 && k[0] === 0x54) {
+            cleared = true;
+            lastNrc = null;
+          } else if (k.length >= 3 && k[0] === 0x7F && k[1] === 0x14) {
+            lastNrc = k[2];
+          }
+        }
+
+        if (cleared) {
+          clearedEcus.push(ecu.name);
+        } else if (lastNrc !== null) {
+          const reason = UDS_NRC_MAP[lastNrc] || `NRC 0x${lastNrc.toString(16).toUpperCase()}`;
+          rejectedEcus.push(`${ecu.name} (${reason})`);
+        } else {
+          silentEcus.push(ecu.name);
         }
       }
       await restoreLbcBus();
     });
-    activeDtcs = [];
-    dtcScanState = { scanned: false, respondedEcus: [], silentEcus: [] };
-    document.getElementById('dtcList').textContent = 'Clear commands sent to all 6 ECUs. Tap Scan All 6 ECUs to verify.';
-    document.getElementById('dtcCountLbl').textContent = 'Cleared';
-    document.getElementById('dtcCountLbl').style.color = 'var(--amber)';
+
+    // Only purge DTCs belonging to ECUs that explicitly returned 0x54
+    if (clearedEcus.length) {
+      const clearedSet = new Set(clearedEcus);
+      activeDtcs = activeDtcs.filter(d => !clearedSet.has(d.ecu));
+    }
+    dtcScanState = { scanned: false, respondedEcus: clearedEcus, silentEcus };
+
+    const cntEl = document.getElementById('dtcCountLbl');
+    const listEl = document.getElementById('dtcList');
+    const parts = [];
+
+    if (clearedEcus.length) {
+      cntEl.textContent = `Cleared (${clearedEcus.length}/${ECU_TARGETS.length})`;
+      cntEl.style.color = 'var(--amber)';
+      parts.push(`<div style="color:var(--green);font-weight:600;">Confirmed 0x54 erase on: ${clearedEcus.join(', ')}.</div>`);
+    } else if (rejectedEcus.length) {
+      cntEl.textContent = 'Rejected';
+      cntEl.style.color = 'var(--red)';
+    } else {
+      cntEl.textContent = '0/6 ECUs';
+      cntEl.style.color = 'var(--red)';
+    }
+
+    if (rejectedEcus.length) {
+      parts.push(`<div style="color:#ff7b86;font-weight:600;margin-top:4px;">Rejected by: ${rejectedEcus.join('; ')}.</div>`);
+    }
+    if (silentEcus.length) {
+      parts.push(`<div class="safe-note">No reply from: ${silentEcus.join(', ')} (on 2011–12 ZE0, LBC/CHG require EV-CAN pins 12/13).</div>`);
+    }
+    parts.push(`<div class="safe-note">Tap <b>Scan All 6 ECUs</b> to verify fault memory after erase.</div>`);
+    listEl.innerHTML = parts.join('');
+
     if (latestSnap) { updateBuyerVerdict(latestSnap); persistLastSession(latestSnap, true); }
-    logNote('Sent UDS/KWP clear commands across all 6 ECUs.');
+    logNote(clearedEcus.length
+      ? `Confirmed 0x54 DTC erase on ${clearedEcus.join(', ')}. Tap Scan All 6 ECUs to verify.`
+      : 'No ECU confirmed 0x54 DTC erase—see status under Multi-ECU Fault Codes.');
   } catch (e) {
     logNote('Clear DTC command did not complete.');
   } finally {
@@ -2299,14 +2393,14 @@ function appendTelemetryRow(d) {
     mph,
     d.soc.toFixed(1),
     d.soh !== null ? d.soh.toFixed(1) : '',
-    d.gids,
+    d.gids !== null ? d.gids : '',
     d.volts.toFixed(1),
     d.amps.toFixed(1),
     d.kw.toFixed(2),
     d.vMin,
     d.vMax,
     d.spread,
-    d.avgF
+    d.avgF !== null ? d.avgF : ''
   ].join(','));
   document.getElementById('logCountLbl').textContent = `${telemetryRows.length} pts`;
 }
@@ -2377,7 +2471,7 @@ function parseIsotp(lines, respId = LBC_RESP_ID) {
   if (idLines.length === 1 && firstPci === 0 && firstHex.length >= 4) {
     const sfLen = parseInt(firstHex[1], 16);
     const svc = firstHex.slice(2, 4);
-    const looksLikeUdsSvc = ['61', '59', '58', '54', '41', '7F'].includes(svc);
+    const looksLikeUdsSvc = ['61', '59', '58', '54', '50', '41', '7F'].includes(svc);
     if (!Number.isNaN(sfLen) && sfLen > 0 && sfLen <= 7 && firstHex.length >= 2 + sfLen * 2 && looksLikeUdsSvc) {
       const out = [];
       pushHexBytes(firstHex.slice(2), out, sfLen);
@@ -2461,14 +2555,13 @@ function decodeGroup01(p, cells) {
   if (isZe1Frame) {
     rawSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
     ah01 = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
-    hx = cachedGroup61.hx; // Verified Hx from group 2161 bytes 2-3
+    hx = cachedGroup61.hx;
   } else {
     hx = cachedGroup61.hx !== null ? cachedGroup61.hx : Math.round((((d[26] << 8) | d[27]) / 100.0) * 100) / 100;
     rawSoc = ((d[29] << 16) | (d[30] << 8) | d[31]) / 10000.0;
     ah01 = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
   }
 
-  // Prefer group-61 Ah (bytes 14-17) when present, fallback to group-1 3-byte Ah
   const ah = (cachedGroup61.ah !== null) ? cachedGroup61.ah : ah01;
 
   let hwSpec;
@@ -2482,7 +2575,6 @@ function decodeGroup01(p, cells) {
     } else if (selectedProfile === 'ze1_62' || selectedProfile === 'ze1_40') {
       hwSpec = PACK_SPECS[selectedProfile];
     } else if (ah >= 88 && ah <= 122) {
-      // Hold 88-122 Ah overlap until 2161 SOH arrives or user selects 40 vs 62 kWh
       hwSpec = PACK_SPECS.ze1_40;
       ze1HoldAmbiguous = true;
     } else {
@@ -2509,6 +2601,7 @@ function decodeGroup01(p, cells) {
     if (manualSpec.ze1 !== isZe1Frame) {
       mismatchReason = `You selected ${manualSpec.label}, but this car's battery controller is ${isZe1Frame ? '2018+ ZE1' : '2011–2017 ZE0/AZE0'} (${ah} Ah). Keeping true hardware readings so SOH isn't faked.`;
       activeSpec = hwSpec;
+      ze1HoldAmbiguous = isZe1Frame && ah >= 88 && ah <= 122 && cachedGroup61.soh === null;
     } else if (!isZe1Frame && (manualSpec.id === 'aze0_30') !== is30Frame) {
       mismatchReason = `You selected ${manualSpec.label}, but this frame is ${is30Frame ? '30 kWh (43B)' : '24 kWh (41B)'}.`;
       activeSpec = hwSpec;
@@ -2520,12 +2613,12 @@ function decodeGroup01(p, cells) {
       activeSpec = hwSpec;
     } else {
       activeSpec = manualSpec;
+      ze1HoldAmbiguous = false;
     }
   }
 
   const soc = Math.max(0, Math.min(100, Math.round(rawSoc * 10) / 10));
 
-  // Do not invent SOH from Ah unless group 2161 is explicitly unsupported by the ECU
   let soh = null;
   let sohSource = 'pending';
   if (cachedGroup61.soh !== null) {
@@ -2547,7 +2640,7 @@ function decodeCells(p) {
   for (let i = 2; i < 194; i += 2) {
     const mv = (p[i] << 8) | p[i + 1];
     if (mv === 0xFFFF || mv < 2000 || mv > 4500) {
-      cells.push(null); // Mask invalid word instead of throwing away all 96 cells
+      cells.push(null);
     } else {
       cells.push(mv);
       validCount++;
@@ -2608,23 +2701,34 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   const spread = validCount ? (vMax - vMin) : 0;
   if (stats.amps > peakAmps) peakAmps = stats.amps;
 
-  const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : 18.0;
-  const avgF = cToF(avgC);
-
-  // Use verified SOH if available, otherwise compute usable kWh directly from live Ah
-  const capRatio = stats.soh !== null ? (stats.soh / 100) : Math.min(1, stats.ah / spec.ahMax);
-  const healthCapKwh = Math.round(spec.kwhUsable * capRatio * 100) / 100;
-  const remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
-  const gids = Math.round((remainKwh * 1000) / 77.5);
+  // Leave avgF null when no valid temperature sensor replies exist (never invent 64°F)
+  const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : null;
+  const avgF = avgC !== null ? cToF(avgC) : null;
 
   const activeEff = getActiveEff();
-  const drivableKwh = Math.max(0, remainKwh - spec.reserveKwh);
-  const fullDrivableKwh = Math.max(0, healthCapKwh - spec.reserveKwh);
+  let healthCapKwh = null;
+  let remainKwh = null;
+  let gids = null;
+  let milesSelected = null;
+  let milesEcoModel = null;
+  let milesDrvModel = null;
+  let fullSelectedMiles = null;
 
-  const milesSelected = Math.round(drivableKwh * activeEff * 10) / 10;
-  const milesEcoModel = Math.round(drivableKwh * spec.ecoEff * 10) / 10;
-  const milesDrvModel = Math.round(drivableKwh * spec.drvEff * 10) / 10;
-  const fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
+  // While ze1HoldAmbiguous is true, leave kWh, miles, and GIDs blank instead of guessing 40 kWh
+  if (!stats.ze1HoldAmbiguous) {
+    const capRatio = stats.soh !== null ? (stats.soh / 100) : Math.min(1, stats.ah / spec.ahMax);
+    healthCapKwh = Math.round(spec.kwhUsable * capRatio * 100) / 100;
+    remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
+    gids = Math.round((remainKwh * 1000) / 77.5);
+
+    const drivableKwh = Math.max(0, remainKwh - spec.reserveKwh);
+    const fullDrivableKwh = Math.max(0, healthCapKwh - spec.reserveKwh);
+
+    milesSelected = Math.round(drivableKwh * activeEff * 10) / 10;
+    milesEcoModel = Math.round(drivableKwh * spec.ecoEff * 10) / 10;
+    milesDrvModel = Math.round(drivableKwh * spec.drvEff * 10) / 10;
+    fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
+  }
 
   const totalW = Math.round(stats.volts * stats.amps);
   const safeV = Math.max(stats.volts, 280);
@@ -2633,10 +2737,19 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   const auxActive = (volt12V !== null && volt12V >= 12.5) || canPower.auxW > 0;
   let auxW = canPower.auxW > 0 ? canPower.auxW : (auxActive ? 180 : 0);
 
+  // Use CAR-CAN 284 wheel speed for negative current: moving = regen, stopped = charge
   let motorW = 0, isRegen = false, isCharging = false;
+  const hasFreshSpeed = canPower.lastSpeedMs > 0 && (Date.now() - canPower.lastSpeedMs) <= 5000;
+  const isMoving = hasFreshSpeed && canPower.speedKph > 1.5;
+
   if (stats.amps < -1.5) {
-    if (stats.kw > 6.8 && heaterW === 0) { isRegen = true; motorW = totalW; }
-    else { isCharging = true; motorW = 0; }
+    if (isMoving) {
+      isRegen = true;
+      motorW = totalW;
+    } else {
+      isCharging = true;
+      motorW = 0;
+    }
   } else {
     if (totalW > 0) {
       auxW = Math.min(auxW, Math.max(0, totalW - heaterW - acW));
@@ -2659,24 +2772,39 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
     ? `All ${validCount} valid cells are well balanced (${spread} mV spread)—no weak cell issue (${sohLabel}).`
     : `Cell spread is ${spread} mV (lowest #${weakIdx} at ${vMin} mV). Combine with ${sohLabel} to judge usable range.`;
 
-  const practicalOutlook = isCharging
-    ? `Charging +${stats.kw} kW · Full pack holds ${healthCapKwh} kWh (~${fullSelectedMiles} mi).`
-    : `${sohLabel} (${remainKwh} kWh · ${gids} GIDs) · ECO ${milesEcoModel} mi / Drive ${milesDrvModel} mi.`;
+  let practicalOutlook;
+  if (stats.ze1HoldAmbiguous) {
+    practicalOutlook = isCharging
+      ? `Charging +${stats.kw} kW · ${stats.ah} Ah (confirm 40 vs 62 kWh for kWh & range).`
+      : `${stats.ah} Ah · ${spread} mV spread — confirm 40 vs 62 kWh or await 2161 SOH for kWh & range.`;
+  } else {
+    practicalOutlook = isCharging
+      ? `Charging +${stats.kw} kW · Full pack holds ${healthCapKwh} kWh (~${fullSelectedMiles} mi).`
+      : `${sohLabel} (${remainKwh} kWh · ${gids} GIDs) · ECO ${milesEcoModel} mi / Drive ${milesDrvModel} mi.`;
+  }
 
   const chargerKwLabel = spec.l2NetKw <= 3.5 ? '3.6kW Curve' : '6.6kW Curve';
-  let chg = { charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_label: '--', charger_title: chargerKwLabel, verdict: practicalOutlook };
+  let chg = { charge_type: 'Driving', min_to_80: null, min_to_100: null, curve_label: '--', charger_title: chargerKwLabel, verdict: practicalOutlook };
   if (isCharging) {
-    const kwhNeeded = Math.max(0, healthCapKwh - remainKwh);
-    const kwhTo80 = Math.max(0, healthCapKwh * (Math.max(0, 80 - stats.soc) / 100));
-    const netRateKw = stats.kw >= 10 ? Math.min(stats.kw, 44) : (stats.kw >= 2.2 ? spec.l2NetKw : 1.15);
-    const min80 = Math.round((kwhTo80 / netRateKw) * 60);
-    const taperAdd = stats.soc < 92 ? 12 : Math.round(((100 - stats.soc) / 8) * 12);
-    const min100 = Math.round((kwhNeeded / netRateKw) * 60) + taperAdd;
-    chg = {
-      charge_type: stats.kw >= 10 ? 'DC Fast' : (stats.kw >= 2.2 ? 'Level 2 (240V)' : 'Level 1 (120V)'),
-      min_to_80: min80, min_to_100: min100, curve_label: fmtMins(min100), charger_title: chargerKwLabel,
-      verdict: `${chargerKwLabel}: ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${balanceText}`
-    };
+    if (stats.ze1HoldAmbiguous || healthCapKwh === null || remainKwh === null) {
+      chg = {
+        charge_type: stats.kw >= 10 ? 'DC Fast' : (stats.kw >= 2.2 ? 'Level 2 (240V)' : 'Level 1 (120V)'),
+        min_to_80: null, min_to_100: null, curve_label: '--', charger_title: chargerKwLabel,
+        verdict: `${chargerKwLabel}: Charging +${stats.kw} kW — confirm 40 vs 62 kWh for time-to-full estimate. ${balanceText}`
+      };
+    } else {
+      const kwhNeeded = Math.max(0, healthCapKwh - remainKwh);
+      const kwhTo80 = Math.max(0, healthCapKwh * (Math.max(0, 80 - stats.soc) / 100));
+      const netRateKw = stats.kw >= 10 ? Math.min(stats.kw, 44) : (stats.kw >= 2.2 ? spec.l2NetKw : 1.15);
+      const min80 = Math.round((kwhTo80 / netRateKw) * 60);
+      const taperAdd = stats.soc < 92 ? 12 : Math.round(((100 - stats.soc) / 8) * 12);
+      const min100 = Math.round((kwhNeeded / netRateKw) * 60) + taperAdd;
+      chg = {
+        charge_type: stats.kw >= 10 ? 'DC Fast' : (stats.kw >= 2.2 ? 'Level 2 (240V)' : 'Level 1 (120V)'),
+        min_to_80: min80, min_to_100: min100, curve_label: fmtMins(min100), charger_title: chargerKwLabel,
+        verdict: `${chargerKwLabel}: ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${balanceText}`
+      };
+    }
   }
 
   return {
@@ -2706,9 +2834,17 @@ function renderTileInto(tileKey, metricId, d) {
   }
   else if (metricId === 'spread') { lbl = 'Cell Spread'; val = d ? d.spread + ' mV' : '-- mV'; sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells'; }
   else if (metricId === 'v12') { lbl = '12V Aux'; val = volt12V !== null ? volt12V.toFixed(1) + ' V' : '-- V'; sub = volt12V !== null ? (volt12V >= 12.6 ? 'Healthy' : 'Check') : 'Polling'; }
-  else if (metricId === 'gids') { lbl = 'Energy GIDs'; val = d ? String(d.gids) : '--'; sub = d ? `${d.remainKwh} kWh` : '77.5 Wh/u'; }
+  else if (metricId === 'gids') {
+    lbl = 'Energy GIDs';
+    val = (d && d.gids !== null && d.gids !== undefined) ? String(d.gids) : '--';
+    sub = (d && d.remainKwh !== null && d.remainKwh !== undefined) ? `${d.remainKwh} kWh` : '77.5 Wh/u';
+  }
   else if (metricId === 'hx') { lbl = 'Hx Health'; val = d ? fmtHx(d.hx) : '--%'; sub = 'Conductance'; }
-  else if (metricId === 'temp') { lbl = 'Pack Temp'; val = d ? d.avgF + '°F' : '--°F'; sub = 'Pack sensors'; }
+  else if (metricId === 'temp') {
+    lbl = 'Pack Temp';
+    val = (d && d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
+    sub = 'Pack sensors';
+  }
   else if (metricId === 'dashMi') { lbl = 'Trip Avg'; val = learnedEff.toFixed(2); sub = `${tripData.miles.toFixed(1)} mi`; }
   el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-val">${val}</div><div class="mini-sub">${sub}</div>`;
 }
@@ -2797,8 +2933,8 @@ function getVerdict(d) {
       desc: `Healthy ${fmtSoh(d.soh, d.sohSource)} SOH pack with balanced cells (${d.spread} mV spread). Run a successful Multi-ECU DTC scan before final purchase.`
     };
   }
-  if (d.soh >= 50 && d.spread <= 60) return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate wear (${fmtSoh(d.soh, d.sohSource)} SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV spread. Price for ~${d.fullSelectedMiles} mi full range.` };
-  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${fmtSoh(d.soh, d.sohSource)} SOH, ${d.healthCapKwh} kWh max, Hx ${fmtHx(d.hx)}), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
+  if (d.soh >= 50 && d.spread <= 60) return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate wear (${fmtSoh(d.soh, d.sohSource)} SOH, ${d.healthCapKwh ?? '--'} kWh max) with ${d.spread} mV spread. Price for ~${d.fullSelectedMiles ?? '--'} mi full range.` };
+  return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${fmtSoh(d.soh, d.sohSource)} SOH, ${d.healthCapKwh ?? '--'} kWh max, Hx ${fmtHx(d.hx)}), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles ?? '--'} mi full) or pack swap.` };
 }
 
 function updateBuyerVerdict(d) {
@@ -2810,8 +2946,8 @@ function updateBuyerVerdict(d) {
   document.getElementById('verdictDesc').textContent = v.desc;
 
   document.getElementById('rpSoh').textContent = d ? `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)` : '--';
-  document.getElementById('rpHx').textContent = d ? `${fmtHx(d.hx)} / ${d.gids ?? '--'}` : '--';
-  document.getElementById('rpSoc').textContent = d ? `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)` : '--';
+  document.getElementById('rpHx').textContent = d ? `${fmtHx(d.hx)} / ${d.gids !== null ? d.gids : '--'}` : '--';
+  document.getElementById('rpSoc').textContent = d ? `${d.soc.toFixed(1)}% (${d.remainKwh !== null ? d.remainKwh + ' kWh' : '--'})` : '--';
   document.getElementById('rpSpread').textContent = d ? `${d.spread} mV` : '--';
   document.getElementById('rpVolts').textContent = d ? `${d.volts} V` : '--';
   document.getElementById('rpV12').textContent = volt12V !== null ? `${volt12V.toFixed(1)} V` : '--';
@@ -2881,7 +3017,7 @@ function buildStyledPdfBytes(report) {
   }
 
   ops.push('0.85 0.89 0.93 RG 0.5 w 40 50 m 572 50 l S');
-  textAt('F1', 8.5, 42, 34, 'Generated directly from Nissan Leaf CAN/LBC telemetry via LeafPulse v6.7.', '0.45 0.52 0.60');
+  textAt('F1', 8.5, 42, 34, 'Generated directly from Nissan Leaf CAN/LBC telemetry via LeafPulse v6.8.', '0.45 0.52 0.60');
 
   const streamContent = ops.join('\n');
   const objects = [
@@ -2928,12 +3064,12 @@ function downloadBuyerPdf() {
   const tpmsStr = `${fPsi(tpmsPsi.fl)}/${fPsi(tpmsPsi.fr)}/${fPsi(tpmsPsi.rl)}/${fPsi(tpmsPsi.rr)} PSI`;
   const rows = d
     ? [
-        ['Battery Health (SOH)', `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)`, 'True Charge (SOC)', `${d.soc.toFixed(1)}% (${d.remainKwh} kWh)`],
-        ['Conductance (Hx)', fmtHx(d.hx), 'Energy GIDs', `${d.gids ?? '--'} (Cap ${d.healthCapKwh} kWh)`],
+        ['Battery Health (SOH)', `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)`, 'True Charge (SOC)', `${d.soc.toFixed(1)}% (${d.remainKwh !== null ? d.remainKwh + ' kWh' : '--'})`],
+        ['Conductance (Hx)', fmtHx(d.hx), 'Energy GIDs', `${d.gids !== null ? d.gids : '--'} (Cap ${d.healthCapKwh !== null ? d.healthCapKwh + ' kWh' : '--'})`],
         ['HV Pack Voltage', `${d.volts} V (Avg ${d.vAvg} mV)`, 'Live Current', `${d.amps} A (${d.kw} kW)`],
-        ['ECO / Drive Range', `${d.milesEcoModel} / ${d.milesDrvModel} mi`, 'Full-Charge Est.', `~${d.fullSelectedMiles} mi (${d.activeEff.toFixed(2)} mi/kWh)`],
+        ['ECO / Drive Range', `${d.milesEcoModel ?? '--'} / ${d.milesDrvModel ?? '--'} mi`, 'Full-Charge Est.', `~${d.fullSelectedMiles ?? '--'} mi (${d.activeEff.toFixed(2)} mi/kWh)`],
         ['96-Cell Spread', `${d.spread} mV (${d.isBalanced ? 'Balanced' : 'Spread'})`, 'Low / High Cell', `#${d.weakIdx} ${d.vMin} / ${d.vMax} mV`],
-        ['Pack Temp / Shunts', `${d.avgF} F (${shuntCells.size} active)`, '12V Aux Battery', volt12V !== null ? `${volt12V.toFixed(1)} V` : 'N/A'],
+        ['Pack Temp / Shunts', `${d.avgF !== null ? d.avgF : '--'} F (${shuntCells.size} active)`, '12V Aux Battery', volt12V !== null ? `${volt12V.toFixed(1)} V` : 'N/A'],
         ['TPMS (FL/FR/RL/RR)', tpmsStr, 'Scan Mode', (isBleConnected() && !busDiagStatus) ? 'Live CAN Stream' : 'Cached Session']
       ]
     : [
@@ -2959,7 +3095,7 @@ async function shareBuyerReport() {
   const d = latestSnap;
   const v = getVerdict(d);
   const txt = d
-    ? `LeafPulse Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah) | Hx: ${fmtHx(d.hx)} | GIDs: ${d.gids ?? '--'}\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`
+    ? `LeafPulse Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah) | Hx: ${fmtHx(d.hx)} | GIDs: ${d.gids ?? '--'}\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh !== null ? d.remainKwh + ' kWh' : '--'}) | HV: ${d.volts}V\nRange: ${d.milesEcoModel ?? '--'} mi ECO / ${d.milesDrvModel ?? '--'} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`
     : `LeafPulse Report (${getCurrentModelSpec().label})\nVerdict: ${v.title}\n${v.desc}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
@@ -3006,8 +3142,9 @@ async function startPollingLoop() {
           const sh = decodeShunts(parseIsotp(await queryLbc('2106', 5000), LBC_RESP_ID));
           if (sh) shuntCells = sh;
         }
-        if (cycle % 3 === 1 && !pausedForTask && pollingActive) {
-          await pollClimateAndAux();
+        // Poll 284 speed every 2nd cycle (starting cycle 0), climate frames every 4th cycle
+        if (cycle % 2 === 0 && !pausedForTask && pollingActive) {
+          await pollClimateAndAux(cycle % 4 === 0);
         }
         if (cycle % 10 === 2 && !pausedForTask && pollingActive) {
           await poll12V();
@@ -3081,14 +3218,17 @@ function renderHUD(d, isCached = false) {
   document.getElementById('dot').style.background = accentColor;
   document.getElementById('dot').style.boxShadow = `0 0 12px ${accentColor}`;
 
+  const miPrimary = (d.milesSelected !== null && d.milesSelected !== undefined) ? Math.round(d.milesSelected) : '--';
+  const miSecondary = (d.milesSelected !== null && d.milesSelected !== undefined) ? d.milesSelected : '--';
+
   if (heroUnit === 'mi') {
-    document.getElementById('heroPrimary').innerHTML = `${Math.round(d.milesSelected)}<span>mi</span>`;
+    document.getElementById('heroPrimary').innerHTML = `${miPrimary}<span>mi</span>`;
     document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST RANGE' : (pwr.isCharging ? 'EST. RANGE · CHARGING' : 'EST. RANGE');
     document.getElementById('heroSecondary').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
   } else {
     document.getElementById('heroPrimary').innerHTML = `${d.soc.toFixed(1)}<span>%</span>`;
     document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST CHARGE' : (pwr.isCharging ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE'));
-    document.getElementById('heroSecondary').innerHTML = `${d.milesSelected} <span>mi</span>`;
+    document.getElementById('heroSecondary').innerHTML = `${miSecondary} <span>mi</span>`;
   }
 
   const barFill = document.getElementById('socBarFill');
@@ -3105,9 +3245,10 @@ function renderHUD(d, isCached = false) {
     document.getElementById('chgVerdict').textContent = chg.verdict;
   }
 
-  document.getElementById('mKwh').innerHTML = `${d.remainKwh} <span>kWh</span>`;
-  document.getElementById('mKwhSub').textContent = `Cap ${d.healthCapKwh} kWh`;
-  const activeSegs = Math.round((d.remainKwh / Math.max(1, d.healthCapKwh)) * 10);
+  const hasKwh = d.remainKwh !== null && d.remainKwh !== undefined && d.healthCapKwh !== null && d.healthCapKwh !== undefined;
+  document.getElementById('mKwh').innerHTML = `${hasKwh ? d.remainKwh : '--'} <span>kWh</span>`;
+  document.getElementById('mKwhSub').textContent = `Cap ${hasKwh ? d.healthCapKwh : '--'} kWh`;
+  const activeSegs = hasKwh ? Math.round((d.remainKwh / Math.max(1, d.healthCapKwh)) * 10) : 0;
   for (let i = 0; i < 10; i++) {
     const seg = document.getElementById('ks' + i);
     seg.classList.toggle('on', i < activeSegs && d.soc > 20);
@@ -3173,11 +3314,11 @@ function renderHUD(d, isCached = false) {
   document.getElementById('tTripMi').textContent = `${tripData.miles.toFixed(1)} mi`;
   document.getElementById('tTripKwh').textContent = `${tripData.netKwhUsed.toFixed(2)} kWh`;
   document.getElementById('tTripEff').textContent = `${learnedEff.toFixed(2)}`;
-  document.getElementById('tPack').textContent = `${d.avgF}°F`;
+  document.getElementById('tPack').textContent = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
 
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
   document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${shuntCells.size} shunts`;
-  document.getElementById('histMeta').textContent = `GIDs ${d.gids ?? '--'} · ${d.vMin}–${d.vMax} mV`;
+  document.getElementById('histMeta').textContent = `GIDs ${d.gids !== null && d.gids !== undefined ? d.gids : '--'} · ${d.vMin}–${d.vMax} mV`;
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
   document.getElementById('cHx').textContent = fmtHx(d.hx);
   document.getElementById('cSpread').textContent = d.spread + ' mV';
