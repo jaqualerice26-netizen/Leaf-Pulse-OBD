@@ -5,335 +5,463 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#04060a">
 <link rel="manifest" href="manifest.json">
-<title>LeafPulse v5.8</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<title>LeafPulse</title>
 <style>
   :root {
-    --bg: #030508;
-    --card: rgba(16, 22, 30, 0.84);
-    --card-hi: rgba(24, 34, 46, 0.92);
-    --border: rgba(110, 231, 255, 0.16);
-    --text: #f4f7fb;
-    --muted: #8fa1b5;
-    --green: #22e584;
-    --cyan: #25d0ff;
+    --bg: #04060a;
+    --surface: rgba(13, 18, 26, 0.78);
+    --surface-hi: rgba(19, 27, 38, 0.9);
+    --hairline: rgba(140, 225, 255, 0.14);
+    --hairline-hi: rgba(140, 225, 255, 0.34);
+    --text: #f3f7fc;
+    --muted: #7f93a8;
+    --green: #1fe886;
+    --cyan: #24d2ff;
     --blue: #3b82f6;
     --amber: #ffb020;
-    --red: #ff4d5a;
-    --violet: #b56bff;
+    --red: #ff4757;
+    --violet: #b66cff;
+    --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
     --spring: cubic-bezier(0.22, 1, 0.36, 1);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { background: var(--bg); margin: 0; padding: 0; }
   body {
-    margin: 0; padding: 14px 14px 102px;
+    padding: max(12px, env(safe-area-inset-top)) 14px 104px;
     background:
-      radial-gradient(circle at 50% -12%, rgba(37, 208, 255, 0.14), transparent 48%),
-      radial-gradient(circle at 85% 18%, rgba(34, 229, 132, 0.08), transparent 42%),
+      radial-gradient(ellipse 85% 42% at 50% -6%, rgba(31, 232, 134, 0.12), transparent 65%),
+      radial-gradient(ellipse 70% 35% at 50% 0%, rgba(36, 210, 255, 0.08), transparent 60%),
       var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     min-height: 100vh;
-    transition: background 0.7s var(--spring);
+    overflow-x: hidden;
+    transition: background 0.8s var(--spring);
   }
   body.charging {
     background:
-      radial-gradient(circle at 50% -12%, rgba(37, 208, 255, 0.24), transparent 52%),
-      radial-gradient(circle at 15% 20%, rgba(59, 130, 246, 0.14), transparent 45%),
+      radial-gradient(ellipse 90% 48% at 50% -8%, rgba(36, 210, 255, 0.22), transparent 65%),
+      var(--bg);
+  }
+  body.regen {
+    background:
+      radial-gradient(ellipse 90% 48% at 50% -8%, rgba(31, 232, 134, 0.24), transparent 65%),
       var(--bg);
   }
 
-  /* Header */
-  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
-  .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 12px var(--amber); animation: pulse 1.8s infinite; flex-shrink: 0; }
-  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.82); } }
-  .hdr-actions { display: flex; gap: 6px; align-items: center; }
-  .wake-badge { font-size: 10px; font-weight: 700; color: var(--green); background: rgba(34,229,132,0.14); border: 1px solid rgba(34,229,132,0.35); padding: 3px 7px; border-radius: 999px; display: none; }
+  /* Razor-Thin Top Telemetry Strip */
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px; margin-bottom: 10px; padding: 2px 2px 6px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .brand-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--amber);
+    box-shadow: 0 0 12px var(--amber); animation: pulse 2s infinite; flex-shrink: 0;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+  .brand-txt { font-family: var(--font-display); font-size: 18px; font-weight: 700; letter-spacing: -0.5px; }
+  .st-chip {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+    color: var(--muted); text-transform: uppercase; white-space: nowrap;
+  }
+  .wake-badge {
+    font-family: var(--font-mono); font-size: 9px; font-weight: 700; color: var(--green);
+    background: rgba(31,232,134,0.12); border: 1px solid rgba(31,232,134,0.32);
+    padding: 2px 6px; border-radius: 999px; display: none;
+  }
   .wake-badge.on { display: inline-block; }
 
-  .pill-btn {
-    background: rgba(255,255,255,0.08); backdrop-filter: blur(16px);
-    border: 1px solid var(--border); color: var(--text);
-    padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    transition: transform 0.22s var(--spring), background 0.2s; cursor: pointer;
+  .top-actions { display: flex; align-items: center; gap: 6px; }
+  .v12-chip {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+    padding: 5px 8px; border-radius: 999px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--hairline); color: var(--muted);
   }
-  .pill-btn.primary { background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: rgba(255,255,255,0.25); color: #fff; }
-  .pill-btn.danger { background: rgba(255,77,90,0.18); border-color: rgba(255,77,90,0.45); color: #ff7b85; }
-  .pill-btn.success { background: rgba(34,229,132,0.18); border-color: rgba(34,229,132,0.45); color: var(--green); }
-  .pill-btn:active { transform: scale(0.92); }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 999px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--hairline);
+    color: var(--text); display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: transform 0.2s var(--spring), border-color 0.2s;
+  }
+  .icon-btn:active { transform: scale(0.9); }
+  .pill-btn {
+    background: rgba(255,255,255,0.07); backdrop-filter: blur(16px);
+    border: 1px solid var(--hairline); color: var(--text);
+    padding: 7px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    transition: transform 0.2s var(--spring), background 0.2s, border-color 0.2s; cursor: pointer;
+    white-space: nowrap;
+  }
+  .pill-btn.primary { background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: rgba(255,255,255,0.24); color: #fff; }
+  .pill-btn.danger { background: rgba(255,71,87,0.16); border-color: rgba(255,71,87,0.45); color: #ff7b86; }
+  .pill-btn.success { background: rgba(31,232,134,0.16); border-color: rgba(31,232,134,0.45); color: var(--green); }
+  .pill-btn:active { transform: scale(0.93); }
 
-  /* Model Mismatch Alert Banner */
+  /* Model Mismatch Banner */
   .mismatch-banner {
     display: none;
-    background: linear-gradient(135deg, rgba(255,77,90,0.22), rgba(255,176,32,0.16));
-    border: 1px solid rgba(255,77,90,0.55);
-    border-radius: 18px; padding: 12px 14px; margin-bottom: 12px;
-    box-shadow: 0 8px 24px rgba(255,77,90,0.2);
+    background: linear-gradient(135deg, rgba(255,71,87,0.2), rgba(255,176,32,0.14));
+    border: 1px solid rgba(255,71,87,0.55); border-radius: 18px;
+    padding: 12px 14px; margin-bottom: 12px;
   }
   .mismatch-banner.visible { display: block; }
-  .mismatch-title { font-size: 13px; font-weight: 800; color: #ff8a93; letter-spacing: 0.3px; }
-  .mismatch-desc { font-size: 12px; color: #f4f7fb; margin: 4px 0 9px; line-height: 1.38; }
-
-  /* Quick Hero Control Bars */
-  .quick-bar {
-    display: flex; justify-content: space-between; align-items: center; gap: 6px;
-    margin-bottom: 8px; flex-wrap: wrap;
-  }
-  .seg-pill {
-    display: inline-flex; background: rgba(255,255,255,0.07); border: 1px solid var(--border);
-    border-radius: 999px; padding: 3px; gap: 2px; align-items: center;
-  }
-  .seg-opt {
-    border: none; background: transparent; color: var(--muted);
-    padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
-    cursor: pointer; transition: all 0.2s var(--spring);
-  }
-  .seg-opt.active { background: rgba(37,208,255,0.22); color: #ffffff; }
-  .seg-opt.eco.active { background: rgba(34,229,132,0.22); color: var(--green); }
-  .adj-btn {
-    border: none; background: rgba(255,255,255,0.1); color: var(--text);
-    width: 24px; height: 24px; border-radius: 999px; font-size: 13px; font-weight: 800;
-    cursor: pointer; line-height: 1;
-  }
-  .adj-btn:active { transform: scale(0.88); }
+  .mismatch-title { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: #ff8a93; letter-spacing: 0.4px; }
+  .mismatch-desc { font-size: 12px; color: #f3f7fc; margin: 4px 0 9px; line-height: 1.38; }
 
   /* Views */
   .view { display: none; }
-  .view.active { display: block; animation: fadeIn 0.28s var(--spring); }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .view.active { display: block; animation: viewIn 0.3s var(--spring); }
+  @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-  /* Futuristic Cards & Long-Press Affordance */
+  /* Living 3D Vehicle Hero Stage */
+  .hero-stage {
+    position: relative; border-radius: 28px; overflow: hidden;
+    background: radial-gradient(ellipse 75% 58% at 50% 62%, rgba(31, 232, 134, 0.13), transparent 72%), #04060a;
+    border: 1px solid rgba(255,255,255,0.08);
+    padding: 16px 16px 14px; margin-bottom: 12px;
+    box-shadow: 0 18px 44px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  body.charging .hero-stage {
+    background: radial-gradient(ellipse 80% 60% at 50% 62%, rgba(36, 210, 255, 0.2), transparent 72%), #04060a;
+    border-color: rgba(36, 210, 255, 0.28);
+  }
+  .hero-top-row {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    position: relative; z-index: 2;
+  }
+  .hero-readout { cursor: pointer; }
+  .hero-num {
+    font-family: var(--font-display); font-size: 52px; font-weight: 700;
+    letter-spacing: -2.2px; line-height: 0.96; font-variant-numeric: tabular-nums;
+  }
+  .hero-num span { font-size: 20px; font-weight: 500; color: var(--muted); letter-spacing: -0.5px; margin-left: 2px; }
+  .hero-subline {
+    display: flex; align-items: center; gap: 7px; margin-top: 6px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--cyan); font-weight: 700;
+  }
+  .flip-chip {
+    font-size: 9.5px; color: var(--muted); background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.1); padding: 2px 7px; border-radius: 999px;
+  }
+  .hero-right { text-align: right; }
+  .hero-sec {
+    font-family: var(--font-display); font-size: 22px; font-weight: 700;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.6px;
+  }
+  .hero-sec span { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .mode-chip {
+    display: inline-flex; align-items: center; gap: 5px; margin-top: 5px;
+    padding: 4px 9px; border-radius: 999px; cursor: pointer;
+    background: rgba(31, 232, 134, 0.12); border: 1px solid rgba(31, 232, 134, 0.3);
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--green);
+  }
+
+  .car-visual-wrap {
+    position: relative; width: 100%; margin: 2px 0 4px;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 158px;
+  }
+  .car-img {
+    width: 100%; max-width: 420px; height: auto; display: block;
+    mix-blend-mode: screen;
+    transition: transform 0.6s var(--spring), filter 0.6s ease;
+  }
+  body.charging .car-img { filter: drop-shadow(0 8px 22px rgba(36, 210, 255, 0.32)); }
+
+  .energy-rail-wrap { position: relative; z-index: 2; margin-top: 2px; }
+  .energy-rail {
+    height: 6px; width: 100%; border-radius: 999px;
+    background: rgba(255,255,255,0.08); overflow: hidden;
+  }
+  .energy-rail-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--green), var(--cyan));
+    box-shadow: 0 0 12px rgba(31, 232, 134, 0.55);
+    transition: width 0.65s var(--spring), background 0.4s;
+  }
+  .hero-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 7px; font-size: 11.5px; color: #c4d3e3; line-height: 1.32; gap: 8px;
+  }
+
+  /* Precision Automotive Instrument Cluster (3-Column) */
+  .inst-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 12px; }
+  .inst-card {
+    background: var(--surface); backdrop-filter: blur(20px);
+    border: 1px solid var(--hairline); border-radius: 20px;
+    padding: 11px 10px; display: flex; flex-direction: column; justify-content: space-between;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .inst-lbl {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+    letter-spacing: 0.7px; text-transform: uppercase; color: var(--muted);
+  }
+  .inst-val {
+    font-family: var(--font-display); font-size: 20px; font-weight: 700;
+    margin: 4px 0 6px; font-variant-numeric: tabular-nums; letter-spacing: -0.6px;
+  }
+  .inst-val span { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .inst-sub { font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); margin-top: 5px; }
+
+  /* Segmented kWh Reservoir */
+  .kwh-segs { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; height: 10px; }
+  .kwh-seg { background: rgba(255,255,255,0.09); border-radius: 2px; transition: background 0.35s; }
+  .kwh-seg.on { background: var(--green); box-shadow: 0 0 6px rgba(31,232,134,0.45); }
+  .kwh-seg.warn { background: var(--amber); }
+
+  /* Precision HV Voltage SVG Arc */
+  .volt-arc-wrap { width: 100%; height: 22px; display: flex; align-items: center; justify-content: center; }
+  .volt-svg { width: 100%; height: 22px; overflow: visible; }
+
+  /* Center-Zero Bidirectional Current Flow */
+  .amp-bi-track {
+    position: relative; height: 10px; border-radius: 999px;
+    background: rgba(255,255,255,0.08); overflow: hidden;
+  }
+  .amp-bi-center { position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px; background: rgba(255,255,255,0.35); z-index: 2; }
+  .amp-bi-neg {
+    position: absolute; right: 50%; top: 0; bottom: 0; width: 0%;
+    background: linear-gradient(270deg, var(--cyan), var(--green));
+    transition: width 0.4s var(--spring);
+  }
+  .amp-bi-pos {
+    position: absolute; left: 50%; top: 0; bottom: 0; width: 0%;
+    background: linear-gradient(90deg, var(--amber), var(--red));
+    transition: width 0.4s var(--spring);
+  }
+
+  /* Glass Cards & Long-Press Slots */
   .card {
     position: relative;
-    background: var(--card); backdrop-filter: blur(22px);
-    border: 1px solid var(--border); border-radius: 22px;
-    padding: 15px; margin-bottom: 12px;
-    box-shadow: 0 14px 34px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06);
+    background: var(--surface); backdrop-filter: blur(22px);
+    border: 1px solid var(--hairline); border-radius: 22px;
+    padding: 14px; margin-bottom: 12px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.44), inset 0 1px 0 rgba(255,255,255,0.05);
     transition: transform 0.22s var(--spring), border-color 0.25s;
   }
   .slot-editable { cursor: pointer; }
-  .slot-editable.holding { transform: scale(0.97); border-color: var(--cyan); box-shadow: 0 0 22px rgba(37,208,255,0.35); }
+  .slot-editable.holding { transform: scale(0.97); border-color: var(--cyan); box-shadow: 0 0 22px rgba(36,210,255,0.3); }
   .slot-tag {
     position: absolute; top: 10px; right: 12px;
-    font-size: 9.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
-    color: rgba(143,161,181,0.65);
+    font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.7px;
+    text-transform: uppercase; color: rgba(127,147,168,0.68);
   }
 
-  /* Hero Charge & Range */
-  .hero { display: flex; align-items: center; justify-content: space-between; padding: 18px; border-radius: 26px; }
-  .ring-wrap { position: relative; width: 130px; height: 130px; flex-shrink: 0; cursor: pointer; }
-  svg.ring { transform: rotate(-90deg); width: 130px; height: 130px; }
-  circle.bg { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 11; }
-  circle.fg {
-    fill: none; stroke: var(--green); stroke-width: 11; stroke-linecap: round;
-    stroke-dasharray: 339.29; stroke-dashoffset: 339.29;
-    transition: stroke-dashoffset 0.6s var(--spring), stroke 0.45s ease;
-  }
-  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .soc-num { font-size: 27px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
-  .soc-sub { font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
-
-  .hero-info { flex: 1; padding-left: 16px; }
-  .miles-big { font-size: 32px; font-weight: 800; letter-spacing: -1px; line-height: 1.05; font-variant-numeric: tabular-nums; }
-  .miles-big span { font-size: 14px; font-weight: 600; color: var(--muted); }
-  .tag-pill {
-    display: inline-block; margin-top: 7px; padding: 4px 10px; border-radius: 9px;
-    background: rgba(37, 208, 255, 0.16); border: 1px solid rgba(37, 208, 255, 0.3);
-    color: var(--cyan); font-size: 11.5px; font-weight: 700;
-  }
-  .hero-note { margin-top: 8px; font-size: 12px; color: #c7d4e3; line-height: 1.34; }
-
-  /* Bold Core Telemetry Meters */
-  .core-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
-  .meter-card {
-    background: var(--card-hi); border: 1px solid var(--border); border-radius: 20px;
-    padding: 12px 11px; display: flex; flex-direction: column; justify-content: space-between;
-    box-shadow: 0 10px 24px rgba(0,0,0,0.35);
-  }
-  .meter-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); }
-  .meter-big { font-size: 21px; font-weight: 800; margin: 6px 0 8px; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
-  .meter-big span { font-size: 12px; font-weight: 700; color: var(--muted); }
-
-  .kwh-track { height: 10px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
-  .kwh-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--amber), var(--green)); transition: width 0.55s var(--spring); }
-
-  .volt-track {
-    position: relative; height: 10px; width: 100%;
-    background: linear-gradient(90deg, rgba(255,77,90,0.25), rgba(255,176,32,0.25), rgba(34,229,132,0.3));
-    border-radius: 999px; overflow: hidden;
-  }
-  .volt-needle {
-    position: absolute; top: 0; bottom: 0; width: 10px; border-radius: 999px;
-    background: var(--cyan); box-shadow: 0 0 10px var(--cyan); left: 0%;
-    transition: left 0.55s var(--spring);
-  }
-
-  .amp-track { height: 10px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
-  .amp-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--blue)); transition: width 0.45s var(--spring), background 0.3s; }
-  .meter-foot { font-size: 10.5px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
-
-  /* Charge Time & Verdict Card */
+  /* Charging Telemetry Card */
   .charge-card {
-    background: linear-gradient(150deg, rgba(37,208,255,0.14), rgba(16,22,30,0.9));
-    border: 1px solid rgba(37,208,255,0.35); display: none;
+    background: linear-gradient(145deg, rgba(36,210,255,0.14), rgba(13,18,26,0.92));
+    border: 1px solid rgba(36,210,255,0.34); display: none;
   }
   .charge-card.visible { display: block; }
-  .chg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
-  .chg-stat { background: rgba(0,0,0,0.25); border-radius: 14px; padding: 9px 8px; }
-  .chg-stat .lbl { font-size: 10.5px; color: var(--cyan); font-weight: 700; }
-  .chg-stat .val { font-size: 17px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
-  .verdict-line { font-size: 12.5px; color: #eef5fc; line-height: 1.42; border-top: 1px solid rgba(255,255,255,0.09); padding-top: 9px; }
+  .chg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 9px; }
+  .chg-stat { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 9px 8px; }
+  .chg-stat .lbl { font-family: var(--font-mono); font-size: 9.5px; color: var(--cyan); font-weight: 700; text-transform: uppercase; }
+  .chg-stat .val { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .verdict-line { font-size: 12px; color: #e2ecf7; line-height: 1.4; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; }
 
-  /* Stacked Power Breakdown */
+  /* Stacked Bar & Legend */
   .card-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
-  .card-title { font-size: 14px; font-weight: 700; letter-spacing: -0.2px; }
-  .card-sub { font-size: 12px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
-
-  .stack-bar { height: 14px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; display: flex; gap: 2px; margin-bottom: 12px; }
+  .card-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; letter-spacing: -0.2px; }
+  .card-sub { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .stack-bar { height: 10px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; display: flex; gap: 2px; margin-bottom: 11px; }
   .seg { height: 100%; transition: width 0.45s var(--spring); min-width: 0; }
   .seg.motor { background: var(--blue); }
   .seg.heater { background: var(--red); }
   .seg.ac { background: var(--cyan); }
   .seg.aux { background: var(--violet); }
-
   .legend-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .leg-item {
-    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 14px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center;
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.055);
+    border-radius: 14px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;
   }
-  .leg-left { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #dce6f2; font-weight: 600; }
-  .leg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .leg-val { text-align: right; font-variant-numeric: tabular-nums; }
-  .leg-amps { font-size: 13.5px; font-weight: 800; }
-  .leg-watts { font-size: 10.5px; color: var(--muted); }
+  .leg-left { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: #d4e0ec; font-weight: 600; }
+  .leg-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .leg-val { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .leg-amps { font-size: 12.5px; font-weight: 700; }
+  .leg-watts { font-size: 10px; color: var(--muted); }
 
-  /* Mini Tile Grid */
-  .tile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  /* Customizable 3-Tile Row */
+  .tile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 12px; }
   .mini-tile {
-    position: relative;
-    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
-    padding: 12px 10px; transition: transform 0.22s var(--spring), border-color 0.25s;
+    position: relative; background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 18px; padding: 11px 10px; transition: transform 0.2s var(--spring), border-color 0.2s;
   }
   .mini-tile.holding { transform: scale(0.95); border-color: var(--cyan); }
-  .mini-lbl { font-size: 10.5px; color: var(--muted); font-weight: 700; }
-  .mini-val { font-size: 17px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .mini-sub { font-size: 10px; color: #9fb1c6; margin-top: 2px; line-height: 1.25; }
+  .mini-lbl { font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .mini-val { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .mini-sub { font-size: 10px; color: #96abc1; margin-top: 2px; }
 
-  /* Power Lab */
-  .pwr-hero { text-align: center; padding: 18px 16px; }
-  .pwr-amps { font-size: 46px; font-weight: 800; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; line-height: 1; }
-  .pwr-amps span { font-size: 20px; font-weight: 600; color: var(--muted); }
-  .pwr-sub { margin-top: 6px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .consumer-row { margin-bottom: 12px; }
+  /* Powertrain Live X-Ray Stage (Tab 2) */
+  .xray-stage {
+    position: relative; border-radius: 26px; overflow: hidden;
+    background: #04060a; border: 1px solid rgba(255,255,255,0.08);
+    padding: 12px 10px 14px; margin-bottom: 12px;
+  }
+  .xray-hdr { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 6px 8px; }
+  .xray-amps { font-family: var(--font-display); font-size: 32px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .xray-amps span { font-size: 14px; color: var(--muted); }
+  .xray-canvas { position: relative; width: 100%; max-width: 340px; margin: 0 auto; aspect-ratio: 3 / 4; }
+  .xray-img {
+    width: 100%; height: 100%; object-fit: contain; display: block;
+    mix-blend-mode: screen;
+  }
+  .xray-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .conduit { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.18; transition: opacity 0.35s, stroke-width 0.35s; }
+  .conduit.active { opacity: 0.95; stroke-dasharray: 8 10; animation: flowDash 0.85s linear infinite; }
+  .conduit.reverse { animation-direction: reverse; }
+  @keyframes flowDash { to { stroke-dashoffset: -36; } }
+
+  .xray-callout {
+    position: absolute; background: rgba(10, 15, 22, 0.86); backdrop-filter: blur(12px);
+    border: 1px solid var(--hairline); border-radius: 12px; padding: 5px 8px;
+    font-family: var(--font-mono); pointer-events: none;
+  }
+  .xc-lbl { font-size: 8.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .xc-val { font-size: 11.5px; font-weight: 700; margin-top: 1px; }
+
+  .consumer-row { margin-bottom: 11px; }
   .consumer-row:last-child { margin-bottom: 0; }
-  .c-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
-  .c-name { font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
-  .c-nums { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .c-nums span { font-size: 11px; color: var(--muted); font-weight: 500; margin-left: 4px; }
-  .c-track { height: 8px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
+  .c-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .c-name { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .c-nums { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; }
+  .c-nums span { font-size: 10px; color: var(--muted); font-weight: 500; margin-left: 4px; }
+  .c-track { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
   .c-fill { height: 100%; border-radius: 999px; transition: width 0.45s var(--spring); width: 0%; }
   .temp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .t-box { background: rgba(255,255,255,0.04); border-radius: 14px; padding: 10px 6px; text-align: center; }
-  .t-lbl { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
-  .t-val { font-size: 15px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .t-box { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 9px 5px; text-align: center; }
+  .t-lbl { font-family: var(--font-mono); font-size: 9px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .t-val { font-family: var(--font-display); font-size: 14.5px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
 
-  /* 96-Cell Array */
-  .scrub-pill { font-size: 12px; font-weight: 700; color: var(--green); background: rgba(34,229,132,0.14); padding: 3px 10px; border-radius: 999px; }
-  .bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 155px; align-items: end; touch-action: none; padding: 4px 0; }
+  /* Physical 96-Cell Pack Heatmap + Scrubber (Tab 3) */
+  .pack-map-wrap {
+    background: rgba(4, 6, 10, 0.75); border: 1px solid rgba(31,232,134,0.2);
+    border-radius: 18px; padding: 12px; margin-bottom: 12px;
+  }
+  .pack-banks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+  .bank-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+  .rear-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
+  .hm-cell {
+    height: 11px; border-radius: 3px; background: rgba(31, 232, 134, 0.25);
+    transition: background 0.35s, box-shadow 0.35s;
+  }
+  .hm-cell.ok { background: rgba(31, 232, 134, 0.75); }
+  .hm-cell.mid { background: rgba(255, 176, 32, 0.85); }
+  .hm-cell.low { background: var(--red); box-shadow: 0 0 8px rgba(255,71,87,0.75); }
+
+  .scrub-pill { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--green); background: rgba(31,232,134,0.14); padding: 3px 9px; border-radius: 999px; }
+  .bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 138px; align-items: end; touch-action: none; padding: 4px 0; }
   .bar { width: 100%; background: var(--green); border-radius: 3px; transition: height 0.35s var(--spring), background 0.25s, transform 0.15s var(--spring); min-height: 6px; }
   .bar.weak { background: var(--red); }
   .bar.active { transform: scaleY(1.12) scaleX(1.35); background: #ffffff !important; }
-  .footer { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 10px; }
+  .footer { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); margin-top: 9px; }
 
-  .insight { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
-  .grade-badge { padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 800; background: rgba(34,229,132,0.16); color: var(--green); flex-shrink: 0; }
-  .insight-text { font-size: 12.5px; line-height: 1.4; color: #dce6f2; }
+  .insight { display: flex; align-items: center; gap: 12px; padding: 13px 14px; }
+  .grade-badge { font-family: var(--font-mono); padding: 5px 9px; border-radius: 10px; font-size: 11px; font-weight: 700; background: rgba(31,232,134,0.16); color: var(--green); flex-shrink: 0; }
+  .insight-text { font-size: 12px; line-height: 1.4; color: #dce6f2; }
 
-  /* Auto-Connect Dummy-Proof Setup Steps */
+  /* Tools & Setup Guide (Tab 4) */
   .setup-step {
     display: flex; gap: 10px; align-items: flex-start;
-    background: rgba(255,255,255,0.04); border: 1px solid rgba(110,231,255,0.14);
+    background: rgba(255,255,255,0.035); border: 1px solid var(--hairline);
     border-radius: 14px; padding: 10px 11px; margin-bottom: 8px;
   }
   .step-num {
     width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
-    background: rgba(34,229,132,0.18); border: 1px solid var(--green);
-    color: var(--green); font-size: 12px; font-weight: 800;
+    background: rgba(31,232,134,0.16); border: 1px solid var(--green);
+    color: var(--green); font-family: var(--font-mono); font-size: 11.5px; font-weight: 700;
     display: flex; align-items: center; justify-content: center;
   }
-  .step-body { flex: 1; font-size: 12.5px; line-height: 1.38; color: #dce6f2; }
+  .step-body { flex: 1; font-size: 12px; line-height: 1.4; color: #dce6f2; }
   .step-body b { color: #ffffff; }
   .flag-code {
     display: block; margin-top: 6px; padding: 7px 9px; border-radius: 10px;
-    background: rgba(0,0,0,0.45); border: 1px solid rgba(37,208,255,0.25);
-    color: var(--cyan); font-family: ui-monospace, SFMono-Regular, monospace;
-    font-size: 11px; word-break: break-all; user-select: text;
+    background: rgba(0,0,0,0.48); border: 1px solid rgba(36,210,255,0.28);
+    color: var(--cyan); font-family: var(--font-mono); font-size: 10.5px; word-break: break-all; user-select: text;
   }
-  .relaunch-chip {
-    display: inline-block; margin-top: 5px; padding: 3px 10px; border-radius: 999px;
-    background: #1a73e8; color: #fff; font-size: 11px; font-weight: 800;
-  }
-  .setup-img {
-    width: 100%; border-radius: 16px; border: 1px solid var(--border);
-    margin-bottom: 10px; display: block;
-  }
+  .relaunch-chip { display: inline-block; margin-top: 5px; padding: 3px 10px; border-radius: 999px; background: #1a73e8; color: #fff; font-size: 11px; font-weight: 800; }
+  .setup-img { width: 100%; border-radius: 16px; border: 1px solid var(--hairline); margin-bottom: 10px; display: block; }
 
-  /* Tools & Modals */
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .btn-row .pill-btn { flex: 1; text-align: center; }
-  .verdict-box { border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
-  .verdict-title { font-size: 15px; font-weight: 800; }
-  .verdict-desc { font-size: 12.5px; color: #d6e2ef; margin-top: 4px; line-height: 1.38; }
-  .dtc-list { font-size: 12.5px; color: #d6e2ef; margin-top: 8px; }
-  .dtc-item { background: rgba(255,77,90,0.12); border: 1px solid rgba(255,77,90,0.28); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
-  .dtc-code { font-weight: 700; color: #ff7b85; }
-  select.pack-sel { width: 100%; background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; font-size: 13px; font-weight: 600; outline: none; }
-  select.pack-sel option { background: #10161e; color: #fff; }
+  .verdict-box { border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--hairline); }
+  .verdict-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+  .verdict-desc { font-size: 12px; color: #d6e2ef; margin-top: 4px; line-height: 1.38; }
+  .dtc-list { font-size: 12px; color: #d6e2ef; margin-top: 8px; }
+  .dtc-item { background: rgba(255,71,87,0.12); border: 1px solid rgba(255,71,87,0.3); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
+  .dtc-code { font-family: var(--font-mono); font-weight: 700; color: #ff7b86; }
+  select.pack-sel { width: 100%; background: rgba(255,255,255,0.07); color: var(--text); border: 1px solid var(--hairline); border-radius: 14px; padding: 10px 12px; font-size: 12.5px; font-weight: 600; outline: none; }
+  select.pack-sel option { background: #0d121a; color: #fff; }
 
+  /* Slide-Up Drawers & Modals */
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.72); backdrop-filter: blur(10px);
+    position: fixed; inset: 0; background: rgba(0,0,0,0.74); backdrop-filter: blur(12px);
     display: none; align-items: flex-end; z-index: 100; padding: 14px;
   }
   .modal-backdrop.open { display: flex; }
   .modal-sheet {
-    width: 100%; background: #111822; border: 1px solid var(--border); border-radius: 24px;
-    padding: 16px; max-height: 80vh; overflow-y: auto;
+    width: 100%; background: #0d131c; border: 1px solid var(--hairline-hi);
+    border-radius: 26px; padding: 18px 16px; max-height: 82vh; overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.8);
   }
-  .modal-title { font-size: 15px; font-weight: 800; margin-bottom: 6px; }
-  .modal-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; line-height: 1.35; }
+  .modal-title { font-family: var(--font-display); font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .modal-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.38; }
+  .scanner-hero {
+    width: 148px; height: 148px; margin: 0 auto 8px; display: block;
+    mix-blend-mode: screen; object-fit: contain;
+    filter: drop-shadow(0 0 22px rgba(36, 210, 255, 0.35));
+  }
+  .ctrl-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .ctrl-row:last-of-type { border-bottom: none; }
+  .ctrl-lbl { font-size: 12.5px; font-weight: 600; color: #dce6f2; }
+  .seg-pill { display: inline-flex; background: rgba(255,255,255,0.06); border: 1px solid var(--hairline); border-radius: 999px; padding: 3px; gap: 2px; align-items: center; }
+  .seg-opt { border: none; background: transparent; color: var(--muted); padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .seg-opt.active { background: rgba(36,210,255,0.22); color: #ffffff; }
+  .seg-opt.eco.active { background: rgba(31,232,134,0.22); color: var(--green); }
+  .adj-btn { border: none; background: rgba(255,255,255,0.1); color: var(--text); width: 26px; height: 26px; border-radius: 999px; font-size: 14px; font-weight: 800; cursor: pointer; }
+
   .opt-btn {
-    width: 100%; text-align: left; background: rgba(255,255,255,0.05);
+    width: 100%; text-align: left; background: rgba(255,255,255,0.045);
     border: 1px solid rgba(255,255,255,0.08); color: var(--text);
     border-radius: 14px; padding: 11px 13px; margin-bottom: 7px;
-    font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; cursor: pointer;
+    font-size: 12.5px; font-weight: 600; display: flex; justify-content: space-between; cursor: pointer;
   }
-  .opt-btn.selected { border-color: var(--cyan); background: rgba(37,208,255,0.14); color: var(--cyan); }
+  .opt-btn.selected { border-color: var(--cyan); background: rgba(36,210,255,0.14); color: var(--cyan); }
 
-  .ble-note { font-size: 11px; color: var(--muted); text-align: center; background: rgba(255,255,255,0.04); border-radius: 12px; padding: 8px 10px; word-break: break-word; }
+  .ble-note {
+    font-family: var(--font-mono); font-size: 10px; color: var(--muted); text-align: center;
+    background: rgba(255,255,255,0.03); border-radius: 12px; padding: 7px 10px; word-break: break-word;
+  }
 
-  /* 4-Tab Dock */
+  /* Bespoke Vector Bottom Dock */
   .dock {
     position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
-    background: rgba(14, 20, 28, 0.92); backdrop-filter: blur(24px);
-    border: 1px solid rgba(110, 231, 255, 0.18); border-radius: 26px;
+    background: rgba(11, 16, 24, 0.9); backdrop-filter: blur(24px);
+    border: 1px solid rgba(140, 225, 255, 0.18); border-radius: 26px;
     padding: 5px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
-    box-shadow: 0 12px 36px rgba(0,0,0,0.7); z-index: 50;
+    box-shadow: 0 14px 38px rgba(0,0,0,0.75); z-index: 50;
   }
   .dock-btn {
     border: none; background: transparent; color: var(--muted);
-    padding: 8px 4px; border-radius: 20px; font-size: 11px; font-weight: 700;
-    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 8px 4px; border-radius: 20px; font-size: 10.5px; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
     transition: all 0.25s var(--spring); cursor: pointer;
   }
-  .dock-btn:active { transform: scale(0.93); }
-  .dock-btn.active { background: rgba(37,208,255,0.16); color: #ffffff; }
-  .dock-ico { font-size: 15px; line-height: 1; }
+  .dock-btn svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .dock-btn:active { transform: scale(0.92); }
+  .dock-btn.active { background: rgba(36,210,255,0.16); color: #ffffff; }
+  .dock-btn.active svg { stroke: var(--cyan); }
 
   #printReport { display: none; }
   @media print {
     body { background: #ffffff !important; color: #111111 !important; padding: 0 !important; }
-    .header, .quick-bar, .mismatch-banner, .view, .ble-note, .dock, .modal-backdrop { display: none !important; }
+    .topbar, .mismatch-banner, .view, .ble-note, .dock, .modal-backdrop { display: none !important; }
     #printReport { display: block !important; font-family: -apple-system, sans-serif; padding: 18px; color: #111; }
     #printReport h1 { margin: 0 0 4px; font-size: 22px; }
     #printReport .pr-sub { color: #555; font-size: 12px; margin-bottom: 14px; }
@@ -345,139 +473,178 @@
 </style>
 </head>
 <body>
-  <div class="header">
-    <div class="brand">
-      <div class="dot" id="dot"></div> LeafPulse
-      <span id="st" style="font-size:12px;color:var(--muted);font-weight:600;">Ready</span>
+  <!-- Single Hairline Top Telemetry Strip -->
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="status-dot" id="dot"></div>
+      <div class="brand-txt">LeafPulse</div>
+      <span class="st-chip" id="st">READY</span>
       <span class="wake-badge" id="wakeBadge">AWAKE</span>
     </div>
-    <div class="hdr-actions">
-      <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Auto Connect</button>
+    <div class="top-actions">
+      <span class="v12-chip" id="v12HdrPill">--V</span>
+      <button class="icon-btn" onclick="openControlsModal()" title="Controls &amp; Efficiency">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#04060a"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2" fill="#04060a"/></svg>
+      </button>
+      <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Connect</button>
       <button class="pill-btn" id="resetBtn" onclick="resetLink()" style="display:none;">Reset</button>
     </div>
-  </div>
+  </header>
 
-  <!-- Model Mismatch Warning Banner -->
+  <!-- Hardware Model Mismatch Alert Banner -->
   <div class="mismatch-banner" id="mismatchBanner">
     <div class="mismatch-title">⚠ MODEL MISMATCH DETECTED</div>
     <div class="mismatch-desc" id="mismatchText">Selected profile does not match this Leaf's battery hardware.</div>
     <button class="pill-btn primary" style="width:100%;" onclick="autoFixModelProfile()">1-Tap Auto-Fix to Detected Model</button>
   </div>
 
-  <!-- Row 1: % vs Miles Switcher + BLE Auto/Manual Mode -->
-  <div class="quick-bar">
-    <div class="seg-pill" title="Switch primary display">
-      <button class="seg-opt active" id="unit-pct" onclick="setHeroUnit('pct')">% Charge</button>
-      <button class="seg-opt" id="unit-mi" onclick="setHeroUnit('mi')">Miles Left</button>
-    </div>
-    <div class="seg-pill" title="Bluetooth connect mode">
-      <button class="seg-opt active" id="ble-auto" onclick="setBleMode('auto')">BLE: Auto</button>
-      <button class="seg-opt" id="ble-man" onclick="setBleMode('manual')">Manual</button>
-    </div>
-  </div>
-
-  <!-- Row 2: Model-Calibrated ECO / Drive + Custom +/- + AUTO Trip Recorder -->
-  <div class="quick-bar">
-    <div class="seg-pill" title="Model-calibrated efficiency">
-      <button class="seg-opt eco active" id="eff-eco" onclick="setEffMode('eco')">ECO 3.5</button>
-      <button class="seg-opt" id="eff-drv" onclick="setEffMode('drv')">Drive 3.1</button>
-      <button class="seg-opt" id="eff-auto" onclick="setEffMode('auto')">AUTO</button>
-    </div>
-    <div class="seg-pill" title="Fine-tune mi/kWh in 0.1 steps">
-      <button class="adj-btn" onclick="stepEff(-0.1)">−</button>
-      <span id="effReadout" style="font-size:11.5px;font-weight:800;padding:0 5px;font-variant-numeric:tabular-nums;">3.50</span>
-      <button class="adj-btn" onclick="stepEff(0.1)">+</button>
-    </div>
-  </div>
-
-  <!-- TAB 1: OVERVIEW -->
+  <!-- TAB 1: COCKPIT OVERVIEW -->
   <div id="view-overview" class="view active">
-    <div class="card hero">
-      <div class="ring-wrap" onclick="toggleHeroUnit()" title="Tap to switch % / Miles">
-        <svg class="ring" viewBox="0 0 126 126">
-          <circle class="bg" cx="63" cy="63" r="54"></circle>
-          <circle class="fg" id="ringFg" cx="63" cy="63" r="54"></circle>
-        </svg>
-        <div class="ring-center">
-          <div class="soc-num" id="ringBig">--%</div>
-          <div class="soc-sub" id="ringSub">Tap to Flip</div>
+    <section class="hero-stage" id="heroStage">
+      <div class="hero-top-row">
+        <div class="hero-readout" onclick="toggleHeroUnit()" title="Tap to switch % / Miles">
+          <div class="hero-num" id="heroPrimary">--<span>%</span></div>
+          <div class="hero-subline">
+            <span id="heroPrimarySub">TRUE CHARGE</span>
+            <span class="flip-chip">TAP TO FLIP</span>
+          </div>
+        </div>
+        <div class="hero-right">
+          <div class="hero-sec" id="heroSecondary">-- <span>mi</span></div>
+          <div class="mode-chip" id="heroModeChip" onclick="openControlsModal()">ECO 3.50 ▾</div>
         </div>
       </div>
-      <div class="hero-info">
-        <div class="miles-big" id="heroSideBig">-- <span>mi</span></div>
-        <div class="tag-pill" id="heroTag">3.50 mi/kWh · 2011-12 ZE0</div>
-        <div class="hero-note" id="heroOpinion">Low-end real-world ECO &amp; Drive baselines calibrated per Leaf model. Tap AUTO to learn your live trip average.</div>
+
+      <div class="car-visual-wrap">
+        <img id="heroCarImg" class="car-img" src="assets/leaf-gen1.png?v=61" alt="Nissan Leaf 3D X-Ray" onerror="logNote('IMG FAIL: ' + this.src)">
+      </div>
+
+      <div class="energy-rail-wrap">
+        <div class="energy-rail"><div class="energy-rail-fill" id="socBarFill"></div></div>
+        <div class="hero-foot">
+          <span id="heroOpinion">Connect your scanner to stream live pack telemetry.</span>
+          <span id="heroTag" style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);white-space:nowrap;">ZE0 24 kWh</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Precision Automotive Instrument Cluster -->
+    <div class="inst-grid">
+      <div class="inst-card">
+        <div class="inst-lbl">Pack kWh</div>
+        <div class="inst-val" id="mKwh">-- <span>kWh</span></div>
+        <div class="kwh-segs" id="kwhSegs"></div>
+        <div class="inst-sub" id="mKwhSub">Cap -- kWh</div>
+      </div>
+
+      <div class="inst-card">
+        <div class="inst-lbl">HV Pack</div>
+        <div class="inst-val" id="mVolt" style="color:var(--cyan);">-- <span>V</span></div>
+        <div class="volt-arc-wrap">
+          <svg class="volt-svg" viewBox="0 0 100 24">
+            <path d="M 8 20 Q 50 2 92 20" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="4" stroke-linecap="round"/>
+            <path id="voltArc" d="M 8 20 Q 50 2 92 20" fill="none" stroke="#24d2ff" stroke-width="4" stroke-linecap="round" stroke-dasharray="92" stroke-dashoffset="92"/>
+          </svg>
+        </div>
+        <div class="inst-sub" id="mVoltSub">Avg -- mV</div>
+      </div>
+
+      <div class="inst-card">
+        <div class="inst-lbl">Live Flow</div>
+        <div class="inst-val" id="mAmps" style="color:var(--green);">-- <span>A</span></div>
+        <div class="amp-bi-track">
+          <div class="amp-bi-center"></div>
+          <div class="amp-bi-neg" id="ampBarNeg"></div>
+          <div class="amp-bi-pos" id="ampBarPos"></div>
+        </div>
+        <div class="inst-sub" id="mAmpsSub">-- kW</div>
       </div>
     </div>
 
-    <!-- Bold Core Telemetry Meters -->
-    <div class="core-grid">
-      <div class="meter-card">
-        <div class="meter-lbl">Pack kWh</div>
-        <div class="meter-big" id="mKwh">-- <span>kWh</span></div>
-        <div class="kwh-track"><div class="kwh-fill" id="kwhFill"></div></div>
-        <div class="meter-foot" id="mKwhSub">Cap -- kWh (--% SOH)</div>
-      </div>
-
-      <div class="meter-card">
-        <div class="meter-lbl">HV Pack</div>
-        <div class="meter-big" id="mVolt" style="color:var(--cyan);">-- <span>V</span></div>
-        <div class="volt-track"><div class="volt-needle" id="voltNeedle"></div></div>
-        <div class="meter-foot" id="mVoltSub">Avg -- mV/cell</div>
-      </div>
-
-      <div class="meter-card">
-        <div class="meter-lbl">Live Current</div>
-        <div class="meter-big" id="mAmps" style="color:var(--green);">-- <span>A</span></div>
-        <div class="amp-track"><div class="amp-fill" id="ampFill"></div></div>
-        <div class="meter-foot" id="mAmpsSub">-- kW flow</div>
-      </div>
-    </div>
-
-    <!-- Charging Card -->
+    <!-- Charging Telemetry Strip -->
     <div class="card charge-card" id="chargeCard">
       <div class="chg-grid">
-        <div class="chg-stat"><div class="lbl">Est. To 80%</div><div class="val" id="t80">--m</div></div>
-        <div class="chg-stat"><div class="lbl">Est. To 100%</div><div class="val" id="t100">--m</div></div>
+        <div class="chg-stat"><div class="lbl">Est. 80%</div><div class="val" id="t80">--m</div></div>
+        <div class="chg-stat"><div class="lbl">Est. 100%</div><div class="val" id="t100">--m</div></div>
         <div class="chg-stat"><div class="lbl" id="chgRateLbl">3.6kW Curve</div><div class="val" id="tdash" style="color:var(--amber);">--m</div></div>
       </div>
       <div class="verdict-line" id="chgVerdict">Calculating realistic charge time &amp; pack limits...</div>
     </div>
 
-    <!-- Customizable Slot A -->
+    <!-- Long-Press Customizable Slot A -->
     <div class="card slot-editable" id="slot-a" data-slot="slotA">
       <div class="slot-tag" id="tag-slotA">POWER SPLIT</div>
       <div id="render-slotA"></div>
     </div>
 
-    <!-- Customizable 3-Tile Row -->
+    <!-- Long-Press Customizable 3-Tile Row -->
     <div class="tile-grid">
       <div class="mini-tile" id="tile-1" data-slot="tile1"><div id="render-tile1"></div></div>
       <div class="mini-tile" id="tile-2" data-slot="tile2"><div id="render-tile2"></div></div>
       <div class="mini-tile" id="tile-3" data-slot="tile3"><div id="render-tile3"></div></div>
     </div>
 
-    <!-- Customizable Slot B -->
+    <!-- Long-Press Customizable Slot B -->
     <div class="card slot-editable" id="slot-b" data-slot="slotB">
       <div class="slot-tag" id="tag-slotB">PACK OUTLOOK</div>
       <div id="render-slotB"></div>
     </div>
   </div>
 
-  <!-- TAB 2: POWER LAB -->
+  <!-- TAB 2: LIVE X-RAY POWERTRAIN -->
   <div id="view-power" class="view">
-    <div class="card pwr-hero" onclick="haptic(12)">
-      <div class="card-sub" id="pwrModeLbl">TOTAL BATTERY CURRENT</div>
-      <div class="pwr-amps" id="pwrBigAmps">0.0 <span>A</span></div>
-      <div class="pwr-sub" id="pwrBigSub">0.00 kW · 0.0 V · Peak: 0.0 A</div>
-    </div>
+    <section class="xray-stage">
+      <div class="xray-hdr">
+        <div>
+          <div class="inst-lbl" id="pwrModeLbl">TOTAL BATTERY CURRENT</div>
+          <div class="xray-amps" id="pwrBigAmps">0.0 <span>A</span></div>
+        </div>
+        <div style="text-align:right;">
+          <div class="card-sub" id="pwrBigSub">0.00 kW · 0.0 V</div>
+          <button class="pill-btn" style="padding:4px 9px;font-size:10px;margin-top:4px;" onclick="resetPeaks()">Reset Peak</button>
+        </div>
+      </div>
+
+      <div class="xray-canvas">
+        <img src="assets/powertrain-top.png?v=61" alt="Leaf Powertrain Top-Down X-Ray" class="xray-img" onerror="logNote('IMG FAIL: ' + this.src)">
+        <svg class="xray-svg" viewBox="0 0 300 400">
+          <!-- HV Battery -> Front Motor/Inverter -->
+          <path id="flowMotor" class="conduit" d="M 150 212 L 150 185 L 172 162 L 172 115 L 155 102" stroke="#3b82f6" stroke-width="3.5"/>
+          <!-- HV Battery -> Cabin PTC Heater -->
+          <path id="flowHeater" class="conduit" d="M 146 212 L 146 164" stroke="#ff4757" stroke-width="3.5"/>
+          <!-- HV Battery -> A/C Compressor -->
+          <path id="flowAc" class="conduit" d="M 154 212 L 154 164" stroke="#24d2ff" stroke-width="3.2"/>
+          <!-- HV Battery -> 12V Aux -->
+          <path id="flowAux" class="conduit" d="M 142 212 L 128 182 L 128 124 L 108 98" stroke="#b66cff" stroke-width="2.6"/>
+          <!-- Front Charge Port -> HV Battery -->
+          <path id="flowCharge" class="conduit" d="M 150 48 L 150 212" stroke="#24d2ff" stroke-width="4.5"/>
+        </svg>
+
+        <!-- Pinned Live Callouts -->
+        <div class="xray-callout" style="top:14%; left:3%;">
+          <div class="xc-lbl" style="color:var(--violet);">12V Aux</div>
+          <div class="xc-val" id="ptAuxVal">0 W</div>
+        </div>
+        <div class="xray-callout" style="top:14%; right:3%; text-align:right;">
+          <div class="xc-lbl" style="color:var(--blue);">Motor</div>
+          <div class="xc-val" id="ptMotorVal">0 W</div>
+        </div>
+        <div class="xray-callout" style="top:37%; left:3%;">
+          <div class="xc-lbl" style="color:var(--red);">Heater</div>
+          <div class="xc-val" id="ptHeaterVal">0 W</div>
+        </div>
+        <div class="xray-callout" style="top:37%; right:3%; text-align:right;">
+          <div class="xc-lbl" style="color:var(--cyan);">A/C</div>
+          <div class="xc-val" id="ptAcVal">0 W</div>
+        </div>
+      </div>
+    </section>
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">Where Every Amp Is Going</div>
-        <button class="pill-btn" style="padding:4px 10px;font-size:11px;" onclick="resetPeaks()">Reset Peaks</button>
+        <div class="card-title">Subsystem Draw Split</div>
+        <div class="card-sub" id="canSrcBadge">CAR-CAN Ready</div>
       </div>
-
       <div class="consumer-row">
         <div class="c-top">
           <div class="c-name"><span class="leg-dot" style="background:var(--blue)"></span><span id="pMotorTitle">Drivetrain / Motor</span></div>
@@ -485,7 +652,6 @@
         </div>
         <div class="c-track"><div class="c-fill" id="pMotorBar" style="background:var(--blue)"></div></div>
       </div>
-
       <div class="consumer-row">
         <div class="c-top">
           <div class="c-name"><span class="leg-dot" style="background:var(--red)"></span>PTC Cabin Heater</div>
@@ -493,7 +659,6 @@
         </div>
         <div class="c-track"><div class="c-fill" id="pHeaterBar" style="background:var(--red)"></div></div>
       </div>
-
       <div class="consumer-row">
         <div class="c-top">
           <div class="c-name"><span class="leg-dot" style="background:var(--cyan)"></span>A/C Compressor</div>
@@ -501,10 +666,9 @@
         </div>
         <div class="c-track"><div class="c-fill" id="pAcBar" style="background:var(--cyan)"></div></div>
       </div>
-
       <div class="consumer-row">
         <div class="c-top">
-          <div class="c-name"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux &amp; Phone/Loads</div>
+          <div class="c-name"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux &amp; Loads</div>
           <div class="c-nums" id="pAuxTxt">0.0 A <span>0 W (0%)</span></div>
         </div>
         <div class="c-track"><div class="c-fill" id="pAuxBar" style="background:var(--violet)"></div></div>
@@ -513,36 +677,44 @@
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">Trip Recorder &amp; Thermal Sensors</div>
-        <button class="pill-btn" style="padding:4px 10px;font-size:11px;" onclick="resetTripRecorder()">Reset Trip</button>
+        <div class="card-title">AUTO Trip Recorder &amp; Thermal</div>
+        <button class="pill-btn" style="padding:4px 10px;font-size:10.5px;" onclick="resetTripRecorder()">Reset Trip</button>
       </div>
       <div class="temp-grid">
         <div class="t-box"><div class="t-lbl">Trip Dist</div><div class="t-val" id="tTripMi">0.0 mi</div></div>
-        <div class="t-box"><div class="t-lbl">Trip Used</div><div class="t-val" id="tTripKwh">0.00 kWh</div></div>
+        <div class="t-box"><div class="t-lbl">Used</div><div class="t-val" id="tTripKwh">0.00 kWh</div></div>
         <div class="t-box"><div class="t-lbl">Trip Avg</div><div class="t-val" id="tTripEff">--</div></div>
         <div class="t-box"><div class="t-lbl">Pack Temp</div><div class="t-val" id="tPack">--°F</div></div>
       </div>
     </div>
   </div>
 
-  <!-- TAB 3: 96-CELL PACK HEALTH -->
+  <!-- TAB 3: 96-CELL PACK MAP & SCRUBBER -->
   <div id="view-cells" class="view">
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">96-Cell Health Array <span style="color:var(--muted);font-weight:400;font-size:12px;">(Slide finger)</span></div>
+        <div class="card-title">Physical 96-Cell Pack Map</div>
         <div class="scrub-pill" id="scrubInfo">Avg -- mV</div>
       </div>
+      <div class="pack-map-wrap">
+        <div class="pack-banks">
+          <div class="bank-grid" id="hmLeft"></div>
+          <div class="bank-grid" id="hmRight"></div>
+        </div>
+        <div class="rear-grid" id="hmRear"></div>
+      </div>
+
       <div class="bars" id="bars"></div>
       <div class="footer">
         <span id="minmax">Low: -- mV (#--) · High: -- mV</span>
-        <span id="hz">0.0 Hz · 0 auto-heals</span>
+        <span id="hz">0.0 Hz · 0 heals</span>
       </div>
     </div>
 
-    <div class="metrics" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;">
-      <div class="meter-card"><div class="meter-lbl">Capacity</div><div class="meter-big" id="cAhr" style="font-size:18px;">--</div></div>
-      <div class="meter-card"><div class="meter-lbl">Conductance</div><div class="meter-big" id="cHx" style="font-size:18px;">--%</div></div>
-      <div class="meter-card"><div class="meter-lbl">Cell Spread</div><div class="meter-big" id="cSpread" style="font-size:18px;">-- mV</div></div>
+    <div class="inst-grid">
+      <div class="inst-card"><div class="inst-lbl">Capacity</div><div class="inst-val" id="cAhr" style="font-size:18px;">--</div></div>
+      <div class="inst-card"><div class="inst-lbl">Conductance</div><div class="inst-val" id="cHx" style="font-size:18px;">--%</div></div>
+      <div class="inst-card"><div class="inst-lbl">Cell Spread</div><div class="inst-val" id="cSpread" style="font-size:18px;">-- mV</div></div>
     </div>
 
     <div class="card insight">
@@ -551,9 +723,8 @@
     </div>
   </div>
 
-  <!-- TAB 4: TOOLS -->
+  <!-- TAB 4: TOOLS & AUTO-CONNECT GUIDE -->
   <div id="view-tools" class="view">
-    <!-- Easy 1-Time Auto-Connect Setup Guide -->
     <div class="card" id="autoSetupCard">
       <div class="card-hdr">
         <div class="card-title">Auto-Connect Setup (30 Sec · 1-Time)</div>
@@ -571,15 +742,14 @@
       <div class="setup-step">
         <div class="step-num">2</div>
         <div class="step-body">
-          Find the highlighted option <b>Use the new permissions backend for Web Bluetooth</b> and change <b>Default</b> to <b>Enabled</b>.
+          Find <b>Use the new permissions backend for Web Bluetooth</b> and change <b>Default</b> to <b>Enabled</b>.
         </div>
       </div>
       <div class="setup-step" style="margin-bottom:0;">
         <div class="step-num">3</div>
         <div class="step-body">
-          <b>Don't skip this!</b> Tap the bright blue button at the bottom of Chrome to save &amp; restart:
+          <b>Don't skip this:</b> tap the blue button at the bottom of Chrome to save &amp; restart:
           <div><span class="relaunch-chip">Relaunch</span></div>
-          <div style="margin-top:4px;color:var(--muted);font-size:11.5px;">Pair your scanner one last time after Chrome restarts—from then on, refreshing connects automatically!</div>
         </div>
       </div>
     </div>
@@ -595,8 +765,8 @@
       </div>
       <div class="btn-row">
         <button class="pill-btn primary" onclick="printBuyerReport()">Save / Print PDF</button>
-        <button class="pill-btn" onclick="shareBuyerReport()">Share Summary</button>
-        <button class="pill-btn" onclick="exportCellsCsv()">Export CSV</button>
+        <button class="pill-btn" onclick="shareBuyerReport()">Share</button>
+        <button class="pill-btn" onclick="exportCellsCsv()">CSV</button>
       </div>
     </div>
 
@@ -614,10 +784,10 @@
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">Saved BLE Device &amp; Pack Profile</div>
+        <div class="card-title">Vehicle Profile &amp; Scanner</div>
         <div class="card-sub" id="savedDevLbl">Strongest Signal</div>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
+      <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
       <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
         <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
         <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
@@ -627,23 +797,68 @@
         <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
       </select>
       <div class="btn-row">
-        <button class="pill-btn" onclick="forgetSavedDevice()">Forget Saved Dongle</button>
+        <button class="pill-btn" onclick="forgetSavedDevice()">Forget Dongle</button>
         <button class="pill-btn" onclick="resetLayout()">Reset Widgets</button>
       </div>
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v5.8 · Model Mismatch Guard · Fixed Reset/Disconnect</div>
+  <div class="ble-note" id="bleLog">LeafPulse v6.1 · Project Cockpit</div>
 
-  <!-- Quick-Connect Popup -->
-  <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
+  <!-- Slide-Up Control Drawer (Display, BLE Mode, Efficiency Calibration) -->
+  <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="modal-title">Cockpit Controls</div>
+      <div class="modal-sub">Long-press any card or tile on the Overview tab to customize its widget.</div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">Hero Readout</span>
+        <div class="seg-pill">
+          <button class="seg-opt active" id="unit-pct" onclick="setHeroUnit('pct')">% Charge</button>
+          <button class="seg-opt" id="unit-mi" onclick="setHeroUnit('mi')">Miles Left</button>
+        </div>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">Bluetooth Mode</span>
+        <div class="seg-pill">
+          <button class="seg-opt active" id="ble-auto" onclick="setBleMode('auto')">Auto</button>
+          <button class="seg-opt" id="ble-man" onclick="setBleMode('manual')">Manual</button>
+        </div>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">Efficiency Preset</span>
+        <div class="seg-pill">
+          <button class="seg-opt eco active" id="eff-eco" onclick="setEffMode('eco')">ECO 3.5</button>
+          <button class="seg-opt" id="eff-drv" onclick="setEffMode('drv')">Drive 3.1</button>
+          <button class="seg-opt" id="eff-auto" onclick="setEffMode('auto')">AUTO</button>
+        </div>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">Custom mi/kWh</span>
+        <div class="seg-pill">
+          <button class="adj-btn" onclick="stepEff(-0.1)">−</button>
+          <span id="effReadout" style="font-family:var(--font-mono);font-size:12px;font-weight:700;padding:0 8px;">3.50</span>
+          <button class="adj-btn" onclick="stepEff(0.1)">+</button>
+        </div>
+      </div>
+
+      <button class="pill-btn primary" style="width:100%;margin-top:12px;padding:11px;" onclick="closeControlsModal()">Done</button>
+    </div>
+  </div>
+
+  <!-- Hardware Quick-Connect Popup -->
+  <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()" style="text-align:center;">
+      <img src="assets/scanner-3d.png?v=61" alt="OBD-II BLE Scanner" class="scanner-hero" onerror="logNote('IMG FAIL: ' + this.src)">
       <div class="modal-title" id="acTitle">Quick-Connect Scanner</div>
-      <div class="modal-sub" id="acDesc">Tap below to connect directly to your scanner.</div>
+      <div class="modal-sub" id="acDesc">Tap below to link directly to your OBD-II BLE scanner.</div>
       <button class="pill-btn primary" style="width:100%;padding:12px;font-size:13.5px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Scanner</button>
       <div class="btn-row">
-        <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">Open Scanner List</button>
-        <button class="pill-btn success" onclick="openAutoSetupGuide()">Auto-Connect Guide</button>
+        <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">Scanner List</button>
+        <button class="pill-btn success" onclick="openAutoSetupGuide()">30s Auto Setup</button>
       </div>
       <button class="pill-btn" style="width:100%;margin-top:8px;" onclick="closeAutoConnectModal()">Later</button>
     </div>
@@ -660,15 +875,27 @@
 
   <div id="printReport"></div>
 
+  <!-- Bespoke Hairline SVG Bottom Dock -->
   <nav class="dock">
-    <button class="dock-btn active" id="tab-overview" onclick="switchTab('overview')"><span class="dock-ico">◉</span><span>Overview</span></button>
-    <button class="dock-btn" id="tab-power" onclick="switchTab('power')"><span class="dock-ico">⚡</span><span>Power</span></button>
-    <button class="dock-btn" id="tab-cells" onclick="switchTab('cells')"><span class="dock-ico">▦</span><span>96 Cells</span></button>
-    <button class="dock-btn" id="tab-tools" onclick="switchTab('tools')"><span class="dock-ico">⚙</span><span>Tools</span></button>
+    <button class="dock-btn active" id="tab-overview" onclick="switchTab('overview')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+      <span>Cockpit</span>
+    </button>
+    <button class="dock-btn" id="tab-power" onclick="switchTab('power')">
+      <svg viewBox="0 0 24 24"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
+      <span>Power</span>
+    </button>
+    <button class="dock-btn" id="tab-cells" onclick="switchTab('cells')">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+      <span>96 Cells</span>
+    </button>
+    <button class="dock-btn" id="tab-tools" onclick="switchTab('tools')">
+      <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6a2 2 0 1 0 2.8 2.8l5.6-5.6a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.8-2.8 2.3-2.3z"/></svg>
+      <span>Tools</span>
+    </button>
   </nav>
 
 <script>
-const CIRC = 2 * Math.PI * 54;
 const LBC_REQ_ID = '79B';
 const LBC_RESP_ID = '7BB';
 const CHROME_BLE_FLAG = 'chrome://flags/#enable-web-bluetooth-new-permissions-backend';
@@ -731,135 +958,32 @@ let learnedEff = parseFloat(localStorage.getItem('lp_learned_eff') || '3.5');
 let detectedSpec = PACK_SPECS.ze0_24;
 let vehicleVin = null;
 let vehicleYear = null;
-let vehicleChassis = null; // 'AZ0' or 'AZ1'
+let vehicleChassis = null;
 
 let tripData = Object.assign(
   { miles: 0, netKwhUsed: 0, lastTickMs: null, lastSpeedKph: 0 },
   JSON.parse(localStorage.getItem('lp_trip_v52') || '{}')
 );
 
-let activeModalSlot = null;
-
-function getCurrentModelSpec() {
-  if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) return PACK_SPECS[selectedProfile];
-  return detectedSpec || PACK_SPECS.ze0_24;
+// Build 10-segment kWh reservoir, 96-cell heatmap, and 96-bar scrubber
+const kwhSegsEl = document.getElementById('kwhSegs');
+for (let i = 0; i < 10; i++) {
+  const s = document.createElement('div');
+  s.className = 'kwh-seg';
+  s.id = 'ks' + i;
+  kwhSegsEl.appendChild(s);
 }
 
-function getActiveEff() {
-  const spec = getCurrentModelSpec();
-  if (effMode === 'eco') return spec.ecoEff;
-  if (effMode === 'drv') return spec.drvEff;
-  if (effMode === 'auto') return tripData.miles >= 0.15 && tripData.netKwhUsed > 0.01 ? learnedEff : spec.ecoEff;
-  return customEff;
-}
-
-function isBleConnected() {
-  return Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected);
-}
-
-function syncControls() {
-  const spec = getCurrentModelSpec();
-  document.getElementById('unit-pct').classList.toggle('active', heroUnit === 'pct');
-  document.getElementById('unit-mi').classList.toggle('active', heroUnit === 'mi');
-
-  document.getElementById('ble-auto').classList.toggle('active', bleMode === 'auto');
-  document.getElementById('ble-man').classList.toggle('active', bleMode === 'manual');
-  updateConnButtons(isBleConnected());
-
-  const ecoBtn = document.getElementById('eff-eco');
-  const drvBtn = document.getElementById('eff-drv');
-  ecoBtn.textContent = `ECO ${spec.ecoEff.toFixed(1)}`;
-  drvBtn.textContent = `Drive ${spec.drvEff.toFixed(1)}`;
-  ecoBtn.classList.toggle('active', effMode === 'eco');
-  drvBtn.classList.toggle('active', effMode === 'drv');
-  document.getElementById('eff-auto').classList.toggle('active', effMode === 'auto');
-  document.getElementById('effReadout').textContent = getActiveEff().toFixed(2);
-
-  const savedId = localStorage.getItem('lp_last_dev_id');
-  const savedName = localStorage.getItem('lp_last_dev_name');
-  document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved BLE') : 'Strongest Signal';
-}
-
-function setHeroUnit(u) { haptic(14); heroUnit = u; localStorage.setItem('lp_hero_unit', u); syncControls(); if (latestSnap) renderHUD(latestSnap); }
-function toggleHeroUnit() { setHeroUnit(heroUnit === 'pct' ? 'mi' : 'pct'); }
-
-function setBleMode(m) {
-  haptic(14);
-  bleMode = m;
-  localStorage.setItem('lp_ble_mode', m);
-  syncControls();
-  if (m === 'auto' && !isBleConnected()) showAutoConnectModal();
-}
-
-function setEffMode(m) {
-  haptic(14);
-  const spec = getCurrentModelSpec();
-  effMode = m;
-  localStorage.setItem('lp_eff_mode', m);
-  if (m === 'eco') customEff = spec.ecoEff;
-  if (m === 'drv') customEff = spec.drvEff;
-  syncControls();
-  if (latestSnap) renderHUD(latestSnap);
-}
-
-function stepEff(delta) {
-  haptic(12);
-  const next = Math.max(1.5, Math.min(6.0, Math.round((getActiveEff() + delta) * 10) / 10));
-  effMode = 'custom';
-  customEff = next;
-  localStorage.setItem('lp_eff_mode', 'custom');
-  localStorage.setItem('lp_custom_eff', String(next));
-  syncControls();
-  if (latestSnap) renderHUD(latestSnap);
-}
-
-function resetTripRecorder() {
-  haptic(20);
-  tripData = { miles: 0, netKwhUsed: 0, lastTickMs: Date.now(), lastSpeedKph: 0 };
-  localStorage.setItem('lp_trip_v52', JSON.stringify(tripData));
-  logNote('Trip distance & kWh/mi recorder reset.');
-  if (latestSnap) renderHUD(latestSnap);
-}
-
-function forgetSavedDevice() {
-  haptic(20);
-  localStorage.removeItem('lp_last_dev_id');
-  localStorage.removeItem('lp_last_dev_name');
-  syncControls();
-  logNote('Cleared saved dongle—Auto Connect will pick closest/strongest signal.');
-}
-
-function autoFixModelProfile() {
-  haptic(20);
-  selectedProfile = 'auto';
-  localStorage.setItem('lp_profile', 'auto');
-  document.getElementById('packProfile').value = 'auto';
-  document.getElementById('mismatchBanner').classList.remove('visible');
-  syncControls();
-  logNote(`Auto-fixed model profile to ${detectedSpec.label}.`);
-}
-
-async function copyChromeFlag() {
-  haptic(18);
-  const btn = document.getElementById('copyFlagBtn');
-  try {
-    await navigator.clipboard.writeText(CHROME_BLE_FLAG);
-    btn.textContent = 'Copied! Paste in Chrome Address Bar';
-    logNote('Copied Chrome flag URL—paste it into a new Chrome tab.');
-  } catch (e) {
-    btn.textContent = 'Select & Copy the Cyan Link Above';
-  }
-  setTimeout(() => { btn.textContent = '1-Tap Copy Chrome Link'; }, 3500);
-}
-
-function openAutoSetupGuide() {
-  haptic(14);
-  closeAutoConnectModal();
-  switchTab('tools');
-  setTimeout(() => {
-    const el = document.getElementById('autoSetupCard');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, 80);
+const hmLeft = document.getElementById('hmLeft');
+const hmRight = document.getElementById('hmRight');
+const hmRear = document.getElementById('hmRear');
+for (let i = 0; i < 96; i++) {
+  const cell = document.createElement('div');
+  cell.className = 'hm-cell';
+  cell.id = 'hm' + i;
+  if (i < 24) hmLeft.appendChild(cell);
+  else if (i < 48) hmRight.appendChild(cell);
+  else hmRear.appendChild(cell);
 }
 
 const barsEl = document.getElementById('bars');
@@ -912,6 +1036,121 @@ function fmtMins(m) {
   const h = Math.floor(m / 60), r = m % 60;
   return h > 0 ? `${h}h ${r}m` : `${r}m`;
 }
+function isBleConnected() { return Boolean(bleDevice && bleDevice.gatt && bleDevice.gatt.connected); }
+
+function getCurrentModelSpec() {
+  if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) return PACK_SPECS[selectedProfile];
+  return detectedSpec || PACK_SPECS.ze0_24;
+}
+
+function getActiveEff() {
+  const spec = getCurrentModelSpec();
+  if (effMode === 'eco') return spec.ecoEff;
+  if (effMode === 'drv') return spec.drvEff;
+  if (effMode === 'auto') return tripData.miles >= 0.15 && tripData.netKwhUsed > 0.01 ? learnedEff : spec.ecoEff;
+  return customEff;
+}
+
+function syncControls() {
+  const spec = getCurrentModelSpec();
+  document.getElementById('unit-pct').classList.toggle('active', heroUnit === 'pct');
+  document.getElementById('unit-mi').classList.toggle('active', heroUnit === 'mi');
+  document.getElementById('ble-auto').classList.toggle('active', bleMode === 'auto');
+  document.getElementById('ble-man').classList.toggle('active', bleMode === 'manual');
+  updateConnButtons(isBleConnected());
+
+  const ecoBtn = document.getElementById('eff-eco');
+  const drvBtn = document.getElementById('eff-drv');
+  ecoBtn.textContent = `ECO ${spec.ecoEff.toFixed(1)}`;
+  drvBtn.textContent = `Drive ${spec.drvEff.toFixed(1)}`;
+  ecoBtn.classList.toggle('active', effMode === 'eco');
+  drvBtn.classList.toggle('active', effMode === 'drv');
+  document.getElementById('eff-auto').classList.toggle('active', effMode === 'auto');
+
+  const activeEff = getActiveEff();
+  document.getElementById('effReadout').textContent = activeEff.toFixed(2);
+  const modeTag = effMode === 'eco' ? 'ECO' : (effMode === 'drv' ? 'DRV' : (effMode === 'auto' ? 'AUTO' : 'CUST'));
+  document.getElementById('heroModeChip').textContent = `${modeTag} ${activeEff.toFixed(2)} ▾`;
+
+  // Swap 3D vehicle hero render between Gen 1 (ZE0/AZE0) and Gen 2 (ZE1)
+  const desiredImg = spec.ze1 ? 'assets/leaf-gen2.png?v=61' : 'assets/leaf-gen1.png?v=61';
+  const carImg = document.getElementById('heroCarImg');
+  if (carImg && carImg.getAttribute('src') !== desiredImg) carImg.setAttribute('src', desiredImg);
+
+  const savedId = localStorage.getItem('lp_last_dev_id');
+  const savedName = localStorage.getItem('lp_last_dev_name');
+  document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved BLE') : 'Strongest Signal';
+}
+
+function openControlsModal() { haptic(14); syncControls(); document.getElementById('controlsModal').classList.add('open'); }
+function closeControlsModal(e) { if (e && e.target !== e.currentTarget) return; document.getElementById('controlsModal').classList.remove('open'); }
+
+function setHeroUnit(u) { haptic(14); heroUnit = u; localStorage.setItem('lp_hero_unit', u); syncControls(); if (latestSnap) renderHUD(latestSnap); }
+function toggleHeroUnit() { setHeroUnit(heroUnit === 'pct' ? 'mi' : 'pct'); }
+
+function setBleMode(m) {
+  haptic(14); bleMode = m; localStorage.setItem('lp_ble_mode', m); syncControls();
+  if (m === 'auto' && !isBleConnected()) { closeControlsModal(); showAutoConnectModal(); }
+}
+
+function setEffMode(m) {
+  haptic(14); const spec = getCurrentModelSpec(); effMode = m; localStorage.setItem('lp_eff_mode', m);
+  if (m === 'eco') customEff = spec.ecoEff;
+  if (m === 'drv') customEff = spec.drvEff;
+  syncControls(); if (latestSnap) renderHUD(latestSnap);
+}
+
+function stepEff(delta) {
+  haptic(12);
+  const next = Math.max(1.5, Math.min(6.0, Math.round((getActiveEff() + delta) * 10) / 10));
+  effMode = 'custom'; customEff = next;
+  localStorage.setItem('lp_eff_mode', 'custom'); localStorage.setItem('lp_custom_eff', String(next));
+  syncControls(); if (latestSnap) renderHUD(latestSnap);
+}
+
+function resetTripRecorder() {
+  haptic(20);
+  tripData = { miles: 0, netKwhUsed: 0, lastTickMs: Date.now(), lastSpeedKph: 0 };
+  localStorage.setItem('lp_trip_v52', JSON.stringify(tripData));
+  logNote('Trip distance & kWh/mi recorder reset.');
+  if (latestSnap) renderHUD(latestSnap);
+}
+
+function forgetSavedDevice() {
+  haptic(20);
+  localStorage.removeItem('lp_last_dev_id');
+  localStorage.removeItem('lp_last_dev_name');
+  syncControls();
+  logNote('Cleared saved dongle—Auto Connect will pick strongest signal.');
+}
+
+function autoFixModelProfile() {
+  haptic(20);
+  selectedProfile = 'auto';
+  localStorage.setItem('lp_profile', 'auto');
+  document.getElementById('packProfile').value = 'auto';
+  document.getElementById('mismatchBanner').classList.remove('visible');
+  syncControls();
+  logNote(`Auto-fixed model profile to ${detectedSpec.label}.`);
+}
+
+async function copyChromeFlag() {
+  haptic(18);
+  const btn = document.getElementById('copyFlagBtn');
+  try {
+    await navigator.clipboard.writeText(CHROME_BLE_FLAG);
+    btn.textContent = 'Copied! Paste in Chrome Address Bar';
+    logNote('Copied Chrome flag URL—paste it into a new Chrome tab.');
+  } catch (e) {
+    btn.textContent = 'Select & Copy the Cyan Link Above';
+  }
+  setTimeout(() => { btn.textContent = '1-Tap Copy Chrome Link'; }, 3500);
+}
+
+function openAutoSetupGuide() {
+  haptic(14); closeAutoConnectModal(); switchTab('tools');
+  setTimeout(() => { const el = document.getElementById('autoSetupCard'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+}
 
 // --- Direct Permitted-Device Lookup & Wake-Up ---
 async function findPermittedDevice() {
@@ -921,44 +1160,27 @@ async function findPermittedDevice() {
     if (!permitted || !permitted.length) return null;
     const savedId = localStorage.getItem('lp_last_dev_id');
     return (savedId && permitted.find(d => d.id === savedId)) || permitted[0];
-  } catch (e) {
-    return null;
-  }
+  } catch (e) { return null; }
 }
 
 async function wakeAndConnectPermitted(device, timeoutMs = 3500) {
   if (!device) throw new Error('No permitted device');
-  if (device.gatt && device.gatt.connected) {
-    await attachAndStart(device);
-    return;
-  }
+  if (device.gatt && device.gatt.connected) { await attachAndStart(device); return; }
   if (typeof device.watchAdvertisements === 'function') {
-    document.getElementById('st').textContent = 'Waking BLE...';
+    document.getElementById('st').textContent = 'WAKING';
     logNote(`Listening for ${device.name || 'saved scanner'} signal...`);
     const ac = new AbortController();
     const seen = new Promise((resolve) => {
-      const onAdv = () => {
-        device.removeEventListener('advertisementreceived', onAdv);
-        resolve(true);
-      };
+      const onAdv = () => { device.removeEventListener('advertisementreceived', onAdv); resolve(true); };
       device.addEventListener('advertisementreceived', onAdv, { once: true });
-      setTimeout(() => {
-        device.removeEventListener('advertisementreceived', onAdv);
-        resolve(false);
-      }, timeoutMs);
+      setTimeout(() => { device.removeEventListener('advertisementreceived', onAdv); resolve(false); }, timeoutMs);
     });
-    try {
-      await device.watchAdvertisements({ signal: ac.signal });
-      await seen;
-    } catch (e) {
-    } finally {
-      try { ac.abort(); } catch (e) {}
-    }
+    try { await device.watchAdvertisements({ signal: ac.signal }); await seen; } catch (e) {} finally { try { ac.abort(); } catch (e) {} }
   }
   await attachAndStart(device);
 }
 
-// --- Quick-Connect Popup ---
+// --- Quick-Connect Modal ---
 async function showAutoConnectModal() {
   if (isBleConnected() || bleMode !== 'auto') return;
   const permittedDev = await findPermittedDevice();
@@ -968,67 +1190,45 @@ async function showAutoConnectModal() {
   const primBtn = document.getElementById('acPrimaryBtn');
 
   if (permittedDev) {
-    titleEl.textContent = `Direct Connect: ${savedName || 'OBD Scanner'}`;
-    descEl.textContent = `Direct 1-tap link ready—connects straight to ${savedName || 'your scanner'} without opening the scanning menu.`;
-    primBtn.textContent = `Connect ${savedName || 'Scanner'} Directly`;
+    titleEl.textContent = `Direct Link: ${savedName || 'OBD Scanner'}`;
+    descEl.textContent = `1-tap direct link ready—connects straight to ${savedName || 'your scanner'} without opening the scanning menu.`;
+    primBtn.textContent = `Connect ${savedName || 'Scanner'}`;
   } else if (savedName) {
-    titleEl.textContent = `Quick-Connect: ${savedName}`;
-    descEl.textContent = `Tap below to link ${savedName}, or tap Auto-Connect Guide for the 30-second Chrome setting that skips the scanner menu.`;
+    titleEl.textContent = `Connect ${savedName}`;
+    descEl.textContent = `Tap below to link ${savedName}, or tap 30s Auto Setup to skip the Chrome picker permanently.`;
     primBtn.textContent = `Connect ${savedName}`;
   } else {
-    titleEl.textContent = 'Auto-Connect Nearest Scanner';
-    descEl.textContent = 'Tap below to find and link your OBD BLE scanner.';
+    titleEl.textContent = 'Link OBD-II Scanner';
+    descEl.textContent = 'Turn your Leaf ON and tap below to connect your BLE scanner.';
     primBtn.textContent = 'Find & Connect Scanner';
   }
   document.getElementById('autoConnectModal').classList.add('open');
 }
 
-function closeAutoConnectModal(e) {
-  if (e && e.target !== e.currentTarget) return;
-  document.getElementById('autoConnectModal').classList.remove('open');
-}
+function closeAutoConnectModal(e) { if (e && e.target !== e.currentTarget) return; document.getElementById('autoConnectModal').classList.remove('open'); }
 
 async function runAutoConnectFromPopup(forcePicker) {
-  haptic(20);
-  closeAutoConnectModal();
-  userManuallyDisconnected = false;
+  haptic(20); closeAutoConnectModal(); userManuallyDisconnected = false;
   await attemptSmartAutoConnect(forcePicker);
 }
 
 // --- Long-Press Widget Customization ---
 function saveLayout() {
   localStorage.setItem('lp_v5_layout', JSON.stringify(layout));
-  if (latestSnap) renderHUD(latestSnap);
-  else renderEmptyWidgets();
+  if (latestSnap) renderHUD(latestSnap); else renderEmptyWidgets();
 }
-
-function resetLayout() {
-  haptic(20);
-  layout = Object.assign({}, DEFAULT_LAYOUT);
-  saveLayout();
-  logNote('Reset widget layout to default.');
-}
+function resetLayout() { haptic(20); layout = Object.assign({}, DEFAULT_LAYOUT); saveLayout(); logNote('Reset widget layout to default.'); }
 
 function bindLongPress(el, slotKey, isTile) {
   let timer = null;
-  const start = () => {
-    timer = setTimeout(() => {
-      el.classList.add('holding');
-      haptic(30);
-      openWidgetModal(slotKey, isTile);
-    }, 450);
-  };
+  const start = () => { timer = setTimeout(() => { el.classList.add('holding'); haptic(30); openWidgetModal(slotKey, isTile); }, 450); };
   const cancel = () => { clearTimeout(timer); el.classList.remove('holding'); };
   el.addEventListener('touchstart', start, { passive: true });
-  el.addEventListener('touchend', cancel);
-  el.addEventListener('touchcancel', cancel);
-  el.addEventListener('mousedown', start);
-  el.addEventListener('mouseup', cancel);
-  el.addEventListener('mouseleave', cancel);
+  el.addEventListener('touchend', cancel); el.addEventListener('touchcancel', cancel);
+  el.addEventListener('mousedown', start); el.addEventListener('mouseup', cancel); el.addEventListener('mouseleave', cancel);
 }
 
 function openWidgetModal(slotKey, isTile) {
-  activeModalSlot = { slotKey, isTile };
   document.getElementById('modalTitle').textContent = isTile ? 'Choose Metric Tile' : 'Choose Card Widget';
   const catalog = isTile ? TILE_CATALOG : WIDGET_CATALOG;
   const current = layout[slotKey];
@@ -1043,7 +1243,6 @@ function openWidgetModal(slotKey, isTile) {
   });
   document.getElementById('widgetModal').classList.add('open');
 }
-
 function closeWidgetModal(e) {
   if (e && e.target !== e.currentTarget) return;
   document.getElementById('widgetModal').classList.remove('open');
@@ -1072,46 +1271,29 @@ function releaseWakeLock() {
 
 function clearPendingCommand(reason = 'Aborted') {
   if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
-  const rej = pendingReject;
-  pendingResolve = null;
-  pendingReject = null;
+  const rej = pendingReject; pendingResolve = null; pendingReject = null;
   if (rej) { try { rej(new Error(reason)); } catch (e) {} }
-  const sRes = sniffResolve;
-  sniffResolve = null;
-  sniffTargetId = null;
+  const sRes = sniffResolve; sniffResolve = null; sniffTargetId = null;
   if (sRes) { try { sRes(null); } catch (e) {} }
-  rxBuffer = '';
-  pausedForTask = false;
+  rxBuffer = ''; pausedForTask = false;
 }
 
 async function unfreezeAndResume() {
   if (userManuallyDisconnected) return;
   clearPendingCommand('Resuming');
   tripData.lastTickMs = Date.now();
-  if (!bleDevice) {
-    if (bleMode === 'auto') await autoConnectOnLoad();
-    return;
-  }
+  if (!bleDevice) { if (bleMode === 'auto') await autoConnectOnLoad(); return; }
   acquireWakeLock();
   try {
-    if (!isBleConnected()) {
-      pollingActive = false;
-      await wakeAndConnectPermitted(bleDevice);
-    } else if (!pollingActive) {
-      startPollingLoop();
-    }
-  } catch (e) {
-    logNote(`Resume check: ${e.message}`);
-  }
+    if (!isBleConnected()) { pollingActive = false; await wakeAndConnectPermitted(bleDevice); }
+    else if (!pollingActive) startPollingLoop();
+  } catch (e) { logNote(`Resume check: ${e.message}`); }
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') unfreezeAndResume();
-  else releaseWakeLock();
+  if (document.visibilityState === 'visible') unfreezeAndResume(); else releaseWakeLock();
 });
-window.addEventListener('pageshow', (ev) => {
-  if (ev.persisted) unfreezeAndResume();
-});
+window.addEventListener('pageshow', (ev) => { if (ev.persisted) unfreezeAndResume(); });
 
 // --- Tabs & Settings ---
 function switchTab(name) {
@@ -1125,11 +1307,8 @@ function switchTab(name) {
 function onProfileChange() {
   selectedProfile = document.getElementById('packProfile').value;
   localStorage.setItem('lp_profile', selectedProfile);
-  haptic(12);
-  syncControls();
-  if (!isBleConnected()) {
-    document.getElementById('mismatchBanner').classList.remove('visible');
-  }
+  haptic(12); syncControls();
+  if (!isBleConnected()) document.getElementById('mismatchBanner').classList.remove('visible');
 }
 
 function resetPeaks() { haptic(20); peakAmps = 0; }
@@ -1142,17 +1321,13 @@ function handleScrub(clientX) {
   if (idx !== lastScrubIdx) {
     if (lastScrubIdx >= 0) document.getElementById('b' + lastScrubIdx).classList.remove('active');
     document.getElementById('b' + idx).classList.add('active');
-    lastScrubIdx = idx;
-    haptic(8);
+    lastScrubIdx = idx; haptic(8);
     document.getElementById('scrubInfo').textContent = `Cell #${idx + 1}: ${latestCells[idx]} mV`;
   }
 }
 barsEl.addEventListener('touchstart', (e) => handleScrub(e.touches[0].clientX), { passive: true });
 barsEl.addEventListener('touchmove', (e) => handleScrub(e.touches[0].clientX), { passive: true });
-barsEl.addEventListener('touchend', () => {
-  if (lastScrubIdx >= 0) document.getElementById('b' + lastScrubIdx).classList.remove('active');
-  lastScrubIdx = -1;
-});
+barsEl.addEventListener('touchend', () => { if (lastScrubIdx >= 0) document.getElementById('b' + lastScrubIdx).classList.remove('active'); lastScrubIdx = -1; });
 barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
 
 // --- BLE Transport ---
@@ -1164,22 +1339,14 @@ function onBleNotify(event) {
     for (const raw of lines) {
       const clean = raw.trim().toUpperCase().replace(/\s+/g, '');
       if (clean.startsWith(sniffTargetId) && clean.length >= 11) {
-        const res = sniffResolve;
-        sniffResolve = null; sniffTargetId = null;
-        res(clean);
-        return;
+        const res = sniffResolve; sniffResolve = null; sniffTargetId = null; res(clean); return;
       }
     }
   }
   if (rxBuffer.includes('>') && pendingResolve) {
     const out = rxBuffer.replace(/>/g, '').trim();
-    rxBuffer = '';
-    clearTimeout(pendingTimer);
-    pendingTimer = null;
-    const res = pendingResolve;
-    pendingResolve = null;
-    pendingReject = null;
-    res(out);
+    rxBuffer = ''; clearTimeout(pendingTimer); pendingTimer = null;
+    const res = pendingResolve; pendingResolve = null; pendingReject = null; res(out);
   }
 }
 
@@ -1196,14 +1363,8 @@ async function sendCmd(cmd, timeoutMs = 2400) {
   if (!txChar || !isBleConnected()) throw new Error('Not connected');
   rxBuffer = '';
   const waitReply = new Promise((resolve, reject) => {
-    pendingResolve = resolve;
-    pendingReject = reject;
-    pendingTimer = setTimeout(() => {
-      pendingResolve = null;
-      pendingReject = null;
-      pendingTimer = null;
-      reject(new Error(`Timeout on ${cmd}`));
-    }, timeoutMs);
+    pendingResolve = resolve; pendingReject = reject;
+    pendingTimer = setTimeout(() => { pendingResolve = null; pendingReject = null; pendingTimer = null; reject(new Error(`Timeout on ${cmd}`)); }, timeoutMs);
   });
   const payload = textEncoder.encode(cmd + '\r');
   for (let i = 0; i < payload.length; i += 16) {
@@ -1225,10 +1386,7 @@ async function sniffCanFrame(canId, timeoutMs = 200) {
     const frame = await framePromise;
     try { await sendCmd('', 400); } catch (e) {}
     return frame;
-  } catch (e) {
-    sniffResolve = null; sniffTargetId = null;
-    return null;
-  }
+  } catch (e) { sniffResolve = null; sniffTargetId = null; return null; }
 }
 
 function parseHexBytes(frame, idLen = 3) {
@@ -1248,9 +1406,7 @@ async function pollVinOnce() {
     const p = parseIsotp(lines);
     if (p.length >= 19 && p[0] === 0x61 && p[1] === 0x81) {
       let ascii = '';
-      for (let i = 2; i < p.length; i++) {
-        if (p[i] >= 48 && p[i] <= 90) ascii += String.fromCharCode(p[i]);
-      }
+      for (let i = 2; i < p.length; i++) if (p[i] >= 48 && p[i] <= 90) ascii += String.fromCharCode(p[i]);
       const m = ascii.match(/[A-HJ-NPR-Z0-9]{17}/);
       if (m) {
         vehicleVin = m[0];
@@ -1270,10 +1426,8 @@ async function pollClimateAndAux() {
   if (f510) {
     const b = parseHexBytes(f510);
     if (b.length >= 5) {
-      const rawHeat = (b[3] >> 1) & 0x3F;
-      if (rawHeat < 0x3F) canPower.heaterW = rawHeat * 250;
-      const rawAux = (b[4] >> 4) & 0x0F;
-      if (rawAux < 0x0F) canPower.auxW = rawAux * 100;
+      const rawHeat = (b[3] >> 1) & 0x3F; if (rawHeat < 0x3F) canPower.heaterW = rawHeat * 250;
+      const rawAux = (b[4] >> 4) & 0x0F; if (rawAux < 0x0F) canPower.auxW = rawAux * 100;
       canPower.hasLiveCan = true;
     }
   }
@@ -1309,13 +1463,10 @@ async function poll12V() {
     const m = r.match(/(\d+\.\d+)/);
     if (m) {
       volt12V = parseFloat(m[1]);
-      const elSt = document.getElementById('v12Status');
-      if (elSt) {
-        const color = volt12V >= 12.6 ? 'var(--green)' : (volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
-        const lbl = volt12V >= 13.0 ? 'Charging (12V/USB Active)' : (volt12V >= 12.6 ? 'Healthy' : (volt12V >= 12.1 ? 'Weak' : 'Critical!'));
-        elSt.textContent = `${volt12V.toFixed(1)} V · ${lbl}`;
-        elSt.style.color = color;
-      }
+      const color = volt12V >= 12.6 ? 'var(--green)' : (volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
+      const hdr = document.getElementById('v12HdrPill');
+      hdr.textContent = volt12V.toFixed(1) + 'V';
+      hdr.style.color = color;
     }
   } catch (e) {}
 }
@@ -1340,9 +1491,7 @@ async function queryLbc(pid) {
     if (!resp || /NO DATA|ERROR|BUFFER FULL|\?/.test(resp)) throw new Error(resp || 'Empty');
     return resp.split(/[\r\n]+/);
   } catch (err) {
-    if (isBleConnected() && !forceResetFlag && pollingActive) {
-      try { await sendCmd('AT PC', 650); } catch (e) {}
-    }
+    if (isBleConnected() && !forceResetFlag && pollingActive) { try { await sendCmd('AT PC', 650); } catch (e) {} }
     return [];
   }
 }
@@ -1372,23 +1521,15 @@ async function bindBestProfile(server) {
 }
 
 async function openFilteredScannerPicker() {
-  document.getElementById('st').textContent = 'Scanning...';
+  document.getElementById('st').textContent = 'SCANNING';
   logNote('Opening filtered scanner—tap your OBD dongle...');
-  const dev = await navigator.bluetooth.requestDevice({
+  return navigator.bluetooth.requestDevice({
     filters: [
-      { namePrefix: 'LELink' },
-      { namePrefix: 'OBD' },
-      { namePrefix: 'Vgate' },
-      { namePrefix: 'IOS-Vlink' },
-      { services: [0xffe0] },
-      { services: [0xfff0] }
+      { namePrefix: 'LELink' }, { namePrefix: 'OBD' }, { namePrefix: 'Vgate' },
+      { namePrefix: 'IOS-Vlink' }, { services: [0xffe0] }, { services: [0xfff0] }
     ],
     optionalServices: OBD_BLE_SERVICES
-  }).catch(() => navigator.bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: OBD_BLE_SERVICES
-  }));
-  return dev;
+  }).catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OBD_BLE_SERVICES }));
 }
 
 async function attachAndStart(device) {
@@ -1401,7 +1542,7 @@ async function attachAndStart(device) {
   bleDevice.removeEventListener('gattserverdisconnected', onGattDisconnected);
   bleDevice.addEventListener('gattserverdisconnected', onGattDisconnected);
 
-  document.getElementById('st').textContent = 'Linking...';
+  document.getElementById('st').textContent = 'LINKING';
   logNote(`Connecting GATT to ${device.name || 'BLE scanner'}...`);
   bleServer = await device.gatt.connect();
   await sleep(140);
@@ -1417,7 +1558,7 @@ async function attachAndStart(device) {
   updateConnButtons(true);
   acquireWakeLock();
 
-  document.getElementById('st').textContent = 'Init CAN...';
+  document.getElementById('st').textContent = 'INIT CAN';
   await initCan();
   await pollVinOnce();
   await poll12V();
@@ -1427,63 +1568,42 @@ async function attachAndStart(device) {
 }
 
 function onGattDisconnected() {
-  pollingActive = false;
-  clearPendingCommand('GATT Disconnected');
-  releaseWakeLock();
-  updateConnButtons(false);
-  document.getElementById('st').textContent = 'Disconnected';
+  pollingActive = false; clearPendingCommand('GATT Disconnected'); releaseWakeLock(); updateConnButtons(false);
+  document.getElementById('st').textContent = 'OFFLINE';
   document.getElementById('dot').style.background = 'var(--amber)';
-  if (!userManuallyDisconnected) {
-    logNote('BLE link dropped. Tap Auto Connect to reconnect.');
-  }
+  if (!userManuallyDisconnected) logNote('BLE link dropped. Tap Connect to reconnect.');
 }
 
 async function disconnectBleCleanly() {
-  userManuallyDisconnected = true;
-  pollingActive = false;
-  forceResetFlag = false;
-  isResetting = false;
+  userManuallyDisconnected = true; pollingActive = false; forceResetFlag = false; isResetting = false;
   clearPendingCommand('User Disconnected');
-  document.getElementById('st').textContent = 'Disconnecting...';
+  document.getElementById('st').textContent = 'OFFLINE';
 
   if (rxChar) {
     try { rxChar.removeEventListener('characteristicvaluechanged', onBleNotify); } catch (e) {}
     try { await rxChar.stopNotifications(); } catch (e) {}
   }
-  if (bleDevice && bleDevice.gatt) {
-    try { bleDevice.gatt.disconnect(); } catch (e) {}
-  }
-  txChar = null;
-  rxChar = null;
-  bleServer = null;
-  releaseWakeLock();
-  updateConnButtons(false);
-  document.getElementById('st').textContent = 'Disconnected';
+  if (bleDevice && bleDevice.gatt) { try { bleDevice.gatt.disconnect(); } catch (e) {} }
+  txChar = null; rxChar = null; bleServer = null;
+  releaseWakeLock(); updateConnButtons(false);
   document.getElementById('dot').style.background = 'var(--amber)';
-  logNote('Disconnected cleanly. Tap Auto Connect whenever ready.');
+  logNote('Disconnected cleanly. Tap Connect whenever ready.');
 }
 
 async function attemptSmartAutoConnect(forcePicker) {
-  if (!navigator.bluetooth) {
-    logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
-    return;
-  }
+  if (!navigator.bluetooth) { logNote('Web Bluetooth requires Chrome on Android over HTTPS.'); return; }
   try {
     if (!forcePicker) {
       const permittedDev = await findPermittedDevice();
       if (permittedDev) {
-        try {
-          await wakeAndConnectPermitted(permittedDev);
-          return;
-        } catch (directErr) {
-          logNote(`Direct wake failed (${directErr.message})—opening scanner...`);
-        }
+        try { await wakeAndConnectPermitted(permittedDev); return; }
+        catch (directErr) { logNote(`Direct wake failed (${directErr.message})—opening scanner...`); }
       }
     }
     const picked = await openFilteredScannerPicker();
     await attachAndStart(picked);
   } catch (err) {
-    document.getElementById('st').textContent = 'Ready';
+    document.getElementById('st').textContent = 'READY';
     logNote(`BLE: ${err.message}`);
     updateConnButtons(false);
   }
@@ -1493,36 +1613,20 @@ async function autoConnectOnLoad() {
   if (isBleConnected() || bleMode !== 'auto' || userManuallyDisconnected) return;
   const permittedDev = await findPermittedDevice();
   if (permittedDev) {
-    try {
-      await wakeAndConnectPermitted(permittedDev, 3500);
-      return;
-    } catch (e) {
-      logNote(`Auto-reconnect waiting for car/dongle (${e.message})`);
-    }
+    try { await wakeAndConnectPermitted(permittedDev, 3500); return; }
+    catch (e) { logNote(`Auto-reconnect waiting for car/dongle (${e.message})`); }
   }
   showAutoConnectModal();
 }
 
 async function handleConnectBtn() {
   haptic(25);
-  if (isBleConnected() || pollingActive) {
-    await disconnectBleCleanly();
-    return;
-  }
-  if (!navigator.bluetooth) {
-    logNote('Web Bluetooth requires Chrome on Android over HTTPS.');
-    return;
-  }
+  if (isBleConnected() || pollingActive) { await disconnectBleCleanly(); return; }
+  if (!navigator.bluetooth) { logNote('Web Bluetooth requires Chrome on Android over HTTPS.'); return; }
   userManuallyDisconnected = false;
   if (bleMode === 'manual') {
-    try {
-      const picked = await openFilteredScannerPicker();
-      await attachAndStart(picked);
-    } catch (err) {
-      document.getElementById('st').textContent = 'Ready';
-      logNote(`BLE: ${err.message}`);
-      updateConnButtons(false);
-    }
+    try { const picked = await openFilteredScannerPicker(); await attachAndStart(picked); }
+    catch (err) { document.getElementById('st').textContent = 'READY'; logNote(`BLE: ${err.message}`); updateConnButtons(false); }
   } else {
     await attemptSmartAutoConnect(false);
   }
@@ -1531,17 +1635,13 @@ async function handleConnectBtn() {
 window.addEventListener('load', () => {
   syncControls();
   renderEmptyWidgets();
-  if (bleMode === 'auto') {
-    setTimeout(() => autoConnectOnLoad(), 180);
-  }
+  if (bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 180);
 });
 
 function updateConnButtons(connected) {
   const cBtn = document.getElementById('connectBtn');
   const rBtn = document.getElementById('resetBtn');
-  cBtn.textContent = connected
-    ? 'Disconnect'
-    : (bleMode === 'auto' ? 'Auto Connect' : 'Pick Dongle');
+  cBtn.textContent = connected ? 'Disconnect' : (bleMode === 'auto' ? 'Connect' : 'Pick');
   cBtn.classList.toggle('primary', !connected);
   cBtn.classList.toggle('danger', connected);
   rBtn.style.display = connected ? 'inline-block' : 'none';
@@ -1549,65 +1649,46 @@ function updateConnButtons(connected) {
 
 async function resetLink() {
   if (isResetting) return;
-  haptic([35, 40, 65]);
-  isResetting = true;
+  haptic([35, 40, 65]); isResetting = true;
   const rBtn = document.getElementById('resetBtn');
-  rBtn.textContent = 'Resetting...';
-  document.getElementById('st').textContent = 'RESETTING';
+  rBtn.textContent = '...';
+  document.getElementById('st').textContent = 'RESET';
   logNote('Resetting ELM327 CAN link (AT PC / AT WS)...');
 
-  pollingActive = false;
-  forceResetFlag = false;
-  clearPendingCommand('User Reset');
+  pollingActive = false; forceResetFlag = false; clearPendingCommand('User Reset');
   await sleep(160);
 
   try {
     if (!bleDevice) throw new Error('No scanner linked');
-    if (!isBleConnected()) {
-      await wakeAndConnectPermitted(bleDevice, 2500);
-    } else {
-      recoveries++;
-      await initCan();
-      await pollVinOnce();
-      await poll12V();
+    if (!isBleConnected()) { await wakeAndConnectPermitted(bleDevice, 2500); }
+    else {
+      recoveries++; await initCan(); await pollVinOnce(); await poll12V();
       logNote(`CAN link reset complete on ${bleDevice.name || 'LELink²'}.`);
       startPollingLoop();
     }
   } catch (err) {
-    document.getElementById('st').textContent = 'RECOVERING';
+    document.getElementById('st').textContent = 'RECOVER';
     logNote(`Reset error: ${err.message}`);
     if (isBleConnected()) startPollingLoop();
   } finally {
-    rBtn.textContent = 'Reset';
-    isResetting = false;
+    rBtn.textContent = 'Reset'; isResetting = false;
   }
 }
 
 // --- DTC Fault Scanner & Clearer ---
 function decodeUdsDtc(b1, b2) {
   const prefixes = ['P', 'C', 'B', 'U'];
-  const p = prefixes[(b1 >> 6) & 0x03];
-  const d1 = (b1 >> 4) & 0x03;
-  const d2 = (b1 & 0x0F).toString(16).toUpperCase();
-  const d3 = ((b2 >> 4) & 0x0F).toString(16).toUpperCase();
-  const d4 = (b2 & 0x0F).toString(16).toUpperCase();
-  return `${p}${d1}${d2}${d3}${d4}`;
+  return `${prefixes[(b1 >> 6) & 0x03]}${(b1 >> 4) & 0x03}${(b1 & 0x0F).toString(16).toUpperCase()}${((b2 >> 4) & 0x0F).toString(16).toUpperCase()}${(b2 & 0x0F).toString(16).toUpperCase()}`;
 }
 
 async function scanDtcs() {
   haptic(20);
-  if (!isBleConnected()) {
-    document.getElementById('dtcList').textContent = 'Connect your BLE adapter first.';
-    return;
-  }
-  pausedForTask = true;
-  document.getElementById('dtcCountLbl').textContent = 'Scanning...';
+  if (!isBleConnected()) { document.getElementById('dtcList').textContent = 'Connect your BLE adapter first.'; return; }
+  pausedForTask = true; document.getElementById('dtcCountLbl').textContent = 'Scanning...';
   await sleep(300);
   try {
-    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
-    await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
-    const lines = await queryLbc('1902FF');
-    const p = parseIsotp(lines);
+    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800); await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
+    const p = parseIsotp(await queryLbc('1902FF'));
     const found = [];
     if (p.length >= 7 && p[0] === 0x59 && p[1] === 0x02) {
       for (let i = 3; i + 3 < p.length; i += 4) {
@@ -1615,12 +1696,9 @@ async function scanDtcs() {
         if (code !== 'P0000') found.push({ code, desc: LEAF_DTC_MAP[code] || 'LBC / Battery Controller Fault Code' });
       }
     }
-    activeDtcs = found;
-    renderDtcs();
+    activeDtcs = found; renderDtcs();
     if (latestSnap) updateBuyerVerdict(latestSnap);
-  } catch (e) {
-    document.getElementById('dtcCountLbl').textContent = 'Scan Failed';
-  }
+  } catch (e) { document.getElementById('dtcCountLbl').textContent = 'Scan Failed'; }
   pausedForTask = false;
 }
 
@@ -1628,42 +1706,28 @@ function renderDtcs() {
   const listEl = document.getElementById('dtcList');
   const cntEl = document.getElementById('dtcCountLbl');
   if (!activeDtcs.length) {
-    cntEl.textContent = '0 Faults (Clean)';
-    cntEl.style.color = 'var(--green)';
+    cntEl.textContent = '0 Faults (Clean)'; cntEl.style.color = 'var(--green)';
     listEl.innerHTML = '<span style="color:var(--green);font-weight:600;">No active battery controller fault codes found.</span>';
   } else {
-    cntEl.textContent = `${activeDtcs.length} Found`;
-    cntEl.style.color = 'var(--red)';
+    cntEl.textContent = `${activeDtcs.length} Found`; cntEl.style.color = 'var(--red)';
     listEl.innerHTML = activeDtcs.map(d => `<div class="dtc-item"><div class="dtc-code">${d.code}</div><div>${d.desc}</div></div>`).join('');
   }
 }
 
 async function clearDtcs() {
-  haptic(30);
-  if (!isBleConnected()) return;
+  haptic(30); if (!isBleConnected()) return;
   const btn = document.getElementById('clearDtcBtn');
   if (Date.now() - clearArmTime > 4000) {
-    clearArmTime = Date.now();
-    btn.textContent = 'Tap Again to Clear';
-    setTimeout(() => { btn.textContent = 'Clear Faults'; }, 4000);
-    return;
+    clearArmTime = Date.now(); btn.textContent = 'Tap Again to Clear';
+    setTimeout(() => { btn.textContent = 'Clear Faults'; }, 4000); return;
   }
-  btn.textContent = 'Clearing...';
-  pausedForTask = true;
-  await sleep(300);
+  btn.textContent = 'Clearing...'; pausedForTask = true; await sleep(300);
   try {
-    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800);
-    await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
-    await sendCmd('14FFFFFF', 2000);
-    await sleep(300);
-    activeDtcs = [];
-    renderDtcs();
-    logNote('LBC fault codes cleared.');
-  } catch (e) {
-    logNote('Clear DTC command did not complete.');
-  }
-  btn.textContent = 'Clear Faults';
-  pausedForTask = false;
+    await sendCmd(`AT SH ${LBC_REQ_ID}`, 800); await sendCmd(`AT CRA ${LBC_RESP_ID}`, 800);
+    await sendCmd('14FFFFFF', 2000); await sleep(300);
+    activeDtcs = []; renderDtcs(); logNote('LBC fault codes cleared.');
+  } catch (e) { logNote('Clear DTC command did not complete.'); }
+  btn.textContent = 'Clear Faults'; pausedForTask = false;
 }
 
 // --- LBC Decoders + 3-Layer Hardware Model Mismatch Guard ---
@@ -1696,13 +1760,10 @@ function decodeGroup01(p, cells) {
     : (((d[18] << 8) | d[19]) * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
 
-  // Step 1: Detect TRUE hardware controller generation (ZE1 vs ZE0/AZE0) from payload & VIN—never let manual override corrupt byte offsets!
   let hardwareZe1 = false;
-  if (vehicleChassis === 'AZ1' || (vehicleYear && vehicleYear >= 2018)) {
-    hardwareZe1 = true;
-  } else if (vehicleChassis === 'AZ0' || (vehicleYear && vehicleYear <= 2017)) {
-    hardwareZe1 = false;
-  } else if (d.length >= 41) {
+  if (vehicleChassis === 'AZ1' || (vehicleYear && vehicleYear >= 2018)) hardwareZe1 = true;
+  else if (vehicleChassis === 'AZ0' || (vehicleYear && vehicleYear <= 2017)) hardwareZe1 = false;
+  else if (d.length >= 41) {
     const testSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
     const testAh = ((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0;
     if (testSoc >= 0 && testSoc <= 105 && testAh > 70 && testAh < 195) hardwareZe1 = true;
@@ -1719,17 +1780,11 @@ function decodeGroup01(p, cells) {
     ah = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
   }
 
-  // Step 2: Infer true hardware pack spec from controller gen + VIN year + AHr
   let hwSpec;
-  if (hardwareZe1) {
-    hwSpec = ah > 125 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
-  } else if (ah > 68) {
-    hwSpec = PACK_SPECS.aze0_30;
-  } else if (vehicleYear && vehicleYear >= 2013 && vehicleYear <= 2017) {
-    hwSpec = PACK_SPECS.aze0_24;
-  } else {
-    hwSpec = PACK_SPECS.ze0_24;
-  }
+  if (hardwareZe1) hwSpec = ah > 125 ? PACK_SPECS.ze1_62 : PACK_SPECS.ze1_40;
+  else if (ah > 68) hwSpec = PACK_SPECS.aze0_30;
+  else if (vehicleYear && vehicleYear >= 2013 && vehicleYear <= 2017) hwSpec = PACK_SPECS.aze0_24;
+  else hwSpec = PACK_SPECS.ze0_24;
   detectedSpec = hwSpec;
 
   if (!vehicleVin) {
@@ -1737,10 +1792,8 @@ function decodeGroup01(p, cells) {
       `Hardware Detected: ${hardwareZe1 ? 'ZE1 (2018+)' : 'ZE0/AZE0 (2011–17)'} · ${ah} Ah · 96 cells`;
   }
 
-  // Step 3: Validate manual profile against actual hardware & VIN to catch mismatches
   let activeSpec = hwSpec;
   let mismatchReason = null;
-
   if (selectedProfile !== 'auto' && PACK_SPECS[selectedProfile]) {
     const manualSpec = PACK_SPECS[selectedProfile];
     if (manualSpec.ze1 !== hardwareZe1) {
@@ -1774,9 +1827,7 @@ function decodeTemps(p) {
   if (p.length < 14 || p[0] !== 0x61 || p[1] !== 0x04) return [];
   const d = p.slice(2);
   const res = [];
-  for (const idx of [2, 5, 8, 11]) {
-    if (idx < d.length) res.push(d[idx] > 127 ? d[idx] - 256 : d[idx]);
-  }
+  for (const idx of [2, 5, 8, 11]) if (idx < d.length) res.push(d[idx] > 127 ? d[idx] - 256 : d[idx]);
   return res;
 }
 
@@ -1790,8 +1841,7 @@ function updateTripRecorder(stats) {
       const netKw = (stats.volts * stats.amps) / 1000.0;
       tripData.netKwhUsed += (netKw / 3600) * dtSec;
       if (tripData.miles >= 0.15 && tripData.netKwhUsed > 0.01) {
-        const calcEff = Math.max(1.5, Math.min(6.0, tripData.miles / tripData.netKwhUsed));
-        learnedEff = Math.round(calcEff * 100) / 100;
+        learnedEff = Math.round(Math.max(1.5, Math.min(6.0, tripData.miles / tripData.netKwhUsed)) * 100) / 100;
         localStorage.setItem('lp_learned_eff', String(learnedEff));
       }
       localStorage.setItem('lp_trip_v52', JSON.stringify(tripData));
@@ -1807,8 +1857,7 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   const { spec } = stats;
   let vMin = 9999, vMax = 0, sum = 0, weakIdx = 1;
   for (let i = 0; i < cells.length; i++) {
-    const v = cells[i];
-    sum += v;
+    const v = cells[i]; sum += v;
     if (v < vMin) { vMin = v; weakIdx = i + 1; }
     if (v > vMax) vMax = v;
   }
@@ -1835,7 +1884,6 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
   const safeV = Math.max(stats.volts, 280);
   const heaterW = canPower.heaterW;
   const acW = canPower.acW;
-
   const auxActive = (volt12V !== null && volt12V >= 12.5) || canPower.auxW > 0;
   let auxW = canPower.auxW > 0 ? canPower.auxW : (auxActive ? 180 : 0);
 
@@ -1847,8 +1895,6 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
     if (totalW > 0) {
       auxW = Math.min(auxW, Math.max(0, totalW - heaterW - acW));
       motorW = Math.max(0, totalW - heaterW - acW - auxW);
-    } else {
-      motorW = 0;
     }
   }
 
@@ -1866,38 +1912,30 @@ function buildSnapshot(stats, cells, tempsC, hzVal) {
     ? `All 96 cells are well balanced (${spread} mV spread)—no weak cell issue; low range is normal pack degradation (${stats.soh}% SOH).`
     : `Cell spread is ${spread} mV (lowest #${weakIdx} at ${vMin} mV). Combine with ${stats.soh}% SOH to judge usable range.`;
 
-  const effTagText = effMode === 'auto'
-    ? `AUTO avg ${activeEff.toFixed(2)} mi/kWh (${tripData.miles.toFixed(1)} mi logged)`
-    : `${activeEff.toFixed(2)} mi/kWh`;
-
   const practicalOutlook = isCharging
-    ? `${spec.label} (${stats.soh}% SOH): At 100% (${healthCapKwh} kWh max), expect ~${fullSelectedMiles} mi at ${effTagText}. Cells are ${isBalanced ? 'balanced' : 'showing spread'}.`
-    : `${spec.label} (${stats.soh}% SOH, ${remainKwh} kWh left): ~${milesEcoModel} mi ECO / ~${milesDrvModel} mi Drive (${milesSelected} mi @ ${activeEff.toFixed(2)}).`;
+    ? `Charging +${stats.kw} kW · Full pack holds ${healthCapKwh} kWh (~${fullSelectedMiles} mi).`
+    : `${stats.soh}% SOH (${remainKwh} kWh left) · ECO ${milesEcoModel} mi / Drive ${milesDrvModel} mi.`;
 
   const chargerKwLabel = spec.l2NetKw <= 3.5 ? '3.6kW Curve' : '6.6kW Curve';
-  let chg = {
-    charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_label: '--', charger_title: chargerKwLabel,
-    verdict: practicalOutlook
-  };
+  let chg = { charge_type: 'Driving', min_to_80: 0, min_to_100: 0, curve_label: '--', charger_title: chargerKwLabel, verdict: practicalOutlook };
   if (isCharging) {
     const kwhNeeded = Math.max(0, healthCapKwh - remainKwh);
     const kwhTo80 = Math.max(0, healthCapKwh * (Math.max(0, 80 - stats.soc) / 100));
-    const cType = stats.kw >= 10
-      ? 'DC Fast (CHAdeMO)'
-      : (stats.kw >= 2.2 ? `Level 2 (240V · ${spec.l2NetKw <= 3.5 ? '3.6kW' : '6.6kW'})` : 'Level 1 (120V)');
     const netRateKw = stats.kw >= 10 ? Math.min(stats.kw, 44) : (stats.kw >= 2.2 ? spec.l2NetKw : 1.15);
     const min80 = Math.round((kwhTo80 / netRateKw) * 60);
     const taperAdd = stats.soc < 92 ? 12 : Math.round(((100 - stats.soc) / 8) * 12);
     const min100 = Math.round((kwhNeeded / netRateKw) * 60) + taperAdd;
-    const verdict = `${chargerKwLabel}: ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${practicalOutlook}`;
-    chg = { charge_type: cType, min_to_80: min80, min_to_100: min100, curve_label: fmtMins(min100), charger_title: chargerKwLabel, verdict };
+    chg = {
+      charge_type: stats.kw >= 10 ? 'DC Fast' : (stats.kw >= 2.2 ? 'Level 2 (240V)' : 'Level 1 (120V)'),
+      min_to_80: min80, min_to_100: min100, curve_label: fmtMins(min100), charger_title: chargerKwLabel,
+      verdict: `${chargerKwLabel}: ~${fmtMins(min100)} to 100% (~${fmtMins(min80)} to 80%). ${balanceText}`
+    };
   }
 
   return {
     hz: hzVal, ...stats, packLabel: spec.label, kwhUsable: spec.kwhUsable,
     healthCapKwh, remainKwh, milesSelected, milesEcoModel, milesDrvModel, fullSelectedMiles, activeEff,
-    isBalanced, balanceText, practicalOutlook, avgF,
-    cells, vMin, vMax, vAvg, spread, weakIdx, pwr, chg
+    isBalanced, balanceText, practicalOutlook, avgF, cells, vMin, vMax, vAvg, spread, weakIdx, pwr, chg
   };
 }
 
@@ -1914,19 +1952,12 @@ function renderTileInto(tileKey, metricId, d) {
   const el = document.getElementById('render-' + tileKey);
   if (!el) return;
   let lbl = '', val = '--', sub = '';
-  if (metricId === 'soh') {
-    lbl = 'Battery Health'; val = d ? d.soh + '%' : '--%'; sub = d ? `${d.ah} Ah cap` : 'Pack capacity';
-  } else if (metricId === 'spread') {
-    lbl = 'Cell Spread'; val = d ? d.spread + ' mV' : '-- mV'; sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells';
-  } else if (metricId === 'v12') {
-    lbl = '12V Aux'; val = volt12V !== null ? volt12V.toFixed(1) + ' V' : '-- V'; sub = volt12V !== null ? (volt12V >= 12.6 ? 'Healthy' : 'Check 12V') : 'Polling';
-  } else if (metricId === 'hx') {
-    lbl = 'Conductance Hx'; val = d ? d.hx + '%' : '--%'; sub = 'Internal health';
-  } else if (metricId === 'temp') {
-    lbl = 'Pack Temp'; val = d ? d.avgF + '°F' : '--°F'; sub = d ? `${d.cells.length} sensors` : 'Thermal';
-  } else if (metricId === 'dashMi') {
-    lbl = 'Trip Average'; val = learnedEff.toFixed(2); sub = `${tripData.miles.toFixed(1)} mi logged`;
-  }
+  if (metricId === 'soh') { lbl = 'Health SOH'; val = d ? d.soh + '%' : '--%'; sub = d ? `${d.ah} Ah` : 'Pack cap'; }
+  else if (metricId === 'spread') { lbl = 'Cell Spread'; val = d ? d.spread + ' mV' : '-- mV'; sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells'; }
+  else if (metricId === 'v12') { lbl = '12V Aux'; val = volt12V !== null ? volt12V.toFixed(1) + ' V' : '-- V'; sub = volt12V !== null ? (volt12V >= 12.6 ? 'Healthy' : 'Check') : 'Polling'; }
+  else if (metricId === 'hx') { lbl = 'Hx Health'; val = d ? d.hx + '%' : '--%'; sub = 'Conductance'; }
+  else if (metricId === 'temp') { lbl = 'Pack Temp'; val = d ? d.avgF + '°F' : '--°F'; sub = '4 sensors'; }
+  else if (metricId === 'dashMi') { lbl = 'Trip Avg'; val = learnedEff.toFixed(2); sub = `${tripData.miles.toFixed(1)} mi`; }
   el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-val">${val}</div><div class="mini-sub">${sub}</div>`;
 }
 
@@ -1963,18 +1994,18 @@ function renderWidgetInto(slotKey, widgetId, d) {
       </div>`;
   } else if (widgetId === 'pack_outlook') {
     const badge = d ? (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED') : 'READY';
-    const text = d ? d.practicalOutlook : 'Tap Connect to see realistic range and pack degradation outlook.';
+    const text = d ? d.practicalOutlook : 'Connect your scanner to view live pack capacity & range outlook.';
     bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
   } else if (widgetId === 'cell_summary') {
     const badge = d ? (d.isBalanced ? 'BALANCED' : 'SPREAD') : '96 CELLS';
-    const text = d ? d.balanceText : '96-cell voltage balance and pack degradation status.';
+    const text = d ? d.balanceText : '96-cell voltage balance & degradation analysis.';
     bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
   } else if (widgetId === 'charge_timers') {
     const t80 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_80) : '--';
     const t100 = d && d.pwr.isCharging ? fmtMins(d.chg.min_to_100) : '--';
     const tref = d && d.pwr.isCharging ? d.chg.curve_label : '--';
     const title = d ? d.chg.charger_title : 'Charger Curve';
-    const note = d ? d.chg.verdict : 'Connect while plugged in to view onboard charger completion times.';
+    const note = d ? d.chg.verdict : 'Plug in to view onboard charger completion times.';
     bodyEl.innerHTML = `
       <div class="chg-grid" style="margin-top:6px;">
         <div class="chg-stat"><div class="lbl">Est. 80%</div><div class="val">${t80}</div></div>
@@ -1985,17 +2016,11 @@ function renderWidgetInto(slotKey, widgetId, d) {
   }
 }
 
-// --- Buyer Report, DTCs, Share, CSV ---
+// --- Buyer Report, Share, CSV ---
 function getVerdict(d) {
-  if (d.mismatchReason) {
-    return { title: 'MODEL MISMATCH — FIX PROFILE FIRST', color: 'var(--red)', desc: `${d.mismatchReason} Tap Auto-Fix to generate an accurate Buyer's Report.` };
-  }
-  if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) {
-    return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no LBC fault codes.` };
-  }
-  if (d.soh >= 50 && d.spread <= 60) {
-    return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate capacity loss (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV cell spread. Price for ~${d.fullSelectedMiles} mi full range.` };
-  }
+  if (d.mismatchReason) return { title: 'MODEL MISMATCH — FIX PROFILE FIRST', color: 'var(--red)', desc: `${d.mismatchReason} Tap Auto-Fix to generate an accurate Buyer's Report.` };
+  if (d.soh >= 75 && d.spread <= 35 && activeDtcs.length === 0) return { title: 'STRONG BUY', color: 'var(--green)', desc: `Healthy ${d.soh}% SOH pack with balanced cells (${d.spread} mV spread) and no LBC fault codes.` };
+  if (d.soh >= 50 && d.spread <= 60) return { title: 'NEGOTIATE PRICE', color: 'var(--amber)', desc: `Moderate wear (${d.soh}% SOH, ${d.healthCapKwh} kWh max) with ${d.spread} mV spread. Price for ~${d.fullSelectedMiles} mi full range.` };
   return { title: 'DEGRADED PACK — SHORT COMMUTE / SWAP', color: 'var(--red)', desc: `Pack is degraded (${d.soh}% SOH, ${d.healthCapKwh} kWh max, Hx ${d.hx}%), though cells are ${d.isBalanced ? 'well balanced' : 'showing spread'}. Best for short local trips (~${d.fullSelectedMiles} mi full) or pack swap.` };
 }
 
@@ -2003,16 +2028,14 @@ function updateBuyerVerdict(d) {
   const v = getVerdict(d);
   document.getElementById('repModelLbl').textContent = d.mismatchReason ? 'Mismatch' : d.packLabel;
   const tEl = document.getElementById('verdictTitle');
-  tEl.textContent = v.title;
-  tEl.style.color = v.color;
+  tEl.textContent = v.title; tEl.style.color = v.color;
   document.getElementById('verdictDesc').textContent = v.desc;
 }
 
 function printBuyerReport() {
   haptic(20);
   if (!latestSnap) { logNote('Connect to your Leaf first to generate a PDF report.'); return; }
-  const d = latestSnap;
-  const v = getVerdict(d);
+  const d = latestSnap; const v = getVerdict(d);
   document.getElementById('printReport').innerHTML = `
     <h1>LeafPulse Pre-Purchase Battery Inspection</h1>
     <div class="pr-sub">Generated ${new Date().toLocaleString()} · Pack: ${d.packLabel}${vehicleVin ? ' · VIN: ' + vehicleVin : ''}</div>
@@ -2028,27 +2051,21 @@ function printBuyerReport() {
 }
 
 async function shareBuyerReport() {
-  haptic(18);
-  if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
-  const d = latestSnap;
-  const v = getVerdict(d);
+  haptic(18); if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
+  const d = latestSnap; const v = getVerdict(d);
   const txt = `LeafPulse Report (${d.packLabel})\nOutlook: ${v.title}\nSOH: ${d.soh}% (${d.ah} Ah) | Hx: ${d.hx}%\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh} kWh) | HV: ${d.volts}V\nRange: ${d.milesEcoModel} mi ECO / ${d.milesDrvModel} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${volt12V ? volt12V.toFixed(1)+'V' : 'N/A'}`;
   if (navigator.share) { try { await navigator.share({ title: 'LeafPulse Battery Report', text: txt }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(txt); logNote('Report copied to clipboard.'); } catch (e) {}
 }
 
 function exportCellsCsv() {
-  haptic(18);
-  if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
+  haptic(18); if (!latestSnap) { logNote('Connect to your Leaf first.'); return; }
   let csv = 'Cell,Voltage_mV\n';
   latestSnap.cells.forEach((mv, i) => { csv += `${i + 1},${mv}\n`; });
   const blob = new Blob([csv], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = `leafpulse_cells_${Date.now()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-  logNote('96-cell CSV exported.');
+  const a = document.createElement('a'); a.href = url; a.download = `leafpulse_cells_${Date.now()}.csv`; a.click();
+  URL.revokeObjectURL(url); logNote('96-cell CSV exported.');
 }
 
 // --- Live Polling Loop ---
@@ -2067,8 +2084,7 @@ async function startPollingLoop() {
       const l02 = await queryLbc('2102');
       if (!pollingActive || !isBleConnected()) break;
       if (cycle % 6 === 0) {
-        const l04 = await queryLbc('2104');
-        const tr = decodeTemps(parseIsotp(l04));
+        const tr = decodeTemps(parseIsotp(await queryLbc('2104')));
         if (tr.length) cachedTemps = tr;
       }
       if (cycle % 3 === 1 && !pausedForTask && pollingActive) await pollClimateAndAux();
@@ -2077,20 +2093,17 @@ async function startPollingLoop() {
 
       const cells = decodeCells(parseIsotp(l02));
       const stats = decodeGroup01(parseIsotp(l01), cells);
-
       if (stats && cells.length === 96) {
         const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
         const snap = buildSnapshot(stats, cells, cachedTemps, hzVal);
         latestSnap = snap;
         renderHUD(snap);
       } else if (pollingActive && isBleConnected()) {
-        recoveries++;
-        document.getElementById('st').textContent = 'RECOVERING';
+        recoveries++; document.getElementById('st').textContent = 'RECOVER';
       }
     } catch (err) {
       if (!pollingActive || !isBleConnected()) break;
-      recoveries++;
-      document.getElementById('st').textContent = 'RECOVERING';
+      recoveries++; document.getElementById('st').textContent = 'RECOVER';
     }
     const elapsed = performance.now() - t0;
     if (elapsed < 400 && pollingActive) await sleep(400 - elapsed);
@@ -2098,10 +2111,11 @@ async function startPollingLoop() {
   pollingActive = false;
 }
 
-// --- Main HUD Renderer ---
+// --- Main Cockpit HUD Renderer ---
 function renderHUD(d) {
   const { pwr, chg } = d;
   document.body.classList.toggle('charging', pwr.isCharging);
+  document.body.classList.toggle('regen', pwr.isRegen);
   document.getElementById('chargeCard').classList.toggle('visible', pwr.isCharging);
 
   const mmBanner = document.getElementById('mismatchBanner');
@@ -2112,26 +2126,27 @@ function renderHUD(d) {
     mmBanner.classList.remove('visible');
   }
 
-  document.getElementById('st').textContent = 'CONNECTED';
+  document.getElementById('st').textContent = 'LIVE';
+  const accentColor = pwr.isCharging ? '#24d2ff' : (d.soc > 35 ? '#1fe886' : (d.soc > 18 ? '#ffb020' : '#ff4757'));
+  document.getElementById('dot').style.background = accentColor;
+  document.getElementById('dot').style.boxShadow = `0 0 12px ${accentColor}`;
 
-  const ring = document.getElementById('ringFg');
-  ring.style.strokeDashoffset = CIRC * (1 - Math.max(0, Math.min(100, d.soc)) / 100);
-  const ringColor = pwr.isCharging ? '#25d0ff' : (d.soc > 35 ? '#22e584' : (d.soc > 18 ? '#ffb020' : '#ff4d5a'));
-  ring.style.stroke = ringColor;
-  document.getElementById('dot').style.background = ringColor;
-
+  // Hero Primary (% vs Miles) & Secondary
   if (heroUnit === 'mi') {
-    document.getElementById('ringBig').textContent = Math.round(d.milesSelected) + ' mi';
-    document.getElementById('ringSub').textContent = 'Tap for %';
-    document.getElementById('heroSideBig').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
+    document.getElementById('heroPrimary').innerHTML = `${Math.round(d.milesSelected)}<span>mi</span>`;
+    document.getElementById('heroPrimarySub').textContent = pwr.isCharging ? 'EST. RANGE · CHARGING' : 'EST. RANGE';
+    document.getElementById('heroSecondary').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
   } else {
-    document.getElementById('ringBig').textContent = d.soc.toFixed(1) + '%';
-    document.getElementById('ringSub').textContent = pwr.isCharging ? 'Charging · Tap mi' : 'Tap for Miles';
-    document.getElementById('heroSideBig').innerHTML = `${d.milesSelected} <span>mi</span>`;
+    document.getElementById('heroPrimary').innerHTML = `${d.soc.toFixed(1)}<span>%</span>`;
+    document.getElementById('heroPrimarySub').textContent = pwr.isCharging ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE');
+    document.getElementById('heroSecondary').innerHTML = `${d.milesSelected} <span>mi</span>`;
   }
 
-  document.getElementById('heroTag').textContent = `${d.activeEff.toFixed(2)} mi/kWh · ${d.packLabel}`;
+  const barFill = document.getElementById('socBarFill');
+  barFill.style.width = Math.max(3, Math.min(100, d.soc)) + '%';
+  barFill.style.background = pwr.isCharging ? 'linear-gradient(90deg, #0ea5e9, #24d2ff)' : `linear-gradient(90deg, ${accentColor}, #24d2ff)`;
   document.getElementById('heroOpinion').textContent = d.practicalOutlook;
+  document.getElementById('heroTag').textContent = d.packLabel;
 
   if (pwr.isCharging) {
     document.getElementById('t80').textContent = fmtMins(chg.min_to_80);
@@ -2141,25 +2156,30 @@ function renderHUD(d) {
     document.getElementById('chgVerdict').textContent = chg.verdict;
   }
 
-  // Bold Core Telemetry Meters
+  // Instrument 1: Segmented kWh Reservoir
   document.getElementById('mKwh').innerHTML = `${d.remainKwh} <span>kWh</span>`;
-  document.getElementById('kwhFill').style.width = Math.max(4, Math.min(100, (d.remainKwh / Math.max(1, d.kwhUsable)) * 100)) + '%';
-  document.getElementById('mKwhSub').textContent = `Cap ${d.healthCapKwh} kWh (${d.soh}% SOH)`;
+  document.getElementById('mKwhSub').textContent = `Cap ${d.healthCapKwh} kWh`;
+  const activeSegs = Math.round((d.remainKwh / Math.max(1, d.healthCapKwh)) * 10);
+  for (let i = 0; i < 10; i++) {
+    const seg = document.getElementById('ks' + i);
+    seg.classList.toggle('on', i < activeSegs && d.soc > 20);
+    seg.classList.toggle('warn', i < activeSegs && d.soc <= 20);
+  }
 
+  // Instrument 2: Precision HV Voltage SVG Arc (310V - 405V)
   document.getElementById('mVolt').innerHTML = `${d.volts} <span>V</span>`;
-  const vPos = Math.max(4, Math.min(92, ((d.volts - 310) / 95) * 100));
-  document.getElementById('voltNeedle').style.left = vPos + '%';
-  document.getElementById('mVoltSub').textContent = `Avg ${d.vAvg} mV/cell`;
+  document.getElementById('mVoltSub').textContent = `Avg ${d.vAvg} mV`;
+  const vRatio = Math.max(0.05, Math.min(1, (d.volts - 310) / 95));
+  document.getElementById('voltArc').style.strokeDashoffset = (92 * (1 - vRatio)).toFixed(1);
 
+  // Instrument 3: Center-Zero Bidirectional Current Flow
   const ampsEl = document.getElementById('mAmps');
-  const ampFillEl = document.getElementById('ampFill');
   ampsEl.innerHTML = `${d.amps} <span>A</span>`;
   ampsEl.style.color = pwr.isCharging ? 'var(--cyan)' : (d.amps > 0 ? 'var(--amber)' : 'var(--green)');
-  ampFillEl.style.width = Math.max(6, Math.min(100, (Math.abs(d.amps) / 140) * 100)) + '%';
-  ampFillEl.style.background = pwr.isCharging
-    ? 'linear-gradient(90deg, var(--cyan), var(--blue))'
-    : 'linear-gradient(90deg, var(--amber), var(--red))';
-  document.getElementById('mAmpsSub').textContent = `${pwr.isCharging ? '+' : ''}${d.kw} kW flow`;
+  document.getElementById('mAmpsSub').textContent = `${pwr.isCharging ? '+' : ''}${d.kw} kW`;
+  const pctFlow = Math.min(50, (Math.abs(d.amps) / 140) * 50);
+  document.getElementById('ampBarNeg').style.width = d.amps < 0 ? pctFlow + '%' : '0%';
+  document.getElementById('ampBarPos').style.width = d.amps > 0 ? pctFlow + '%' : '0%';
 
   renderWidgetInto('slotA', layout.slotA, d);
   renderWidgetInto('slotB', layout.slotB, d);
@@ -2167,7 +2187,7 @@ function renderHUD(d) {
   renderTileInto('tile2', layout.tile2, d);
   renderTileInto('tile3', layout.tile3, d);
 
-  // Power Lab & Trip Recorder
+  // Tab 2: Live X-Ray Powertrain Conduits & Bars
   const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
   const pctM = Math.round((Math.abs(pwr.motorW) / sumW) * 100);
   const pctH = Math.round((pwr.heaterW / sumW) * 100);
@@ -2177,8 +2197,22 @@ function renderHUD(d) {
   document.getElementById('pwrModeLbl').textContent = pwr.isCharging ? 'CHARGING INTO PACK' : (pwr.isRegen ? 'REGEN INTO PACK' : 'TOTAL BATTERY CURRENT');
   const bigAmps = document.getElementById('pwrBigAmps');
   bigAmps.innerHTML = `${d.amps} <span>A</span>`;
-  bigAmps.style.color = pwr.isCharging ? 'var(--cyan)' : (pwr.isRegen ? 'var(--green)' : '#f4f7fb');
-  document.getElementById('pwrBigSub').textContent = `${d.kw} kW · ${d.volts} V · Peak: ${peakAmps} A`;
+  bigAmps.style.color = pwr.isCharging ? 'var(--cyan)' : (pwr.isRegen ? 'var(--green)' : '#f3f7fc');
+  document.getElementById('pwrBigSub').textContent = `${d.kw} kW · ${d.volts} V · Peak ${peakAmps} A`;
+
+  const fMot = document.getElementById('flowMotor');
+  fMot.classList.toggle('active', Math.abs(pwr.motorW) > 80);
+  fMot.classList.toggle('reverse', pwr.isRegen);
+  fMot.style.stroke = pwr.isRegen ? '#1fe886' : '#3b82f6';
+  document.getElementById('flowHeater').classList.toggle('active', pwr.heaterW > 50);
+  document.getElementById('flowAc').classList.toggle('active', pwr.acW > 50);
+  document.getElementById('flowAux').classList.toggle('active', pwr.auxW > 20);
+  document.getElementById('flowCharge').classList.toggle('active', pwr.isCharging);
+
+  document.getElementById('ptMotorVal').textContent = `${pwr.motorW} W`;
+  document.getElementById('ptHeaterVal').textContent = `${pwr.heaterW} W`;
+  document.getElementById('ptAcVal').textContent = `${pwr.acW} W`;
+  document.getElementById('ptAuxVal').textContent = `${pwr.auxW} W`;
 
   document.getElementById('pMotorTitle').textContent = pwr.isRegen ? 'Regen Braking' : 'Drivetrain / Motor';
   document.getElementById('pMotorTxt').innerHTML = `${pwr.motorA} A <span>${pwr.motorW} W (${pctM}%)</span>`;
@@ -2190,14 +2224,15 @@ function renderHUD(d) {
   document.getElementById('pAuxTxt').innerHTML = `${pwr.auxA} A <span>${pwr.auxW} W (${pctX}%)</span>`;
   document.getElementById('pAuxBar').style.width = pctX + '%';
 
+  document.getElementById('canSrcBadge').textContent = canPower.hasLiveCan ? 'CAR-CAN Live' : 'LBC Active';
   document.getElementById('tTripMi').textContent = `${tripData.miles.toFixed(1)} mi`;
   document.getElementById('tTripKwh').textContent = `${tripData.netKwhUsed.toFixed(2)} kWh`;
   document.getElementById('tTripEff').textContent = `${learnedEff.toFixed(2)}`;
   document.getElementById('tPack').textContent = `${d.avgF}°F`;
 
-  // 96-Cell Array
+  // Tab 3: Physical 96-Cell Heatmap + Scrubber
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
-  document.getElementById('hz').textContent = `${d.hz} Hz · ${recoveries} auto-heals`;
+  document.getElementById('hz').textContent = `${d.hz} Hz · ${recoveries} heals`;
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
   document.getElementById('cHx').textContent = d.hx + '%';
   document.getElementById('cSpread').textContent = d.spread + ' mV';
@@ -2214,7 +2249,12 @@ function renderHUD(d) {
     const mv = d.cells[i];
     const bar = document.getElementById('b' + i);
     bar.style.height = Math.max(6, Math.min(100, ((mv - floor) / span) * 100)) + '%';
-    bar.classList.toggle('weak', mv <= d.vMin + 10 && !d.isBalanced);
+    const isWeak = mv <= d.vMin + 10 && !d.isBalanced;
+    bar.classList.toggle('weak', isWeak);
+
+    const hm = document.getElementById('hm' + i);
+    const diff = d.vAvg - mv;
+    hm.className = 'hm-cell ' + (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok'));
   }
 }
 
