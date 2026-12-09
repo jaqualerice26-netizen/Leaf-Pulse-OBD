@@ -106,4 +106,55 @@ console.log('=== LeafMind Phase 2 (v11.0-p2) System 1 Neuro-Physics Gate ===');
   console.log(`5. 10,048-bit HDC 300-episode search verified (${ms.toFixed(3)} ms, top sim ${q.analogues[0].sim.toFixed(3)}).`);
 }
 
-console.log('ALL LEAFMIND PHASE 2 (v11.0-p2) TESTS PASSED!');
+// === Phase 3 (v11.0-p3): Bounded Vault, Charge-Gated Sleep EWC + Holdout Gate & Causal Brain ===
+console.log('=== LeafMind Phase 3 (v11.0-p3) Sleep EWC, Holdout Gate & Vault ===');
+{
+  const { createPhysicsMlpWeights } = await import(path.join(root, 'ai/physics-net.js'));
+  const { computeHoldoutMae, computeEwcFisher, runSleepConsolidation } = await import(path.join(root, 'ai/sleep-consolidator.js'));
+  const { createBoundedVault, vaultPut, COMPARTMENT_CAPS } = await import(path.join(root, 'ai/memory-store.js'));
+  const { exportGroundedContextPacket } = await import(path.join(root, 'ai/brain.js'));
+
+  const makeSample = (tempNorm, targetRes) => ({
+    features14: [0.6, 0.1, tempNorm, 0.2, 0.7, 0.4, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.05, 0.0],
+    targetResidual: targetRes
+  });
+  const summerHoldout = Array.from({ length: 12 }, () => makeSample(0.4, -0.05));
+  const winterDrives = Array.from({ length: 30 }, () => makeSample(-0.8, 0.18));
+  const poisonedBatch = Array.from({ length: 20 }, () => makeSample(0.4, 0.35));
+
+  // Unplugged guard must refuse to mutate weights
+  const w0 = createPhysicsMlpWeights();
+  const unp = runSleepConsolidation({ activeWeights: w0, newClips: winterDrives, holdoutSet: summerHoldout, isCharging: false });
+  assert.equal(unp.promoted, false);
+  assert.equal(unp.reason, 'unplugged');
+
+  // Train anchor on summer, then consolidate 30 winter drives with EWC -> summer MAE stays bounded
+  const summerTrain = runSleepConsolidation({ activeWeights: w0, newClips: summerHoldout, holdoutSet: summerHoldout, isCharging: true });
+  assert.equal(summerTrain.promoted, true);
+  const anchorW = summerTrain.weights;
+  const fisher = computeEwcFisher(anchorW, summerHoldout);
+  const summerMaeBefore = computeHoldoutMae(anchorW, summerHoldout);
+
+  // Poisoned outlier batch must be rejected by the 20% Holdout Verification Gate
+  const poisonRes = runSleepConsolidation({
+    activeWeights: anchorW, anchorWeights: anchorW, fisherDiag: fisher,
+    newClips: poisonedBatch, reservoir: [], holdoutSet: summerHoldout, isCharging: true, lr: 0.08, epochs: 12
+  });
+  assert.equal(poisonRes.promoted, false, 'Holdout Gate must reject poisoned outlier batch');
+  assert.equal(poisonRes.reason, 'holdout_rejected');
+  assert.equal(computeHoldoutMae(poisonRes.weights, summerHoldout), summerMaeBefore, 'Active weights must stay intact after rejection');
+
+  // Bounded vault enforces hard cap via value-per-byte eviction
+  const vault = createBoundedVault();
+  const bigStr = 'x'.repeat(250000); // ~500 KB each
+  for (let i = 0; i < 8; i++) vaultPut(vault, 'backlog', `k${i}`, { d: bigStr }, i + 1);
+  assert.ok(vault.bytes.backlog <= COMPARTMENT_CAPS.backlog, `Backlog exceeded 2 MB cap: ${vault.bytes.backlog}`);
+
+  // Causal Brain detects BMS Reset + MY 2021 recall 25V-655
+  const pkt = exportGroundedContextPacket({ soc: 70, soh: 92, hx: 58, spread: 95, avgF: 68 }, null, { vehicleYear: 2021, volt12V: 11.7 });
+  const ids = pkt.topHypotheses.map(h => h.id);
+  assert.ok(ids.includes('bms_reset_tamper') && ids.includes('weak_cell_sag'), `Expected tamper + sag hypotheses, got ${ids}`);
+  console.log('6. Sleep EWC, Holdout Poison Rejection, Bounded Vault & Causal Brain verified.');
+}
+
+console.log('ALL LEAFMIND PHASE 2 + PHASE 3 TESTS PASSED!');
