@@ -12,6 +12,7 @@ import {
 } from './state.js';
 
 import { hasNativeMultiTransport, shareFileNative } from './ble-transport.js';
+import { analyzeLiveState } from '../ai/brain.js';
 
 export function triggerBlobDownload(blob, filename, title = 'Share LeafPulse File') {
   if (hasNativeMultiTransport()) {
@@ -109,6 +110,69 @@ export function runIntegrityAudit(d) {
     }
   }
 
+  // 5. LeafMind Max Core: VIN-Matched NHTSA Recalls, Longitudinal Recurring Weak Cells & Geotab SOH Slope
+  const lm = analyzeLiveState({
+    snap: d,
+    vehicleVin: state.vehicleVin,
+    vehicleYear: state.vehicleYear,
+    vehicleStats: vs,
+    lastFrameLen: frameLen,
+    odoKm
+  }, { recordToLedger: false });
+
+  if (state.vehicleYear >= 2019 && state.vehicleYear <= 2020) {
+    flags.push({
+      code: 'NHTSA_RECALL_24V700',
+      severity: 'CAUTION',
+      title: 'NHTSA Recall 24V-700 / R24B2 (MY 2019-20)',
+      detail: 'MY 2019-2020 Leaf falls in NHTSA 24V-700 Level 3 CHAdeMO overheat campaign; verify R24B2 software completion by VIN.'
+    });
+  } else if (state.vehicleYear >= 2021 && state.vehicleYear <= 2022) {
+    flags.push({
+      code: 'NHTSA_RECALL_25V655',
+      severity: 'CAUTION',
+      title: 'NHTSA Recall 25V-655 / R25C8 (MY 2021-22)',
+      detail: 'MY 2021-2022 Leaf falls in NHTSA 25V-655 L3 lithium-deposit recall; verify R25C8 protective software / pack remedy by VIN.'
+    });
+  } else if (state.vehicleYear === 2026) {
+    flags.push({
+      code: 'NHTSA_RECALL_26V188',
+      severity: 'ALERT',
+      title: 'NHTSA Recall 26V-188 / R25F1 (MY 2026)',
+      detail: 'MY 2026 carries 51-unit internal module short recall 26V-188 (park outside / do not charge until VIN cleared).'
+    });
+  } else if ((state.vehicleYear === 2016 || state.vehicleYear === 2017) && frameLen === 43 && d.soh !== null && d.soh < 75) {
+    flags.push({
+      code: 'TSB_NTB18_039',
+      severity: 'CAUTION',
+      title: '30 kWh Firmware Check (TSB NTB18-039)',
+      detail: `30 kWh pack reports ${d.soh}% SOH; verify dealer TSB NTB18-039 LBC update (4NP4C+) was applied.`
+    });
+  }
+
+  if (lm.cellAnom.persistentWeakCells.length > 0) {
+    const pw = lm.cellAnom.persistentWeakCells[0];
+    flags.push({
+      code: 'PERSISTENT_WEAK_CELL',
+      severity: 'CAUTION',
+      title: `Longitudinal Weak Cell #${pw.cell}`,
+      detail: `Cell #${pw.cell} flagged >2.8 sigma weak across ${pw.sessionsFlagged} recorded sessions.`
+    });
+  }
+
+  if (lm.sohSlope.method === 'linear_regression' && lm.sohSlope.status === 'FASTER_THAN_FLEET') {
+    flags.push({
+      code: 'SOH_SLOPE_ABOVE_FLEET',
+      severity: 'CAUTION',
+      title: 'Above-Fleet SOH Degradation Slope',
+      detail: `Longitudinal fade -${lm.sohSlope.lossPctPerYr}%/yr exceeds Geotab baseline (-${lm.sohSlope.fleetBaselinePctPerYr}%/yr).`
+    });
+  }
+
+  const slopeNote = lm.sohSlope.lossPctPerYr !== null
+    ? ` Est. fade: -${lm.sohSlope.lossPctPerYr}%/yr vs -${lm.sohSlope.fleetBaselinePctPerYr}%/yr Geotab baseline.`
+    : '';
+
   const hasAlert = flags.some(f => f.severity === 'ALERT');
   const hasCaution = flags.some(f => f.severity === 'CAUTION');
 
@@ -116,7 +180,7 @@ export function runIntegrityAudit(d) {
     return {
       status: 'ALERT',
       badge: 'TAMPER ALERT',
-      summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | '),
+      summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | ') + slopeNote,
       flags
     };
   }
@@ -124,14 +188,14 @@ export function runIntegrityAudit(d) {
     return {
       status: 'CAUTION',
       badge: 'AUDIT NOTE',
-      summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | '),
+      summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | ') + slopeNote,
       flags
     };
   }
   return {
     status: 'CLEAN',
     badge: 'INTEGRITY PASS',
-    summary: 'No BMS-reset divergence, load-collapse anomaly, or VIN/pack-frame mismatch detected.',
+    summary: `No BMS-reset divergence, load-collapse anomaly, or VIN/pack-frame mismatch detected.${slopeNote}`,
     flags: []
   };
 }

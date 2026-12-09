@@ -5,7 +5,11 @@ import {
   initCopilotEngine,
   askLeafMind,
   getSuggestedPrompts,
-  isCopilotVectorReady
+  isCopilotVectorReady,
+  analyzeLiveState,
+  recordCompletedTrip,
+  getLeafMindInspectorStats,
+  searchKnowledgeVault
 } from '../ai/copilot-engine.js';
 
 import {
@@ -1841,6 +1845,13 @@ function handleTripCompleted(entry) {
   if (!entry) return;
   haptic('success');
   logNote(`Trip learned: ${entry.miles.toFixed(1)} mi · ${entry.eff.toFixed(2)} mi/kWh (${entry.regenPct}% regen) → ${entry.destName}.`);
+  recordCompletedTrip({
+    miles: entry.miles,
+    kwh: entry.kwh,
+    avgSpeedMph: entry.avgMph || 38,
+    tempF: entry.tempF ?? 65,
+    regenRatio: (entry.regenPct || 0) / 100
+  }, state.vehicleVin).catch(() => {});
   renderTripIntelUI();
 }
 
@@ -2430,9 +2441,19 @@ export function renderHUD(d, isCached = false) {
   balBadgeEl.classList.remove('muted');
   document.getElementById('cBalanceNote').textContent = d.balanceText;
 
+  if (!isCached) {
+    analyzeLiveState({
+      snap: d,
+      vehicleVin: state.vehicleVin,
+      vehicleYear: state.vehicleYear,
+      vehicleStats: state.vehicleStats,
+      lastFrameLen: state.lastFrameLen
+    }, { recordToLedger: true });
+  }
   updateBuyerVerdict(d);
   renderLiveSagGraph();
   renderTripIntelUI();
+  renderTripCopilotChips();
 
   state.latestCells = d.cells;
   if (state.lastScrubIdx < 0) document.getElementById('scrubInfo').textContent = `Avg ${d.vAvg} mV`;
@@ -2926,14 +2947,18 @@ Object.assign(window, {
   openCopilotModal,
   closeCopilotModal,
   sendCopilotPrompt,
+  sendTripCopilotPrompt,
   runCopilotAction,
   toggleCopilotVoiceInput,
   toggleCopilotSpeak,
+  openLeafMindInspector,
+  closeLeafMindInspector,
+  renderVaultSearchResults,
   setCockpitFace,
   toggleAutoDriveMorph
 });
 
-// --- LeafMind Local Intelligence Chat & Voice Co-Pilot ---
+// --- LeafMind Max Core (32M 512-Dim) Chat, Trip Co-Pilot & Inspector ---
 let copilotSpeakEnabled = false;
 let copilotRec = null;
 let copilotListening = false;
@@ -2953,23 +2978,45 @@ function getCopilotLiveContext() {
     system1: state.latestSnap?.system1 || state.system1?.lastOutput || null,
     smartRange: state.smartRange,
     vehicleStats: state.vehicleStats,
+    vehicleVin: state.vehicleVin,
+    lastFrameLen: state.lastFrameLen,
+    tpmsPsi: state.tpmsPsi,
     activeDtcs: state.activeDtcs,
     geoPins: state.geoPins,
     volt12V: state.volt12V,
     vehicleYear: state.vehicleYear,
+    adapterName: state.bleDevice?.name || '',
     isCharging: Boolean(state.latestSnap && state.latestSnap.pwr && state.latestSnap.pwr.isCharging)
   };
+}
+
+export function renderTripCopilotChips() {
+  const chipsEl = document.getElementById('tripCpChips');
+  const pillEl = document.getElementById('tripCpEnginePill');
+  if (pillEl) {
+    pillEl.textContent = isCopilotVectorReady() ? '32M 512d · <3ms' : 'Max Core · Ready';
+  }
+  if (!chipsEl) return;
+  const ctx = getCopilotLiveContext();
+  const tripPrompts = [];
+  if (ctx.geoPins && ctx.geoPins.length > 0) tripPrompts.push(`Can I make it to ${ctx.geoPins[0].name}?`);
+  tripPrompts.push('Compare 45 vs 55 vs 65 mph on a 35 mi trip');
+  tripPrompts.push('How do I get max winter range?');
+  tripPrompts.push('Common pack degradation easy fixes');
+  chipsEl.innerHTML = tripPrompts.slice(0, 3).map(p =>
+    `<button class="cp-chip" onclick="sendTripCopilotPrompt('${escHtml(p).replace(/'/g, '&#39;')}')">${escHtml(p)}</button>`
+  ).join('');
 }
 
 function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? 'blink-8M v11.0.7' : 'Local KB v11.0.7';
+    const modeTag = isCopilotVectorReady() ? '32M 512-dim v11.0.8' : 'Max Core KB v11.0.8';
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · 312-Card LeafMind Core (Offline Ready)`;
+      strip.textContent = `${modeTag} · 312-Card LeafMind Vault (Offline Ready)`;
     }
   }
   const chipsEl = document.getElementById('cpQuickChips');
@@ -2979,6 +3026,132 @@ function updateCopilotChrome() {
       `<button class="cp-chip" onclick="sendCopilotPrompt('${escHtml(p).replace(/'/g, '&#39;')}')">${escHtml(p)}</button>`
     ).join('');
   }
+  renderTripCopilotChips();
+}
+
+function renderLeafMindBotInnerHtml(ans) {
+  const evHtml = ans.evidence && ans.evidence.length
+    ? `<div class="cp-ev-row">${ans.evidence.map(e => `<span class="cp-ev-pill">${escHtml(e)}</span>`).join('')}</div>`
+    : '';
+  const speedHtml = Array.isArray(ans.speedTable) && ans.speedTable.length === 3
+    ? `<div class="cp-speed-grid">${ans.speedTable.map(r => {
+        const cls = !r.reachable ? 'short' : (r.arrivalSocPct < 15 ? 'tight' : '');
+        return `<div class="cp-speed-cell ${cls}"><div class="sp-mph">${r.speedMph} MPH</div><div class="sp-soc">${r.arrivalSocPct}% SOC</div><div class="sp-wh">${r.whPerMi} Wh/mi</div></div>`;
+      }).join('')}</div>`
+    : '';
+  const bulHtml = ans.bullets && ans.bullets.length
+    ? `<ul class="cp-bullets">${ans.bullets.map(b => `<li>${escHtml(b)}</li>`).join('')}</ul>`
+    : '';
+  const actHtml = ans.actions && ans.actions.length
+    ? `<div class="cp-act-row">${ans.actions.map(a => `<button class="cp-act-btn" onclick="runCopilotAction('${escHtml(a.cmd)}')">${escHtml(a.label)}</button>`).join('')}</div>`
+    : '';
+  const citeHtml = ans.citations && ans.citations.length
+    ? `<div class="cp-cite-row">${ans.citations.slice(0, 4).map(c =>
+        `<button class="cp-cite-pill" onclick="openLeafMindInspector('${escHtml(c.docRef).replace(/'/g, '&#39;')}')" title="${escHtml(c.org + ': ' + c.title)}">${escHtml(c.docRef)}</button>`
+      ).join('')}</div>`
+    : '';
+
+  const pm = ans.proof?.physicsMath;
+  const pmLine = pm
+    ? `<div style="margin-top:4px;color:var(--cyan);">Physics/MLP: base ${pm.baseWhPerMi} Wh/mi → pred ${pm.predWhPerMi} Wh/mi (res ${(pm.residual * 100).toFixed(1)}%)</div>`
+    : '';
+  const hypLine = ans.proof?.hypotheses?.length
+    ? ans.proof.hypotheses.map(h => `<div style="margin-top:3px;"><b>[${escHtml(h.severity)} ${h.confidencePct}%]</b> ${escHtml(h.title)}: ${escHtml(h.gist)}</div>`).join('')
+    : '';
+  const cardsLine = ans.sources && ans.sources.length
+    ? ans.sources.map(s => `<div style="margin-top:4px;"><b>${escHtml(s.title)}</b> <span style="opacity:0.7;">(score ${s.score ?? '--'})</span>: ${escHtml(s.gist)}</div>`).join('')
+    : '';
+  const proofCount = (ans.sources?.length || 0) + (ans.proof?.hypotheses?.length || 0);
+  const srcHtml = proofCount > 0 || pmLine
+    ? `<details class="cp-proof"><summary>Proof &amp; Sources (${ans.sources?.length || 0} cards · ${ans.latencyMs} ms)</summary>${pmLine}${hypLine}${cardsLine}</details>`
+    : '';
+
+  return `<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${evHtml}${actHtml}${citeHtml}${srcHtml}`;
+}
+
+export async function sendTripCopilotPrompt(presetText = null) {
+  const inp = document.getElementById('tripCpInput');
+  const q = (presetText !== null ? String(presetText) : (inp ? inp.value : '')).trim();
+  if (!q) return;
+  if (inp && presetText === null) inp.value = '';
+  haptic('light');
+
+  if (!isCopilotVectorReady()) {
+    await initCopilotEngine('./ai/models');
+    updateCopilotChrome();
+  }
+  const ans = askLeafMind(q, getCopilotLiveContext());
+  const outEl = document.getElementById('tripCpOut');
+  if (outEl) {
+    outEl.innerHTML = `<div class="cp-msg bot">${renderLeafMindBotInnerHtml(ans)}</div>`;
+  }
+}
+
+export async function openLeafMindInspector(initialQuery = '') {
+  haptic('select');
+  if (!isCopilotVectorReady()) {
+    await initCopilotEngine('./ai/models');
+    updateCopilotChrome();
+  }
+  const stats = getLeafMindInspectorStats(state.vehicleVin, state.latestSnap);
+  const encEl = document.getElementById('lmInspEncoder');
+  if (encEl) {
+    encEl.textContent = stats.engine.vectorReady
+      ? `32M ${stats.engine.dim}d int8 (${stats.engine.shardCount} shards)`
+      : 'BM25 + Triggers (Low-Mem)';
+  }
+  const mlpEl = document.getElementById('lmInspMlp');
+  if (mlpEl) {
+    const maeTxt = stats.mlpStats.rollingMaePct !== null ? `${stats.mlpStats.rollingMaePct}% err` : '±35% clamp';
+    mlpEl.textContent = `${stats.mlpStats.tripsTrained || 0} trips · ${maeTxt}`;
+  }
+  const slopeEl = document.getElementById('lmInspSlope');
+  if (slopeEl) {
+    slopeEl.textContent = stats.sohSlope.lossPctPerYr !== null
+      ? `-${stats.sohSlope.lossPctPerYr}%/yr (vs -${stats.sohSlope.fleetBaselinePctPerYr}% Geotab)`
+      : `Awaiting history (base -${stats.sohSlope.fleetBaselinePctPerYr}%/yr)`;
+  }
+  const cellsEl = document.getElementById('lmInspCells');
+  if (cellsEl) {
+    if (stats.persistentWeakCells.length > 0) {
+      const p0 = stats.persistentWeakCells[0];
+      cellsEl.textContent = `Cell #${p0.cell} (${p0.sessionsFlagged}x >2.8σ)`;
+    } else if (stats.currentOutliers.length > 0) {
+      cellsEl.textContent = `Cell #${stats.currentOutliers[0].cell} (${stats.currentOutliers[0].zScore}σ)`;
+    } else {
+      cellsEl.textContent = '0 recurring >2.8σ outliers';
+    }
+  }
+
+  const searchInp = document.getElementById('lmVaultSearchInput');
+  const q = String(initialQuery || '');
+  if (searchInp) searchInp.value = q;
+  renderVaultSearchResults(q);
+  openOverlayModal('leafMindInspectorModal');
+}
+
+export function closeLeafMindInspector(e) {
+  closeOverlayModal('leafMindInspectorModal', e);
+}
+
+export function renderVaultSearchResults(rawQuery = '') {
+  const listEl = document.getElementById('lmVaultResults');
+  if (!listEl) return;
+  const results = searchKnowledgeVault(rawQuery, 10);
+  if (!results.length) {
+    listEl.innerHTML = `<div class="safe-note">No matching Knowledge Vault cards found.</div>`;
+    return;
+  }
+  listEl.innerHTML = results.map(({ card }) => {
+    const factsHtml = (card.facts || []).slice(0, 3).map(f => `<li>${escHtml(f)}</li>`).join('');
+    const srcsHtml = (card.sourceIds || []).map(s => `<span class="cp-ev-pill">${escHtml(s)}</span>`).join('');
+    return `<div class="lm-vault-item">
+      <div class="lm-vault-hdr"><span class="lm-vault-title">${escHtml(card.title)}</span><span class="lm-vault-cat">${escHtml(card.category)}</span></div>
+      <div class="lm-vault-gist">${escHtml(card.gist)}</div>
+      <ul class="lm-vault-facts">${factsHtml}</ul>
+      <div class="cp-ev-row">${srcsHtml}</div>
+    </div>`;
+  }).join('');
 }
 
 export function openCopilotModal() {
@@ -2988,7 +3161,7 @@ export function openCopilotModal() {
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Local Co-Pilot Ready</div><div>Ask by text or voice — I correlate your live 96 cells, range, Geo-Pins, 6-ECU DTCs, recalls, and 312-card Leaf Knowledge Vault on-device.</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core Ready</div><div>Zero-fluff 32M neuro-symbolic engine — correlates live 96 cells, 45/55/65 mph range physics, 6-ECU DTCs, recalls, and 312 verified primary-source cards offline.</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -3115,21 +3288,9 @@ export async function sendCopilotPrompt(presetText = null) {
 
   const ans = askLeafMind(q, getCopilotLiveContext());
   if (thread) {
-    const evHtml = ans.evidence.length
-      ? `<div class="cp-ev-row">${ans.evidence.map(e => `<span class="cp-ev-pill">${escHtml(e)}</span>`).join('')}</div>`
-      : '';
-    const bulHtml = ans.bullets.length
-      ? `<ul class="cp-bullets">${ans.bullets.map(b => `<li>${escHtml(b)}</li>`).join('')}</ul>`
-      : '';
-    const actHtml = ans.actions.length
-      ? `<div class="cp-act-row">${ans.actions.map(a => `<button class="cp-act-btn" onclick="runCopilotAction('${escHtml(a.cmd)}')">${escHtml(a.label)}</button>`).join('')}</div>`
-      : '';
-    const srcHtml = ans.sources.length
-      ? `<details class="cp-proof"><summary>Proof &amp; Sources (${ans.sources.length} cards · ${ans.latencyMs} ms)</summary>${ans.sources.map(s => `<div style="margin-top:4px;"><b>${escHtml(s.title)}</b>: ${escHtml(s.gist)}</div>`).join('')}</details>`
-      : '';
     const bDiv = document.createElement('div');
     bDiv.className = 'cp-msg bot';
-    bDiv.innerHTML = `<div class="cp-headline">${escHtml(ans.headline)}</div>${bulHtml}${evHtml}${actHtml}${srcHtml}`;
+    bDiv.innerHTML = renderLeafMindBotInnerHtml(ans);
     thread.appendChild(bDiv);
     thread.scrollTop = thread.scrollHeight;
   }
@@ -3153,6 +3314,7 @@ export async function sendCopilotPrompt(presetText = null) {
 // --- Android Back / Popstate Stack Handling ---
 window.addEventListener('popstate', () => {
   const modalClosers = {
+    leafMindInspectorModal: closeLeafMindInspector,
     copilotModal: closeCopilotModal,
     pinModal: closePinModal,
     widgetModal: closeWidgetModal,
@@ -3160,7 +3322,7 @@ window.addEventListener('popstate', () => {
     learnModal: closeLearn,
     controlsModal: closeControlsModal
   };
-  for (const id of ['copilotModal', ...MODAL_IDS]) {
+  for (const id of ['leafMindInspectorModal', 'copilotModal', ...MODAL_IDS]) {
     const el = document.getElementById(id);
     if (el && (el.classList.contains('open') || el.style.display === 'flex')) {
       modalClosers[id]?.(true);
@@ -3180,6 +3342,7 @@ window.addEventListener('load', () => {
   bindSheetDrag('widgetModal', closeWidgetModal);
   bindSheetDrag('pinModal', closePinModal);
   bindSheetDrag('copilotModal', closeCopilotModal);
+  bindSheetDrag('leafMindInspectorModal', closeLeafMindInspector);
 
   syncControls();
   const savedFace = storageGet('lp_cockpit_face');
@@ -3200,6 +3363,7 @@ window.addEventListener('load', () => {
     renderLiveSagGraph();
   }
   renderTripIntelUI();
+  renderTripCopilotChips();
   if (state.bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 220);
 });
 

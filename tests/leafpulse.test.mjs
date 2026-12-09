@@ -296,6 +296,16 @@ const cleanSnap = { ...s3, soh: 82, hx: 79, frameLen: 41, ah: 54.1 };
 const auditClean = runIntegrityAudit(cleanSnap);
 assert.equal(auditClean.status, 'CLEAN');
 
+// VIN-matched NHTSA recall 25V-655 (2021-22 ZE1) surfaced by LeafMind Max Core in Buyer's Report
+state.vehicleYear = 2021;
+state.vehicleVin = '1N4AZ1CP0MC300001';
+state.lastFrameLen = 53;
+const recallAudit = runIntegrityAudit({ ...s3, soh: 91, hx: 89, frameLen: 53, ah: 105 });
+assert.ok(recallAudit.flags.some(f => f.code === 'NHTSA_RECALL_25V655'), 'Expected NHTSA_RECALL_25V655 flag on 2021 ZE1');
+state.vehicleYear = 2015;
+state.vehicleVin = '1N4AZ0CP5FC300001';
+state.lastFrameLen = 41;
+
 // PDF v8.1 includes Audit section, explicit km/mi unit, and clears footer at y = 50
 const pdfRows = buildBuyerPdfRows(cleanSnap);
 assert.equal(pdfRows[7][1], '60,000 km');

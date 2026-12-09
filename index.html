@@ -221,6 +221,22 @@
       </div>
     </div>
 
+    <div class="card trip-cp-card" id="tripCopilotCard">
+      <div class="card-hdr">
+        <div class="acc-left">
+          <div class="card-title">LeafMind Trip Co-Pilot</div>
+          <button class="learn-btn" onclick="openLeafMindInspector()" title="Open LeafMind 32M Max Core Inspector &amp; Knowledge Vault">?</button>
+        </div>
+        <span class="trip-conf-pill" id="tripCpEnginePill">32M 512d · &lt;3ms</span>
+      </div>
+      <div class="cp-chips" id="tripCpChips" style="margin-bottom:8px;"></div>
+      <div class="cp-input-row">
+        <input id="tripCpInput" class="console-input cp-input" type="text" placeholder="Ask trip speed (45/55/65 mph), cold range, hills, or SOH..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendTripCopilotPrompt();}">
+        <button class="pill-btn primary cp-send-btn" onclick="sendTripCopilotPrompt()">Ask</button>
+      </div>
+      <div id="tripCpOut" class="trip-cp-out"></div>
+    </div>
+
     <div class="card">
       <div class="card-hdr">
         <div class="acc-left">
@@ -786,9 +802,10 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Co-Pilot</div>
-          <div class="cp-ctx-strip" id="cpContextStrip">Offline · 312-Card blink-8M Core</div>
+          <div class="cp-ctx-strip" id="cpContextStrip">32M 512-dim · 312-Card LeafMind Max Core</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
+          <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Vault">?</button>
           <button class="cp-icon-btn" id="cpSpeakBtn" onclick="toggleCopilotSpeak()" title="Toggle voice read-aloud">🔇</button>
           <button class="cp-icon-btn" onclick="closeCopilotModal()" title="Close">✕</button>
         </div>
@@ -802,6 +819,32 @@
         <input id="cpInput" class="console-input cp-input" type="text" placeholder="Ask your Leaf anything (range, cells, DTCs, tamper)..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendCopilotPrompt();}">
         <button class="pill-btn primary cp-send-btn" onclick="sendCopilotPrompt()">Ask</button>
       </div>
+    </div>
+  </div>
+
+  <!-- LeafMind Max Core Inspector & Offline 312-Card Knowledge Vault Modal -->
+  <div class="modal-backdrop" id="leafMindInspectorModal" onclick="closeLeafMindInspector(event)">
+    <div class="modal-sheet cp-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+      <div class="cp-hdr">
+        <div>
+          <div class="modal-title" style="margin-bottom:2px;">LeafMind Max Core Inspector</div>
+          <div class="cp-ctx-strip" id="lmInspSub">potion-retrieval-32M · 512-dim int8 · Zero-Cloud</div>
+        </div>
+        <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close">✕</button>
+      </div>
+
+      <div class="svc-grid" id="lmInspGrid">
+        <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">32M 512-dim int8</div></div>
+        <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
+        <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
+        <div class="svc-chip"><div class="k">96-Cell Drift (&gt;2.8σ)</div><div class="v" id="lmInspCells">0 recurring outliers</div></div>
+      </div>
+
+      <div class="cp-input-row">
+        <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 312 distilled cards (e.g. P0AA6, 25V-655, NTB18-039, PTC)..." oninput="renderVaultSearchResults(this.value)">
+      </div>
+      <div id="lmVaultResults" class="lm-vault-list"></div>
     </div>
   </div>
 

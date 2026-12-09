@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v117';
+const CACHE = 'leafpulse-v118';
 
 const PRECACHE_URLS = [
   './',
@@ -19,6 +19,12 @@ const PRECACHE_URLS = [
   './js/motion-engine.js',
   './js/stage-fx.js',
   './js/num-roller.js',
+  './ai/embedder.js',
+  './ai/intent-router.js',
+  './ai/retriever.js',
+  './ai/cell-anomaly-net.js',
+  './ai/diagnostic-graph.js',
+  './ai/synthesizer.js',
   './ai/grade-fusion.js',
   './ai/temporal-encoder.js',
   './ai/cfc-liquid.js',
@@ -35,8 +41,14 @@ const PRECACHE_URLS = [
   './ai/brain.js',
   './ai/copilot-engine.js',
   './ai/models-registry.js',
-  './ai/models/manifest.json'
+  './ai/models/manifest.json',
+  './ai/models/kb-bundle.json',
+  './ai/models/kb-vectors.int8.bin',
+  './ai/models/intent-prototypes.int8.bin'
 ];
+
+// Heavy immutable 32M neural shards & WordPiece vocab: cache-first lazy caching on first fetch
+const LAZY_IMMUTABLE_MODEL_RE = /\/ai\/models\/(vocab\.json|emb_scales\.f32\.bin|emb_0[0-3]\.int8\.bin)$/;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -58,17 +70,35 @@ self.addEventListener('fetch', (e) => {
   const reqUrl = new URL(e.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
-  const isAppShell = reqUrl.pathname.endsWith('/')
-    || /\.(html|js|css|mjs)$/i.test(reqUrl.pathname)
+  // Cache-first lazy strategy for sharded 32M embeddings & vocab
+  if (LAZY_IMMUTABLE_MODEL_RE.test(reqUrl.pathname)) {
+    e.respondWith(
+      caches.match(e.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(e.request).then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  const isAppShell = e.request.mode === 'navigate'
+    || reqUrl.pathname.endsWith('.html')
+    || reqUrl.pathname.endsWith('.js')
+    || reqUrl.pathname.endsWith('.css')
     || reqUrl.pathname.endsWith('manifest.json');
 
   if (isAppShell) {
-    // Network-first for HTML/JS/CSS/manifest so code updates take effect immediately, with offline cache fallback
     e.respondWith(
       fetch(e.request).then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
         }
         return res;
       }).catch(() => caches.match(e.request))
@@ -76,14 +106,16 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Cache-first for heavy immutable artifacts (.bin, .png, .webp, vocab.json, kb-bundle.json)
   e.respondWith(
-    caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res && res.status === 200) {
-        const clone = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
-      }
-      return res;
-    }))
+    caches.match(e.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(e.request).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        }
+        return res;
+      });
+    })
   );
 });
