@@ -216,4 +216,30 @@ console.log('=== LeafMind Phase 5 (v11.0-p5) Motion Engine, Faces & Stage FX ===
   console.log('8. 4 Watch Faces, 12 VT Anchors, Auto-Drive Morph & Stage FX verified.');
 }
 
-console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 TESTS PASSED!');
+// === Section 9: LeafMind Chat & Voice Co-Pilot Live Correlation Gate ===
+console.log('=== LeafMind Co-Pilot Chat/Voice Live Correlation Gate ===');
+{
+  const fs = await import('node:fs');
+  const { hydrateCopilotForTest, askLeafMind, getSuggestedPrompts } = await import(path.join(root, 'ai/copilot-engine.js'));
+  const bundle = JSON.parse(fs.readFileSync(path.join(root, 'ai/models/kb-bundle.json'), 'utf8'));
+  hydrateCopilotForTest({ bundle });
+
+  const tamperAns = askLeafMind('Audit this car for BMS tamper', {
+    snap: { soc: 80, soh: 94, hx: 55, spread: 92, weakIdx: 14, vMin: 3680, vAvg: 3750 },
+    vehicleStats: { peakSpread: 92, peakSpreadAmps: 35, peakWeakIdx: 14 },
+    volt12V: 12.6,
+    vehicleYear: 2020
+  });
+  assert.ok(tamperAns.headline.includes('BMS Reset Suspected'), `Expected BMS tamper warning, got: ${tamperAns.headline}`);
+  assert.ok(tamperAns.actions.some(a => a.cmd === 'act:pdf'), 'Expected 1-tap Buyer PDF action');
+
+  const prompts = getSuggestedPrompts({
+    snap: { spread: 60, weakIdx: 12 },
+    activeDtcs: [{ code: 'U1000' }],
+    geoPins: [{ id: 'work', name: 'Work' }]
+  });
+  assert.ok(prompts.some(p => p.includes('U1000')) && prompts.some(p => p.includes('Work')));
+  console.log(`9. LeafMind Co-Pilot live correlation & actionable intents verified (${tamperAns.latencyMs} ms).`);
+}
+
+console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 + CO-PILOT TESTS PASSED!');

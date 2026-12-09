@@ -1,5 +1,12 @@
-// LeafPulse v10.0 — Native Apple/OnePlus Tactile Cockpit HUD, Multi-Transport Hub,
-// Adaptive Trip & Geo-Pin Range AI, Interactive Scrubbers & Spring Navigation
+// LeafPulse v11.0 — Native Apple/OnePlus Tactile Cockpit HUD, Multi-Transport Hub,
+// Adaptive Trip & Geo-Pin Range AI, Interactive Scrubbers & LeafMind Chat/Voice Co-Pilot
+
+import {
+  initCopilotEngine,
+  askLeafMind,
+  getSuggestedPrompts,
+  isCopilotVectorReady
+} from '../ai/copilot-engine.js';
 
 import {
   LBC_RESP_ID,
@@ -2809,19 +2816,190 @@ Object.assign(window, {
   sendManualCanCmd,
   copyRawCanLog,
   clearRawCanLog,
-  installPwaApp
+  installPwaApp,
+  openCopilotModal,
+  closeCopilotModal,
+  sendCopilotPrompt,
+  runCopilotAction,
+  toggleCopilotVoiceInput,
+  toggleCopilotSpeak
 });
+
+// --- LeafMind Local Intelligence Chat & Voice Co-Pilot ---
+let copilotSpeakEnabled = false;
+let copilotRec = null;
+let copilotListening = false;
+
+function getCopilotLiveContext() {
+  return {
+    snap: state.latestSnap,
+    smartRange: state.smartRange,
+    vehicleStats: state.vehicleStats,
+    activeDtcs: state.activeDtcs,
+    geoPins: state.geoPins,
+    volt12V: state.volt12V,
+    vehicleYear: state.vehicleYear,
+    isCharging: Boolean(state.latestSnap && state.latestSnap.pwr && state.latestSnap.pwr.isCharging)
+  };
+}
+
+function updateCopilotChrome() {
+  const ctx = getCopilotLiveContext();
+  const strip = document.getElementById('cpContextStrip');
+  if (strip) {
+    const modeTag = isCopilotVectorReady() ? 'blink-8M Local' : 'Local KB';
+    if (ctx.snap) {
+      strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
+    } else {
+      strip.textContent = `${modeTag} · 312-Card LeafMind Core (Offline Ready)`;
+    }
+  }
+  const chipsEl = document.getElementById('cpQuickChips');
+  if (chipsEl) {
+    const prompts = getSuggestedPrompts(ctx);
+    chipsEl.innerHTML = prompts.map(p =>
+      `<button class="cp-chip" onclick="sendCopilotPrompt('${escHtml(p).replace(/'/g, '&#39;')}')">${escHtml(p)}</button>`
+    ).join('');
+  }
+}
+
+export function openCopilotModal() {
+  haptic('select');
+  initCopilotEngine('./ai/models').then(() => updateCopilotChrome());
+  updateCopilotChrome();
+  const thread = document.getElementById('cpThread');
+  if (thread && !thread.children.length) {
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Local Co-Pilot Ready</div><div>Ask by text or voice — I correlate your live 96 cells, range, Geo-Pins, 6-ECU DTCs, recalls, and 312-card Leaf Knowledge Vault on-device.</div></div>`;
+  }
+  openOverlayModal('copilotModal');
+}
+
+export function closeCopilotModal(e) {
+  if (copilotRec && copilotListening) {
+    try { copilotRec.stop(); } catch (err) {}
+  }
+  closeOverlayModal('copilotModal', e);
+}
+
+export function toggleCopilotSpeak() {
+  copilotSpeakEnabled = !copilotSpeakEnabled;
+  haptic('tick');
+  const btn = document.getElementById('cpSpeakBtn');
+  if (btn) {
+    btn.textContent = copilotSpeakEnabled ? '🔊' : '🔇';
+    btn.classList.toggle('on', copilotSpeakEnabled);
+  }
+  if (!copilotSpeakEnabled && typeof speechSynthesis !== 'undefined') {
+    try { speechSynthesis.cancel(); } catch (e) {}
+  }
+}
+
+export function toggleCopilotVoiceInput() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = document.getElementById('cpMicBtn');
+  if (!SR) {
+    haptic('warn');
+    logNote('Voice recognition is unavailable on this WebView — type your question below.');
+    return;
+  }
+  if (copilotListening && copilotRec) {
+    try { copilotRec.stop(); } catch (e) {}
+    return;
+  }
+  haptic('select');
+  copilotRec = new SR();
+  copilotRec.lang = 'en-US';
+  copilotRec.interimResults = false;
+  copilotRec.maxAlternatives = 1;
+  copilotRec.onstart = () => {
+    copilotListening = true;
+    if (micBtn) micBtn.classList.add('listening');
+  };
+  copilotRec.onresult = (ev) => {
+    const transcript = ev.results?.[0]?.[0]?.transcript || '';
+    if (transcript) {
+      const inp = document.getElementById('cpInput');
+      if (inp) inp.value = transcript;
+      sendCopilotPrompt(transcript);
+    }
+  };
+  copilotRec.onerror = () => { haptic('warn'); };
+  copilotRec.onend = () => {
+    copilotListening = false;
+    if (micBtn) micBtn.classList.remove('listening');
+  };
+  try { copilotRec.start(); } catch (e) { haptic('warn'); }
+}
+
+export function runCopilotAction(cmd) {
+  haptic('select');
+  closeCopilotModal();
+  if (cmd === 'tab:trip') switchTab('trip');
+  else if (cmd === 'tab:power') switchTab('power');
+  else if (cmd === 'tab:cells') switchTab('cells');
+  else if (cmd === 'tab:tools') switchTab('tools');
+  else if (cmd === 'act:smart_eff') activateSmartEffMode();
+  else if (cmd === 'act:pdf') downloadBuyerPdf();
+  else if (cmd === 'act:scan_dtcs') { switchTab('tools'); scanDtcs(); }
+}
+
+export function sendCopilotPrompt(presetText = null) {
+  const inp = document.getElementById('cpInput');
+  const q = (presetText !== null ? String(presetText) : (inp ? inp.value : '')).trim();
+  if (!q) return;
+  if (inp && presetText === null) inp.value = '';
+  haptic('light');
+
+  const thread = document.getElementById('cpThread');
+  if (thread) {
+    const uDiv = document.createElement('div');
+    uDiv.className = 'cp-msg user';
+    uDiv.textContent = q;
+    thread.appendChild(uDiv);
+  }
+
+  const ans = askLeafMind(q, getCopilotLiveContext());
+  if (thread) {
+    const evHtml = ans.evidence.length
+      ? `<div class="cp-ev-row">${ans.evidence.map(e => `<span class="cp-ev-pill">${escHtml(e)}</span>`).join('')}</div>`
+      : '';
+    const bulHtml = ans.bullets.length
+      ? `<ul class="cp-bullets">${ans.bullets.map(b => `<li>${escHtml(b)}</li>`).join('')}</ul>`
+      : '';
+    const actHtml = ans.actions.length
+      ? `<div class="cp-act-row">${ans.actions.map(a => `<button class="cp-act-btn" onclick="runCopilotAction('${escHtml(a.cmd)}')">${escHtml(a.label)}</button>`).join('')}</div>`
+      : '';
+    const srcHtml = ans.sources.length
+      ? `<details class="cp-proof"><summary>Proof &amp; Sources (${ans.sources.length} cards · ${ans.latencyMs} ms)</summary>${ans.sources.map(s => `<div style="margin-top:4px;"><b>${escHtml(s.title)}</b>: ${escHtml(s.gist)}</div>`).join('')}</details>`
+      : '';
+    const bDiv = document.createElement('div');
+    bDiv.className = 'cp-msg bot';
+    bDiv.innerHTML = `<div class="cp-headline">${escHtml(ans.headline)}</div>${bulHtml}${evHtml}${actHtml}${srcHtml}`;
+    thread.appendChild(bDiv);
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  if (copilotSpeakEnabled && typeof speechSynthesis !== 'undefined') {
+    try {
+      speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(`${ans.headline} ${ans.bullets[0] || ''}`);
+      utter.rate = 1.05;
+      speechSynthesis.speak(utter);
+    } catch (e) {}
+  }
+}
 
 // --- Android Back / Popstate Stack Handling ---
 window.addEventListener('popstate', () => {
   const modalClosers = {
+    copilotModal: closeCopilotModal,
     pinModal: closePinModal,
     widgetModal: closeWidgetModal,
     autoConnectModal: closeAutoConnectModal,
     learnModal: closeLearn,
     controlsModal: closeControlsModal
   };
-  for (const id of MODAL_IDS) {
+  for (const id of ['copilotModal', ...MODAL_IDS]) {
     const el = document.getElementById(id);
     if (el && (el.classList.contains('open') || el.style.display === 'flex')) {
       modalClosers[id]?.(true);
@@ -2840,6 +3018,7 @@ window.addEventListener('load', () => {
   bindSheetDrag('autoConnectModal', closeAutoConnectModal);
   bindSheetDrag('widgetModal', closeWidgetModal);
   bindSheetDrag('pinModal', closePinModal);
+  bindSheetDrag('copilotModal', closeCopilotModal);
 
   syncControls();
   renderAdapterInfo();

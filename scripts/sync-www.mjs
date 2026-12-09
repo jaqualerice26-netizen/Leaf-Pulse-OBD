@@ -9,7 +9,7 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const filesToCopy = [
   'index.html',
-  'styles.css',
+  'styles.css', 'styles-motion.css',
   'sw.js',
   'manifest.json',
   'icon-192.png',
