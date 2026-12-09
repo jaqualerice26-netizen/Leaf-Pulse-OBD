@@ -28,6 +28,7 @@
       <button class="icon-btn" onclick="openControlsModal()" title="Controls &amp; Efficiency">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#04060a"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2" fill="#04060a"/></svg>
       </button>
+      <button class="pill-btn success" id="installPwaBtn" onclick="installPwaApp()" style="display:none;">Install</button>
       <button class="pill-btn primary" id="connectBtn" onclick="handleConnectBtn()">Connect</button>
       <button class="pill-btn" id="resetBtn" onclick="resetLink()" style="display:none;">Reset</button>
     </div>
@@ -397,11 +398,12 @@
         <div class="acc-right"><span class="card-sub" id="abrpHdrStatus">Off</span><span class="acc-chev">▾</span></div>
       </div>
       <div class="acc-body">
+        <input id="abrpApiKeyInput" class="console-input" style="width:100%;margin-bottom:7px;" type="password" placeholder="Iternio App API Key (free via contact@iternio.com)..." autocomplete="off" spellcheck="false">
         <div class="console-input-row" style="margin-bottom:8px;">
-          <input id="abrpTokenInput" class="console-input" type="password" placeholder="Paste ABRP Generic User Token..." autocomplete="off" spellcheck="false">
+          <input id="abrpTokenInput" class="console-input" type="password" placeholder="ABRP Generic User Token..." autocomplete="off" spellcheck="false">
           <button class="pill-btn primary" id="abrpToggleBtn" onclick="toggleAbrpBridge()">Enable</button>
         </div>
-        <div class="safe-note" id="abrpMetaTxt">Streams live SOC, SOH, power, speed, temps, odometer &amp; GPS to A Better Route Planner every 6 s with automatic dead-zone backoff.</div>
+        <div class="safe-note" id="abrpMetaTxt">Requires both your free Iternio App API Key &amp; ABRP Generic User Token. Sends CORS-safe URL-encoded telemetry every 6 s (native CapacitorHttp on Android/iOS).</div>
       </div>
     </div>
 
@@ -423,7 +425,7 @@
           <button class="pill-btn primary" onclick="readServiceBackupSnapshot()">Read Firmware &amp; TPMS IDs</button>
           <button class="pill-btn" onclick="exportServiceBackupJson()">Export JSON Backup</button>
         </div>
-        <div class="safe-note" id="svcBackupNote">Read-first safety pattern: backs up VIN-stamped ECU firmware &amp; BCM TPMS sensor IDs locally + JSON before any service write.</div>
+        <div class="safe-note" id="svcBackupNote">Read-first safety pattern: backs up VIN-stamped ECU firmware &amp; strict BCM 22C001 raw frames before any future write routine.</div>
       </div>
     </div>
 
@@ -523,7 +525,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v8.0 · Project Cockpit</div>
+  <div class="ble-note" id="bleLog">LeafPulse v8.1 · Project Cockpit</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">

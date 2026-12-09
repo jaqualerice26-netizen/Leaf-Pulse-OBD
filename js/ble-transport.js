@@ -324,6 +324,7 @@ export function classifyAdapterSilicon(atiResp = '', stiResp = '', devName = '')
       chip: 'STN',
       label,
       isFastStn: true,
+      downgraded: false,
       fcStMin: '08',
       cmdDelayMs: 10,
       pollTargetMs: 160,
@@ -337,6 +338,7 @@ export function classifyAdapterSilicon(atiResp = '', stiResp = '', devName = '')
       chip: 'LELINK',
       label: 'LELink² (ELM327)',
       isFastStn: false,
+      downgraded: false,
       fcStMin: '20',
       cmdDelayMs: 30,
       pollTargetMs: 400,
@@ -349,12 +351,33 @@ export function classifyAdapterSilicon(atiResp = '', stiResp = '', devName = '')
     chip: 'ELM327',
     label: cleanAti ? cleanAti.slice(0, 32) : 'ELM327 / Standard',
     isFastStn: false,
+    downgraded: false,
     fcStMin: '20',
     cmdDelayMs: 30,
     pollTargetMs: 400,
     rawAti: cleanAti,
     rawSti: ''
   };
+}
+
+// Runtime safety fallback: if an STN-classified adapter drops 2 consecutive 2102 96-cell bursts,
+// step flow control back down to proven 30 00 20 spacing and log the downgrade.
+export async function downgradeStnFlowControl(reason = '2 consecutive 2102 drops') {
+  if (!state.adapterInfo.isFastStn) return false;
+  state.adapterInfo.isFastStn = false;
+  state.adapterInfo.downgraded = true;
+  state.adapterInfo.fcStMin = '20';
+  state.adapterInfo.cmdDelayMs = 30;
+  state.adapterInfo.pollTargetMs = 400;
+  state.stnCellDropStreak = 0;
+
+  pushRawCanLog('ERR', `STN fast FC auto-downgraded to AT FC SD 30 00 20 (${reason})`);
+  try {
+    if (isBleConnected()) await sendCmd('AT FC SD 30 00 20', 1200);
+  } catch (e) {}
+  uiHooks.renderAdapterInfo();
+  uiHooks.logNote('STN fast flow-control stepped down to safe 30 00 20 spacing for reliable 96-cell bursts.');
+  return true;
 }
 
 export async function restoreLbcBus() {
@@ -455,19 +478,36 @@ export async function initCan() {
     await sleep(30);
   }
 
-  // Classify adapter silicon (AT I / ST I) and apply fast flow-control spacing for STN/vLinker/OBDLink
+  // Classify adapter silicon (AT I / ST I) with clone-safe recovery if ST I stalls or errors
   let ati = '';
   let sti = '';
   try { ati = await sendCmd('AT I', 1200); } catch (e) {}
-  try { sti = await sendCmd('ST I', 1000); } catch (e) {}
+  if (ati && isBleConnected()) {
+    try {
+      sti = await sendCmd('ST I', 800);
+      if (/ERROR|STOPPED|CAN ERROR/i.test(sti)) {
+        try { await sendCmd('AT', 800); } catch (e) {}
+        await restoreLbcBus();
+        sti = '';
+      }
+    } catch (e) {
+      // Budget clone stalled on ST I — resync prompt & restore LBC headers cleanly
+      try { await sendCmd('AT', 800); } catch (err) {}
+      try { await restoreLbcBus(); } catch (err) {}
+    }
+  }
+
   const devName = (state.bleDevice && state.bleDevice.name) || '';
   state.adapterInfo = classifyAdapterSilicon(ati, sti, devName);
+  state.stnCellDropStreak = 0;
 
   if (state.adapterInfo.isFastStn) {
     try {
       await sendCmd('AT FC SD 30 00 08', 1200);
       await sleep(10);
-    } catch (e) {}
+    } catch (e) {
+      await downgradeStnFlowControl('AT FC SD 30 00 08 rejected');
+    }
   }
   uiHooks.renderAdapterInfo();
 }

@@ -62,21 +62,21 @@ export const LEARN_TOPICS = {
     title: 'ABRP Live Telemetry Bridge',
     subtitle: 'Real-time range & charger routing in A Better Route Planner',
     plain: 'ABRP uses your live battery %, health, speed, and temperature to predict arrival charge down to 1% on road trips — updating automatically if headwinds, hills, or heater use change your consumption.',
-    guide: 'In ABRP: Settings → Car → Live Data → Link Generic → Copy Token, then paste it here and enable streaming. Runs quietly in the background with automatic retry if cell signal drops.',
-    tech: 'Sends URL-encoded JSON every 6 seconds to api.iternio.com/1/tlm/send with utc, soc, soh, power, speed, lat/lon/elevation, is_charging, is_dcfc, is_parked, voltage, current, batt_temp, ext_temp, odometer (km), and exact Leaf car_model. Uses exponential backoff (6s → 120s) without blocking CAN polling.'
+    guide: 'You need two free keys: (1) your personal ABRP User Token (ABRP → Settings → Car → Live Data → Link Generic) and (2) an Iternio Telemetry API Key (free via contact@iternio.com). Paste both and tap Enable.',
+    tech: 'Sends URL-encoded api_key + token + tlm JSON (no custom Authorization header, avoiding CORS preflights in browser PWA mode; routes via native CapacitorHttp on Android/iOS) every 6 s with exponential backoff (6 s → 120 s).'
   },
   adapter: {
     title: 'OBD-II Adapter Silicon & Fast Polling',
-    subtitle: 'Why vLinker / OBDLink refresh 2–3× faster than generic dongles',
-    plain: 'LeafPulse automatically inspects your Bluetooth dongle on connect. High-speed STN/vLinker/OBDLink adapters get tuned for silky-smooth fast refresh, while LELink and generic ELM327 adapters use rock-solid safe timing so they never freeze.',
+    subtitle: 'Why vLinker / OBDLink refresh 2–3× faster — with automatic safety fallback',
+    plain: 'LeafPulse inspects your Bluetooth dongle on connect. High-speed STN/vLinker/OBDLink adapters get tuned for 2–3× faster refresh, and if your phone ever drops two 96-cell bursts in a row, LeafPulse automatically steps back down to rock-solid safe timing.',
     guide: '2018+ ZE1 owners using LELink²: never enable LELink² "Zero Power Mode" — it can lock the dongle off until plugged into an older 2011–2017 Leaf.',
-    tech: 'Queries AT I and ST I during initCan(). STN1110/2120/2255, vLinker, and OBDLink switch flow-control STmin to AT FC SD 30 00 08 (10 ms pacing); ELM327/LELink retain AT FC SD 30 00 20 + AT ST FF.'
+    tech: 'Queries AT I and clone-safe ST I during initCan(). STN1110/2120/2255, vLinker, and OBDLink use AT FC SD 30 00 08 (10 ms pacing) with automatic runtime fallback to AT FC SD 30 00 20 on 2 consecutive dropped 2102 bursts.'
   },
   service_backup: {
     title: 'Read-First Service Utilities & Backups',
-    subtitle: 'LeafSpy-grade safety before any module write',
-    plain: 'Before ever re-learning TPMS sensors or changing car settings, pros always save a backup copy of your car\'s current module IDs and firmware. That way, nothing can ever be lost.',
-    guide: 'Tap Read ECU Firmware & TPMS IDs, then tap Export JSON Backup to save a permanent file for this VIN on your phone.',
-    tech: 'Reads UDS/Nissan identification (2183 / 22F187 / 22F194) across all 6 ECUs and BCM TPMS IDs (745 → 765) strictly inside this explicit utility, persisting VIN-stamped JSON to localStorage + downloadable file. Live tire pressure polling remains strictly CAR-CAN 0x385.'
+    subtitle: 'Hardware-verified backup before any future write routine',
+    plain: 'Before ever re-learning TPMS sensors or changing car settings, pros always save a backup copy of your car\'s module IDs and firmware. LeafPulse stores raw hex alongside decoded IDs so you can verify everything on real hardware first.',
+    guide: 'Tap Read Firmware & TPMS IDs, inspect the 745/765 exchange in Raw CAN Console, and tap Export JSON Backup to archive a copy for this VIN.',
+    tech: 'Reads UDS/Nissan identification (2183 / 22F187 / 22F194) across all 6 ECUs and strict BCM UDS 22C001 (62 C0 01, never BCM 2102). Backups are flagged writeProtected until verified against live 745/765 frames. Live tire pressure polling remains strictly CAR-CAN 0x385.'
   }
 };

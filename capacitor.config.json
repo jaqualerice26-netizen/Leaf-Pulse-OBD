@@ -1,0 +1,21 @@
+{
+  "appId": "com.leafpulse.obd",
+  "appName": "LeafPulse",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Scanning for OBD-II BLE adapters...",
+        "cancel": "Cancel",
+        "availableDevices": "Available OBD-II Scanners",
+        "noDeviceFound": "No OBD-II scanner found — ensure Leaf is ON"
+      }
+    }
+  }
+}

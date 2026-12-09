@@ -1,0 +1,21 @@
+{
+  "name": "leafpulse-obd",
+  "version": "8.1.0",
+  "description": "LeafPulse OBD — Nissan Leaf EV Battery Telemetry, BMS Tamper Audit, ABRP Bridge & 6-ECU Diagnostics",
+  "private": true,
+  "scripts": {
+    "sync:www": "node scripts/sync-www.mjs",
+    "cap:sync": "npm run sync:www && npx cap sync",
+    "cap:android": "npm run sync:www && npx cap sync android",
+    "cap:ios": "npm run sync:www && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "^6.0.1",
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/ios": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

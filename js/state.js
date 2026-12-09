@@ -1,6 +1,6 @@
-// LeafPulse v8.0 — Constants, Reactive State, Session Isolation & Persistence
+// LeafPulse v8.1 — Constants, Reactive State, Session Isolation & Persistence
 
-export const APP_VERSION = 'v8.0';
+export const APP_VERSION = 'v8.1';
 export const LBC_REQ_ID = '79B';
 export const LBC_RESP_ID = '7BB';
 export const CHROME_BLE_FLAG = 'chrome://flags/#enable-web-bluetooth-new-permissions-backend';
@@ -208,6 +208,7 @@ function defaultAdapterInfo() {
     chip: 'standard',
     label: 'ELM327 / Standard',
     isFastStn: false,
+    downgraded: false,
     fcStMin: '20',
     cmdDelayMs: 30,
     pollTargetMs: 400,
@@ -272,11 +273,13 @@ export const state = {
 
   // Adapter silicon classification (STN1110/2120/vLinker/OBDLink vs LELink/ELM327)
   adapterInfo: defaultAdapterInfo(),
+  stnCellDropStreak: 0,
 
-  // ABRP live telemetry bridge state
+  // ABRP live telemetry bridge state (requires both user token and Iternio api_key)
   abrp: {
     enabled: storageGet('lp_abrp_enabled', '0') === '1',
     token: storageGet('lp_abrp_token', ''),
+    apiKey: storageGet('lp_abrp_api_key', ''),
     status: 'Idle',
     sentCount: 0,
     lastSentMs: 0,
@@ -288,6 +291,7 @@ export const state = {
   // Guarded Service Utilities (Read-First, Backup-Before-Write)
   ecuFirmware: {},
   tpmsSensorIds: null,
+  tpmsRawHex: null,
   serviceBackup: parseJsonSafe(storageGet('lp_service_backup_v80'), null),
 
   // Live 120-second driving telemetry buffer for Voltage-Sag / kW sparkline
@@ -373,8 +377,10 @@ export function resetVehicleSession() {
   state.peakAmps = 0;
   state.ecuFirmware = {};
   state.tpmsSensorIds = null;
+  state.tpmsRawHex = null;
   state.graphHistory = [];
   state.adapterInfo = defaultAdapterInfo();
+  state.stnCellDropStreak = 0;
   resetStateDebounce();
 }
 
@@ -467,13 +473,13 @@ export function recalcSnapEfficiency(d) {
   d.fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
 }
 
-// --- Offline Last-Session Cache (v8.0 with v71/v70/v69/v68 fallback) ---
+// --- Offline Last-Session Cache (v8.1 with v80/v71/v70/v69/v68 fallback) ---
 export function persistLastSession(snap, force = false) {
   const now = Date.now();
   if (!force && now - state.lastPersistMs < 5000) return;
   state.lastPersistMs = now;
   try {
-    storageSet('lp_last_snap_v80', JSON.stringify({
+    storageSet('lp_last_snap_v81', JSON.stringify({
       snap,
       volt12V: state.volt12V,
       tpmsPsi: state.tpmsPsi,
@@ -493,7 +499,8 @@ export function persistLastSession(snap, force = false) {
 export function restoreLastSessionData() {
   resetStateDebounce();
   try {
-    const raw = storageGet('lp_last_snap_v80')
+    const raw = storageGet('lp_last_snap_v81')
+      || storageGet('lp_last_snap_v80')
       || storageGet('lp_last_snap_v71')
       || storageGet('lp_last_snap_v70')
       || storageGet('lp_last_snap_v69')

@@ -1,0 +1,81 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies & sync Capacitor web assets
+        run: |
+          npm ci
+          npm run sync:www
+          npx cap sync android
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Stage APK artifact
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/LeafPulse-v8.1-android.apk
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LeafPulse-v8.1-android-apk
+          path: dist/LeafPulse-v8.1-android.apk
+
+      - name: Publish direct-download GitHub Release (Free Android Sideload)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v8.1"
+          NOTES="## LeafPulse v8.1 for Android (Direct APK — Free, No Play Store or Chrome Flags Required)
+
+          ### What's Inside
+          - **Native Bluetooth LE** (\`@capacitor-community/bluetooth-le\`) — connects directly to LELink², vLinker MC+/FD+, OBDLink CX, Vgate, and ELM327 BLE dongles with zero Chrome flag setup.
+          - **Native HTTP** (\`CapacitorHttp\`) — zero-CORS ABRP live telemetry streaming.
+          - **Automated BMS-Reset & Pack-Fraud Audit** + Dealership Vector PDF Buyer's Report.
+          - **6-ECU DTC Scanner & Safe Clearer** (handles inline \`7F 14 78\` + delayed \`54\` confirmations).
+          - **120-Second Live Load & Voltage-Sag Sparkline**, Odometer (\`0x5C5\` auto \`km\`/\`mi\`), VCM QC & L1/L2 Charge Counters, and Subtle Contextual Learning Drawer.
+
+          ### How to Install on Android
+          1. Tap **LeafPulse-v8.1-android.apk** below to download.
+          2. Open the downloaded file and allow **Install unknown apps** for your browser if prompted.
+          3. Turn your Nissan Leaf ON, open LeafPulse, and tap **Connect**."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/LeafPulse-v8.1-android.apk --clobber
+            gh release edit "$TAG" --title "LeafPulse v8.1 (Android APK)" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" dist/LeafPulse-v8.1-android.apk --title "LeafPulse v8.1 (Android APK)" --notes "$NOTES" --latest
+          fi

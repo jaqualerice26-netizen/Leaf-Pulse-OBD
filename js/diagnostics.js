@@ -596,6 +596,7 @@ export async function readServiceBackupSnapshot() {
 
   const fwMap = {};
   let tpmsIds = null;
+  let tpmsRawHex = null;
 
   try {
     await withBusLock(async () => {
@@ -616,26 +617,26 @@ export async function readServiceBackupSnapshot() {
           if (idStr) fwMap[ecu.name] = idStr;
         }
 
-        // Read BCM stored TPMS sensor IDs strictly inside this read-only service backup utility
+        // Read BCM stored TPMS sensor IDs strictly via UDS 22C001 (never 2102, which returns body-switch bytes).
+        // Captures raw hex for live Raw CAN Console verification before any future write routine is unlocked.
         await sendCmd('AT SH 745', 1000);
         await sendCmd('AT CRA 765', 1000);
         await sendCmd('AT FC SH 745', 1000);
-        for (const pid of ['22C001', '2102']) {
-          const p = parseIsotp(await queryLbc(pid, 1600), '765');
-          const offset = p[0] === 0x62 ? 3 : (p[0] === 0x61 ? 2 : -1);
-          if (offset > 0 && p.length >= offset + 16) {
-            const ids = [];
-            for (let w = 0; w < 4; w++) {
-              const base = offset + w * 4;
-              const hex = [p[base], p[base + 1], p[base + 2], p[base + 3]]
-                .map(x => x.toString(16).toUpperCase().padStart(2, '0'))
-                .join('');
-              if (hex !== '00000000' && hex !== 'FFFFFFFF') ids.push(hex);
-            }
-            if (ids.length === 4) {
-              tpmsIds = { w1: ids[0], w2: ids[1], w3: ids[2], w4: ids[3] };
-              break;
-            }
+        const p = parseIsotp(await queryLbc('22C001', 1600), '765');
+        if (p.length) {
+          tpmsRawHex = p.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+        }
+        if (p.length >= 19 && p[0] === 0x62 && p[1] === 0xC0 && p[2] === 0x01) {
+          const ids = [];
+          for (let w = 0; w < 4; w++) {
+            const base = 3 + w * 4;
+            const hex = [p[base], p[base + 1], p[base + 2], p[base + 3]]
+              .map(x => x.toString(16).toUpperCase().padStart(2, '0'))
+              .join('');
+            if (hex !== '00000000' && hex !== 'FFFFFFFF') ids.push(hex);
+          }
+          if (ids.length === 4 && new Set(ids).size === 4) {
+            tpmsIds = { w1: ids[0], w2: ids[1], w3: ids[2], w4: ids[3] };
           }
         }
       } finally {
@@ -645,22 +646,26 @@ export async function readServiceBackupSnapshot() {
 
     state.ecuFirmware = fwMap;
     state.tpmsSensorIds = tpmsIds;
+    state.tpmsRawHex = tpmsRawHex;
 
     const backup = {
-      schema: 'leafpulse_service_backup_v80',
+      schema: 'leafpulse_service_backup_v81',
       savedAt: new Date().toISOString(),
       vin: state.vehicleVin,
       year: state.vehicleYear,
       chassis: state.vehicleChassis,
       ecuFirmware: fwMap,
-      tpmsSensorIds: tpmsIds
+      tpmsSensorIds: tpmsIds,
+      tpmsRawHex,
+      tpmsVerifiedOnHardware: false,
+      writeProtected: true
     };
     state.serviceBackup = backup;
     storageSet('lp_service_backup_v80', JSON.stringify(backup));
     if (state.latestSnap) persistLastSession(state.latestSnap, true);
     uiHooks.renderServicePanel();
     const fwCount = Object.keys(fwMap).length;
-    uiHooks.logNote(`Service backup saved: ${fwCount} ECU firmware ID${fwCount === 1 ? '' : 's'}${tpmsIds ? ' + 4 TPMS IDs' : ''}.`);
+    uiHooks.logNote(`Service backup saved: ${fwCount} ECU firmware ID${fwCount === 1 ? '' : 's'}${tpmsIds ? ' + 4 TPMS IDs (verify raw 745/765 in Console)' : ''}.`);
     return backup;
   } catch (e) {
     uiHooks.logNote(`Service read interrupted: ${e.message}`);

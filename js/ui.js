@@ -46,7 +46,8 @@ import {
   acquireWakeLock,
   releaseWakeLock,
   getTransportPlatformLabel,
-  isNativeCapacitorBle
+  isNativeCapacitorBle,
+  downgradeStnFlowControl
 } from './ble-transport.js';
 
 import {
@@ -253,14 +254,18 @@ export function renderAbrpStatus() {
   const hdr = document.getElementById('abrpHdrStatus');
   const btn = document.getElementById('abrpToggleBtn');
   const inp = document.getElementById('abrpTokenInput');
+  const keyInp = document.getElementById('abrpApiKeyInput');
   const meta = document.getElementById('abrpMetaTxt');
   if (inp && document.activeElement !== inp && state.abrp.token) {
     inp.value = state.abrp.token;
   }
+  if (keyInp && document.activeElement !== keyInp && state.abrp.apiKey) {
+    keyInp.value = state.abrp.apiKey;
+  }
   if (hdr) {
     hdr.textContent = state.abrp.enabled ? (state.abrp.status || 'Armed') : 'Off';
     hdr.style.color = state.abrp.enabled
-      ? (state.abrp.lastError ? 'var(--amber)' : 'var(--green)')
+      ? ((state.abrp.lastError || !state.abrp.apiKey || !state.abrp.token) ? 'var(--amber)' : 'var(--green)')
       : 'var(--muted)';
   }
   if (btn) {
@@ -278,13 +283,15 @@ export function renderAbrpStatus() {
 export function toggleAbrpBridge() {
   haptic(16);
   const inp = document.getElementById('abrpTokenInput');
+  const keyInp = document.getElementById('abrpApiKeyInput');
   const token = inp ? inp.value.trim() : state.abrp.token;
+  const apiKey = keyInp ? keyInp.value.trim() : state.abrp.apiKey;
   const nextEnabled = !state.abrp.enabled;
-  if (nextEnabled && !token) {
-    logNote('Paste your ABRP Generic User Token first.');
+  if (nextEnabled && (!token || !apiKey)) {
+    logNote('Enter both your free Iternio App API Key and ABRP Generic User Token first.');
     return;
   }
-  setAbrpConfig(nextEnabled, token);
+  setAbrpConfig(nextEnabled, token, apiKey);
   if (nextEnabled) {
     ensureGpsForAbrp();
     logNote('ABRP live telemetry bridge enabled (6s cadence).');
@@ -293,13 +300,40 @@ export function toggleAbrpBridge() {
   }
 }
 
+// --- 1-Tap Android PWA Install Prompt ---
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = document.getElementById('installPwaBtn');
+  if (btn && !isNativeCapacitorBle()) btn.style.display = 'inline-block';
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  const btn = document.getElementById('installPwaBtn');
+  if (btn) btn.style.display = 'none';
+  logNote('LeafPulse installed to your home screen!');
+});
+
+export async function installPwaApp() {
+  haptic(18);
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try { await deferredInstallPrompt.userChoice; } catch (e) {}
+  deferredInstallPrompt = null;
+  const btn = document.getElementById('installPwaBtn');
+  if (btn) btn.style.display = 'none';
+}
+
 // --- Adapter Silicon & Platform Badge UI ---
 export function renderAdapterInfo() {
   const el = document.getElementById('adapterMetaLbl');
   if (!el) return;
   const plat = getTransportPlatformLabel();
   const a = state.adapterInfo;
-  const speedTag = a.isFastStn ? 'Fast STN · STmin 08 (2–3×)' : 'Safe ELM · STmin 20';
+  const speedTag = a.isFastStn
+    ? 'Fast STN · STmin 08 (2–3×)'
+    : (a.downgraded ? 'STN Auto-Fallback · STmin 20' : 'Safe ELM · STmin 20');
   el.textContent = `Transport: ${plat} · Silicon: ${a.label} (${speedTag})`;
 }
 
@@ -323,17 +357,17 @@ export function renderServicePanel() {
   const fwEntries = Object.entries(b.ecuFirmware || {});
   const fwText = fwEntries.length ? fwEntries.map(([k, v]) => `${k}: ${v}`).join(' · ') : 'None returned';
   const tpmsText = b.tpmsSensorIds
-    ? `${b.tpmsSensorIds.w1} / ${b.tpmsSensorIds.w2} / ${b.tpmsSensorIds.w3} / ${b.tpmsSensorIds.w4}`
-    : 'Not read (CAR-CAN BCM)';
+    ? `${b.tpmsSensorIds.w1} / ${b.tpmsSensorIds.w2} / ${b.tpmsSensorIds.w3} / ${b.tpmsSensorIds.w4} (Unverified)`
+    : (b.tpmsRawHex ? `Raw 765: ${b.tpmsRawHex.slice(0, 26)}` : 'No 22C001 reply (CAR-CAN)');
 
   badge.textContent = 'Backed Up';
   badge.style.color = 'var(--green)';
   grid.innerHTML = `
     <div class="svc-chip"><div class="k">ECU Firmware (${fwEntries.length})</div><div class="v">${fwText}</div></div>
-    <div class="svc-chip"><div class="k">BCM TPMS Sensor IDs</div><div class="v">${tpmsText}</div></div>`;
+    <div class="svc-chip"><div class="k">BCM 22C001 TPMS IDs</div><div class="v">${tpmsText}</div></div>`;
   if (note) {
     const dt = b.savedAt ? new Date(b.savedAt).toLocaleString() : 'saved locally';
-    note.textContent = `Verified backup (${b.vin ? 'VIN ...' + b.vin.slice(-6) : 'No VIN'}) saved ${dt}. Export JSON for permanent archive.`;
+    note.textContent = `Read-only backup (${b.vin ? 'VIN ...' + b.vin.slice(-6) : 'No VIN'}) saved ${dt}. Verify 745/765 raw frames in Console before trusting for any future write routine.`;
   }
 }
 
@@ -1508,6 +1542,19 @@ export async function startPollingLoop() {
 
         const cells = decodeCells(parseIsotp(l02, LBC_RESP_ID));
         const stats = decodeGroup01(parseIsotp(l01, LBC_RESP_ID), cells);
+
+        // Runtime STN safety fallback: 2 consecutive dropped 2102 bursts -> downgrade FC to 30 00 20
+        if (state.adapterInfo.isFastStn) {
+          if (cells.length === 96) {
+            state.stnCellDropStreak = 0;
+          } else if (stats) {
+            state.stnCellDropStreak++;
+            if (state.stnCellDropStreak >= 2) {
+              await downgradeStnFlowControl('2 consecutive dropped 2102 cell bursts');
+            }
+          }
+        }
+
         if (stats && cells.length === 96) {
           state.lbcFailStreak = 0;
           state.busDiagStatus = null;
@@ -1674,7 +1721,8 @@ Object.assign(window, {
   exportCellsCsv,
   sendManualCanCmd,
   copyRawCanLog,
-  clearRawCanLog
+  clearRawCanLog,
+  installPwaApp
 });
 
 // --- Startup ---
