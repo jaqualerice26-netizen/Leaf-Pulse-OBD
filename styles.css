@@ -19,8 +19,17 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
 html, body { background: var(--bg); margin: 0; padding: 0; }
+/* Edge-to-edge: content scrolls under a transparent status bar and fades into it */
+body::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 900; pointer-events: none;
+  height: calc(var(--sat, env(safe-area-inset-top, 0px)) + 18px);
+  background: linear-gradient(to bottom, rgba(4,6,10,0.92) 0%, rgba(4,6,10,0.6) 55%, rgba(4,6,10,0) 100%);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
 body {
-  padding: max(12px, env(safe-area-inset-top)) 14px 104px;
+  padding: max(12px, calc(var(--sat, env(safe-area-inset-top, 0px)) + 6px)) 14px 104px;
   background:
     radial-gradient(ellipse 85% 42% at 50% -6%, rgba(31, 232, 134, 0.12), transparent 65%),
     radial-gradient(ellipse 70% 35% at 50% 0%, rgba(36, 210, 255, 0.08), transparent 60%),
@@ -482,7 +491,7 @@ body.charging .car-img { filter: drop-shadow(0 8px 22px rgba(36, 210, 255, 0.32)
 /* Physical 96-Cell Pack Heatmap, Scrubber & Bell-Curve Histogram */
 .pack-map-wrap {
   background: rgba(4, 6, 10, 0.75); border: 1px solid rgba(31,232,134,0.2);
-  border-radius: 18px; padding: 12px; margin-bottom: 12px; touch-action: none;
+  border-radius: 18px; padding: 12px; margin-bottom: 12px; touch-action: pan-y;
 }
 .pack-banks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
 .bank-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
@@ -499,7 +508,7 @@ body.charging .car-img { filter: drop-shadow(0 8px 22px rgba(36, 210, 255, 0.32)
 .hm-cell.active { transform: scale(1.28); outline: 1.5px solid #ffffff; z-index: 3; box-shadow: 0 0 10px #ffffff; }
 
 .scrub-pill { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--green); background: rgba(31,232,134,0.14); padding: 3px 9px; border-radius: 999px; }
-.bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 132px; align-items: end; touch-action: none; padding: 4px 0; }
+.bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 132px; align-items: end; touch-action: pan-y; padding: 4px 0; }
 .bar { width: 100%; background: var(--green); border-radius: 3px; transition: height 0.35s var(--spring), background 0.25s, transform 0.15s var(--spring); min-height: 6px; }
 .bar.weak { background: var(--red); }
 .bar.shunt { background: var(--violet); }
@@ -673,7 +682,7 @@ select.pack-sel option { background: #0d121a; color: #fff; }
 
 /* Bespoke Vector Bottom Dock (5 Tabs + Gliding Apple/OnePlus Pill) */
 .dock {
-  position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
+  position: fixed; left: 12px; right: 12px; bottom: max(12px, calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 6px));
   background: rgba(11, 16, 24, 0.92); backdrop-filter: blur(24px);
   border: 1px solid rgba(140, 225, 255, 0.18); border-radius: 26px;
   padding: 5px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
@@ -770,7 +779,7 @@ select.pack-sel option { background: #0d121a; color: #fff; }
 /* Live 120s Trip & Voltage-Sag Sparkline Canvas */
 .sag-canvas-wrap {
   background: rgba(4, 6, 10, 0.72); border: 1px solid rgba(140,225,255,0.14);
-  border-radius: 16px; padding: 8px 8px 6px; overflow: hidden; touch-action: none;
+  border-radius: 16px; padding: 8px 8px 6px; overflow: hidden; touch-action: pan-y;
 }
 .sag-canvas { width: 100%; height: 112px; display: block; cursor: crosshair; }
 .sag-legend {
