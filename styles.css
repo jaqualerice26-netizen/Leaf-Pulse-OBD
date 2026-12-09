@@ -802,3 +802,6 @@ select.pack-sel option { background: #0d121a; color: #fff; }
   border-radius: 11px; padding: 7px 9px; margin-bottom: 8px; line-height: 1.38;
 }
 
+
+/* Engaged scrubber lifts slightly so the hold feels physical */
+.sag-canvas.scrubbing, .bars.scrubbing, .pack-map-wrap.scrubbing { transform: scale(1.01); transition: transform 0.18s var(--spring); }

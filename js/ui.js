@@ -639,13 +639,45 @@ if (sagCanvasEl) {
       renderLiveSagGraph();
     }
   };
-  sagCanvasEl.addEventListener('touchstart', (e) => handleSagScrub(e.touches[0].clientX), { passive: true });
-  sagCanvasEl.addEventListener('touchmove', (e) => handleSagScrub(e.touches[0].clientX), { passive: true });
-  sagCanvasEl.addEventListener('touchend', endSagScrub);
-  sagCanvasEl.addEventListener('touchcancel', endSagScrub);
+  bindHoldScrub(sagCanvasEl, (x) => handleSagScrub(x), endSagScrub);
   sagCanvasEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleSagScrub(e.clientX); });
   sagCanvasEl.addEventListener('mouseup', endSagScrub);
   sagCanvasEl.addEventListener('mouseleave', endSagScrub);
+}
+
+// Gesture arbiter (Apple Stocks / Google Fit style): a quick swipe scrolls or changes tabs;
+// resting the finger ~160 ms first engages the scrubber, which then owns horizontal motion.
+let holdScrubActive = false;
+function bindHoldScrub(el, onScrub, onEnd) {
+  let timer = null, sx = 0, sy = 0, lx = 0, ly = 0, armed = false;
+  const reset = () => {
+    clearTimeout(timer); timer = null;
+    if (armed) { armed = false; setTimeout(() => { holdScrubActive = false; }, 0); onEnd(); }
+  };
+  el.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return reset();
+    sx = lx = e.touches[0].clientX; sy = ly = e.touches[0].clientY;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null; armed = true; holdScrubActive = true;
+      el.classList.add('scrubbing');
+      haptic('select');
+      onScrub(lx, ly);
+    }, 160);
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    lx = t.clientX; ly = t.clientY;
+    if (armed) {
+      if (e.cancelable) e.preventDefault(); // scrubber owns the gesture once engaged
+      onScrub(lx, ly);
+    } else if (timer && Math.hypot(lx - sx, ly - sy) > 10) {
+      clearTimeout(timer); timer = null; // moved too soon -> it's a swipe/scroll, let it through
+    }
+  }, { passive: false });
+  const finish = () => { el.classList.remove('scrubbing'); reset(); };
+  el.addEventListener('touchend', finish);
+  el.addEventListener('touchcancel', finish);
 }
 
 function clampVal(v, lo, hi) {
@@ -1303,7 +1335,7 @@ export function switchTab(name, skipHistory = false) {
   let swX = 0, swY = 0, swT = 0, swTracking = false;
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) return;
-    if (e.target.closest('.bars,.sag-canvas-wrap,.pack-map-wrap,.raw-can-box,.modal-backdrop,input,select,textarea,.seg-pill,.conn-tabs')) {
+    if (e.target.closest('.raw-can-box,.modal-backdrop,input,select,textarea,.seg-pill,.conn-tabs')) {
       swTracking = false;
       return;
     }
@@ -1316,6 +1348,7 @@ export function switchTab(name, skipHistory = false) {
   document.addEventListener('touchend', (e) => {
     if (!swTracking || !e.changedTouches.length) return;
     swTracking = false;
+    if (holdScrubActive) return;
     const dx = e.changedTouches[0].clientX - swX;
     const dy = e.changedTouches[0].clientY - swY;
     const dt = Date.now() - swT;
@@ -1397,10 +1430,7 @@ function handleScrub(clientX) {
   selectScrubbedCell(Math.floor(ratio * 96));
 }
 
-barsEl.addEventListener('touchstart', (e) => handleScrub(e.touches[0].clientX), { passive: true });
-barsEl.addEventListener('touchmove', (e) => handleScrub(e.touches[0].clientX), { passive: true });
-barsEl.addEventListener('touchend', clearCellScrub);
-barsEl.addEventListener('touchcancel', clearCellScrub);
+bindHoldScrub(barsEl, (x) => handleScrub(x), clearCellScrub);
 barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
 barsEl.addEventListener('mouseup', clearCellScrub);
 
@@ -1412,10 +1442,7 @@ if (packMapWrap) {
       selectScrubbedCell(parseInt(hit.dataset.idx, 10));
     }
   };
-  packMapWrap.addEventListener('touchstart', (e) => scrubMapPoint(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-  packMapWrap.addEventListener('touchmove', (e) => scrubMapPoint(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-  packMapWrap.addEventListener('touchend', clearCellScrub);
-  packMapWrap.addEventListener('touchcancel', clearCellScrub);
+  bindHoldScrub(packMapWrap, scrubMapPoint, clearCellScrub);
   packMapWrap.addEventListener('mousedown', (e) => scrubMapPoint(e.clientX, e.clientY));
   packMapWrap.addEventListener('mousemove', (e) => { if (e.buttons === 1) scrubMapPoint(e.clientX, e.clientY); });
   packMapWrap.addEventListener('mouseup', clearCellScrub);
