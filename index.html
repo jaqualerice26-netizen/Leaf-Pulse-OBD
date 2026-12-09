@@ -85,6 +85,16 @@
 
   <!-- TAB 1: COCKPIT OVERVIEW -->
   <div id="view-overview" class="view active">
+    <div class="face-switcher-row">
+      <div class="face-pill-bar" id="facePillBar" role="tablist" aria-label="Cockpit Complexity Face">
+        <button class="face-pill-btn" data-face="glance" onclick="setCockpitFace('glance')">GLANCE</button>
+        <button class="face-pill-btn active" data-face="studio" onclick="setCockpitFace('studio')">STUDIO</button>
+        <button class="face-pill-btn" data-face="pro" onclick="setCockpitFace('pro')">PRO</button>
+        <button class="face-pill-btn" data-face="lab" onclick="setCockpitFace('lab')">LAB</button>
+      </div>
+      <button class="face-auto-chip on" id="autoMorphBtn" onclick="toggleAutoDriveMorph()" title="Auto-simplify to GLANCE when driving &gt;10 mph">AUTO</button>
+    </div>
+
     <section class="hero-stage" id="heroStage">
       <div class="hero-top-row">
         <div class="hero-readout" onclick="toggleHeroUnit()" title="Tap to switch % / Miles">
@@ -173,6 +183,17 @@
     <div class="card slot-editable" id="slot-b" data-slot="slotB">
       <div class="slot-tag" id="tag-slotB">PACK OUTLOOK</div>
       <div id="render-slotB"></div>
+    </div>
+
+    <!-- System 1 Neuro-Physics Strip (LAB Face) -->
+    <div class="card sys1-lab-card" id="sys1LabCard">
+      <div class="slot-tag">SYSTEM 1 NEURO-PHYSICS</div>
+      <div class="sys1-grid">
+        <div class="sys1-cell"><div class="k">ECM R₀</div><div class="v" id="labR0">-- mΩ</div></div>
+        <div class="sys1-cell"><div class="k">3.05V Ceiling</div><div class="v" id="labSafeKw">-- kW</div></div>
+        <div class="sys1-cell"><div class="k">90% Arrival</div><div class="v" id="labConf">--%</div></div>
+        <div class="sys1-cell"><div class="k">Grade / dQ/dV</div><div class="v" id="labChem">--</div></div>
+      </div>
     </div>
   </div>
 

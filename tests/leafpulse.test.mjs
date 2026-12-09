@@ -731,6 +731,13 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
     resetVehicleSession();
   }
 
+  // Verify Phase 5 4-face morphing, stage-fx & number roller are wired live into index.html + js/ui.js
+  assert.ok(html.includes('id="facePillBar"') && html.includes('id="sys1LabCard"'), 'index.html must include #facePillBar and #sys1LabCard');
+  assert.ok(
+    uiSrc.includes('setCockpitFace') && uiSrc.includes('stepStageFx') && uiSrc.includes('interpolateNumericDisplay'),
+    'js/ui.js must wire setCockpitFace, stepStageFx, and interpolateNumericDisplay'
+  );
+
   // Verify scripts/sync-www.mjs copies ai/*.js & ai/models/ into www/ cleanly
   const cp = await import('node:child_process');
   cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
@@ -739,4 +746,4 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   }
 }
 
-console.log('ALL LEAFPULSE v11.0-p0..v11.0.3 TESTS PASSED!');
+console.log('ALL LEAFPULSE v11.0-p0..v11.0.4 TESTS PASSED!');

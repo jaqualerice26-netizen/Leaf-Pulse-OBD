@@ -9,6 +9,21 @@ import {
 } from '../ai/copilot-engine.js';
 
 import {
+  FACES,
+  createMotionState,
+  switchCockpitFace,
+  tickAutoDriveMorph
+} from './motion-engine.js';
+
+import {
+  createStageFxController,
+  handleStageVisibility,
+  stepStageFx
+} from './stage-fx.js';
+
+import { interpolateNumericDisplay } from './num-roller.js';
+
+import {
   LBC_RESP_ID,
   ECU_TARGETS,
   PACK_SPECS,
@@ -2153,9 +2168,60 @@ export function updateBuyerVerdict(d) {
   }
 }
 
+// --- Phase 5 Motion, 4-Face Morph & Stage FX Controllers ---
+const motionState = createMotionState();
+const stageFx = createStageFxController();
+let rolledHeroPrimary = null;
+let rolledHeroSecondary = null;
+let lastHeroUnit = null;
+let lastRenderMs = Date.now();
+
+function applyCockpitFaceDom(face) {
+  if (typeof document === 'undefined') return;
+  document.body.setAttribute('data-face', face);
+  document.querySelectorAll('#facePillBar .face-pill-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.face === face);
+  });
+  const autoBtn = document.getElementById('autoMorphBtn');
+  if (autoBtn) {
+    autoBtn.classList.toggle('on', Boolean(motionState.autoDriveMorph));
+    autoBtn.textContent = motionState.autoMorphedToGlance ? 'AUTO · GLANCE' : 'AUTO';
+  }
+}
+
+export function setCockpitFace(face) {
+  if (!FACES.includes(face)) return;
+  haptic('select');
+  motionState.autoMorphedToGlance = false;
+  motionState.parkedFace = face;
+  storageSet('lp_cockpit_face', face);
+  switchCockpitFace(motionState, face, applyCockpitFaceDom);
+}
+
+export function toggleAutoDriveMorph() {
+  haptic('tick');
+  motionState.autoDriveMorph = !motionState.autoDriveMorph;
+  storageSet('lp_auto_morph', motionState.autoDriveMorph ? '1' : '0');
+  if (!motionState.autoDriveMorph && motionState.autoMorphedToGlance) {
+    motionState.autoMorphedToGlance = false;
+    switchCockpitFace(motionState, motionState.parkedFace || 'studio', applyCockpitFaceDom);
+  } else {
+    applyCockpitFaceDom(motionState.activeFace);
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    handleStageVisibility(stageFx, document.hidden);
+  });
+}
+
 // --- Main Cockpit HUD Renderer ---
 export function renderHUD(d, isCached = false) {
   const { pwr, chg } = d;
+  const nowMs = Date.now();
+  const dtSec = Math.max(0.05, Math.min(2.5, (nowMs - lastRenderMs) / 1000));
+  lastRenderMs = nowMs;
 
   // Unified debounced vehicle power state (computed once inside buildSnapshot for live frames)
   const vp = isCached
@@ -2200,17 +2266,57 @@ export function renderHUD(d, isCached = false) {
   document.getElementById('dot').style.background = accentColor;
   document.getElementById('dot').style.boxShadow = `0 0 12px ${accentColor}`;
 
-  const miPrimary = (d.milesSelected !== null && d.milesSelected !== undefined) ? Math.round(d.milesSelected) : '--';
-  const miSecondary = (d.milesSelected !== null && d.milesSelected !== undefined) ? d.milesSelected : '--';
+  const instantSnap = isCached || lastHeroUnit !== state.heroUnit || (d.soc <= 12);
+  lastHeroUnit = state.heroUnit;
+  const hasMiles = d.milesSelected !== null && d.milesSelected !== undefined;
 
   if (state.heroUnit === 'mi') {
-    document.getElementById('heroPrimary').innerHTML = `${miPrimary}<span>mi</span>`;
+    const targetPri = hasMiles ? Math.round(d.milesSelected) : null;
+    rolledHeroPrimary = targetPri !== null ? Math.round(interpolateNumericDisplay(rolledHeroPrimary, targetPri, 0.35, instantSnap)) : null;
+    rolledHeroSecondary = interpolateNumericDisplay(rolledHeroSecondary, d.soc, 0.35, instantSnap);
+    document.getElementById('heroPrimary').innerHTML = `${rolledHeroPrimary !== null ? rolledHeroPrimary : '--'}<span>mi</span>`;
     document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST RANGE' : (isChargingLive ? 'EST. RANGE · CHARGING' : 'EST. RANGE');
-    document.getElementById('heroSecondary').innerHTML = `${d.soc.toFixed(1)} <span>% SOC</span>`;
+    document.getElementById('heroSecondary').innerHTML = `${rolledHeroSecondary.toFixed(1)} <span>% SOC</span>`;
   } else {
-    document.getElementById('heroPrimary').innerHTML = `${d.soc.toFixed(1)}<span>%</span>`;
+    rolledHeroPrimary = interpolateNumericDisplay(rolledHeroPrimary, d.soc, 0.35, instantSnap);
+    rolledHeroSecondary = hasMiles ? Math.round(interpolateNumericDisplay(rolledHeroSecondary, d.milesSelected, 0.35, instantSnap) * 10) / 10 : null;
+    document.getElementById('heroPrimary').innerHTML = `${rolledHeroPrimary.toFixed(1)}<span>%</span>`;
     document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST CHARGE' : (isChargingLive ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE'));
-    document.getElementById('heroSecondary').innerHTML = `${miSecondary} <span>mi</span>`;
+    document.getElementById('heroSecondary').innerHTML = `${rolledHeroSecondary !== null ? rolledHeroSecondary : '--'} <span>mi</span>`;
+  }
+
+  // Stage FX: live hill-pitch tilt & ambient energy glow on vehicle graphic
+  const s1 = d.system1 || null;
+  const speedKph = !isCached && state.canPower.lastSpeedMs > 0 && (nowMs - state.canPower.lastSpeedMs) <= 5000
+    ? (state.canPower.speedKph || 0)
+    : 0;
+  stepStageFx(stageFx, { speedKph, gradePct: s1?.grade?.gradePct || 0, dtSec });
+  const carImgEl = document.getElementById('heroCarImg');
+  if (carImgEl) {
+    const glowColor = isChargingLive ? 'rgba(36, 210, 255, 0.34)' : (pwr.isRegen ? 'rgba(31, 232, 134, 0.38)' : 'rgba(36, 210, 255, 0.16)');
+    carImgEl.style.transform = `rotate(${stageFx.gradeDeg}deg)`;
+    carImgEl.style.filter = `drop-shadow(0 8px 18px ${glowColor})`;
+  }
+
+  // Auto-Drive Morph (>10 mph -> GLANCE; 0 mph / Park -> parkedFace)
+  if (!isCached) {
+    tickAutoDriveMorph(motionState, {
+      speedMph: speedKph * 0.621371,
+      dtSec,
+      isParked: vp.mode !== 'READY' || speedKph < 0.5
+    }, applyCockpitFaceDom);
+  }
+
+  // LAB Face System 1 Neuro-Physics Readout
+  const labR0 = document.getElementById('labR0');
+  if (labR0 && s1) {
+    labR0.textContent = s1.ecm?.r0Mohm ? `${Math.round(s1.ecm.r0Mohm)} mΩ` : '-- mΩ';
+    document.getElementById('labSafeKw').textContent = s1.sag?.safeMaxKw ? `${Math.round(s1.sag.safeMaxKw)} kW` : '-- kW';
+    const band = s1.conformal?.arrivalSocBand;
+    document.getElementById('labConf').textContent = band ? `${band[0]}–${band[1]}% (CVaR ${s1.conformal.cvarTailSoc}%)` : '--%';
+    const gTxt = `${(s1.grade?.gradePct ?? 0).toFixed(1)}%`;
+    const icTxt = s1.electrochem?.peakMv ? ` · ${s1.electrochem.peakMv} mV` : '';
+    document.getElementById('labChem').textContent = `${gTxt}${icTxt}`;
   }
 
   const barFill = document.getElementById('socBarFill');
@@ -2822,7 +2928,9 @@ Object.assign(window, {
   sendCopilotPrompt,
   runCopilotAction,
   toggleCopilotVoiceInput,
-  toggleCopilotSpeak
+  toggleCopilotSpeak,
+  setCockpitFace,
+  toggleAutoDriveMorph
 });
 
 // --- LeafMind Local Intelligence Chat & Voice Co-Pilot ---
@@ -3072,6 +3180,14 @@ window.addEventListener('load', () => {
   bindSheetDrag('copilotModal', closeCopilotModal);
 
   syncControls();
+  const savedFace = storageGet('lp_cockpit_face');
+  if (savedFace && FACES.includes(savedFace)) {
+    motionState.activeFace = savedFace;
+    motionState.parkedFace = savedFace;
+  }
+  const savedAuto = storageGet('lp_auto_morph');
+  if (savedAuto !== null) motionState.autoDriveMorph = savedAuto !== '0';
+  applyCockpitFaceDom(motionState.activeFace);
   renderAdapterInfo();
   renderAbrpStatus();
   renderServicePanel();
