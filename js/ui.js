@@ -3034,6 +3034,7 @@ window.addEventListener('load', () => {
   if (state.bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 220);
 });
 
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js');
+const isNativeCap = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+if ('serviceWorker' in navigator && !isNativeCap) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

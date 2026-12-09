@@ -677,6 +677,13 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
     const rel = u.replace(/^\.\//, '');
     assert.ok(fs.existsSync(path.join(root, rel)), `sw.js precache asset missing on disk: ${rel}`);
   }
+
+  // Verify scripts/sync-www.mjs copies ai/*.js & ai/models/ into www/ cleanly
+  const cp = await import('node:child_process');
+  cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
+  for (const reqFile of ['www/ai/copilot-engine.js', 'www/ai/brain.js', 'www/ai/models/kb-bundle.json']) {
+    assert.ok(fs.existsSync(path.join(root, reqFile)), `Packaged www asset missing: ${reqFile}`);
+  }
 }
 
 console.log('ALL LEAFPULSE v11.0-p0 TESTS PASSED!');

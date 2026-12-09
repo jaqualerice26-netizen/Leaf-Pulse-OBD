@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v111';
+const CACHE = 'leafpulse-v112';
 
 const PRECACHE_URLS = [
   './',
@@ -56,6 +56,26 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const reqUrl = new URL(e.request.url);
   if (reqUrl.origin !== self.location.origin) return;
+
+  const isAppShell = reqUrl.pathname.endsWith('/')
+    || /\.(html|js|css|mjs)$/i.test(reqUrl.pathname)
+    || reqUrl.pathname.endsWith('manifest.json');
+
+  if (isAppShell) {
+    // Network-first for HTML/JS/CSS/manifest so code updates take effect immediately, with offline cache fallback
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // Cache-first for heavy immutable artifacts (.bin, .png, .webp, vocab.json, kb-bundle.json)
   e.respondWith(
     caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
       if (res && res.status === 200) {
