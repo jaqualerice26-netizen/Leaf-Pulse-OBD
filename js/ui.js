@@ -12,6 +12,9 @@ import {
   searchKnowledgeVault
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
+import { resolveHardwareTier } from '../ai/models-registry.js';
+import { runSleepConsolidation } from '../ai/sleep-consolidator.js';
+import { getVinLedgerSync, saveVinLedger } from '../ai/memory-store.js';
 
 import {
   FACES,
@@ -23,7 +26,9 @@ import {
 import {
   createStageFxController,
   handleStageVisibility,
-  stepStageFx
+  stepStageFx,
+  updateStageParticleMode,
+  attachStageCanvas
 } from './stage-fx.js';
 
 import { interpolateNumericDisplay } from './num-roller.js';
@@ -748,6 +753,22 @@ export function updateConnButtons(connected) {
   rBtn.style.display = connected ? 'inline-block' : 'none';
 }
 
+export function resolveVehicleVisualAssets(spec, isChargingLive = false, kw = 0) {
+  const id = String(spec?.id || '');
+  const isZe1 = Boolean(spec?.ze1);
+  const is62 = id === 'ze1_62';
+  const isAze0 = !isZe1 && id.startsWith('aze0');
+  let heroSrc = is62
+    ? 'assets/v11/leaf-ze1-62-3q.webp'
+    : (isZe1 ? 'assets/v11/leaf-ze1-40-3q.webp' : (isAze0 ? 'assets/v11/leaf-aze0-3q.webp' : 'assets/v11/leaf-ze0-3q.webp'));
+  if (isChargingLive) {
+    heroSrc = kw >= 12 ? 'assets/v11/leaf-charging-dcfc-3q.webp' : 'assets/v11/leaf-charging-ac-3q.webp';
+  }
+  const sideSrc = isZe1 ? 'assets/v11/leaf-ze1-side.webp' : 'assets/v11/leaf-ze0-side.webp';
+  const chassisSrc = isZe1 ? 'assets/v11/chassis-top-ze1.webp' : 'assets/v11/chassis-top-ze0.webp';
+  return { heroSrc, sideSrc, chassisSrc };
+}
+
 export function syncControls() {
   const spec = getCurrentModelSpec();
   document.getElementById('unit-pct').classList.toggle('active', state.heroUnit === 'pct');
@@ -775,9 +796,15 @@ export function syncControls() {
   const modeTag = state.effMode === 'eco' ? 'ECO' : (state.effMode === 'drv' ? 'DRV' : (state.effMode === 'auto' ? 'SMART' : 'CUST'));
   document.getElementById('heroModeChip').textContent = `${modeTag} ${activeEff.toFixed(2)} ▾`;
 
-  const desiredImg = spec.ze1 ? 'assets/leaf-gen2.png?v=61' : 'assets/leaf-gen1.png?v=61';
+  const visuals = resolveVehicleVisualAssets(spec, false, 0);
   const carImg = document.getElementById('heroCarImg');
-  if (carImg && carImg.getAttribute('src') !== desiredImg) carImg.setAttribute('src', desiredImg);
+  if (carImg && carImg.getAttribute('src') !== visuals.heroSrc) carImg.setAttribute('src', visuals.heroSrc);
+  const sideImg = document.getElementById('tripSideCarImg');
+  if (sideImg && sideImg.getAttribute('src') !== visuals.sideSrc) sideImg.setAttribute('src', visuals.sideSrc);
+  const pwrImg = document.getElementById('pwrChassisImg');
+  if (pwrImg && pwrImg.getAttribute('src') !== visuals.chassisSrc) pwrImg.setAttribute('src', visuals.chassisSrc);
+  const cellsBg = document.getElementById('cellsChassisBg');
+  if (cellsBg && cellsBg.getAttribute('src') !== visuals.chassisSrc) cellsBg.setAttribute('src', visuals.chassisSrc);
 
   const savedId = storageGet('lp_last_dev_id');
   const savedName = storageGet('lp_last_dev_name');
@@ -1608,6 +1635,24 @@ export function renderTripIntelUI() {
   if (cs) cs.textContent = smart ? smart.styleTag : `Balanced · ${profile.regenPctEwma || 18}% Regen`;
   if (ct) ct.textContent = smart ? smart.terrainTag : (profile.climbFtPerMiEwma >= 25 ? `Hilly (${profile.climbFtPerMiEwma} ft/mi)` : 'Flat Route');
 
+  const hzLbl = document.getElementById('tripHorizonLbl');
+  const hzPct = document.getElementById('tripHorizonPct');
+  const hzFill = document.getElementById('tripHorizonFill');
+  if (hzLbl && hzPct && hzFill) {
+    const leadPin = smart?.pinForecasts?.find(f => !f.isHere && f.arrivalSocPct !== null);
+    if (leadPin) {
+      hzLbl.textContent = `DEST · ${leadPin.pin.name.toUpperCase()} (${leadPin.roadMiles.toFixed(1)} mi)`;
+      hzPct.textContent = leadPin.arrivalSocPct > 0 ? `${leadPin.arrivalSocPct}% ARRIVAL` : 'SHORT';
+      hzFill.style.width = `${clampVal(leadPin.arrivalSocPct, 6, 100)}%`;
+    } else {
+      const miLeft = smart?.drivableMiles ?? state.latestSnap?.milesSelected ?? null;
+      hzLbl.textContent = miLeft !== null ? `HORIZON · ~${Math.round(miLeft)} MI REMAINING` : 'HORIZON FORECAST · READY';
+      const socPct = state.latestSnap?.soc ?? 50;
+      hzPct.textContent = state.latestSnap ? `${socPct.toFixed(0)}% SOC` : '--% ARRIVAL';
+      hzFill.style.width = `${clampVal(socPct, 6, 100)}%`;
+    }
+  }
+
   const gpsLbl = document.getElementById('trGpsFixLbl');
   if (gpsLbl) {
     if (smart && smart.currentPin) {
@@ -1854,7 +1899,21 @@ function handleTripCompleted(entry) {
     avgSpeedMph: entry.avgMph || 38,
     tempF: entry.tempF ?? 65,
     regenRatio: (entry.regenPct || 0) / 100
-  }, state.vehicleVin).catch(() => {});
+  }, state.vehicleVin).then(() => {
+    const vaultPlugin = getCapPlugin('VaultStorage');
+    if (vaultPlugin) {
+      const ledger = getVinLedgerSync(state.vehicleVin);
+      vaultPlugin.putCompartment({
+        compartment: 'experiences',
+        key: `trip_${Date.now()}`,
+        json: JSON.stringify(entry)
+      }).catch(() => {});
+      vaultPlugin.scheduleSleepConsolidation({
+        vin: state.vehicleVin || 'DEFAULT_LEAF',
+        samples: ledger?.samples || []
+      }).catch(() => {});
+    }
+  }).catch(() => {});
   renderTripIntelUI();
 }
 
@@ -2160,6 +2219,13 @@ export function updateBuyerVerdict(d) {
     else if (audit.status === 'ALERT') auditBox.classList.add('alert');
     auditBadge.textContent = audit.badge;
     auditDesc.textContent = audit.summary;
+    const sealImg = document.getElementById('auditSealImg');
+    if (sealImg) {
+      const targetSeal = (audit.status === 'CAUTION' || audit.status === 'ALERT')
+        ? 'assets/v11/badge-bms-warning.webp'
+        : 'assets/v11/badge-bms-verified.webp';
+      if (sealImg.getAttribute('src') !== targetSeal) sealImg.setAttribute('src', targetSeal);
+    }
   }
 
   document.getElementById('rpSoh').textContent = d ? `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)` : '--';
@@ -2189,6 +2255,36 @@ let rolledHeroPrimary = null;
 let rolledHeroSecondary = null;
 let lastHeroUnit = null;
 let lastRenderMs = Date.now();
+let latestSensorFusion = null;
+let sensorFusionStarted = false;
+
+function getCapPlugin(name) {
+  try {
+    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+      return window.Capacitor.Plugins?.[name] || null;
+    }
+  } catch (e) {}
+  return null;
+}
+
+export function ensureNativeSensorFusion() {
+  if (sensorFusionStarted) return;
+  const sf = getCapPlugin('SensorFusion');
+  if (!sf) return;
+  sensorFusionStarted = true;
+  try {
+    sf.addListener?.('baroImuTick', (ev) => {
+      if (!ev) return;
+      latestSensorFusion = { ...ev, ts: Date.now() };
+      if (Number.isFinite(ev.altM)) {
+        state.latestCoords = state.latestCoords
+          ? { ...state.latestCoords, alt: ev.altM, ts: Date.now() }
+          : { lat: null, lon: null, alt: ev.altM, speed: null, ts: Date.now() };
+      }
+    });
+    sf.start?.({ rateHz: 2 }).catch(() => {});
+  } catch (e) {}
+}
 
 function applyCockpitFaceDom(face) {
   if (typeof document === 'undefined') return;
@@ -2196,11 +2292,42 @@ function applyCockpitFaceDom(face) {
   document.querySelectorAll('#facePillBar .face-pill-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.face === face);
   });
+  document.querySelectorAll('#facePickerOverlay .face-card').forEach((card) => {
+    card.classList.toggle('active', card.dataset.face === face);
+  });
   const autoBtn = document.getElementById('autoMorphBtn');
   if (autoBtn) {
     autoBtn.classList.toggle('on', Boolean(motionState.autoDriveMorph));
     autoBtn.textContent = motionState.autoMorphedToGlance ? 'AUTO · GLANCE' : 'AUTO';
   }
+  if (state.latestSnap) {
+    if (face === 'pro' || face === 'lab') renderProMatrixBoard(state.latestSnap, !isBleConnected());
+    if (face === 'lab') renderLabOscilloscopes(state.latestSnap);
+  }
+}
+
+export function openFacePicker() {
+  haptic('medium');
+  document.body.classList.add('face-picking');
+  const overlay = document.getElementById('facePickerOverlay');
+  if (overlay) {
+    overlay.classList.add('open');
+    const activeCard = overlay.querySelector(`.face-card[data-face="${motionState.activeFace}"]`);
+    if (activeCard && activeCard.scrollIntoView) {
+      activeCard.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }
+}
+
+export function closeFacePicker(e) {
+  if (e && e.target && e.currentTarget && e.target !== e.currentTarget && e !== true) return;
+  document.body.classList.remove('face-picking');
+  document.getElementById('facePickerOverlay')?.classList.remove('open');
+}
+
+export function selectFaceFromPicker(face) {
+  setCockpitFace(face);
+  closeFacePicker(true);
 }
 
 export function setCockpitFace(face) {
@@ -2224,9 +2351,127 @@ export function toggleAutoDriveMorph() {
   }
 }
 
+function renderProCellsCanvas(d) {
+  const canvas = document.getElementById('proCellsCanvas');
+  if (!canvas || !d || !Array.isArray(d.cells) || d.cells.length < 96) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(220, canvas.clientWidth || 300);
+  const h = Math.max(48, canvas.clientHeight || 54);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  const floor = Math.min(d.vMin - 16, 3550);
+  const span = Math.max((d.vMax + 12) - floor, 90);
+  const slotW = (w - 8) / 96;
+  for (let i = 0; i < 96; i++) {
+    const mv = d.cells[i];
+    if (mv === null || mv === undefined) continue;
+    const norm = clampVal((mv - floor) / span, 0.06, 1);
+    const bh = Math.max(3, norm * (h - 8));
+    const isShunt = state.shuntCells.has(i);
+    const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
+    ctx.fillStyle = isShunt ? '#b66cff' : (isWeak ? '#ff4757' : '#1fe886');
+    ctx.fillRect(4 + i * slotW, h - 4 - bh, Math.max(1, slotW - 0.6), bh);
+  }
+  ctx.restore();
+}
+
+function renderProMatrixBoard(d, isCached) {
+  if (!d) return;
+  const vs = state.vehicleStats;
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('pmSoh', fmtSoh(d.soh, d.sohSource));
+  setTxt('pmHx', fmtHx(d.hx));
+  setTxt('pmAh', `${d.ah} Ah`);
+  setTxt('pmGids', d.gids !== null && d.gids !== undefined ? String(d.gids) : '--');
+  setTxt('pmKwh', d.remainKwh !== null && d.remainKwh !== undefined ? `${d.remainKwh} kWh` : '--');
+  setTxt('pmV12', state.volt12V !== null ? `${state.volt12V.toFixed(1)}V` : '--V');
+  setTxt('pmSpread', `${d.spread} mV`);
+  setTxt('pmTemp', d.avgF !== null && d.avgF !== undefined ? `${d.avgF}°F` : '--°F');
+  setTxt('pmOdoBus', `${formatOdo(vs.odo).text} · ${isCached ? 'CACHE' : 'LIVE'}`);
+  setTxt('pmMin', `MIN ${d.vMin} mV (#${d.weakIdx})`);
+  setTxt('pmAvg', `AVG ${d.vAvg} mV`);
+  setTxt('pmMax', `MAX ${d.vMax} mV`);
+  setTxt('pmDelta', `Δ ${d.spread} mV`);
+  const temps = Array.isArray(state.cachedTemps) && state.cachedTemps.length ? state.cachedTemps.map(t => (t !== null && t !== undefined) ? `${Math.round(t)}°` : '--') : ['--', '--', '--', '--'];
+  setTxt('pmTemps4', `T1-4: ${temps.slice(0, 4).join('/')}`);
+  setTxt('pmTpms4', `TPMS: ${state.tpmsPsi.fl ?? '--'}/${state.tpmsPsi.fr ?? '--'}/${state.tpmsPsi.rl ?? '--'}/${state.tpmsPsi.rr ?? '--'}`);
+  renderProCellsCanvas(d);
+}
+
+function renderLabOscilloscopes(d) {
+  const osc = document.getElementById('labOscCanvas');
+  const dqdvc = document.getElementById('labDqDvCanvas');
+  const pts = state.graphHistory || [];
+  if (osc) {
+    const ctx = osc.getContext('2d');
+    if (ctx) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(140, osc.clientWidth || 180);
+      const h = Math.max(32, osc.clientHeight || 36);
+      if (osc.width !== Math.round(w * dpr) || osc.height !== Math.round(h * dpr)) {
+        osc.width = Math.round(w * dpr); osc.height = Math.round(h * dpr);
+      }
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(127,147,168,0.85)'; ctx.font = '600 8.5px "JetBrains Mono", monospace';
+      ctx.fillText(`ECM ${d?.volts ?? '--'}V · ${(d?.system1?.ecm?.r0Mohm ? Math.round(d.system1.ecm.r0Mohm) + 'mΩ' : '--')}`, 4, 10);
+      if (pts.length >= 2) {
+        const kwMax = Math.max(20, ...pts.map(p => Math.abs(p.kw || 0)));
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          const x = 4 + (idx / (pts.length - 1)) * (w - 8);
+          const y = h - 4 - ((p.kw + kwMax) / (2 * kwMax)) * (h - 14);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#24d2ff'; ctx.lineWidth = 1.4; ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  if (dqdvc) {
+    const ctx = dqdvc.getContext('2d');
+    if (ctx) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(140, dqdvc.clientWidth || 180);
+      const h = Math.max(32, dqdvc.clientHeight || 36);
+      if (dqdvc.width !== Math.round(w * dpr) || dqdvc.height !== Math.round(h * dpr)) {
+        dqdvc.width = Math.round(w * dpr); dqdvc.height = Math.round(h * dpr);
+      }
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(127,147,168,0.85)'; ctx.font = '600 8.5px "JetBrains Mono", monospace';
+      const ic = d?.system1?.electrochem?.peakMv ? `${d.system1.electrochem.peakMv}mV ICA` : 'dQ/dV Curve';
+      ctx.fillText(ic, 4, 10);
+      // Draw synthetic or observed Gaussian-mixture LMO/NMC dQ/dV profile across 3.6V–4.15V
+      ctx.beginPath();
+      const peakShift = clampVal((100 - (d?.soh ?? 85)) * 0.002, 0, 0.14);
+      for (let i = 0; i <= 40; i++) {
+        const u = i / 40;
+        const v = 3.55 + u * 0.62;
+        const p1 = Math.exp(-Math.pow((v - (3.86 - peakShift)) / 0.055, 2));
+        const p2 = 0.72 * Math.exp(-Math.pow((v - (4.01 - peakShift)) / 0.048, 2));
+        const y = h - 4 - Math.min(1, p1 + p2) * (h - 14);
+        const x = 4 + u * (w - 8);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#10e8b8'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     handleStageVisibility(stageFx, document.hidden);
+    const sf = getCapPlugin('SensorFusion');
+    if (sf && typeof sf.setIdlePaused === 'function') {
+      sf.setIdlePaused({ paused: document.hidden }).catch(() => {});
+    }
   });
 }
 
@@ -2299,18 +2544,60 @@ export function renderHUD(d, isCached = false) {
     document.getElementById('heroSecondary').innerHTML = `${rolledHeroSecondary !== null ? rolledHeroSecondary : '--'} <span>mi</span>`;
   }
 
-  // Stage FX: live hill-pitch tilt & ambient energy glow on vehicle graphic
+  // GLANCE OLED 4-Anchor Readout
+  const setGl = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setGl('glanceKwh', (d.remainKwh !== null && d.remainKwh !== undefined) ? `${d.remainKwh} kWh` : '-- kWh');
+  setGl('glanceWatts', `${d.amps < 0 ? '+' : ''}${d.kw} kW`);
+  setGl('glanceSoh', fmtSoh(d.soh, d.sohSource));
+  setGl('glanceTemp', (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F');
+
+  // Dynamic v11 studio WebP assets + thermal pack glow
+  const visuals = resolveVehicleVisualAssets(d.spec || getCurrentModelSpec(), isChargingLive, Math.abs(Number(d.kw) || 0));
+  const carImgEl = document.getElementById('heroCarImg');
+  if (carImgEl && carImgEl.getAttribute('src') !== visuals.heroSrc) carImgEl.setAttribute('src', visuals.heroSrc);
+  const sideImgEl = document.getElementById('tripSideCarImg');
+  if (sideImgEl && sideImgEl.getAttribute('src') !== visuals.sideSrc) sideImgEl.setAttribute('src', visuals.sideSrc);
+  const pwrImgEl = document.getElementById('pwrChassisImg');
+  if (pwrImgEl && pwrImgEl.getAttribute('src') !== visuals.chassisSrc) pwrImgEl.setAttribute('src', visuals.chassisSrc);
+  const cellsBgEl = document.getElementById('cellsChassisBg');
+  if (cellsBgEl && cellsBgEl.getAttribute('src') !== visuals.chassisSrc) cellsBgEl.setAttribute('src', visuals.chassisSrc);
+
+  const wrapEl = document.getElementById('carVisualWrap');
+  if (wrapEl) {
+    wrapEl.classList.remove('thermal-frost', 'thermal-nominal', 'thermal-amber', 'thermal-critical');
+    if (d.avgF !== null && d.avgF !== undefined) {
+      if (d.avgF < 36) wrapEl.classList.add('thermal-frost');
+      else if (d.avgF <= 90) wrapEl.classList.add('thermal-nominal');
+      else if (d.avgF <= 112) wrapEl.classList.add('thermal-amber');
+      else wrapEl.classList.add('thermal-critical');
+    }
+  }
+
+  // Stage FX: live hill-pitch tilt, wheel rotation, particle canvas & ambient glow
   const s1 = d.system1 || null;
   const speedKph = !isCached && state.canPower.lastSpeedMs > 0 && (nowMs - state.canPower.lastSpeedMs) <= 5000
     ? (state.canPower.speedKph || 0)
     : 0;
-  stepStageFx(stageFx, { speedKph, gradePct: s1?.grade?.gradePct || 0, dtSec });
-  const carImgEl = document.getElementById('heroCarImg');
+  const baroGrade = (latestSensorFusion && (nowMs - latestSensorFusion.ts) <= 6000 && Number.isFinite(latestSensorFusion.gradePct))
+    ? latestSensorFusion.gradePct
+    : (s1?.grade?.gradePct || 0);
+  stepStageFx(stageFx, { speedKph, gradePct: baroGrade, dtSec });
+  updateStageParticleMode(stageFx, {
+    isCharging: isChargingLive,
+    isDcfc: isChargingLive && Number(d.kw) >= 12,
+    isRegen: !isCached && pwr.isRegen,
+    kw: d.kw
+  });
   if (carImgEl) {
     const glowColor = isChargingLive ? 'rgba(36, 210, 255, 0.34)' : (pwr.isRegen ? 'rgba(31, 232, 134, 0.38)' : 'rgba(36, 210, 255, 0.16)');
     carImgEl.style.transform = `rotate(${stageFx.gradeDeg}deg)`;
     carImgEl.style.filter = `drop-shadow(0 8px 18px ${glowColor})`;
   }
+  const tiltEl = document.getElementById('tripChassisTilt');
+  if (tiltEl) tiltEl.style.setProperty('--grade-deg', `${stageFx.gradeDeg}deg`);
+  const wheelDeg = Math.round((stageFx.wheelAngleRad * 180) / Math.PI);
+  document.getElementById('tripWheelFront')?.style.setProperty('--wheel-deg', `${wheelDeg}deg`);
+  document.getElementById('tripWheelRear')?.style.setProperty('--wheel-deg', `${wheelDeg}deg`);
 
   // Auto-Drive Morph (>10 mph -> GLANCE; 0 mph / Park -> parkedFace)
   if (!isCached) {
@@ -2321,16 +2608,22 @@ export function renderHUD(d, isCached = false) {
     }, applyCockpitFaceDom);
   }
 
-  // LAB Face System 1 Neuro-Physics Readout
+  // PRO MATRIX & LAB Face Neuro-Physics Readouts
+  if (motionState.activeFace === 'pro' || motionState.activeFace === 'lab') {
+    renderProMatrixBoard(d, isCached);
+  }
   const labR0 = document.getElementById('labR0');
   if (labR0 && s1) {
     labR0.textContent = s1.ecm?.r0Mohm ? `${Math.round(s1.ecm.r0Mohm)} mΩ` : '-- mΩ';
     document.getElementById('labSafeKw').textContent = s1.sag?.safeMaxKw ? `${Math.round(s1.sag.safeMaxKw)} kW` : '-- kW';
     const band = s1.conformal?.arrivalSocBand;
     document.getElementById('labConf').textContent = band ? `${band[0]}–${band[1]}% (CVaR ${s1.conformal.cvarTailSoc}%)` : '--%';
-    const gTxt = `${(s1.grade?.gradePct ?? 0).toFixed(1)}%`;
+    const gTxt = `${(baroGrade ?? 0).toFixed(1)}%`;
     const icTxt = s1.electrochem?.peakMv ? ` · ${s1.electrochem.peakMv} mV` : '';
     document.getElementById('labChem').textContent = `${gTxt}${icTxt}`;
+  }
+  if (motionState.activeFace === 'lab') {
+    renderLabOscilloscopes(d);
   }
 
   const barFill = document.getElementById('socBarFill');
@@ -2426,6 +2719,9 @@ export function renderHUD(d, isCached = false) {
   if (tAmbEl) tAmbEl.textContent = ambInfo.source === 'default' ? '--°F' : `${Math.round(ambInfo.tempF)}°F`;
   const tCabEl = document.getElementById('tCabinTemp');
   if (tCabEl) tCabEl.textContent = state.canPower.cabinTempF !== null ? `${state.canPower.cabinTempF}°F` : '--°F';
+  const elevLblEl = document.getElementById('elevLbl');
+  const hasBaro = Boolean(latestSensorFusion && (nowMs - latestSensorFusion.ts) <= 10000 && Number.isFinite(latestSensorFusion.altM));
+  if (elevLblEl) elevLblEl.textContent = hasBaro ? 'BARO Elev' : 'GPS Elev';
   const tElevEl = document.getElementById('tElev');
   if (tElevEl) {
     tElevEl.textContent = (state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined && !Number.isNaN(state.latestCoords.alt))
@@ -2956,9 +3252,16 @@ Object.assign(window, {
   toggleCopilotSpeak,
   openLeafMindInspector,
   closeLeafMindInspector,
+  setInspectorTab,
+  refreshInspectorRuntime,
+  purgeLocalLlmRam,
+  runInspectorSleepConsolidation,
   renderVaultSearchResults,
   setCockpitFace,
-  toggleAutoDriveMorph
+  toggleAutoDriveMorph,
+  openFacePicker,
+  closeFacePicker,
+  selectFaceFromPicker
 });
 
 // --- LeafMind Max Core (32M 512-Dim) Chat, Trip Co-Pilot & Inspector ---
@@ -3126,13 +3429,117 @@ export async function sendTripCopilotPrompt(presetText = null) {
   }
 }
 
+export function setInspectorTab(tab = 'engine') {
+  haptic('tick');
+  document.querySelectorAll('#lmInspTabs .insp-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.ltab === tab);
+  });
+  document.querySelectorAll('#leafMindInspectorModal .insp-pane').forEach((pane) => {
+    pane.classList.toggle('active', pane.id === `lmPane-${tab}`);
+  });
+}
+
+export async function refreshInspectorRuntime() {
+  const siliconEl = document.getElementById('lmInspSilicon');
+  const tierEl = document.getElementById('lmInspLlmTier');
+  const guardEl = document.getElementById('lmInspGuard');
+  const vaultEl = document.getElementById('lmInspVaultUsage');
+
+  const dp = getCapPlugin('DeviceProfiler');
+  const llm = getCapPlugin('LocalLlm');
+  const vault = getCapPlugin('VaultStorage');
+
+  let hw = {
+    ramGb: (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4,
+    socClass: 'web',
+    freeDiskMb: 4096,
+    isNative: Boolean(dp),
+    isArm64: true
+  };
+  if (dp && typeof dp.getHardwareProfile === 'function') {
+    try {
+      const p = await dp.getHardwareProfile();
+      if (p) hw = { ...hw, ...p, isNative: true };
+    } catch (e) {}
+  }
+
+  let llmStat = { loaded: false, residentMb: 0, jniAvailable: false, thermalStatus: 'NONE' };
+  if (llm && typeof llm.getStatus === 'function') {
+    try {
+      const s = await llm.getStatus();
+      if (s) llmStat = { ...llmStat, ...s };
+    } catch (e) {}
+  }
+
+  const tier = resolveHardwareTier(hw);
+  if (siliconEl) {
+    const modelTxt = hw.hardwareModel || (hw.isNative ? 'Android ARM64' : 'WebView / PWA');
+    siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB (${hw.socClass || 'std'})`;
+  }
+  if (tierEl) {
+    tierEl.textContent = `${tier.label} (${tier.llmId || 'Deterministic'})`;
+  }
+  if (guardEl) {
+    const resMb = llmStat.residentMb ? `${llmStat.residentMb} MB` : '0 MB';
+    const jniTxt = llmStat.jniAvailable ? 'JNI ready' : (hw.isNative ? 'Neuro-Only Safe Mode' : 'Browser JS');
+    guardEl.textContent = `${llmStat.thermalStatus || 'NONE'} · ${resMb} · ${jniTxt}`;
+  }
+
+  if (vault && typeof vault.getStats === 'function' && vaultEl) {
+    try {
+      const vs = await vault.getStats();
+      if (vs && Number.isFinite(vs.totalMb)) {
+        vaultEl.textContent = `${vs.totalMb.toFixed(2)} MB / 24.0 MB`;
+      }
+    } catch (e) {}
+  }
+}
+
+export async function purgeLocalLlmRam() {
+  haptic('select');
+  const llm = getCapPlugin('LocalLlm');
+  if (llm && typeof llm.unload === 'function') {
+    try { await llm.unload(); } catch (e) {}
+  }
+  await refreshInspectorRuntime();
+  const noteEl = document.getElementById('lmInspEngineNote');
+  if (noteEl) noteEl.textContent = 'Resident Local LLM RAM purged cleanly; blink-8M + deterministic physics remain active.';
+}
+
+export async function runInspectorSleepConsolidation() {
+  haptic('select');
+  const sleepEl = document.getElementById('lmInspSleep');
+  const noteEl = document.getElementById('lmInspSleepNote');
+  const ledger = getVinLedgerSync(state.vehicleVin);
+  const wArr = Array.isArray(ledger?.mlpWeights) && ledger.mlpWeights.length ? ledger.mlpWeights : new Array(14).fill(0);
+  const samples = Array.isArray(ledger?.samples) ? ledger.samples : [];
+  const res = runSleepConsolidation({
+    anchorWeights: wArr,
+    reservoir: samples,
+    holdoutSet: samples.slice(0, Math.max(0, Math.floor(samples.length * 0.2)))
+  });
+  if (sleepEl) {
+    sleepEl.textContent = res.accepted
+      ? `Committed · MAE ${res.newMae ?? '--'}`
+      : `Held (${res.reason || 'needs more trips'})`;
+  }
+  const vault = getCapPlugin('VaultStorage');
+  if (vault && typeof vault.scheduleSleepConsolidation === 'function') {
+    vault.scheduleSleepConsolidation({ vin: state.vehicleVin || 'DEFAULT_LEAF', samples }).catch(() => {});
+  }
+  if (noteEl) {
+    noteEl.textContent = `Holdout Gate evaluated ${samples.length} reservoir trips (${res.accepted ? 'weights updated' : 'baseline preserved'}).`;
+  }
+}
+
 export async function openLeafMindInspector(initialQuery = '') {
   haptic('select');
   if (!isCopilotVectorReady()) {
     await ensureCopilotReadyNonBlocking(2000);
     updateCopilotChrome();
   }
-  const stats = getLeafMindInspectorStats(state.vehicleVin, state.latestSnap);
+  const snap = state.latestSnap;
+  const stats = getLeafMindInspectorStats(state.vehicleVin, snap);
   const encEl = document.getElementById('lmInspEncoder');
   if (encEl) {
     encEl.textContent = stats.engine.vectorReady
@@ -3161,11 +3568,28 @@ export async function openLeafMindInspector(initialQuery = '') {
       cellsEl.textContent = '0 recurring >2.8σ outliers';
     }
   }
+  const r0El = document.getElementById('lmInspR0');
+  if (r0El) {
+    r0El.textContent = snap?.system1?.ecm?.r0Mohm ? `${Math.round(snap.system1.ecm.r0Mohm)} mΩ` : '-- mΩ';
+  }
+  const dqEl = document.getElementById('lmInspDqDv');
+  if (dqEl) {
+    dqEl.textContent = snap?.system1?.electrochem?.peakMv
+      ? `Peak ${snap.system1.electrochem.peakMv} mV · ${snap.system1.electrochem.kneeRisk || 'Normal'}`
+      : 'Awaiting charge/drive curve';
+  }
+  const shEl = document.getElementById('lmInspShadow');
+  if (shEl) {
+    const band = snap?.system1?.conformal?.arrivalSocBand;
+    shEl.textContent = band ? `90% Band ${band[0]}–${band[1]}% · Shadow active` : '90% Conformal interval active';
+  }
 
   const searchInp = document.getElementById('lmVaultSearchInput');
   const q = String(initialQuery || '');
   if (searchInp) searchInp.value = q;
   renderVaultSearchResults(q);
+  setInspectorTab(q ? 'vault' : 'engine');
+  refreshInspectorRuntime().catch(() => {});
   openOverlayModal('leafMindInspectorModal');
 }
 
@@ -3353,6 +3777,11 @@ export async function sendCopilotPrompt(presetText = null) {
 
 // --- Android Back / Popstate Stack Handling ---
 window.addEventListener('popstate', () => {
+  const pickerEl = document.getElementById('facePickerOverlay');
+  if (pickerEl && pickerEl.classList.contains('open')) {
+    closeFacePicker(true);
+    return;
+  }
   const modalClosers = {
     leafMindInspectorModal: closeLeafMindInspector,
     copilotModal: closeCopilotModal,
@@ -3374,6 +3803,11 @@ window.addEventListener('popstate', () => {
   }
 });
 
+window.addEventListener('leafpulse:trimMemory', () => {
+  const guardEl = document.getElementById('lmInspGuard');
+  if (guardEl) guardEl.textContent = 'Trimmed · 0 MB LLM resident';
+});
+
 // --- Startup ---
 window.addEventListener('load', () => {
   bindSheetDrag('controlsModal', closeControlsModal);
@@ -3383,6 +3817,29 @@ window.addEventListener('load', () => {
   bindSheetDrag('pinModal', closePinModal);
   bindSheetDrag('copilotModal', closeCopilotModal);
   bindSheetDrag('leafMindInspectorModal', closeLeafMindInspector);
+
+  const faceBarEl = document.getElementById('facePillBar');
+  if (faceBarEl) {
+    let holdTimer = null, sx = 0, sy = 0;
+    faceBarEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => { holdTimer = null; openFacePicker(); }, 350);
+    }, { passive: true });
+    faceBarEl.addEventListener('touchmove', (e) => {
+      if (holdTimer && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) {
+        clearTimeout(holdTimer); holdTimer = null;
+      }
+    }, { passive: true });
+    const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+    faceBarEl.addEventListener('touchend', cancelHold, { passive: true });
+    faceBarEl.addEventListener('touchcancel', cancelHold, { passive: true });
+    faceBarEl.addEventListener('contextmenu', (e) => { e.preventDefault(); openFacePicker(); });
+  }
+
+  attachStageCanvas(stageFx, document.getElementById('studioFxCanvas'));
+  ensureNativeSensorFusion();
 
   syncControls();
   const savedFace = storageGet('lp_cockpit_face');
@@ -3411,3 +3868,4 @@ const isNativeCap = Boolean(window.Capacitor && typeof window.Capacitor.isNative
 if ('serviceWorker' in navigator && !isNativeCap) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+

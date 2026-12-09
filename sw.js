@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v120';
+const CACHE = 'leafpulse-v121';
 
 const PRECACHE_URLS = [
   './',
@@ -7,6 +7,15 @@ const PRECACHE_URLS = [
   './styles-motion.css',
   './manifest.json',
   './icon-192.png',
+  './assets/v11/leaf-ze0-3q.webp',
+  './assets/v11/leaf-ze0-side.webp',
+  './assets/v11/chassis-top-ze0.webp',
+  './assets/v11/component-obd-dongle.webp',
+  './assets/v11/badge-bms-verified.webp',
+  './assets/v11/badge-bms-warning.webp',
+  './assets/v11/pack-cutaway-iso.webp',
+  './assets/v11/wheel-alloy-spin.webp',
+  './assets/v11/component-cell-module-macro.webp',
   './js/state.js',
   './js/learn.js',
   './js/ble-transport.js',
@@ -48,8 +57,8 @@ const PRECACHE_URLS = [
   './ai/models/intent-prototypes.int8.bin'
 ];
 
-// Heavy immutable neural weights & vocab: cache-first lazy caching on first fetch
-const LAZY_IMMUTABLE_MODEL_RE = /\/ai\/models\/(vocab\.json|blink8m_scales\.f32\.bin|blink8m\.int8\.bin|emb_scales\.f32\.bin|emb_0[0-3]\.int8\.bin)$/;
+// Heavy immutable neural weights, vocab & studio WebPs: cache-first lazy caching on first fetch
+const LAZY_IMMUTABLE_MODEL_RE = /(?:\/ai\/models\/(?:vocab\.json|blink8m_scales\.f32\.bin|blink8m\.int8\.bin|emb_scales\.f32\.bin|emb_0[0-3]\.int8\.bin)|\/assets\/v11\/[^/]+\.webp)$/;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

@@ -116,8 +116,9 @@
         </div>
       </div>
 
-      <div class="car-visual-wrap">
-        <img id="heroCarImg" class="car-img" src="assets/leaf-gen1.png?v=61" alt="Nissan Leaf 3D X-Ray" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
+      <div class="car-visual-wrap" id="carVisualWrap">
+        <canvas id="studioFxCanvas" class="studio-fx-canvas" aria-hidden="true"></canvas>
+        <img id="heroCarImg" class="car-img" src="assets/v11/leaf-ze0-3q.webp" alt="Nissan Leaf 3D X-Ray" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
       </div>
 
       <div class="energy-rail-wrap">
@@ -126,6 +127,13 @@
           <span id="heroOpinion">Connect your scanner to stream live pack telemetry.</span>
           <span id="heroTag" style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);white-space:nowrap;">ZE0 24 kWh</span>
         </div>
+      </div>
+
+      <div class="glance-board" id="glanceBoard">
+        <div class="glance-cell"><span class="gk">PACK</span><span class="gv" id="glanceKwh">-- kWh</span></div>
+        <div class="glance-cell"><span class="gk">FLOW</span><span class="gv" id="glanceWatts">-- kW</span></div>
+        <div class="glance-cell"><span class="gk">HEALTH</span><span class="gv" id="glanceSoh">--%</span></div>
+        <div class="glance-cell"><span class="gk">TEMP</span><span class="gv" id="glanceTemp">--°F</span></div>
       </div>
     </section>
 
@@ -191,6 +199,33 @@
       <div id="render-slotB"></div>
     </div>
 
+    <!-- PRO MATRIX Dense LeafSpy-Parity Strip (PRO & LAB Faces) -->
+    <div class="card pro-matrix-board" id="proMatrixBoard">
+      <div class="slot-tag">PRO MATRIX TELEMETRY</div>
+      <div class="pm-grid">
+        <div class="pm-cell"><span class="k">SOH</span><span class="v" id="pmSoh">--%</span></div>
+        <div class="pm-cell"><span class="k">HX</span><span class="v" id="pmHx">--%</span></div>
+        <div class="pm-cell"><span class="k">AHR</span><span class="v" id="pmAh">-- Ah</span></div>
+        <div class="pm-cell"><span class="k">GIDS</span><span class="v" id="pmGids">--</span></div>
+        <div class="pm-cell"><span class="k">KWH</span><span class="v" id="pmKwh">--</span></div>
+        <div class="pm-cell"><span class="k">12V AUX</span><span class="v" id="pmV12">-- V</span></div>
+        <div class="pm-cell"><span class="k">SPREAD</span><span class="v" id="pmSpread">-- mV</span></div>
+        <div class="pm-cell"><span class="k">PACK T</span><span class="v" id="pmTemp">--°F</span></div>
+        <div class="pm-cell"><span class="k">ODO / BUS</span><span class="v" id="pmOdoBus">--</span></div>
+      </div>
+      <div class="pm-strip">
+        <span id="pmMin">MIN -- mV</span>
+        <span id="pmAvg">AVG -- mV</span>
+        <span id="pmMax">MAX -- mV</span>
+        <span id="pmDelta">Δ -- mV</span>
+      </div>
+      <div class="pm-strip muted">
+        <span id="pmTemps4">T1-4: -- / -- / -- / --</span>
+        <span id="pmTpms4">TPMS: --/--/--/--</span>
+      </div>
+      <canvas id="proCellsCanvas" class="pro-cells-canvas"></canvas>
+    </div>
+
     <!-- System 1 Neuro-Physics Strip (LAB Face) -->
     <div class="card sys1-lab-card" id="sys1LabCard">
       <div class="slot-tag">SYSTEM 1 NEURO-PHYSICS</div>
@@ -199,6 +234,13 @@
         <div class="sys1-cell"><div class="k">3.05V Ceiling</div><div class="v" id="labSafeKw">-- kW</div></div>
         <div class="sys1-cell"><div class="k">90% Arrival</div><div class="v" id="labConf">--%</div></div>
         <div class="sys1-cell"><div class="k">Grade / dQ/dV</div><div class="v" id="labChem">--</div></div>
+      </div>
+      <div class="lab-osc-wrap" id="labOscWrap">
+        <img src="assets/v11/pack-cutaway-iso.webp" alt="HV Pack Cutaway" class="lab-cutaway-img" loading="lazy">
+        <div class="lab-canvases">
+          <canvas id="labOscCanvas" class="lab-osc-canvas"></canvas>
+          <canvas id="labDqDvCanvas" class="lab-dqdv-canvas"></canvas>
+        </div>
       </div>
     </div>
   </div>
@@ -224,6 +266,20 @@
         <div class="cond-chip" id="trChipWeather">--°F Weather</div>
         <div class="cond-chip" id="trChipStyle">Balanced</div>
         <div class="cond-chip" id="trChipTerrain">Flat Route</div>
+      </div>
+      <div class="trip-side-stage" id="tripSideStage">
+        <div class="trip-chassis-tilt" id="tripChassisTilt">
+          <img id="tripSideCarImg" class="trip-side-img" src="assets/v11/leaf-ze0-side.webp" alt="Nissan Leaf Side Profile" loading="lazy">
+          <img id="tripWheelRear" class="trip-wheel rear" src="assets/v11/wheel-alloy-spin.webp" alt="" aria-hidden="true">
+          <img id="tripWheelFront" class="trip-wheel front" src="assets/v11/wheel-alloy-spin.webp" alt="" aria-hidden="true">
+        </div>
+      </div>
+      <div class="trip-horizon-bar" id="tripHorizonBar">
+        <div class="horizon-head">
+          <span id="tripHorizonLbl">HORIZON FORECAST · READY</span>
+          <span id="tripHorizonPct">--% ARRIVAL</span>
+        </div>
+        <div class="horizon-track"><div class="horizon-fill" id="tripHorizonFill"></div></div>
       </div>
     </div>
 
@@ -303,7 +359,7 @@
       </div>
 
       <div class="xray-canvas">
-        <img src="assets/powertrain-top.png?v=61" alt="Leaf Powertrain Top-Down X-Ray" class="xray-img" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
+        <img id="pwrChassisImg" src="assets/v11/chassis-top-ze0.webp" alt="Leaf Powertrain Top-Down X-Ray" class="xray-img" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
         <svg class="xray-svg" viewBox="0 0 300 400">
           <path id="flowMotor" class="conduit" d="M 150 212 L 150 185 L 172 162 L 172 115 L 155 102" stroke="#3b82f6" stroke-width="3.5"/>
           <path id="flowHeater" class="conduit" d="M 146 212 L 146 164" stroke="#ff4757" stroke-width="3.5"/>
@@ -394,7 +450,7 @@
         <div class="t-box"><div class="t-lbl">Pack Temp</div><div class="t-val" id="tPack">--°F</div></div>
         <div class="t-box"><div class="t-lbl">Ambient</div><div class="t-val" id="tAmbTemp">--°F</div></div>
         <div class="t-box"><div class="t-lbl">Cabin</div><div class="t-val" id="tCabinTemp">--°F</div></div>
-        <div class="t-box"><div class="t-lbl">GPS Elev</div><div class="t-val" id="tElev">-- ft</div></div>
+        <div class="t-box"><div class="t-lbl" id="elevLbl">GPS Elev</div><div class="t-val" id="tElev">-- ft</div></div>
       </div>
     </div>
   </div>
@@ -410,6 +466,7 @@
         <div class="scrub-pill" id="scrubInfo">Avg -- mV</div>
       </div>
       <div class="pack-map-wrap">
+        <img id="cellsChassisBg" src="assets/v11/chassis-top-ze0.webp" class="cells-chassis-bg" alt="" aria-hidden="true" loading="lazy">
         <div class="pack-banks">
           <div class="bank-grid" id="hmLeft"></div>
           <div class="bank-grid" id="hmRight"></div>
@@ -465,7 +522,7 @@
         <!-- Automated BMS-Reset & Pack-Fraud Integrity Audit -->
         <div class="audit-box" id="integrityAuditBox">
           <div class="audit-top">
-            <span class="audit-title">BMS TAMPER &amp; INTEGRITY AUDIT <button class="learn-btn" onclick="openLearn('bms_audit')" title="How BMS Tamper Audit works">?</button></span>
+            <span class="audit-title"><img id="auditSealImg" class="audit-seal-img" src="assets/v11/badge-bms-verified.webp" alt="" aria-hidden="true"> BMS TAMPER &amp; INTEGRITY AUDIT <button class="learn-btn" onclick="openLearn('bms_audit')" title="How BMS Tamper Audit works">?</button></span>
             <span class="audit-badge" id="auditBadge">AWAITING DATA</span>
           </div>
           <div class="audit-desc" id="auditDesc">Cross-checks SOH vs Hx internal resistance, under-load voltage collapse, VIN vs LBC frame, and odometer vs charge counts.</div>
@@ -729,7 +786,11 @@
   <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()" style="text-align:center;">
       <div class="sheet-grabber"></div>
-      <img src="assets/scanner-3d.png?v=61" alt="OBD-II Scanner" class="scanner-hero" style="width:104px;height:104px;" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
+      <div class="radar-rings">
+        <span class="radar-ring r1"></span>
+        <span class="radar-ring r2"></span>
+        <img src="assets/v11/component-obd-dongle.webp" alt="OBD-II Scanner" class="scanner-hero" style="width:104px;height:104px;" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
+      </div>
       <div class="modal-title" id="acTitle">Connect OBD-II Adapter</div>
       <div class="modal-sub" id="acDesc">Choose BLE, Bluetooth Classic (OBDLink/BAFX/ELM327), or Wi-Fi TCP.</div>
 
@@ -828,7 +889,7 @@
     </div>
   </div>
 
-  <!-- LeafMind Max Core Inspector & Offline 312-Card Knowledge Vault Modal -->
+  <!-- LeafMind Max Core 4-Tab Inspector & Offline 321-Card Knowledge Vault Modal -->
   <div class="modal-backdrop" id="leafMindInspectorModal" onclick="closeLeafMindInspector(event)">
     <div class="modal-sheet cp-sheet" onclick="event.stopPropagation()">
       <div class="sheet-grabber"></div>
@@ -840,22 +901,94 @@
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close">✕</button>
       </div>
 
-      <div class="svc-grid" id="lmInspGrid">
-        <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">blink-8M 256-dim int8</div></div>
-        <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
-        <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
-        <div class="svc-chip"><div class="k">96-Cell Drift (&gt;2.8σ)</div><div class="v" id="lmInspCells">0 recurring outliers</div></div>
+      <div class="insp-tabs" id="lmInspTabs" role="tablist">
+        <button class="insp-tab active" data-ltab="engine" onclick="setInspectorTab('engine')">Engine &amp; Silicon</button>
+        <button class="insp-tab" data-ltab="learning" onclick="setInspectorTab('learning')">Learning &amp; Sleep</button>
+        <button class="insp-tab" data-ltab="electrochem" onclick="setInspectorTab('electrochem')">dQ/dV Lab</button>
+        <button class="insp-tab" data-ltab="vault" onclick="setInspectorTab('vault')">Vault (321)</button>
       </div>
 
-      <div class="cp-input-row">
-        <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 321 distilled cards (e.g. P0AA6, 25V-655, NTB18-039, PTC)..." oninput="renderVaultSearchResults(this.value)">
+      <div class="insp-pane active" id="lmPane-engine">
+        <div class="svc-grid" id="lmInspGrid">
+          <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">blink-8M 256-dim int8</div></div>
+          <div class="svc-chip"><div class="k">Device Silicon</div><div class="v" id="lmInspSilicon">Probing SoC &amp; RAM...</div></div>
+          <div class="svc-chip"><div class="k">LLM Runtime Tier</div><div class="v" id="lmInspLlmTier">Tier 1 · Deterministic</div></div>
+          <div class="svc-chip"><div class="k">Thermal &amp; Memory Guard</div><div class="v" id="lmInspGuard">Nominal · 0 MB LLM resident</div></div>
+        </div>
+        <div class="insp-action-row">
+          <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon Telemetry</button>
+          <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload Resident LLM</button>
+        </div>
+        <div class="safe-note" id="lmInspEngineNote">On-device System 1 (1 Hz physics &lt;1.5 ms) + System 2 (blink-8M 8.25 MB semantic retrieval &lt;10 ms) always run 100% locally with zero cloud calls.</div>
       </div>
-      <div id="lmVaultResults" class="lm-vault-list"></div>
+
+      <div class="insp-pane" id="lmPane-learning">
+        <div class="svc-grid">
+          <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
+          <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
+          <div class="svc-chip"><div class="k">EWC / Holdout Gate</div><div class="v" id="lmInspSleep">Idle · 0% daytime drain</div></div>
+          <div class="svc-chip"><div class="k">Bounded Vault Storage</div><div class="v" id="lmInspVaultUsage">2/2/5/15 MB compartments</div></div>
+        </div>
+        <div class="insp-action-row">
+          <button class="pill-btn success" onclick="runInspectorSleepConsolidation()">Run Sleep Consolidation Check</button>
+        </div>
+        <div class="safe-note" id="lmInspSleepNote">Android JobScheduler wakes only while plugged in &amp; idle to consolidate EWC replay with a strict 20% Holdout Verification Gate.</div>
+      </div>
+
+      <div class="insp-pane" id="lmPane-electrochem">
+        <div class="lab-macro-hdr">
+          <img src="assets/v11/component-cell-module-macro.webp" alt="2P2S Li-Ion Pouch Stack" class="lab-macro-img" loading="lazy">
+          <div>
+            <div style="font-weight:700;font-size:13px;color:var(--text);">ECM R₀ + dQ/dV + Cell Anomaly Lab</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">Passive LMO/NMC resistance, knee-point inflection &amp; 96-cell Z-score outlier tracking</div>
+          </div>
+        </div>
+        <div class="svc-grid">
+          <div class="svc-chip"><div class="k">96-Cell Drift (&gt;2.8σ)</div><div class="v" id="lmInspCells">0 recurring outliers</div></div>
+          <div class="svc-chip"><div class="k">Ohmic Resistance (R₀)</div><div class="v" id="lmInspR0">-- mΩ</div></div>
+          <div class="svc-chip"><div class="k">dQ/dV Peak Signature</div><div class="v" id="lmInspDqDv">Awaiting charge/drive curve</div></div>
+          <div class="svc-chip"><div class="k">Conformal / Shadow Mode</div><div class="v" id="lmInspShadow">90% interval active</div></div>
+        </div>
+      </div>
+
+      <div class="insp-pane" id="lmPane-vault">
+        <div class="cp-input-row">
+          <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 321 distilled cards (e.g. P0AA6, 25V-655, NTB18-039, PTC)..." oninput="renderVaultSearchResults(this.value)">
+        </div>
+        <div id="lmVaultResults" class="lm-vault-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Apple Watch Style Long-Press Face Picker Carousel -->
+  <div class="face-picker-overlay" id="facePickerOverlay" onclick="closeFacePicker(event)">
+    <div class="face-picker-hdr">SELECT COCKPIT FACE · TAP TO APPLY</div>
+    <div class="face-carousel" onclick="event.stopPropagation()">
+      <button class="face-card" data-face="glance" onclick="selectFaceFromPicker('glance')">
+        <img src="assets/v11/face-thumb-glance.webp" alt="GLANCE Face" loading="lazy">
+        <div class="face-card-title">GLANCE</div>
+        <div class="face-card-sub">Pure OLED driving view · Auto &gt;10 mph</div>
+      </button>
+      <button class="face-card" data-face="studio" onclick="selectFaceFromPicker('studio')">
+        <img src="assets/v11/face-thumb-studio.webp" alt="STUDIO Face" loading="lazy">
+        <div class="face-card-title">STUDIO</div>
+        <div class="face-card-sub">3D studio telemetry &amp; live flow</div>
+      </button>
+      <button class="face-card" data-face="pro" onclick="selectFaceFromPicker('pro')">
+        <img src="assets/v11/face-thumb-promatrix.webp" alt="PRO MATRIX Face" loading="lazy">
+        <div class="face-card-title">PRO</div>
+        <div class="face-card-sub">LeafSpy-parity 1px ruled matrix</div>
+      </button>
+      <button class="face-card" data-face="lab" onclick="selectFaceFromPicker('lab')">
+        <img src="assets/v11/face-thumb-lab.webp" alt="LAB Face" loading="lazy">
+        <div class="face-card-title">LAB</div>
+        <div class="face-card-sub">ECM R₀, dQ/dV &amp; conformal scope</div>
+      </button>
     </div>
   </div>
 
   <!-- Floating LeafMind Pulse Orb (Always 1-Tap Accessible) -->
-  <button class="cp-fab" id="copilotFab" onclick="openCopilotModal()" title="Ask LeafMind Co-Pilot (Chat & Voice)">
+  <button class="cp-fab" id="copilotFab" onclick="openCopilotModal()" title="Ask LeafMind Co-Pilot (Chat &amp; Voice)">
     <span class="cp-fab-pulse"></span>
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 3.5-2.5 5.5-4 7l-1 2H10l-1-2c-1.5-1.5-4-3.5-4-7a7 7 0 0 1 7-7z"/><line x1="9" y1="21" x2="15" y2="21"/></svg>
   </button>

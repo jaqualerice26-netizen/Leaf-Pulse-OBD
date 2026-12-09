@@ -16,3 +16,5 @@ ios/App/App/public/
 *.apk
 !downloads/*.apk
 *.aab
+assets/v11/raw/
+

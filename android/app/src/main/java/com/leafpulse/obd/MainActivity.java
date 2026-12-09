@@ -22,6 +22,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(LeafNativeTransportPlugin.class);
+        registerPlugin(SensorFusionPlugin.class);
+        registerPlugin(VaultStoragePlugin.class);
+        registerPlugin(DeviceProfilerPlugin.class);
+        registerPlugin(LocalLlmPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Edge-to-edge: draw under fully transparent status & navigation bars (first-party Google style)
@@ -49,6 +53,22 @@ public class MainActivity extends BridgeActivity {
             pushInsetsToWebView();
             return ViewCompat.onApplyWindowInsets(v, insets);
         });
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            LocalLlmPlugin.forceUnloadStatic();
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().post(() ->
+                    getBridge().getWebView().evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('leafpulse:trimMemory',{detail:{level:" + level + "}}));",
+                        null
+                    )
+                );
+            }
+        }
     }
 
     @Override

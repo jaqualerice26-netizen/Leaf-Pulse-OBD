@@ -27,7 +27,10 @@ for (const f of filesToCopy) {
 for (const dir of ['js', 'assets']) {
   const srcDir = path.join(root, dir);
   if (fs.existsSync(srcDir)) {
-    fs.cpSync(srcDir, path.join(outDir, dir), { recursive: true });
+    fs.cpSync(srcDir, path.join(outDir, dir), {
+      recursive: true,
+      filter: (src) => !src.includes(`${path.sep}assets${path.sep}v11${path.sep}raw`)
+    });
   }
 }
 

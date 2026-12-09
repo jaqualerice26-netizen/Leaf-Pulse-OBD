@@ -302,4 +302,35 @@ console.log('=== LeafMind Co-Pilot Chat/Voice Live Correlation Gate ===');
   console.log(`9. LeafMind Co-Pilot race fix, WordPiece subword tokenization & System 1 correlation verified (${tamperAns.latencyMs} ms).`);
 }
 
+// === Section 10: Phase 2-5 Studio WebP Budget, Native Plugins & Multi-Face DOM Gate ===
+console.log('=== LeafPulse Phase 2-5 Native Plugins, Studio WebPs & Multi-Face UI Gate ===');
+{
+  const fs = await import('node:fs');
+  const assetDir = path.join(root, 'assets/v11');
+  const webps = fs.readdirSync(assetDir).filter(f => f.endsWith('.webp'));
+  assert.equal(webps.length, 22, `Expected 22 compiled studio WebPs, found ${webps.length}`);
+  const totalBytes = webps.reduce((acc, f) => acc + fs.statSync(path.join(assetDir, f)).size, 0);
+  assert.ok(totalBytes <= 3.2 * 1024 * 1024, `WebP budget exceeded 3.2 MB: ${(totalBytes / 1048576).toFixed(2)} MB`);
+
+  const requiredNative = [
+    'android/app/src/main/java/com/leafpulse/obd/SensorFusionPlugin.java',
+    'android/app/src/main/java/com/leafpulse/obd/VaultStoragePlugin.java',
+    'android/app/src/main/java/com/leafpulse/obd/SleepConsolidationJobService.java',
+    'android/app/src/main/java/com/leafpulse/obd/DeviceProfilerPlugin.java',
+    'android/app/src/main/java/com/leafpulse/obd/LocalLlmPlugin.java',
+    'android/app/src/main/cpp/CMakeLists.txt',
+    'android/app/src/main/cpp/leafpulse_llama_jni.cpp'
+  ];
+  for (const rel of requiredNative) {
+    assert.ok(fs.existsSync(path.join(root, rel)), `Missing native Phase 2-4 file: ${rel}`);
+  }
+
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const id of ['studioFxCanvas', 'glanceBoard', 'proMatrixBoard', 'labOscWrap', 'tripSideStage', 'facePickerOverlay', 'lmInspTabs', 'auditSealImg']) {
+    assert.ok(html.includes(`id="${id}"`), `Missing Phase 5 element #${id} in index.html`);
+  }
+  console.log(`10. Verified ${webps.length} WebPs (${(totalBytes / 1048576).toFixed(2)} MB), 7 native Android/C++ files & all Phase 5 UI surfaces.`);
+}
+
 console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 + CO-PILOT TESTS PASSED!');
+
