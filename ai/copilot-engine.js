@@ -21,6 +21,7 @@ function normalizeVoiceQuery(raw) {
     .replace(/\bstate\s+of\s+help\b/g, 'state of health')
     .replace(/\bcha\s*demo\b/g, 'chademo')
     .replace(/\bleaf\s*spy\b/g, 'leafspy')
+    .replace(/\b(\d+)\s+percent\b/g, '$1%')
     .trim();
 }
 
@@ -30,14 +31,22 @@ function extractContentTokens(text) {
   return filtered.length ? filtered : raw;
 }
 
+function barsToApproxSoh(bars) {
+  const b = Math.max(1, Math.min(12, bars));
+  if (b === 12) return 90;
+  return Math.round((85 - (12 - b) * 6.25) * 10) / 10;
+}
+
 function parseHypotheticalLeafQuery(ql) {
   const yearMatch = ql.match(/\b(201[1-9]|202[0-6])\b/);
   const year = yearMatch ? parseInt(yearMatch[1], 10) : null;
   const kwhMatch = ql.match(/\b(24|30|40|62)\s*(?:kwh|kw\b)/i);
   const explicitKwh = kwhMatch ? parseInt(kwhMatch[1], 10) : null;
   const sohMatch = ql.match(/(?:(\d{1,3}(?:\.\d+)?)\s*%?\s*(?:soh|state of health|battery health|health))|(?:(?:soh|state of health|battery health)\s*(?:of|at|is|:)?\s*(\d{1,3}(?:\.\d+)?)\s*%?)/i);
-  const soh = sohMatch ? Math.min(105, Math.max(5, parseFloat(sohMatch[1] || sohMatch[2]))) : null;
-  const socMatch = ql.match(/(?:(\d{1,3}(?:\.\d+)?)\s*%?\s*(?:soc|charge|battery))|(?:(?:soc|charged to)\s*(?:of|at|is|:)?\s*(\d{1,3}(?:\.\d+)?)\s*%?)/i);
+  const barMatch = ql.match(/\b(\d{1,2})\s*(?:\/\s*12\s*)?(?:capacity\s*)?bars?\b/i);
+  let soh = sohMatch ? Math.min(105, Math.max(5, parseFloat(sohMatch[1] || sohMatch[2]))) : null;
+  if (soh === null && barMatch) soh = barsToApproxSoh(parseInt(barMatch[1], 10));
+  const socMatch = ql.match(/(?:(\d{1,3}(?:\.\d+)?)\s*%?\s*(?:soc|charge|charged))|(?:(?:soc|charged to)\s*(?:of|at|is|:)?\s*(\d{1,3}(?:\.\d+)?)\s*%?)/i);
   const soc = socMatch ? Math.min(100, Math.max(1, parseFloat(socMatch[1] || socMatch[2]))) : 100;
 
   let spec = null;
@@ -80,7 +89,9 @@ const engine = {
   embI8: null,
   scales: null,
   kbVecs: null,
-  dim: 256
+  dim: 256,
+  lastHyp: null,
+  lastTopic: null
 };
 
 export function isCopilotVectorReady() {
@@ -239,7 +250,10 @@ export function askLeafMind(rawQuery, ctx = {}) {
   const dtcs = ctx.activeDtcs || [];
   const pins = ctx.geoPins || [];
   const v12 = ctx.volt12V ?? null;
-  const hyp = parseHypotheticalLeafQuery(ql);
+  const explicitHyp = parseHypotheticalLeafQuery(ql);
+  if (explicitHyp) engine.lastHyp = explicitHyp;
+  const isFollowUp = !explicitHyp && !snap && engine.lastHyp && /\b(winter|cold|highway|freeway|worth|buy|price|cost|sell|charg|l1|l2|bars|that|it|same)\b/.test(ql);
+  const hyp = explicitHyp || (isFollowUp ? engine.lastHyp : null);
 
   const causal = evaluateCausalGraph({
     soh: snap?.soh ?? null,
@@ -277,9 +291,9 @@ export function askLeafMind(rawQuery, ctx = {}) {
   const bullets = [];
   let skipFillerCards = false;
 
-  // 0. Hypothetical / Specific Model + SOH Range & Health Math (works offline/disconnected!)
+  // 0. Hypothetical / Specific Model + SOH Range, Winter, Buying & Health Math (works offline/disconnected!)
   const matchedPin = pins.find(p => ql.includes(p.name.toLowerCase()));
-  if (hyp && (hyp.hasExplicitSoh || hyp.year || hyp.explicitKwh) && /range|miles|how far|expect|soh|state of health|health|bars|worth|buy/.test(ql) && !matchedPin) {
+  if (hyp && (hyp.hasExplicitSoh || hyp.year || hyp.explicitKwh || isFollowUp) && /range|miles|how far|expect|soh|state of health|health|bars|worth|buy|winter|cold|highway|freeway/.test(ql) && !matchedPin) {
     const totalKwh = Math.round(hyp.spec.kwhUsable * (hyp.soh / 100) * 100) / 100;
     const availKwh = Math.round(totalKwh * (hyp.soc / 100) * 100) / 100;
     const drivableKwh = Math.max(0, availKwh - hyp.spec.reserveKwh);
@@ -289,14 +303,26 @@ export function askLeafMind(rawQuery, ctx = {}) {
     const bars = estimateLeafCapacityBars(hyp.soh);
     const modelName = hyp.year ? `${hyp.year} ${hyp.spec.label.replace(/^\d{4}(?:-\d{2}|\+)?\s+/, '')}` : hyp.spec.label;
 
-    headline = `${modelName} at ${hyp.soh}% SOH (${hyp.soc}% SOC): expect ~${miDrive}–${miEco} miles in mild city driving (~${miHwyWinter} mi highway/winter).`;
-    bullets.push(`Usable Pack: ${totalKwh} kWh total (${Math.round(drivableKwh * 10) / 10} kWh drivable above ${hyp.spec.reserveKwh} kWh reserve) · ~${bars} dash capacity bars.`);
-    if (hyp.soh < 50) {
-      bullets.push('Severe degradation (<50% SOH): expect higher internal resistance, faster hill voltage sag, and short-commuter-only range.');
-    } else if (hyp.soh < 72) {
-      bullets.push('Moderate degradation: keep highway speed ~55–60 mph and avoid deep <20% SOC climbs to prevent early Turtle mode.');
+    if (/\b(worth|buy|price|cost|sell)\b/.test(ql) && !/miles|range|how far|expect/.test(ql)) {
+      headline = `${modelName} at ${hyp.soh}% SOH (~${bars} bars) gives ~${miDrive}–${miEco} city miles (${miHwyWinter} mi winter/hwy).`;
+      bullets.push(hyp.soh < 50
+        ? 'Only buy if it fits a short local errand loop and is priced like a neighborhood commuter — battery replacement exceeds car value.'
+        : 'Plug in LeafPulse before buying to verify Hx health, <40 mV cell spread under load, and zero BMS-reset tampering.');
+      actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
+    } else if (/\b(winter|cold|freeze|snow)\b/.test(ql) && !/miles|range|how far|expect/.test(ql)) {
+      headline = `In winter cold, that ${modelName} (${hyp.soh}% SOH) drops to ~${miHwyWinter}–${Math.round(miHwyWinter * 1.15)} miles.`;
+      bullets.push('Cabin resistance heat (up to 4–5 kW on 2011–12 ZE0) + dense cold air cut usable range ~30–35%.');
+      bullets.push('Pre-heat while plugged into 240V L2 and rely on seat/steering-wheel heaters to save ~15% range.');
     } else {
-      bullets.push(`Efficiency model: ${hyp.spec.drvEff} mi/kWh Drive / ${hyp.spec.ecoEff} mi/kWh Eco (pre-reserve).`);
+      headline = `${modelName} at ${hyp.soh}% SOH (${hyp.soc}% SOC): expect ~${miDrive}–${miEco} miles in mild city driving (~${miHwyWinter} mi highway/winter).`;
+      bullets.push(`Usable Pack: ${totalKwh} kWh total (${Math.round(drivableKwh * 10) / 10} kWh drivable above ${hyp.spec.reserveKwh} kWh reserve) · ~${bars} dash capacity bars.`);
+      if (hyp.soh < 50) {
+        bullets.push('Severe degradation (<50% SOH): expect higher internal resistance, faster hill voltage sag, and short-commuter-only range.');
+      } else if (hyp.soh < 72) {
+        bullets.push('Moderate degradation: keep highway speed ~55–60 mph and avoid deep <20% SOC climbs to prevent early Turtle mode.');
+      } else {
+        bullets.push(`Efficiency model: ${hyp.spec.drvEff} mi/kWh Drive / ${hyp.spec.ecoEff} mi/kWh Eco (pre-reserve).`);
+      }
     }
     skipFillerCards = true;
     actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
@@ -321,6 +347,7 @@ export function askLeafMind(rawQuery, ctx = {}) {
     if (s1?.conformal?.arrivalSocBand) {
       bullets.push(`90% Arrival Band: ${s1.conformal.arrivalSocBand[0]}–${s1.conformal.arrivalSocBand[1]}% SOC (worst-5% CVaR floor ${s1.conformal.cvarTailSoc}%).`);
     }
+    skipFillerCards = true;
     actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
     actions.push({ label: 'Use SMART Range', cmd: 'act:smart_eff' });
   }
@@ -388,11 +415,11 @@ export function askLeafMind(rawQuery, ctx = {}) {
     headline = 'Ask about any Leaf year/SOH range (e.g. "2012 Leaf 37% SOH"), weak cells, fault codes, recalls, winter heat, or BMS tamper checks.';
   }
 
-  // Append top distilled Knowledge Vault facts (only when relevant & not crowding direct math)
+  // Append top distilled Knowledge Vault facts (only high-confidence matches so irrelevant trivia never leaks in)
   if (!skipFillerCards) {
     for (const h of hits) {
       if (bullets.length >= 3) break;
-      if (h.card.facts && h.card.facts[0] && !bullets.includes(h.card.facts[0])) {
+      if (h.score >= 0.24 && h.card.facts && h.card.facts[0] && !bullets.includes(h.card.facts[0])) {
         bullets.push(h.card.facts[0]);
       }
     }

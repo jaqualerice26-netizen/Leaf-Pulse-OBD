@@ -284,6 +284,9 @@ console.log('=== LeafMind Co-Pilot Chat/Voice Live Correlation Gate ===');
   assert.ok(hyp2012.headline.includes('2012 ZE0 24 kWh') && hyp2012.headline.includes('37% SOH') && hyp2012.headline.includes('21–23 miles'), `Expected 2012 37% SOH range math, got: ${hyp2012.headline}`);
   assert.ok(hyp2012.bullets.some(b => b.includes('7.88 kWh') && b.includes('4/12')), `Expected 7.88 kWh + 4/12 bars math, got: ${hyp2012.bullets}`);
 
+  const winterFollowUp = askLeafMind('what about in winter?', {});
+  assert.ok(winterFollowUp.headline.includes('2012 ZE0 24 kWh') && winterFollowUp.headline.includes('winter'), `Expected follow-up memory for winter, got: ${winterFollowUp.headline}`);
+
   const prompts = getSuggestedPrompts({
     snap: { spread: 60, weakIdx: 12 },
     activeDtcs: [{ code: 'U1000' }],

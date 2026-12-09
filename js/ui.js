@@ -2965,7 +2965,7 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? 'blink-8M Local' : 'Local KB';
+    const modeTag = isCopilotVectorReady() ? 'blink-8M v11.0.6' : 'Local KB v11.0.6';
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
@@ -3032,7 +3032,7 @@ export async function toggleCopilotVoiceInput() {
       const res = await nativePlugin.startVoiceRecognition({ lang: 'en-US' });
       if (res && res.transcript) {
         const inp = document.getElementById('cpInput');
-        if (inp) inp.value = res.transcript;
+        if (inp) inp.value = '';
         await sendCopilotPrompt(res.transcript);
       }
     } catch (e) {
