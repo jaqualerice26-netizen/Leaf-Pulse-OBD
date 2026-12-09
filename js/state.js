@@ -1,6 +1,6 @@
 // LeafPulse v10.0 — Constants, Reactive State, Native Semantic Haptics, Trip Intelligence & Persistence
 
-export const APP_VERSION = 'v10.0';
+export const APP_VERSION = 'v11.0';
 export const LBC_REQ_ID = '79B';
 export const LBC_RESP_ID = '7BB';
 export const RAW_CAN_LOG_MAX = 120;

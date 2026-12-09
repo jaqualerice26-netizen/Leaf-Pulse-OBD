@@ -311,7 +311,7 @@ const pdfBytes = buildStyledPdfBytes({
   dtcSummary: 'Verified 0 active fault codes across all 6 ECUs.'
 });
 const pdfStr = new TextDecoder('ascii').decode(pdfBytes);
-assert.ok(pdfStr.includes('LeafPulse v10.0.'));
+assert.ok(pdfStr.includes('LeafPulse v11.0.'));
 assert.ok(pdfStr.includes('BMS Tamper & Integrity Audit: INTEGRITY PASS'));
 assert.ok(pdfStr.includes('60,000 km'));
 assert.ok(pdfStr.includes('40 50 m 572 50 l S'));

@@ -185,4 +185,35 @@ console.log('=== LeafMind Phase 4 (v11.0-p4) Hardware Profiler & LLM Guardrails 
   console.log('7. 8-Device Hardware Tier Matrix, </think> sanitizer & unload guardrails verified.');
 }
 
-console.log('ALL LEAFMIND PHASE 2 + 3 + 4 TESTS PASSED!');
+// === Phase 5 (v11.0-p5): 4 Morphing Faces, 12 Unique VT Anchors, Auto-Drive Morph & Stage FX ===
+console.log('=== LeafMind Phase 5 (v11.0-p5) Motion Engine, Faces & Stage FX ===');
+{
+  const { FACES, VT_ANCHORS, createMotionState, switchCockpitFace, tickAutoDriveMorph } = await import(path.join(root, 'js/motion-engine.js'));
+  const { createStageFxController, handleStageVisibility, stepStageFx, clampHillPitchDeg } = await import(path.join(root, 'js/stage-fx.js'));
+  const { interpolateNumericDisplay } = await import(path.join(root, 'js/num-roller.js'));
+
+  assert.deepEqual(FACES, ['glance', 'studio', 'pro', 'lab']);
+  assert.equal(new Set(VT_ANCHORS).size, 12, 'All 12 view-transition-name anchors must be unique');
+
+  const ms = createMotionState();
+  for (const f of FACES) {
+    assert.equal(switchCockpitFace(ms, f), f);
+  }
+  switchCockpitFace(ms, 'pro');
+  // Auto-Drive Morph: >10 mph for 4 consecutive seconds -> GLANCE
+  for (let i = 0; i < 4; i++) tickAutoDriveMorph(ms, { speedMph: 25, dtSec: 1.0 });
+  assert.equal(ms.activeFace, 'glance', 'Auto-Drive Morph must engage GLANCE after 4s > 10 mph');
+  // Restore parked face after 10s at 0 mph
+  for (let i = 0; i < 10; i++) tickAutoDriveMorph(ms, { speedMph: 0, dtSec: 1.0, isParked: true });
+  assert.equal(ms.activeFace, 'pro', 'Auto-Drive Morph must restore parked face after 10s at 0 mph');
+
+  const fx = createStageFxController();
+  assert.equal(clampHillPitchDeg(40), 14, 'Hill pitch must clamp to +14 deg');
+  assert.equal(clampHillPitchDeg(-40), -14, 'Hill pitch must clamp to -14 deg');
+  handleStageVisibility(fx, true);
+  assert.equal(fx.pausedHidden, true, 'stage-fx must pause on visibilitychange hidden');
+  assert.equal(interpolateNumericDisplay(10, 50, 0.25, true), 50, 'Critical fault instantSnap must bypass interpolation');
+  console.log('8. 4 Watch Faces, 12 VT Anchors, Auto-Drive Morph & Stage FX verified.');
+}
+
+console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 TESTS PASSED!');
