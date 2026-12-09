@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v125';
+const CACHE = 'leafpulse-v126';
 
 const PRECACHE_URLS = [
   './',
@@ -49,6 +49,9 @@ const PRECACHE_URLS = [
   './ai/sleep-consolidator.js',
   './ai/consciousness.js',
   './ai/decision-cortex.js',
+  './ai/moral-compass.js',
+  './ai/bio-psych.js',
+  './ai/experiential-learner.js',
   './ai/humanizer.js',
   './ai/local-llm-wasm.js',
   './ai/reasoner.js',

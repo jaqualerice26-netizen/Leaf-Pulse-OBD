@@ -291,7 +291,7 @@
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
           <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
-          <span class="trip-conf-pill" id="tripCpEnginePill">Conscious v12.0</span>
+          <span class="trip-conf-pill" id="tripCpEnginePill">Conscious v13.0</span>
         </div>
       </div>
       <div class="cp-chips" id="tripCpChips" style="margin-bottom:8px;"></div>
@@ -873,7 +873,7 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Co-Pilot</div>
-          <div class="cp-ctx-strip" id="cpContextStrip">Conscious v12.0 · Decisions + Live Awareness</div>
+          <div class="cp-ctx-strip" id="cpContextStrip">Conscious v13.0 · Experience + Moral + Decisions</div>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
           <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to test or reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
@@ -888,7 +888,7 @@
 
       <div class="cp-input-row">
         <button class="cp-mic-btn" id="cpMicBtn" onclick="toggleCopilotVoiceInput()" title="Tap to speak">🎙️</button>
-        <input id="cpInput" class="console-input cp-input" type="text" placeholder="Ask your Leaf anything (range, cells, DTCs, tamper)..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendCopilotPrompt();}">
+        <input id="cpInput" class="console-input cp-input" type="text" placeholder="Ask your Leaf anything (range, cells, ethics, safety)..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendCopilotPrompt();}">
         <button class="pill-btn primary cp-send-btn" onclick="sendCopilotPrompt()">Ask</button>
       </div>
     </div>
@@ -901,7 +901,7 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Conscious Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">Conscious v12.0 · 200 MB Local Budget + Auto-Web</div>
+          <div class="cp-ctx-strip" id="lmInspSub">Conscious v13.0 · 200 MB Envelope + Multi-Source</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close">✕</button>
       </div>
@@ -925,7 +925,7 @@
           <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
           <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload LLM RAM</button>
         </div>
-        <div class="safe-note" id="lmInspEngineNote">Local System 1 (&lt;1.5 ms) + Reasoning Cortex + blink-8M run offline anytime; when internet is available, Wiki + DuckDuckGo + NHTSA Recalls auto-connect &amp; cache up to 10 MB locally.</div>
+        <div class="safe-note" id="lmInspEngineNote">Local Decision Cortex, Moral Compass, Bio-Psych &amp; Experiential Memory run offline anytime; online mode auto-connects Grokipedia, Free Dictionary, PubMed, Crossref &amp; NHTSA inside a 200 MB budget.</div>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">
@@ -933,7 +933,7 @@
           <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
           <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
           <div class="svc-chip"><div class="k">EWC / Holdout Gate</div><div class="v" id="lmInspSleep">Idle · 0% daytime drain</div></div>
-          <div class="svc-chip"><div class="k">Learned Cache &amp; Vault</div><div class="v" id="lmInspVaultUsage">0.00 / 10.0 MB Web KB</div></div>
+          <div class="svc-chip"><div class="k">200 MB AI Envelope</div><div class="v" id="lmInspVaultUsage">0.00 / 15 MB Web · 8.3 / 200 MB</div></div>
         </div>
         <div class="insp-action-row">
           <button class="pill-btn success" onclick="runInspectorSleepConsolidation()">Run Sleep Consolidation Check</button>

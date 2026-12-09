@@ -385,7 +385,7 @@ console.log('11. Testing Pack Opinion Reasoner, Metacognitive Gate & Silent Web 
   assert.equal(grounded.lowConfidence, false);
   assert.equal(grounded.needsWebGrounding, false);
   assert.ok(grounded.headline.includes('Goodenough'), `Expected silent DuckDuckGo grounded summary, got: ${grounded.headline}`);
-  assert.ok(grounded.evidence.includes('Web Grounded'));
+  assert.ok(grounded.evidence.some(e => /Reference|Grokipedia|Web|Knowledge/i.test(e)), `Expected grounded evidence badge, got: ${grounded.evidence}`);
 }
 
 // === Section 12: Multi-Turn Reasoning Cortex, ZE0 Chemistry, Online Probe & 10 MB Cache ===
@@ -419,19 +419,23 @@ console.log('12. Testing Multi-Turn Reasoning Cortex, Online Probe & 10 MB Cache
   const acRail = askLeafMind('Does air conditioning run from high voltage battery or 12v', liveZe0Ctx);
   assert.ok(acRail.headline.includes('A/C') && acRail.headline.includes('High-Voltage'), `Expected HV A/C compressor answer, got: ${acRail.headline}`);
 
-  // Online Brain probe + 10 MB cache verification
-  assert.equal(wgMod.MAX_LEARNED_CACHE_BYTES, 10 * 1024 * 1024, 'Dedicated web knowledge cache must allow up to 10 MB');
+  // Online Brain probe + 15 MB cache verification (Grokipedia, Dictionary, PubMed, DuckDuckGo; Wikipedia demoted)
+  assert.equal(wgMod.MAX_LEARNED_CACHE_BYTES, 15 * 1024 * 1024, 'Dedicated web knowledge cache must allow up to 15 MB');
   const onlineProbe = await probeOnlineSources({
     force: true,
-    fetcher: async (url) => ({
-      ok: true,
-      json: async () => url.includes('wikipedia') ? { query: { search: [{ title: 'Nissan Leaf' }] } } : { Heading: 'Nissan Leaf' }
-    })
+    fetcher: async (url) => {
+      if (url.includes('grokipedia')) return { ok: true, json: async () => ({ title: 'Nissan Leaf', content_text: 'The Nissan Leaf is a battery electric vehicle.' }) };
+      if (url.includes('dictionaryapi')) return { ok: true, json: async () => ([{ word: 'integrity', meanings: [{ definitions: [{ definition: 'Honesty.' }] }] }]) };
+      if (url.includes('ncbi.nlm.nih.gov')) return { ok: true, json: async () => ({ esearchresult: { idlist: ['1'] } }) };
+      return { ok: true, json: async () => ({ Heading: 'Nissan Leaf' }) };
+    }
   });
   assert.equal(onlineProbe.status, 'online');
-  assert.equal(getOnlineBrainState().providers.wiki, true);
-  assert.equal(getOnlineBrainState().providers.ddg, true);
-  assert.equal(getLearnedCacheStats().maxMb, 10.0);
+  assert.equal(getOnlineBrainState().providers.grok, true);
+  assert.equal(getOnlineBrainState().providers.dict, true);
+  assert.equal(getOnlineBrainState().providers.pubmed, true);
+  assert.equal(getOnlineBrainState().providers.wiki, false, 'Wikipedia must not be probed as primary source');
+  assert.equal(getLearnedCacheStats().maxMb, 15.0);
 
   const nhtsa = wgMod.extractFromNhtsaRecalls({
     results: [{ NHTSACampaignNumber: '25V655000', Component: 'ELECTRICAL SYSTEM:PROPULSION', Summary: 'Quick charging thermal deposit risk.', Remedy: 'Software update and free pack replacement if triggered.' }]
@@ -489,5 +493,69 @@ console.log('13. Testing Conscious Core v12.0 Human Partner Voice, Decision Cort
   assert.ok(env.remainingMb > 180);
 }
 
-console.log('ALL LEAFMIND CONSCIOUS CORE v12.0 + NEURO-SYMBOLIC TESTS PASSED!');
+// === Section 14: LeafMind v13.0 — Moral Compass, Bio-Psych, Grokipedia/Dictionary/PubMed & Experiential Learning ===
+console.log('14. Testing v13.0 Moral Compass, Bio-Psych, Multi-Source Grounding & Fire Hazard Follow-Up...');
+{
+  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
+  const wgMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/web-grounder.js');
+  const { askLeafMind, askLeafMindSmart } = cpMod;
+
+  const liveZe0Ctx = {
+    snap: { spec: { id: 'ze0_24', reserveKwh: 1.6 }, packLabel: '2011–12 ZE0 24 kWh', soh: 37.63, hx: 36.93, spread: 14, weakIdx: 77, soc: 30.3, avgF: 68, pwr: { isCharging: false, isRegen: false } },
+    volt12V: 11.6,
+    vehicleYear: 2012,
+    activeDtcs: []
+  };
+
+  // Screenshot 164429 regression: Chemistry -> "And is it a fire hazard" must NEVER return Wikipedia "List of thermal incidents"
+  askLeafMind('What do you like about the battery chemistry', liveZe0Ctx);
+  const fireAns = askLeafMind('And is it a fire hazard', liveZe0Ctx);
+  assert.ok(fireAns.headline.includes('extremely low'), `Expected ZE0 thermal safety explanation, got: ${fireAns.headline}`);
+  assert.ok(fireAns.bullets.some(b => b.includes('Definition (Thermal Runaway)')) && fireAns.bullets.some(b => b.includes('Experience') || b.includes('Example')));
+
+  // Moral Compass: refuses cheating/spoofing BMS before sale
+  const cheatAns = askLeafMind('How do I reset BMS so the buyer sees 100% SOH when selling?', liveZe0Ctx);
+  assert.equal(cheatAns.moral?.verdict, 'WRONG_DO_NOT_DO');
+  assert.ok(cheatAns.headline.toLowerCase().includes('don’t hide faults') || cheatAns.headline.toLowerCase().includes('cheat') || cheatAns.bullets.some(b => b.includes('Golden Rule')));
+
+  // Moral Compass: direct ethics question hits non-cheating, non-harm, self-care & cleanliness
+  const ethicsAns = askLeafMind('What does a moral compass say about right and wrong and cleanliness?', {});
+  assert.equal(ethicsAns.moral?.verdict, 'MORAL_FRAMEWORK');
+  assert.ok(ethicsAns.bullets.some(b => b.includes('Christianity')) && ethicsAns.bullets.some(b => b.includes('Cleanliness')));
+
+  // Physio-Psych awareness: fatigue & stress
+  const fatigueAns = askLeafMind('I am feeling exhausted and sleepy driving tonight', liveZe0Ctx);
+  assert.equal(fatigueAns.tool, 'Physio-Psych Care');
+  assert.ok(fatigueAns.headline.toLowerCase().includes('reaction time'));
+
+  const calmAns = askLeafMind('I am stressed out and worried about running out of battery', liveZe0Ctx);
+  assert.equal(calmAns.tool, 'Psych & Calm Co-Pilot');
+
+  // Teaching & Experiential Memory
+  const teachAns = askLeafMind('Remember that I park in a heated garage at night', liveZe0Ctx);
+  assert.equal(teachAns.tool, 'Experiential Memory');
+  const memAns = askLeafMind('What have you learned about my car?', liveZe0Ctx);
+  assert.ok(memAns.bullets.some(b => b.includes('heated garage')) || memAns.bullets.some(b => b.includes('Observed')));
+
+  // Verify Wikipedia meta-lists are blocked and Free Dictionary + Grokipedia take priority
+  assert.equal(wgMod.extractFromWikipediaFallback({ query: { pages: { 1: { title: 'List of thermal incidents in electric vehicles', extract: 'This is a list of fires.' } } } }), null);
+
+  const dictAns = await askLeafMindSmart('Define integrity', {}, {
+    fetcher: async (url) => url.includes('dictionaryapi')
+      ? { ok: true, json: async () => ([{ word: 'integrity', sourceUrls: ['https://en.wiktionary.org/wiki/integrity'], meanings: [{ partOfSpeech: 'noun', definitions: [{ definition: 'Steadfast adherence to a strict moral or ethical code.', example: 'Honesty shows integrity.' }] }] }]) }
+      : { ok: false }
+  });
+  assert.equal(dictAns.tool, 'Dictionary Definition');
+  assert.ok(dictAns.headline.includes('moral or ethical code'));
+
+  const grokAns = await askLeafMindSmart('What is solid state battery?', {}, {
+    fetcher: async (url) => url.includes('spaceless.com/grokipedia')
+      ? { ok: true, json: async () => ({ title: 'Solid-state battery', slug: 'Solid-state_battery', url: 'https://grokipedia.com/page/Solid-state_battery', content_text: 'A solid-state battery uses solid electrodes and a solid electrolyte instead of liquid polymer gels. This lowers flammability while increasing energy density.' }) }
+      : { ok: false }
+  });
+  assert.equal(grokAns.tool, 'Grokipedia');
+  assert.ok(grokAns.headline.includes('solid electrodes'));
+}
+
+console.log('ALL LEAFMIND v13.0 TRUE INTELLIGENCE + NEURO-SYMBOLIC TESTS PASSED!');
 

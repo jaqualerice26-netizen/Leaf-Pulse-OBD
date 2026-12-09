@@ -34,6 +34,13 @@ import { runLeafMindTools } from './tools.js';
 import { evaluateReasoningCortex } from './reasoner.js';
 import { buildConsciousState } from './consciousness.js';
 import { evaluateDecisionCortex } from './decision-cortex.js';
+import { evaluateMoralCompass } from './moral-compass.js';
+import { evaluateBioPsychState } from './bio-psych.js';
+import {
+  observeLiveExperience,
+  tryLearnFromUserStatement,
+  evaluateEntityFollowUp
+} from './experiential-learner.js';
 import {
   composeHumanConversationalResponse,
   composeHumanDecisionResponse,
@@ -57,6 +64,7 @@ const convMemory = {
   lastHyp: null,
   lastAnswer: null,
   lastSubsystem: null,
+  lastPackId: null,
   lastTopicQuery: '',
   history: []
 };
@@ -304,11 +312,35 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     return out;
   }
 
+  // 1.1) Passive Perception ("Seeing" live CAN milestones & saving lived experiences)
+  if (snap) {
+    convMemory.lastPackId = snap.spec?.id || convMemory.lastPackId;
+    try { observeLiveExperience(liveCtx); } catch (e) {}
+  } else if (liveCtx.packId) {
+    convMemory.lastPackId = liveCtx.packId;
+  }
+
   // 1.2) Thalamus & Limbic Appraisal (situational, motion & emotional awareness)
   const conscious = buildConsciousState({ query, liveCtx, history: convMemory.history });
 
+  // 1.25) Interactive Teaching ("Remember...", "My commute is...")
+  const learnedStmt = tryLearnFromUserStatement(query);
+
+  // 1.26) Universal Cross-Tradition Moral Compass (Honesty/No-Cheating, Non-Harm, Fairness, Stewardship & Cleanliness)
+  const moral = learnedStmt ? { triggered: false } : evaluateMoralCompass({ query, ql, conscious, liveCtx });
+
+  // 1.27) Human Physiological & Psychological Awareness Engine
+  const bioPsych = (learnedStmt || moral.triggered) ? { handled: false, physiologicalWatch: [] } : evaluateBioPsychState({ query, ql, conscious, liveCtx });
+
+  // 1.28) Entity-Specific Follow-Up & Experiential Memory ("And is it a fire hazard", "What have you learned")
+  const entityFollowUp = (learnedStmt || moral.triggered || bioPsych.handled)
+    ? null
+    : evaluateEntityFollowUp({ query, ql, convState: convMemory, liveCtx });
+
   // 1.3) Basal Ganglia Decision Cortex (mathematical utility & Bayesian models that beat LLMs)
-  const decision = evaluateDecisionCortex(query, conscious, liveCtx, { hypotheses: analysis.hypotheses });
+  const decision = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp)
+    ? null
+    : evaluateDecisionCortex(query, conscious, liveCtx, { hypotheses: analysis.hypotheses });
 
   // 1.4) Multi-turn Reasoning Cortex (subsystem power-rail resolution & pack-aware chemistry)
   const reasoned = evaluateReasoningCortex({
@@ -324,13 +356,15 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   }
 
   // 1.5) Human Partner Conversational Cortex (warmth, enthusiasm, social check-ins, frustration reset)
-  const humanConv = composeHumanConversationalResponse({
-    query,
-    ql,
-    conscious,
-    liveCtx,
-    convState: convMemory
-  });
+  const humanConv = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp)
+    ? null
+    : composeHumanConversationalResponse({
+        query,
+        ql,
+        conscious,
+        liveCtx,
+        convState: convMemory
+      });
 
   // 2) Specialist tool belt (calculator, electrochem, degradation, weather, units)
   const toolCtx = {
@@ -340,10 +374,77 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   };
   if (toolCtx.capKwh === null) delete toolCtx.capKwh;
   if (toolCtx.learnedEff === null) delete toolCtx.learnedEff;
-  const tool = (reasoned.handled || humanConv) ? null : runLeafMindTools(query, slots, toolCtx);
+  const tool = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp || reasoned.handled || humanConv)
+    ? null
+    : runLeafMindTools(query, slots, toolCtx);
 
   let ans = base;
-  if (humanConv) {
+  if (learnedStmt) {
+    ans = {
+      ...base,
+      headline: learnedStmt.headline,
+      bullets: learnedStmt.bullets.slice(0, 3),
+      actions: [],
+      citations: [],
+      sources: [],
+      speedTable: null,
+      tool: learnedStmt.tool,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision: null,
+      proof: { ...base.proof, tool: learnedStmt.tool }
+    };
+  } else if (moral.triggered) {
+    ans = {
+      ...base,
+      headline: moral.headline,
+      bullets: moral.bullets.slice(0, 3),
+      actions: [],
+      citations: [],
+      sources: [],
+      speedTable: null,
+      tool: moral.tool,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      moral,
+      decision: null,
+      proof: { ...base.proof, moralPillar: moral.pillar, moralVerdict: moral.verdict, tool: moral.tool }
+    };
+  } else if (bioPsych.handled) {
+    ans = {
+      ...base,
+      headline: bioPsych.headline,
+      bullets: bioPsych.bullets.slice(0, 3),
+      actions: [],
+      citations: [],
+      sources: [],
+      speedTable: null,
+      tool: bioPsych.tool,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision: null,
+      proof: { ...base.proof, tool: bioPsych.tool, mood: conscious.affect.mood }
+    };
+  } else if (entityFollowUp) {
+    ans = {
+      ...base,
+      headline: entityFollowUp.headline,
+      bullets: entityFollowUp.bullets.slice(0, 3),
+      actions: [],
+      citations: cite([...(entityFollowUp.sourceIds || [])]).slice(0, 4),
+      sources: [],
+      speedTable: null,
+      tool: entityFollowUp.tool,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision: null,
+      proof: { ...base.proof, tool: entityFollowUp.tool }
+    };
+  } else if (humanConv) {
     ans = {
       ...base,
       headline: humanConv.headline,
@@ -361,10 +462,11 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     };
   } else if (decision && !reasoned.handled) {
     const humDec = composeHumanDecisionResponse(decision, conscious, liveCtx);
+    const extraBio = bioPsych.physiologicalWatch?.[0] && humDec.bullets.length < 3 ? [bioPsych.physiologicalWatch[0]] : [];
     ans = {
       ...base,
       headline: humDec.headline,
-      bullets: humDec.bullets.slice(0, 3),
+      bullets: [...humDec.bullets, ...extraBio].slice(0, 3),
       citations: base.citations,
       sources: base.sources,
       tool: humDec.tool,
@@ -424,32 +526,47 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   if (!ans.needsWebGrounding || ans.tool) return ans;
   try {
     let lookupQuery = String(rawQuery || '').trim();
-    if (convMemory.lastSubsystem && lookupQuery.split(/\s+/).length <= 7 && !/\b(leaf|nissan|battery)\b/i.test(lookupQuery)) {
+    const isStandaloneGeneralOrDefine = /^(define|definition|meaning of|what does .+ mean|who (?:is|was|invented|discovered)|what is (?:a|an|the)?\s)/i.test(lookupQuery);
+    if (!isStandaloneGeneralOrDefine && convMemory.lastSubsystem && lookupQuery.split(/\s+/).length <= 7 && !/\b(leaf|nissan|battery)\b/i.test(lookupQuery)) {
       lookupQuery = `Nissan Leaf ${convMemory.lastSubsystem.replace(/_/g, ' ')} ${lookupQuery}`;
     }
+    const domainHint = /\b(sleep|fatigue|drowsy|stress|anxiety|cortisol|hydration|circadian|psychology|physiology|focus)\b/i.test(lookupQuery)
+      ? 'bio_psych'
+      : 'general';
     const web = await lookupWebKnowledge(lookupQuery, {
       ...opts,
+      domainHint,
       vehicleYear: liveCtx.vehicleYear || null
     });
     if (web && web.headline) {
+      const tagMap = {
+        grok: 'Grokipedia',
+        dict: 'Dictionary Definition',
+        pubmed: 'PubMed Research',
+        science: 'Peer-Reviewed Science',
+        nhtsa: 'NHTSA Safety',
+        ddg: 'Verified Reference',
+        wiki: 'Web Reference (Fallback)'
+      };
+      const sourceBadge = tagMap[web.providerKey] || 'Verified Knowledge';
       const upgraded = {
         ...ans,
         headline: web.headline,
         bullets: (web.bullets && web.bullets.length ? web.bullets : [web.sourceLabel]).slice(0, 3),
-        evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), web.fromCache ? 'Cached Web KB' : 'Web Grounded'].slice(0, 5),
+        evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), web.fromCache ? 'Learned Cache' : sourceBadge].slice(0, 5),
         citations: [
           ...(ans.citations || []),
           {
-            id: 'web_grounder',
-            org: web.fromCache ? 'Cached Reference' : 'Live Online Reference',
+            id: `web_${web.providerKey || 'grounder'}`,
+            org: web.fromCache ? 'Cached Authority' : sourceBadge,
             title: web.sourceLabel,
             year: new Date().getFullYear(),
-            docRef: web.sourceUrl || 'DDG / Wiki / NHTSA API',
+            docRef: web.sourceUrl || sourceBadge,
             url: web.sourceUrl || null,
             type: 'web_reference'
           }
         ].slice(0, 4),
-        tool: web.fromCache ? 'Learned Knowledge Cache' : 'Live Web Knowledge',
+        tool: web.fromCache ? 'Learned Knowledge Cache' : sourceBadge,
         lowConfidence: false,
         needsWebGrounding: false
       };

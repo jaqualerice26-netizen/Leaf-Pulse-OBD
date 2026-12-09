@@ -15,7 +15,8 @@ import {
   getOnlineBrainState,
   subscribeOnlineState,
   initOnlineAutoConnect,
-  getLearnedCacheStats
+  getLearnedCacheStats,
+  getEnvelopeAllocation
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
 import { resolveHardwareTier, normalizeNativeHardwareProfile } from '../ai/models-registry.js';
@@ -3452,21 +3453,24 @@ export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
     .map(id => document.getElementById(id))
     .filter(Boolean);
   const activeNames = [
-    net.providers?.wiki ? 'Wiki' : null,
+    net.providers?.grok ? 'Grok' : null,
+    net.providers?.dict ? 'Dict' : null,
+    net.providers?.pubmed ? 'PubMed' : null,
     net.providers?.ddg ? 'DDG' : null,
-    net.providers?.nhtsa ? 'NHTSA' : null
+    net.providers?.nhtsa ? 'NHTSA' : null,
+    net.providers?.wiki ? 'Wiki' : null
   ].filter(Boolean);
   for (const el of pills) {
     el.classList.remove('online', 'checking');
     const txtSpan = el.querySelector('span:last-child');
     if (net.status === 'online') {
       el.classList.add('online');
-      if (txtSpan) txtSpan.textContent = `ONLINE · ${activeNames.slice(0, 2).join('+') || 'Web'}`;
+      if (txtSpan) txtSpan.textContent = `ONLINE · ${activeNames.slice(0, 2).join('+') || 'Net'}`;
       el.title = `Online Brain Connected (${activeNames.join(', ') || 'HTTPS'}${net.latencyMs ? `, ${net.latencyMs}ms` : ''})`;
     } else if (net.status === 'checking') {
       el.classList.add('checking');
       if (txtSpan) txtSpan.textContent = 'SYNCING...';
-      el.title = 'Testing connection to Wikipedia, DuckDuckGo & NHTSA...';
+      el.title = 'Testing Grokipedia, Dictionary, PubMed & DuckDuckGo...';
     } else {
       if (txtSpan) txtSpan.textContent = 'OFFLINE · Auto';
       el.title = 'Offline — auto-connects when internet returns (tap to retry)';
@@ -3491,7 +3495,7 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   const tripEngPill = document.getElementById('tripCpEnginePill');
-  const ver = 'v12.0';
+  const ver = 'v13.0';
   if (tripEngPill) {
     tripEngPill.textContent = isCopilotVectorReady() ? `Conscious ${ver}` : `Core ${ver}`;
   }
@@ -3500,7 +3504,7 @@ function updateCopilotChrome() {
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · Decisions + Live Awareness`;
+      strip.textContent = `${modeTag} · Experience + Moral + Decisions`;
     }
   }
   renderOnlineBrainStatus(getOnlineBrainState());
@@ -3637,8 +3641,9 @@ export async function refreshInspectorRuntime() {
   }
 
   const webCache = getLearnedCacheStats();
+  const envAlloc = getEnvelopeAllocation({ webCacheMb: webCache.mb, coreMb: 8.3 });
   if (vaultEl) {
-    vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(1)} MB Web (${webCache.entryCount} cached)`;
+    vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Web · ${envAlloc.usedMb.toFixed(1)} / 200 MB`;
   }
   const statsFn = vault && (vault.stats || vault.getStats);
   if (typeof statsFn === 'function' && vaultEl) {
@@ -3647,7 +3652,7 @@ export async function refreshInspectorRuntime() {
       if (vs) {
         const totalBytes = (vs.backlogBytes || 0) + (vs.reflectionsBytes || 0) + (vs.stateBytes || 0) + (vs.historyBytes || 0);
         const totalMb = Number.isFinite(vs.totalMb) ? vs.totalMb : (totalBytes / (1024 * 1024));
-        vaultEl.textContent = `${webCache.mb.toFixed(2)} / 10 MB Web · ${totalMb.toFixed(2)} / 24 MB Vault`;
+        vaultEl.textContent = `${webCache.mb.toFixed(2)} / 15 MB Web · ${(envAlloc.usedMb + totalMb).toFixed(1)} / 200 MB`;
       }
     } catch (e) {}
   }
@@ -3787,7 +3792,7 @@ export function openCopilotModal() {
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Conscious Core v12.0 Ready</div><div>Situational + motion awareness, utility Decision Cortex, multi-turn human conversation, and auto-connected Wikipedia/DuckDuckGo/NHTSA grounding (200 MB local budget).</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Conscious Core v13.0 Ready</div><div>Grounded in Grokipedia, Free Dictionary, PubMed, Crossref, NHTSA, a Universal Moral Compass, Physio-Psych care, and live Experiential Memory inside a 200 MB envelope.</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
