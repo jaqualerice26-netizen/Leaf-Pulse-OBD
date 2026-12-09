@@ -7,6 +7,7 @@ import { evaluateCausalGraph } from './brain.js';
 const engine = {
   ready: false,
   loading: false,
+  loadPromise: null,
   bundle: null,
   vocab: null,
   embI8: null,
@@ -20,35 +21,42 @@ export function isCopilotVectorReady() {
 }
 
 export async function initCopilotEngine(basePath = './ai/models') {
-  if (engine.ready || engine.loading) return engine.ready;
+  if (engine.ready) return true;
+  if (engine.loadPromise) return engine.loadPromise;
   engine.loading = true;
-  try {
-    const [bundleRes, vocabRes, embRes, scaleRes, kbVecRes] = await Promise.all([
-      fetch(`${basePath}/kb-bundle.json`),
-      fetch(`${basePath}/vocab.json`),
-      fetch(`${basePath}/blink8m.int8.bin`),
-      fetch(`${basePath}/blink8m_scales.f32.bin`),
-      fetch(`${basePath}/kb-vectors.int8.bin`)
-    ]);
-    if (bundleRes.ok) engine.bundle = await bundleRes.json();
-    if (vocabRes.ok) {
-      const vObj = await vocabRes.json();
-      engine.vocab = vObj.vocab || vObj;
+  engine.loadPromise = (async () => {
+    try {
+      const [bundleRes, vocabRes, embRes, scaleRes, kbVecRes] = await Promise.all([
+        fetch(`${basePath}/kb-bundle.json`),
+        fetch(`${basePath}/vocab.json`),
+        fetch(`${basePath}/blink8m.int8.bin`),
+        fetch(`${basePath}/blink8m_scales.f32.bin`),
+        fetch(`${basePath}/kb-vectors.int8.bin`)
+      ]);
+      if (bundleRes.ok) engine.bundle = await bundleRes.json();
+      if (vocabRes.ok) {
+        const vObj = await vocabRes.json();
+        engine.vocab = vObj.vocab || vObj;
+      }
+      if (embRes.ok) engine.embI8 = new Int8Array(await embRes.arrayBuffer());
+      if (scaleRes.ok) engine.scales = new Float32Array(await scaleRes.arrayBuffer());
+      if (kbVecRes.ok) engine.kbVecs = new Int8Array(await kbVecRes.arrayBuffer());
+      engine.ready = Boolean(engine.bundle);
+    } catch (e) {
+      // Graceful fallback if offline before first cache
+    } finally {
+      engine.loading = false;
+      if (!engine.ready) engine.loadPromise = null;
     }
-    if (embRes.ok) engine.embI8 = new Int8Array(await embRes.arrayBuffer());
-    if (scaleRes.ok) engine.scales = new Float32Array(await scaleRes.arrayBuffer());
-    if (kbVecRes.ok) engine.kbVecs = new Int8Array(await kbVecRes.arrayBuffer());
-    engine.ready = Boolean(engine.bundle);
-  } catch (e) {
-    // Graceful fallback if offline before first cache
-  } finally {
-    engine.loading = false;
-  }
-  return engine.ready;
+    return engine.ready;
+  })();
+  return engine.loadPromise;
 }
 
 // Allow Node.js unit tests to inject preloaded bundle/vectors directly
 export function hydrateCopilotForTest({ bundle, vocab, embI8, scales, kbVecs, dim = 256 }) {
+  engine.loadPromise = null;
+  engine.loading = false;
   engine.bundle = bundle;
   engine.vocab = vocab || null;
   engine.embI8 = embI8 || null;
@@ -58,19 +66,39 @@ export function hydrateCopilotForTest({ bundle, vocab, embI8, scales, kbVecs, di
   engine.ready = Boolean(bundle);
 }
 
-function encodeQueryVec(text) {
+export function encodeQueryVec(text) {
   if (!engine.vocab || !engine.embI8 || !engine.scales) return null;
   const words = text.toLowerCase().replace(/[^a-z0-9./+-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
   const ids = [];
+  const maxId = engine.scales.length;
   for (const w of words) {
-    if (engine.vocab[w] !== undefined) ids.push(engine.vocab[w]);
-    else if (engine.vocab['▁' + w] !== undefined) ids.push(engine.vocab['▁' + w]);
-    else if (engine.vocab['Ġ' + w] !== undefined) ids.push(engine.vocab['Ġ' + w]);
+    if (engine.vocab[w] !== undefined) { ids.push(engine.vocab[w]); continue; }
+    if (engine.vocab['▁' + w] !== undefined) { ids.push(engine.vocab['▁' + w]); continue; }
+    if (engine.vocab['Ġ' + w] !== undefined) { ids.push(engine.vocab['Ġ' + w]); continue; }
+    let start = 0;
+    while (start < w.length) {
+      let end = w.length;
+      let matched = null;
+      while (end > start) {
+        const sub = w.slice(start, end);
+        const cand = start === 0 ? sub : ('##' + sub);
+        if (engine.vocab[cand] !== undefined) { matched = engine.vocab[cand]; break; }
+        if (engine.vocab[sub] !== undefined) { matched = engine.vocab[sub]; break; }
+        end--;
+      }
+      if (matched !== null) {
+        ids.push(matched);
+        start = end;
+      } else {
+        start++;
+      }
+    }
   }
-  if (!ids.length) return null;
+  const validIds = ids.filter(id => id >= 0 && id < maxId);
+  if (!validIds.length) return null;
   const dim = engine.dim;
   const vec = new Float32Array(dim);
-  for (const id of ids) {
+  for (const id of validIds) {
     const s = engine.scales[id];
     const base = id * dim;
     for (let d = 0; d < dim; d++) vec[d] += engine.embI8[base + d] * s;
@@ -134,6 +162,7 @@ export function askLeafMind(rawQuery, ctx = {}) {
   const query = String(rawQuery || '').trim();
   const ql = query.toLowerCase();
   const snap = ctx.snap || null;
+  const s1 = ctx.system1 || snap?.system1 || null;
   const smart = ctx.smartRange || (snap && snap.smartRange) || null;
   const stats = ctx.vehicleStats || {};
   const dtcs = ctx.activeDtcs || [];
@@ -156,6 +185,12 @@ export function askLeafMind(rawQuery, ctx = {}) {
     if (snap.soh !== null && snap.soh !== undefined) evidence.push(`SOH ${snap.soh}%`);
     if (snap.hx !== null && snap.hx !== undefined) evidence.push(`Hx ${snap.hx}%`);
     if (snap.spread !== null && snap.spread !== undefined) evidence.push(`Δ ${snap.spread} mV`);
+  }
+  if (s1?.ecm?.r0Mohm !== undefined && Number.isFinite(s1.ecm.r0Mohm)) {
+    evidence.push(`R0 ${Math.round(s1.ecm.r0Mohm)} mΩ`);
+  }
+  if (s1?.sag?.safeMaxKw !== undefined && Number.isFinite(s1.sag.safeMaxKw)) {
+    evidence.push(`Safe ${Math.round(s1.sag.safeMaxKw)} kW`);
   }
   if (v12 !== null) evidence.push(`12V ${v12.toFixed(1)}V`);
   if (dtcs.length) evidence.push(`${dtcs.length} DTCs`);
@@ -182,6 +217,9 @@ export function askLeafMind(rawQuery, ctx = {}) {
       if (smart) bullets.push(`Condition model: ${smart.weatherTag} · ${smart.styleTag} · ${smart.terrainTag}.`);
     } else {
       headline = 'Connect to your Leaf to compute live local range and Geo-Pin arrival SOC.';
+    }
+    if (s1?.conformal?.arrivalSocBand) {
+      bullets.push(`90% Arrival Band: ${s1.conformal.arrivalSocBand[0]}–${s1.conformal.arrivalSocBand[1]}% SOC (worst-5% CVaR floor ${s1.conformal.cvarTailSoc}%).`);
     }
     actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
     actions.push({ label: 'Use SMART Range', cmd: 'act:smart_eff' });
@@ -222,6 +260,9 @@ export function askLeafMind(rawQuery, ctx = {}) {
     if (snap) {
       headline = `96-Cell Status: ${snap.spread} mV spread (Lowest #${snap.weakIdx} at ${snap.vMin} mV, Avg ${snap.vAvg} mV).`;
       if (stats.peakSpread > 0) bullets.push(`Peak Under-Load Sag: ${stats.peakSpread} mV at ${stats.peakSpreadAmps} A (Cell #${stats.peakWeakIdx}).`);
+      if (s1?.sag && s1?.ecm) {
+        bullets.push(`System 1 ECM: R0 ~${Math.round(s1.ecm.r0Mohm)} mΩ · Safe power ceiling ${Math.round(s1.sag.safeMaxKw)} kW before 3.05 V cell cutoff.`);
+      }
     } else {
       headline = 'Connect to inspect all 96 cell voltages, weak-cell sag, and 2106 shunt balancing.';
     }
@@ -234,6 +275,9 @@ export function askLeafMind(rawQuery, ctx = {}) {
       if (snap.avgF !== null) bullets.push(`Pack Temp: ${snap.avgF}°F${snap.avgF >= 115 ? ' (Rapidgate thermal throttling zone)' : ' (safe thermal band)'}.`);
     } else {
       headline = hits[0] ? hits[0].card.gist : 'Not currently charging. Plug into L1/L2 or CHAdeMO to track live +kWh and ETA.';
+    }
+    if (s1?.electrochem?.peakMv) {
+      bullets.push(`Passive AC dQ/dV phase peak detected at ${s1.electrochem.peakMv} mV.`);
     }
     actions.push({ label: 'Open Power Flow', cmd: 'tab:power' });
   }

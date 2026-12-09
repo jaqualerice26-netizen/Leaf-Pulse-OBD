@@ -220,18 +220,65 @@ console.log('=== LeafMind Phase 5 (v11.0-p5) Motion Engine, Faces & Stage FX ===
 console.log('=== LeafMind Co-Pilot Chat/Voice Live Correlation Gate ===');
 {
   const fs = await import('node:fs');
-  const { hydrateCopilotForTest, askLeafMind, getSuggestedPrompts } = await import(path.join(root, 'ai/copilot-engine.js'));
-  const bundle = JSON.parse(fs.readFileSync(path.join(root, 'ai/models/kb-bundle.json'), 'utf8'));
-  hydrateCopilotForTest({ bundle });
+  const {
+    hydrateCopilotForTest, initCopilotEngine, encodeQueryVec, askLeafMind, getSuggestedPrompts
+  } = await import(path.join(root, 'ai/copilot-engine.js'));
 
+  // Test concurrent initCopilotEngine() calls share the exact same Promise & resolve true
+  const realFetch = globalThis.fetch;
+  let bundleFetches = 0;
+  globalThis.fetch = async (url) => {
+    await new Promise(r => setTimeout(r, 8));
+    if (String(url).endsWith('kb-bundle.json')) {
+      bundleFetches++;
+      return { ok: true, async json() { return { cards: [] }; } };
+    }
+    return { ok: false };
+  };
+  hydrateCopilotForTest({ bundle: null });
+  const [r1, r2] = await Promise.all([initCopilotEngine('./ai/models'), initCopilotEngine('./ai/models')]);
+  assert.equal(r1, true, 'First concurrent initCopilotEngine caller must receive true');
+  assert.equal(r2, true, 'Second concurrent initCopilotEngine caller must share loadPromise and receive true');
+  assert.equal(bundleFetches, 1, 'Concurrent initCopilotEngine calls must only fetch once');
+  globalThis.fetch = realFetch;
+
+  // Test WordPiece subword fallback tokenization matches compound words
+  const subwordVocab = { hydro: 0, '##ge': 1, '##n': 2, leaf: 3 };
+  const subwordEmb = new Int8Array(4 * 256);
+  subwordEmb[0] = 60; subwordEmb[256] = 40; subwordEmb[512] = 27;
+  const subwordScales = new Float32Array([1, 1, 1, 1]);
+  const bundle = JSON.parse(fs.readFileSync(path.join(root, 'ai/models/kb-bundle.json'), 'utf8'));
+  hydrateCopilotForTest({ bundle, vocab: subwordVocab, embI8: subwordEmb, scales: subwordScales });
+  const qv = encodeQueryVec('hydrogen');
+  assert.ok(qv instanceof Float32Array && qv[0] > 0.99, 'encodeQueryVec must resolve compound words via WordPiece ##subword fallback');
+
+  // Test System 1 R0 + Safe kW evidence & conformal/sag correlation
   const tamperAns = askLeafMind('Audit this car for BMS tamper', {
-    snap: { soc: 80, soh: 94, hx: 55, spread: 92, weakIdx: 14, vMin: 3680, vAvg: 3750 },
+    snap: {
+      soc: 80, soh: 94, hx: 55, spread: 92, weakIdx: 14, vMin: 3680, vAvg: 3750,
+      system1: {
+        ecm: { r0Mohm: 112.4 },
+        sag: { safeMaxKw: 68.2 },
+        conformal: { arrivalSocBand: [24, 32], cvarTailSoc: 21 }
+      }
+    },
     vehicleStats: { peakSpread: 92, peakSpreadAmps: 35, peakWeakIdx: 14 },
     volt12V: 12.6,
     vehicleYear: 2020
   });
   assert.ok(tamperAns.headline.includes('BMS Reset Suspected'), `Expected BMS tamper warning, got: ${tamperAns.headline}`);
   assert.ok(tamperAns.actions.some(a => a.cmd === 'act:pdf'), 'Expected 1-tap Buyer PDF action');
+  assert.ok(tamperAns.evidence.some(e => e.includes('R0 112')), `Expected System 1 R0 evidence pill, got: ${tamperAns.evidence}`);
+  assert.ok(tamperAns.evidence.some(e => e.includes('Safe 68 kW')), `Expected System 1 Safe kW pill, got: ${tamperAns.evidence}`);
+
+  const sagAns = askLeafMind('Why are my cells sagging?', {
+    snap: {
+      soc: 55, soh: 82, hx: 74, spread: 58, weakIdx: 14, vMin: 3680, vAvg: 3750,
+      system1: { ecm: { r0Mohm: 118 }, sag: { safeMaxKw: 54 }, conformal: { arrivalSocBand: [20, 28], cvarTailSoc: 18 } }
+    },
+    vehicleStats: { peakSpread: 64, peakSpreadAmps: 45, peakWeakIdx: 14 }
+  });
+  assert.ok(sagAns.bullets.some(b => b.includes('118 mΩ') && b.includes('54 kW')), `Expected System 1 sag ceiling bullet, got: ${sagAns.bullets}`);
 
   const prompts = getSuggestedPrompts({
     snap: { spread: 60, weakIdx: 12 },
@@ -239,7 +286,7 @@ console.log('=== LeafMind Co-Pilot Chat/Voice Live Correlation Gate ===');
     geoPins: [{ id: 'work', name: 'Work' }]
   });
   assert.ok(prompts.some(p => p.includes('U1000')) && prompts.some(p => p.includes('Work')));
-  console.log(`9. LeafMind Co-Pilot live correlation & actionable intents verified (${tamperAns.latencyMs} ms).`);
+  console.log(`9. LeafMind Co-Pilot race fix, WordPiece subword tokenization & System 1 correlation verified (${tamperAns.latencyMs} ms).`);
 }
 
 console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 + CO-PILOT TESTS PASSED!');

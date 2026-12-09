@@ -7,7 +7,8 @@ import {
   fmtSoh,
   formatOdo,
   getOdoKm,
-  getCurrentModelSpec
+  getCurrentModelSpec,
+  isBleConnected
 } from './state.js';
 
 import { hasNativeMultiTransport, shareFileNative } from './ble-transport.js';
@@ -443,7 +444,9 @@ export function toggleTelemetryLog() {
           state.latestCoords = {
             lat: pos.coords.latitude.toFixed(6),
             lon: pos.coords.longitude.toFixed(6),
-            alt: pos.coords.altitude
+            alt: pos.coords.altitude,
+            speed: pos.coords.speed,
+            ts: Date.now()
           };
         },
         () => {},
@@ -454,7 +457,8 @@ export function toggleTelemetryLog() {
     uiHooks.logNote('Telemetry + GPS logging started.');
   } else {
     uiHooks.setRecLogBtn(false);
-    if (state.gpsWatchId && 'geolocation' in navigator) {
+    const tripNeedsGps = Boolean(isBleConnected() || state.abrp?.enabled || state.activeTrip?.active);
+    if (state.gpsWatchId && !tripNeedsGps && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(state.gpsWatchId);
       state.gpsWatchId = null;
     }

@@ -2,6 +2,7 @@ package com.leafpulse.obd;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -14,11 +15,14 @@ import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowManager;
 
+import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -28,6 +32,7 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
@@ -38,6 +43,8 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -65,6 +72,9 @@ public class LeafNativeTransportPlugin extends Plugin {
     private OutputStream activeOut = null;
     private volatile boolean readerRunning = false;
     private String activeKind = "none";
+    private TextToSpeech tts = null;
+    private volatile boolean ttsReady = false;
+    private String pendingTtsText = null;
 
     private boolean hasBtConnectPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
@@ -471,8 +481,98 @@ public class LeafNativeTransportPlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void startVoiceRecognition(PluginCall call) {
+        final String lang = call.getString("lang", "en-US");
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask LeafMind Co-Pilot...");
+        if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+            call.reject("Speech recognizer unavailable on this device.");
+            return;
+        }
+        try {
+            startActivityForResult(call, intent, "handleVoiceResult");
+        } catch (Exception e) {
+            call.reject("Speech recognition launch failed: " + e.getMessage());
+        }
+    }
+
+    @ActivityCallback
+    private void handleVoiceResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject ret = new JSObject();
+        if (result != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+            ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            String transcript = (matches != null && !matches.isEmpty()) ? matches.get(0) : "";
+            ret.put("transcript", transcript);
+            ret.put("cancelled", false);
+        } else {
+            ret.put("transcript", "");
+            ret.put("cancelled", true);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void speakText(PluginCall call) {
+        final String text = call.getString("text", "").trim();
+        if (text.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            call.resolve(ret);
+            return;
+        }
+        Runnable speakTask = () -> {
+            if (tts == null) {
+                pendingTtsText = text;
+                tts = new TextToSpeech(getContext().getApplicationContext(), status -> {
+                    if (status == TextToSpeech.SUCCESS && tts != null) {
+                        tts.setLanguage(Locale.US);
+                        tts.setSpeechRate(1.04f);
+                        ttsReady = true;
+                        if (pendingTtsText != null && !pendingTtsText.isEmpty()) {
+                            tts.speak(pendingTtsText, TextToSpeech.QUEUE_FLUSH, null, "leafmind");
+                            pendingTtsText = null;
+                        }
+                    }
+                });
+            } else if (ttsReady) {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "leafmind");
+            } else {
+                pendingTtsText = text;
+            }
+        };
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(speakTask);
+        } else {
+            speakTask.run();
+        }
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopSpeak(PluginCall call) {
+        pendingTtsText = null;
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) {}
+        }
+        call.resolve();
+    }
+
     @Override
     protected void handleOnDestroy() {
+        pendingTtsText = null;
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) {}
+            try { tts.shutdown(); } catch (Exception ignored) {}
+            tts = null;
+            ttsReady = false;
+        }
         closeActiveSockets(false);
         ioExecutor.shutdownNow();
         super.handleOnDestroy();

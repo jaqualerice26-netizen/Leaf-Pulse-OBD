@@ -2830,9 +2830,19 @@ let copilotSpeakEnabled = false;
 let copilotRec = null;
 let copilotListening = false;
 
+function getNativePlugin() {
+  try {
+    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+      return window.Capacitor.Plugins?.LeafNativeTransport || null;
+    }
+  } catch (e) {}
+  return null;
+}
+
 function getCopilotLiveContext() {
   return {
     snap: state.latestSnap,
+    system1: state.latestSnap?.system1 || state.system1?.lastOutput || null,
     smartRange: state.smartRange,
     vehicleStats: state.vehicleStats,
     activeDtcs: state.activeDtcs,
@@ -2889,17 +2899,46 @@ export function toggleCopilotSpeak() {
     btn.textContent = copilotSpeakEnabled ? '🔊' : '🔇';
     btn.classList.toggle('on', copilotSpeakEnabled);
   }
-  if (!copilotSpeakEnabled && typeof speechSynthesis !== 'undefined') {
-    try { speechSynthesis.cancel(); } catch (e) {}
+  if (!copilotSpeakEnabled) {
+    const nativePlugin = getNativePlugin();
+    if (nativePlugin && typeof nativePlugin.stopSpeak === 'function') {
+      nativePlugin.stopSpeak().catch(() => {});
+    }
+    if (typeof speechSynthesis !== 'undefined') {
+      try { speechSynthesis.cancel(); } catch (e) {}
+    }
   }
 }
 
-export function toggleCopilotVoiceInput() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+export async function toggleCopilotVoiceInput() {
   const micBtn = document.getElementById('cpMicBtn');
+  const nativePlugin = getNativePlugin();
+  if (nativePlugin && typeof nativePlugin.startVoiceRecognition === 'function') {
+    if (copilotListening) return;
+    haptic('select');
+    copilotListening = true;
+    if (micBtn) micBtn.classList.add('listening');
+    try {
+      const res = await nativePlugin.startVoiceRecognition({ lang: 'en-US' });
+      if (res && res.transcript) {
+        const inp = document.getElementById('cpInput');
+        if (inp) inp.value = res.transcript;
+        await sendCopilotPrompt(res.transcript);
+      }
+    } catch (e) {
+      haptic('warn');
+      logNote('Voice recognition unavailable on this device — type your question below.');
+    } finally {
+      copilotListening = false;
+      if (micBtn) micBtn.classList.remove('listening');
+    }
+    return;
+  }
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     haptic('warn');
-    logNote('Voice recognition is unavailable on this WebView — type your question below.');
+    logNote('Voice recognition is unavailable on this browser — type your question below.');
     return;
   }
   if (copilotListening && copilotRec) {
@@ -2943,7 +2982,7 @@ export function runCopilotAction(cmd) {
   else if (cmd === 'act:scan_dtcs') { switchTab('tools'); scanDtcs(); }
 }
 
-export function sendCopilotPrompt(presetText = null) {
+export async function sendCopilotPrompt(presetText = null) {
   const inp = document.getElementById('cpInput');
   const q = (presetText !== null ? String(presetText) : (inp ? inp.value : '')).trim();
   if (!q) return;
@@ -2956,6 +2995,12 @@ export function sendCopilotPrompt(presetText = null) {
     uDiv.className = 'cp-msg user';
     uDiv.textContent = q;
     thread.appendChild(uDiv);
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  if (!isCopilotVectorReady()) {
+    await initCopilotEngine('./ai/models');
+    updateCopilotChrome();
   }
 
   const ans = askLeafMind(q, getCopilotLiveContext());
@@ -2979,13 +3024,19 @@ export function sendCopilotPrompt(presetText = null) {
     thread.scrollTop = thread.scrollHeight;
   }
 
-  if (copilotSpeakEnabled && typeof speechSynthesis !== 'undefined') {
-    try {
-      speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(`${ans.headline} ${ans.bullets[0] || ''}`);
-      utter.rate = 1.05;
-      speechSynthesis.speak(utter);
-    } catch (e) {}
+  if (copilotSpeakEnabled) {
+    const spoken = `${ans.headline} ${ans.bullets[0] || ''}`.trim();
+    const nativePlugin = getNativePlugin();
+    if (nativePlugin && typeof nativePlugin.speakText === 'function') {
+      nativePlugin.speakText({ text: spoken }).catch(() => {});
+    } else if (typeof speechSynthesis !== 'undefined') {
+      try {
+        speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(spoken);
+        utter.rate = 1.05;
+        speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
   }
 }
 

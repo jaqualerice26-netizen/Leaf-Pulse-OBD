@@ -31,10 +31,11 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install dependencies & sync Capacitor web assets
+      - name: Install dependencies, test & sync Capacitor web assets
         run: |
           npm ci
           npm run sync:www
+          npm test
           npx cap sync android
 
       - name: Build Android APK
@@ -46,34 +47,34 @@ jobs:
       - name: Stage APK artifact
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/LeafPulse-v10.0-android.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/LeafPulse-v11.0-android.apk
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LeafPulse-v10.0-android-apk
-          path: dist/LeafPulse-v10.0-android.apk
+          name: LeafPulse-v11.0-android-apk
+          path: dist/LeafPulse-v11.0-android.apk
 
       - name: Publish direct-download GitHub Release (Free Android Sideload)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v10.0"
-          NOTES="## LeafPulse v10.0 for Android — Tactile Feel & Adaptive Trip Intelligence
+          TAG="v11.0"
+          NOTES="## LeafPulse v11.0 for Android — LeafMind Neuro-Physics & Co-Pilot
 
-          ### What's New in v10.0
-          - **Native Android LRA / O-Haptics + Spring Navigation:** Crisp tick/select/confirm/reject hardware feedback, gliding 5-tab dock pill, horizontal swipe navigation, swipe-to-dismiss modals, Android back-gesture handling, and interactive scrubbers on the 120s Voltage-Sag chart & 96-Cell Pack Map.
-          - **Adaptive Trip & Geo-Pin Range AI:** Signed net energy (counts regen braking), 5-band weather memory, speed-regime & hill learning, Home / Work / Charger Geo-Pins with false-stop-immune trip completion & Arrival SOC % forecasts, plus EV-CAN GPS distance fallback.
-          - **Zero-Thrash Living Cockpit:** Tap instrument cards or mini-tiles to cycle secondary metrics; long-press for live-value widget pickers.
+          ### What's New in v11.0
+          - **LeafMind Local Co-Pilot (Zero-Cloud):** Embedded 312-card Nissan Leaf Knowledge Vault + quantized blink-8M vectors, native Android voice input & TTS read-aloud, and live causal correlation.
+          - **System 1 1-Hz Predictive Core:** Online ECM R0 resistance, 3.05 V dynamic sag horizon, Conformal 90% Arrival SOC band + CVaR floor, and passive AC dQ/dV chemistry tracking.
+          - **Full Native Hardware Access:** Native Bluetooth Classic (SPP/RFCOMM), BLE, Wi-Fi ELM327 TCP sockets, LRA haptics, and edge-to-edge cockpit UI.
 
           ### How to Install on Android
-          1. Tap **LeafPulse-v10.0-android.apk** below to download.
+          1. Tap **LeafPulse-v11.0-android.apk** below to download.
           2. Open the downloaded file and allow **Install unknown apps** for your browser if prompted.
           3. Turn your Nissan Leaf ON, open LeafPulse, and tap **Connect**."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LeafPulse-v10.0-android.apk --clobber
-            gh release edit "$TAG" --title "LeafPulse v10.0 (Native Android APK)" --notes "$NOTES" --latest
+            gh release upload "$TAG" dist/LeafPulse-v11.0-android.apk --clobber
+            gh release edit "$TAG" --title "LeafPulse v11.0 (Native Android APK)" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" dist/LeafPulse-v10.0-android.apk --title "LeafPulse v10.0 (Native Android APK)" --notes "$NOTES" --latest
+            gh release create "$TAG" dist/LeafPulse-v11.0-android.apk --title "LeafPulse v11.0 (Native Android APK)" --notes "$NOTES" --latest
           fi

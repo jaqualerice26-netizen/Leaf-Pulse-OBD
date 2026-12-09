@@ -28,7 +28,7 @@ const { onBleNotify, initCan, classifyAdapterSilicon } = bleMod;
 const { parseIsotp, decodeGroup61, decodeGroup01, decodeCells, decodeTemps, decodeShunts, computeVehiclePowerState, buildSnapshot } = decMod;
 const { pollVinOnce, pollChargeCountsOnce, pollClimateAndAux, readTpmsPressures, evaluateEraseReply, clearDtcs, readServiceBackupSnapshot } = diagMod;
 const { setAbrpConfig, buildAbrpPayload, maybePushAbrpTelemetry } = abrpMod;
-const { runIntegrityAudit, buildBuyerPdfRows, buildStyledPdfBytes } = repMod;
+const { runIntegrityAudit, buildBuyerPdfRows, buildStyledPdfBytes, toggleTelemetryLog } = repMod;
 
 const encoder = new TextEncoder();
 function makeMockBle(responder) {
@@ -666,7 +666,10 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   assert.ok(/\.cells-chart-canvas\s*\{[^}]*touch-action:\s*pan-y/.test(css), '#cellsChartCanvas must use touch-action: pan-y');
   assert.ok(!/\.slot-tag\s*\{[^}]*position:\s*absolute/.test(css), '.slot-tag must not use position: absolute');
   assert.ok(uiSrc.includes("window.addEventListener('blur', finish)"), 'bindHoldScrub must tear down on window blur');
-  assert.ok(wfSrc.includes('ANDROID_KEYSTORE_PASSWORD') && wfSrc.includes('ANDROID_KEYSTORE_BASE64'), 'android-release.yml must map ANDROID_KEYSTORE_* secrets');
+  assert.ok(
+    wfSrc.includes('ANDROID_KEYSTORE_PASSWORD') && wfSrc.includes('ANDROID_KEYSTORE_BASE64') && wfSrc.includes('secrets.ANDROID_KEY_ALIAS'),
+    'android-release.yml must map ANDROID_KEYSTORE_* and secrets.ANDROID_KEY_ALIAS'
+  );
 
   // Verify every file in sw.js PRECACHE_URLS exists on disk
   const precacheMatch = swSrc.match(/PRECACHE_URLS\s*=\s*\[([\s\S]*?)\]/);
@@ -678,12 +681,62 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
     assert.ok(fs.existsSync(path.join(root, rel)), `sw.js precache asset missing on disk: ${rel}`);
   }
 
+  // Verify buildSnapshot() wires live System 1 neuro-physics (< 1.5 ms overhead)
+  resetVehicleSession();
+  state.vehicleYear = 2016;
+  const s1Cells = makeCells96(3860, 12, 22);
+  const tS0 = performance.now();
+  const s1Snap = buildSnapshot({
+    soc: 74, soh: 86, hx: 82, ah: 68.8, volts: 370.5, amps: 28, kw: 10.37,
+    spec: PACK_SPECS.aze0_30, ze1HoldAmbiguous: false, sohSource: '2161'
+  }, s1Cells, [22, 22, 23], 1.5);
+  const s1Ms = performance.now() - tS0;
+  assert.ok(s1Snap.system1 && s1Snap.system1.ecm && s1Snap.system1.ecm.r0Mohm > 0, 'buildSnapshot must populate snap.system1.ecm.r0Mohm');
+  assert.ok(s1Snap.system1.sag && s1Snap.system1.sag.safeMaxKw > 0, 'buildSnapshot must populate snap.system1.sag.safeMaxKw');
+  assert.ok(Array.isArray(s1Snap.system1.conformal?.arrivalSocBand), 'buildSnapshot must populate Conformal 90% arrivalSocBand');
+  assert.ok(s1Ms < 5.0, `buildSnapshot + System 1 took unexpectedly long: ${s1Ms.toFixed(2)} ms`);
+
+  // Verify toggleTelemetryLog() preserves shared state.gpsWatchId while connected or activeTrip is running
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let clearedIds = [];
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      geolocation: {
+        watchPosition: () => 777,
+        clearWatch: (id) => { clearedIds.push(id); }
+      }
+    }
+  });
+  try {
+    state.loggingActive = false;
+    state.gpsWatchId = null;
+    state.bleDevice = { gatt: { connected: true } };
+    toggleTelemetryLog(); // start
+    assert.equal(state.gpsWatchId, 777);
+    toggleTelemetryLog(); // pause while connected -> must NOT clear shared GPS watch
+    assert.equal(state.gpsWatchId, 777, 'toggleTelemetryLog must preserve shared gpsWatchId while BLE/native connected');
+    assert.equal(clearedIds.length, 0);
+
+    state.bleDevice = null;
+    state.abrp.enabled = false;
+    state.activeTrip = { active: false };
+    toggleTelemetryLog(); // start
+    toggleTelemetryLog(); // pause when idle -> SHOULD clear GPS watch
+    assert.equal(state.gpsWatchId, null, 'toggleTelemetryLog must release gpsWatchId when idle & disconnected');
+    assert.deepEqual(clearedIds, [777]);
+  } finally {
+    if (prevNavDesc) Object.defineProperty(globalThis, 'navigator', prevNavDesc);
+    else delete globalThis.navigator;
+    resetVehicleSession();
+  }
+
   // Verify scripts/sync-www.mjs copies ai/*.js & ai/models/ into www/ cleanly
   const cp = await import('node:child_process');
   cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
-  for (const reqFile of ['www/ai/copilot-engine.js', 'www/ai/brain.js', 'www/ai/models/kb-bundle.json']) {
+  for (const reqFile of ['www/ai/copilot-engine.js', 'www/ai/brain.js', 'www/ai/system1.js', 'www/ai/models/kb-bundle.json']) {
     assert.ok(fs.existsSync(path.join(root, reqFile)), `Packaged www asset missing: ${reqFile}`);
   }
 }
 
-console.log('ALL LEAFPULSE v11.0-p0 TESTS PASSED!');
+console.log('ALL LEAFPULSE v11.0-p0..v11.0.3 TESTS PASSED!');

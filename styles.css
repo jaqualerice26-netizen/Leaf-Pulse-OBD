@@ -18,7 +18,7 @@
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
-html, body { background: var(--bg); margin: 0; padding: 0; }
+html, body { background: var(--bg); margin: 0; padding: 0; max-width: 100%; overflow-x: clip; }
 /* Edge-to-edge: content scrolls under a transparent status bar and fades into it */
 body::before {
   content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 900; pointer-events: none;
@@ -37,7 +37,7 @@ body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background 0.8s var(--spring);
 }
 body.charging {

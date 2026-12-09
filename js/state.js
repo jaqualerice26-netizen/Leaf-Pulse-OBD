@@ -1,4 +1,6 @@
-// LeafPulse v10.0 — Constants, Reactive State, Native Semantic Haptics, Trip Intelligence & Persistence
+// LeafPulse v11.0 — Constants, Reactive State, Native Semantic Haptics, Trip Intelligence & System 1
+
+import { createSystem1State } from '../ai/system1.js';
 
 export const APP_VERSION = 'v11.0';
 export const LBC_REQ_ID = '79B';
@@ -343,7 +345,10 @@ export const state = {
   wakeLock: null,
 
   // Raw CAN / ELM327 diagnostic ring buffer (max 120 entries)
-  rawCanLog: []
+  rawCanLog: [],
+
+  // System 1 1-Hz neuro-physics state (ECM R0, CfC liquid latent, Sag Horizon, Conformal CVaR, dQ/dV, HDC)
+  system1: createSystem1State()
 };
 
 // Decoupled UI callbacks registered by js/ui.js so lower layers stay DOM-free & testable
@@ -408,6 +413,7 @@ export function resetVehicleSession() {
   state.stnCellDropStreak = 0;
   state.chargeSession = { active: false, startKwh: null, addedKwh: 0 };
   state.chargeAlertFired = false;
+  state.system1 = createSystem1State();
   resetStateDebounce();
 }
 
@@ -458,6 +464,7 @@ export function haptic(input = 'light') {
   } catch (e) {}
 
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    if (typeof navigator.userActivation === 'object' && !navigator.userActivation.hasBeenActive) return;
     try { navigator.vibrate(WEB_HAPTIC_PATTERNS[style] || 10); } catch (e) {}
   }
 }

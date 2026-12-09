@@ -15,6 +15,7 @@ import {
 } from './state.js';
 
 import { tickAdaptiveTrip, computeSmartRange } from './trip.js';
+import { createSystem1State, tickSystem1 } from '../ai/system1.js';
 
 // --- Dual-Mode ISO-TP Parser (CAF1 Colon, CAF1 Direct, and Raw PCI) ---
 export function pushHexBytes(hex, arr, maxLen = null) {
@@ -518,6 +519,30 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     : (state.learnedEff > 0 ? state.learnedEff : activeEff);
   const whPerMi = effForWh > 0 ? Math.round(1000 / effForWh) : null;
 
+  if (!state.system1) state.system1 = createSystem1State();
+  const firstForecast = smartRange?.pinForecasts?.[0];
+  const estTripSocPct = (firstForecast?.estKwh && healthCapKwh && healthCapKwh > 0)
+    ? Math.min(95, Math.max(2, (firstForecast.estKwh / healthCapKwh) * 100))
+    : 15;
+  const rawAlt = state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined
+    ? Number(state.latestCoords.alt)
+    : null;
+  const system1 = tickSystem1(state.system1, {
+    speedKph: hasFreshSpeed ? state.canPower.speedKph : 0,
+    volts: stats.volts,
+    amps: stats.amps,
+    soc: stats.soc,
+    avgF,
+    heaterW,
+    acW,
+    spread,
+    vAvg,
+    cells,
+    isCharging,
+    gpsAltM: Number.isFinite(rawAlt) ? rawAlt : null,
+    estTripSocPct
+  }, {}, now);
+
   return {
     hz: hzVal, ...stats, gids,
     packLabel: stats.ze1HoldAmbiguous ? 'ZE1 40/62 kWh (Hold)' : spec.label,
@@ -526,6 +551,6 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     chargeAddedKwh: state.chargeSession.addedKwh,
     smartRange,
     isBalanced, balanceText, practicalOutlook, avgF, cells, vMin, vMax, vAvg, spread, weakIdx,
-    pwr, chg, vehiclePower
+    pwr, chg, vehiclePower, system1
   };
 }
