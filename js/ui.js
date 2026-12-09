@@ -3491,16 +3491,16 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   const tripEngPill = document.getElementById('tripCpEnginePill');
-  const ver = 'v11.0.14';
+  const ver = 'v12.0';
   if (tripEngPill) {
-    tripEngPill.textContent = isCopilotVectorReady() ? `blink-8M ${ver}` : `Core KB ${ver}`;
+    tripEngPill.textContent = isCopilotVectorReady() ? `Conscious ${ver}` : `Core ${ver}`;
   }
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? `blink-8M 256-dim ${ver}` : `Max Core KB ${ver}`;
+    const modeTag = isCopilotVectorReady() ? `Conscious ${ver}` : `Core ${ver}`;
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · 321-Card Vault + Reasoning`;
+      strip.textContent = `${modeTag} · Decisions + Live Awareness`;
     }
   }
   renderOnlineBrainStatus(getOnlineBrainState());
@@ -3787,7 +3787,7 @@ export function openCopilotModal() {
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core v11.0.14 Ready</div><div>Multi-turn Reasoning Cortex + blink-8M + live 96-cell &amp; rail awareness, plus auto-connected Wikipedia, DuckDuckGo &amp; NHTSA recall grounding when online.</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Conscious Core v12.0 Ready</div><div>Situational + motion awareness, utility Decision Cortex, multi-turn human conversation, and auto-connected Wikipedia/DuckDuckGo/NHTSA grounding (200 MB local budget).</div></div>`;
   }
   openOverlayModal('copilotModal');
 }

@@ -19,7 +19,11 @@ import {
   getOnlineBrainState,
   subscribeOnlineState,
   initOnlineAutoConnect,
-  getLearnedCacheStats
+  getLearnedCacheStats,
+  getEnvelopeAllocation,
+  LOCAL_VOICE_MODELS,
+  downloadLocalVoiceModel,
+  buildGgfSystemPrompt
 } from './brain.js';
 
 export function isCopilotVectorReady() {
@@ -63,10 +67,10 @@ export function getSuggestedPrompts(ctx = {}) {
   if (snap && snap.spread >= 45) prompts.push(`Why is cell #${snap.weakIdx} sagging?`);
   if (ctx.isCharging) prompts.push('How long to 80% & is heat safe?');
   if (pins.length > 0) prompts.push(`Can I make it to ${pins[0].name}?`);
+  prompts.push('How are we doing right now?');
+  prompts.push('Should I worry about anything?');
   prompts.push('Audit this car for BMS tamper');
-  prompts.push('Common pack degradation easy fixes');
   prompts.push('How do I get max winter range?');
-  prompts.push('Check my 12V & recall status');
   return prompts.slice(0, 4);
 }
 
@@ -87,5 +91,9 @@ export {
   getOnlineBrainState,
   subscribeOnlineState,
   initOnlineAutoConnect,
-  getLearnedCacheStats
+  getLearnedCacheStats,
+  getEnvelopeAllocation,
+  LOCAL_VOICE_MODELS,
+  downloadLocalVoiceModel,
+  buildGgfSystemPrompt
 };

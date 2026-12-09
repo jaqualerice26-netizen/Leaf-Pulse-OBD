@@ -32,6 +32,18 @@ import {
 import { composeZeroFluffResponse } from './synthesizer.js';
 import { runLeafMindTools } from './tools.js';
 import { evaluateReasoningCortex } from './reasoner.js';
+import { buildConsciousState } from './consciousness.js';
+import { evaluateDecisionCortex } from './decision-cortex.js';
+import {
+  composeHumanConversationalResponse,
+  composeHumanDecisionResponse,
+  buildGgfSystemPrompt
+} from './humanizer.js';
+import {
+  getEnvelopeAllocation,
+  LOCAL_VOICE_MODELS,
+  downloadLocalVoiceModel
+} from './local-llm-wasm.js';
 import {
   lookupWebKnowledge,
   probeOnlineSources,
@@ -45,7 +57,8 @@ const convMemory = {
   lastHyp: null,
   lastAnswer: null,
   lastSubsystem: null,
-  lastTopicQuery: ''
+  lastTopicQuery: '',
+  history: []
 };
 
 export async function initLeafMind(basePath = './ai/models', opts = {}) {
@@ -291,7 +304,13 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     return out;
   }
 
-  // 1.5) Multi-turn Reasoning Cortex (subsystem power-rail resolution & pack-aware chemistry)
+  // 1.2) Thalamus & Limbic Appraisal (situational, motion & emotional awareness)
+  const conscious = buildConsciousState({ query, liveCtx, history: convMemory.history });
+
+  // 1.3) Basal Ganglia Decision Cortex (mathematical utility & Bayesian models that beat LLMs)
+  const decision = evaluateDecisionCortex(query, conscious, liveCtx, { hypotheses: analysis.hypotheses });
+
+  // 1.4) Multi-turn Reasoning Cortex (subsystem power-rail resolution & pack-aware chemistry)
   const reasoned = evaluateReasoningCortex({
     query,
     ql,
@@ -304,6 +323,15 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     convMemory.lastTopicQuery = query;
   }
 
+  // 1.5) Human Partner Conversational Cortex (warmth, enthusiasm, social check-ins, frustration reset)
+  const humanConv = composeHumanConversationalResponse({
+    query,
+    ql,
+    conscious,
+    liveCtx,
+    convState: convMemory
+  });
+
   // 2) Specialist tool belt (calculator, electrochem, degradation, weather, units)
   const toolCtx = {
     ...liveCtx,
@@ -312,10 +340,41 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   };
   if (toolCtx.capKwh === null) delete toolCtx.capKwh;
   if (toolCtx.learnedEff === null) delete toolCtx.learnedEff;
-  const tool = reasoned.handled ? null : runLeafMindTools(query, slots, toolCtx);
+  const tool = (reasoned.handled || humanConv) ? null : runLeafMindTools(query, slots, toolCtx);
 
   let ans = base;
-  if (reasoned.handled && reasoned.answer) {
+  if (humanConv) {
+    ans = {
+      ...base,
+      headline: humanConv.headline,
+      bullets: (humanConv.bullets || []).slice(0, 3),
+      actions: (humanConv.actions || []).slice(0, 3),
+      citations: [],
+      sources: [],
+      speedTable: null,
+      tool: humanConv.tool,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision: null,
+      proof: { ...base.proof, mood: conscious.affect.mood, motion: conscious.motion.state, tool: humanConv.tool }
+    };
+  } else if (decision && !reasoned.handled) {
+    const humDec = composeHumanDecisionResponse(decision, conscious, liveCtx);
+    ans = {
+      ...base,
+      headline: humDec.headline,
+      bullets: humDec.bullets.slice(0, 3),
+      citations: base.citations,
+      sources: base.sources,
+      tool: humDec.tool,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision,
+      proof: { ...base.proof, decision, mood: conscious.affect.mood, tool: humDec.tool }
+    };
+  } else if (reasoned.handled && reasoned.answer) {
     const rAns = reasoned.answer;
     ans = {
       ...base,
@@ -327,6 +386,8 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
       tool: rAns.tool || 'Reasoning Cortex',
       lowConfidence: false,
       needsWebGrounding: false,
+      conscious,
+      decision: null,
       proof: { ...base.proof, tool: rAns.tool || 'Reasoning Cortex', subsystem: reasoned.detectedSubsystem }
     };
   } else if (tool) {
@@ -341,10 +402,17 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
       nextSteps: tool.nextSteps || null,
       lowConfidence: false,
       needsWebGrounding: false,
+      conscious,
+      decision: null,
       proof: { ...base.proof, tool: tool.tool }
     };
+  } else {
+    ans = { ...base, conscious, decision: null };
   }
+
   convMemory.lastAnswer = ans;
+  convMemory.history.push({ q: query, mood: conscious.affect.mood, subsystem: reasoned.detectedSubsystem || null, ts: Date.now() });
+  if (convMemory.history.length > 8) convMemory.history.shift();
   if (!reasoned.detectedSubsystem && !isBareFollowUp && ans.lowConfidence) {
     convMemory.lastTopicQuery = query;
   }
@@ -397,7 +465,11 @@ export {
   getOnlineBrainState,
   subscribeOnlineState,
   initOnlineAutoConnect,
-  getLearnedCacheStats
+  getLearnedCacheStats,
+  getEnvelopeAllocation,
+  LOCAL_VOICE_MODELS,
+  downloadLocalVoiceModel,
+  buildGgfSystemPrompt
 };
 
 export function searchKnowledgeVault(rawQuery, topK = 8) {

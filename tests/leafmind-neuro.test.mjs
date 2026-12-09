@@ -365,7 +365,7 @@ console.log('11. Testing Pack Opinion Reasoner, Metacognitive Gate & Silent Web 
   const offlineUnknown = askLeafMind('Who invented lithium ion batteries?', {});
   assert.equal(offlineUnknown.lowConfidence, true, 'Out-of-domain world query must set lowConfidence=true');
   assert.equal(offlineUnknown.needsWebGrounding, true, 'Out-of-domain world query must request silent web grounding');
-  assert.ok(offlineUnknown.headline.includes("don't have verified data"), `Expected honest uncertainty admission, got: ${offlineUnknown.headline}`);
+  assert.ok(offlineUnknown.headline.includes("don't want to guess") || offlineUnknown.headline.includes("don't have verified data"), `Expected honest uncertainty admission, got: ${offlineUnknown.headline}`);
 
   const mockFetcher = async (url) => {
     if (url.includes('duckduckgo')) {
@@ -439,5 +439,55 @@ console.log('12. Testing Multi-Turn Reasoning Cortex, Online Probe & 10 MB Cache
   assert.ok(nhtsa && nhtsa.headline.includes('25V655000'));
 }
 
-console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 + CO-PILOT TESTS PASSED!');
+// === Section 13: Conscious Core v12.0 — Human Voice, Decision Cortex & 200 MB Envelope ===
+console.log('13. Testing Conscious Core v12.0 Human Partner Voice, Decision Cortex & 200 MB Budget...');
+{
+  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
+  const { askLeafMind, getEnvelopeAllocation } = cpMod;
+
+  const liveZe0Ctx = {
+    snap: {
+      spec: { id: 'ze0_24', reserveKwh: 1.6 },
+      packLabel: 'ZE0 24 kWh',
+      soh: 37.63,
+      hx: 36.93,
+      spread: 14,
+      weakIdx: 77,
+      soc: 30.3,
+      remainKwh: 3.1,
+      milesSelected: 9.2,
+      activeEff: 3.6,
+      avgF: 68,
+      pwr: { isCharging: false, isRegen: false },
+      system1: { ecm: { r0Mohm: 85 }, sag: { safeMaxKw: 40.1 }, conformal: { arrivalSocBand: [10, 18], cvarTailSoc: 8 } }
+    },
+    volt12V: 11.6,
+    vehicleYear: 2012,
+    activeDtcs: []
+  };
+
+  // Screenshot 162615/162701 regression: "Why are Nissan leafs cool" MUST answer warmly & genuinely, NEVER cool-climate Arizona card or 12V spam!
+  const coolAns = askLeafMind('Why are Nissan leafs cool', liveZe0Ctx);
+  assert.ok(!coolAns.headline.includes('Arizona'), `Must NOT match cool-climate card on 'cool', got: ${coolAns.headline}`);
+  assert.ok(!coolAns.bullets.some(b => b.includes('Brownout Cascade')), `Must NOT spam 12V Brownout bullet on casual question, got: ${coolAns.bullets}`);
+  assert.ok(coolAns.headline.toLowerCase().includes('cool') && coolAns.bullets.length >= 2);
+  assert.equal(coolAns.conscious?.affect?.mood, 'curious_enthusiast');
+
+  // Social check-in: warm situational awareness
+  const checkinAns = askLeafMind('How are we doing right now?', liveZe0Ctx);
+  assert.ok(checkinAns.headline.includes('parked') && checkinAns.headline.includes('30.3% SOC'));
+  assert.ok(checkinAns.bullets.some(b => b.includes('14 mV')) && checkinAns.bullets.some(b => b.includes('11.6 V')));
+
+  // Decision Cortex: trip viability math beats LLM guesswork
+  const tripDec = askLeafMind('Can I make a 25 mile drive safely?', liveZe0Ctx);
+  assert.equal(tripDec.decision?.verdict, 'CHARGE_FIRST');
+  assert.ok(tripDec.headline.toLowerCase().includes('plug in first'));
+
+  // 200 MB envelope allocation check
+  const env = getEnvelopeAllocation({ webCacheMb: 1.5, coreMb: 8.3 });
+  assert.equal(env.envelopeMb, 200);
+  assert.ok(env.remainingMb > 180);
+}
+
+console.log('ALL LEAFMIND CONSCIOUS CORE v12.0 + NEURO-SYMBOLIC TESTS PASSED!');
 

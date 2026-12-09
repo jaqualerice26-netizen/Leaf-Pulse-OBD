@@ -889,13 +889,15 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   });
   assert.ok(ze0Sag.safeMaxKw > 5 && ze0Sag.safeMaxKw <= 80, `ZE0 37.6% SOH safeMaxKw must be <= 80 kW, got ${ze0Sag.safeMaxKw}`);
 
-  // 16. v11.0.14 Non-Blocking Auto-Connect, Visible Online Brain Pills & Reasoner Sync
-  console.log('16. Testing v11.0.14 Silent Startup Connect & Online Brain UI Sync...');
+  // 16. v12.0 Conscious Core, Non-Blocking Startup & Online Brain UI Sync
+  console.log('16. Testing v12.0 Conscious Core, Silent Startup & Online Brain UI Sync...');
   const autoFnMatch = uiSrc.match(/export async function autoConnectOnLoad\(\)\s*\{[\s\S]*?\n\}/);
   assert.ok(autoFnMatch && !autoFnMatch[0].includes('openConnectHub'), 'autoConnectOnLoad must NOT pop up autoConnectModal on startup');
-  assert.ok(html.includes('id="cpNetPill"') && html.includes('id="tripCpNetPill"') && html.includes('v11.0.14'), 'index.html must include Online Brain pills and v11.0.14 tag');
+  assert.ok(html.includes('id="cpNetPill"') && html.includes('id="tripCpNetPill"') && html.includes('v12.0'), 'index.html must include Online Brain pills and v12.0 tag');
   cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
-  assert.ok(fs.existsSync(path.join(root, 'www/ai/reasoner.js')), 'www/ai/reasoner.js must be synced for Capacitor');
+  for (const modName of ['www/ai/reasoner.js', 'www/ai/consciousness.js', 'www/ai/decision-cortex.js', 'www/ai/humanizer.js', 'www/ai/local-llm-wasm.js']) {
+    assert.ok(fs.existsSync(path.join(root, modName)), `${modName} must be synced for Capacitor`);
+  }
 }
 
-console.log('ALL LEAFPULSE v11.0-p0..v11.0.14 TESTS PASSED!');
+console.log('ALL LEAFPULSE v11.0-p0..v12.0.0 TESTS PASSED!');

@@ -385,16 +385,20 @@ export function composeZeroFluffResponse({
       'they', 'have', 'has', 'had', 'what', 'when', 'where', 'which', 'who', 'why', 'how',
       'can', 'could', 'would', 'should', 'does', 'did', 'about', 'into', 'like', 'just',
       'very', 'much', 'many', 'more', 'most', 'some', 'any', 'think', 'tell', 'know',
-      'good', 'bad', 'pack', 'battery', 'car', 'leaf', 'vehicle', 'mine', 'mean'
+      'good', 'bad', 'cool', 'nice', 'great', 'awesome', 'love', 'like', 'why', 'are',
+      'pack', 'battery', 'car', 'leaf', 'leafs', 'leaves', 'nissan', 'vehicle', 'mine', 'mean'
     ]);
-    const LEAF_DOMAIN_HINT_RE = /\b(leaf|soh|hx|ah|ahr|gid|gids|bms|lbc|vcm|pdm|obc|obd|elm327|chademo|rapidgate|turtle|regen|ptc|heat pump|hp|ze0|aze0|ze1|lizard|dtc|p3\w+|u1\w+|b2\w+|c1\w+|24v-700|25v-655|26v-188|ntb\d+|recall|shunt|spread|12v|51r|tpms|evse|charge|charging|kwh|mile|miles|range|degrad\w*|bar|bars|tire|psi|axle)\b/i;
+    const LEAF_TECH_TERM_RE = /\b(soh|hx|ah|ahr|gid|gids|bms|lbc|vcm|pdm|obc|obd|elm327|chademo|rapidgate|turtle|regen|ptc|heat pump|ze0|aze0|ze1|lizard|dtc|p3\w+|u1\w+|b2\w+|c1\w+|24v-700|25v-655|26v-188|ntb\d+|recall|shunt|spread|12v|51r|tpms|evse|charge|charging|kwh|degrad\w*|bar|bars|tire|psi|axle)\b/i;
     const contentTokens = (ql.match(/[a-z0-9]{3,}/g) || []).filter(t => !STOP_OR_GENERIC.has(t));
     const topCard = hits[0].card;
     const cardBlob = `${topCard.title || ''} ${(topCard.keywords || []).join(' ')} ${topCard.gist || ''} ${(topCard.facts || []).join(' ')}`.toLowerCase();
     const tokenMatches = contentTokens.filter(t => cardBlob.includes(t) || (t.endsWith('s') && cardBlob.includes(t.slice(0, -1)))).length;
-    const hasLeafHint = LEAF_DOMAIN_HINT_RE.test(ql);
-    const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define )\b/.test(ql) && !hasLeafHint;
-    const isConfident = !isExplicitWorldQ && (tokenMatches >= 1 || (hasLeafHint && hits[0].score >= 0.24) || hits[0].score >= 0.42);
+    const hasTechTerm = LEAF_TECH_TERM_RE.test(ql);
+    const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define )\b/.test(ql) && !hasTechTerm;
+    const isConfident = !isExplicitWorldQ && (
+      tokenMatches >= 2 ||
+      (hasTechTerm && (tokenMatches >= 1 || hits[0].bm25 >= 0.22) && hits[0].score >= 0.30)
+    );
 
     if (isConfident) {
       headline = topCard.gist;
@@ -403,14 +407,14 @@ export function composeZeroFluffResponse({
       needsWebGrounding = true;
       skipKbAppend = true;
       const clipped = String(query || '').trim().slice(0, 64);
-      headline = `I don't have verified data on "${clipped}" in my offline Leaf vault.`;
-      bullets.push('Ask a specific Leaf question (SOH, cell spread, DTC code, recall, range, or charging), or connect online so I can verify.');
+      headline = `I don't want to guess or throw an unrelated stat at "${clipped}".`;
+      bullets.push('Connect to internet so I can check live sources, or ask about your Leaf’s telemetry, range, chemistry, charging, or fault codes.');
     }
   } else {
     lowConfidence = true;
     needsWebGrounding = true;
     skipKbAppend = true;
-    headline = 'Specify Leaf year/SOH, trip distance/mph, DTC code, recall, cell spread, or charging question.';
+    headline = 'Ask me anything about your Leaf, a driving decision, or a real-world check.';
   }
 
   // Append high-confidence distilled KB facts when slots remain open (never inject unrelated telemetry-boosted cards)
@@ -425,7 +429,8 @@ export function composeZeroFluffResponse({
       }
     }
   }
-  if (!lowConfidence && hypotheses.length > 0 && bullets.length < 3 && !headline.includes(hypotheses[0].title)) {
+  const isHealthOrDiagQuery = /\b(health|status|pack|fault|dtc|code|tamper|buy|inspect|safe|12v|cell|spread|sag|turtle|error|issue|problem|diagnos|check)\b/.test(ql);
+  if (!lowConfidence && isHealthOrDiagQuery && hypotheses.length > 0 && bullets.length < 3 && !headline.includes(hypotheses[0].title)) {
     bullets.push(`${hypotheses[0].title} (${hypotheses[0].confidencePct}%): ${hypotheses[0].evidence[0] || hypotheses[0].gist}`);
   }
 

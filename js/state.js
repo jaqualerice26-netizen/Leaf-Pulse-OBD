@@ -642,6 +642,16 @@ export function restoreLastSessionData() {
     if (saved.snap.spec && PACK_SPECS[saved.snap.spec.id]) {
       state.detectedSpec = PACK_SPECS[saved.snap.spec.id];
     }
+    if (state.latestSnap?.system1?.sag && Number.isFinite(state.latestSnap.system1.sag.safeMaxKw)) {
+      const sp = state.latestSnap.spec || state.detectedSpec || PACK_SPECS.ze0_24;
+      const specMaxKw = sp.id === 'ze1_62' ? 160 : (sp.ze1 ? 110 : 80);
+      const sohVal = Number(state.latestSnap.soh);
+      const sohFactor = (Number.isFinite(sohVal) && sohVal > 0) ? Math.max(0.45, Math.min(1.0, sohVal / 75.0)) : 1.0;
+      const maxCap = Math.round(Math.max(10, specMaxKw * sohFactor) * 10) / 10;
+      if (state.latestSnap.system1.sag.safeMaxKw > maxCap) {
+        state.latestSnap.system1.sag.safeMaxKw = maxCap;
+      }
+    }
     if (saved.snap.smartRange) state.smartRange = saved.snap.smartRange;
     recalcSnapEfficiency(state.latestSnap);
     const minsAgo = Math.max(1, Math.round((Date.now() - (saved.savedAt || Date.now())) / 60000));
