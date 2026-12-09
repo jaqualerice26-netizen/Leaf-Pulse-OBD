@@ -555,7 +555,42 @@ console.log('14. Testing v13.0 Moral Compass, Bio-Psych, Multi-Source Grounding 
   });
   assert.equal(grokAns.tool, 'Grokipedia');
   assert.ok(grokAns.headline.includes('solid electrodes'));
+
+  // v13.1.0 Screenshot Regressions (165806 & 165843):
+  // 1) "How many years do you think my battery pack will last" must use local Pack Longevity Estimator (NEVER Wikipedia Ironmouse!)
+  const lifespanAns = askLeafMind('How many years do you think my battery pack will last', liveZe0Ctx);
+  assert.equal(lifespanAns.tool, 'Pack Longevity Estimator');
+  assert.ok(lifespanAns.headline.includes('years') && lifespanAns.bullets.some(b => b.includes('14 mV')), `Expected live balanced ZE0 years estimate, got: ${lifespanAns.headline}`);
+
+  // 2) Cut-off typo "How many years f" must trigger Intent Clarification (NEVER hit Wikipedia PCD_(album)!)
+  const cutoffAns = askLeafMind('How many years f', liveZe0Ctx);
+  assert.equal(cutoffAns.tool, 'Intent Clarification');
+  assert.equal(cutoffAns.needsWebGrounding, false);
+  assert.ok(cutoffAns.headline.includes('cut off'));
+
+  // 3) Off-topic Wikipedia stubs (Ironmouse VTuber, PCD debut album) must be rejected by isWebResultRelevant + lookupWebKnowledge
+  const badWikiHit = {
+    headline: 'Ironmouse (born January 11) is a Puerto Rican VTuber, singer, and Twitch streamer.',
+    bullets: ['Active since 2017, she was a founding member of the U.S.-based VTuber agency VShojo.'],
+    sourceLabel: 'Wikipedia (Fallback) · Ironmouse'
+  };
+  assert.equal(wgMod.isWebResultRelevant('How many years do you think my battery pack will last', badWikiHit), false);
+
+  const rejectedWeb = await askLeafMindSmart('Does quantum wormhole oscillation affect cheddar cheese?', {}, {
+    fetcher: async (url) => url.includes('wikipedia.org')
+      ? { ok: true, json: async () => ({ query: { pages: { 1: { title: 'PCD (album)', extract: 'PCD is the debut studio album by American girl group the Pussycat Dolls.' } } } }) }
+      : { ok: false }
+  });
+  assert.equal(rejectedWeb.needsWebGrounding, true, 'Off-topic Pussycat Dolls Wikipedia hit must be rejected rather than returned');
+  assert.ok(!rejectedWeb.headline.includes('Pussycat Dolls'));
+
+  // 4) U.S.-based acronym must not split mid-sentence in splitSentences
+  const usDdg = wgMod.extractFromDuckDuckGo({
+    Heading: 'Lithium refining',
+    AbstractText: 'Lithium refining grew in U.S.-based facilities in 2024. Domestic supply rose cleanly.'
+  });
+  assert.ok(usDdg && usDdg.headline.includes('U.S.-based facilities'), `U.S.-based must not split on U., got: ${usDdg?.headline}`);
 }
 
-console.log('ALL LEAFMIND v13.0 TRUE INTELLIGENCE + NEURO-SYMBOLIC TESTS PASSED!');
+console.log('ALL LEAFMIND v13.1 TRUE INTELLIGENCE + NEURO-SYMBOLIC TESTS PASSED!');
 

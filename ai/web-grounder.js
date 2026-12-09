@@ -57,13 +57,52 @@ function splitSentences(text = '') {
   const merged = [];
   for (const part of rawParts) {
     const prev = merged.length ? merged[merged.length - 1] : '';
-    if (prev && /(?:^|\s)(?:[A-Z]|Dr|Mr|Mrs|Ms|Prof|Sr|Jr|vs|etc|Fig|No|Inc|Corp|St|Jan|Feb|Mar|Apr|Aug|Sept|Oct|Nov|Dec)\.$/.test(prev)) {
+    if (prev && /(?:^|\s)(?:[A-Z]|(?:[A-Z]\.){1,3}[A-Z]|Dr|Mr|Mrs|Ms|Prof|Sr|Jr|vs|etc|Fig|No|Inc|Corp|St|Jan|Feb|Mar|Apr|Aug|Sept|Oct|Nov|Dec)\.$/.test(prev)) {
       merged[merged.length - 1] = `${prev} ${part}`;
     } else {
       merged.push(part);
     }
   }
   return merged.filter(s => s.length >= 16 && !/^this is a list of\b/i.test(s) && !/^\)?\s*none of the following lists\b/i.test(s));
+}
+
+const WEB_STOPWORDS = new Set([
+  'how', 'many', 'much', 'what', 'when', 'where', 'why', 'who', 'which', 'whom', 'whose',
+  'do', 'does', 'did', 'done', 'are', 'is', 'was', 'were', 'be', 'been', 'being', 'will',
+  'would', 'could', 'should', 'can', 'may', 'might', 'must', 'think', 'know', 'tell', 'say',
+  'the', 'and', 'for', 'with', 'from', 'into', 'onto', 'about', 'that', 'this', 'these',
+  'those', 'there', 'their', 'your', 'you', 'mine', 'ours', 'have', 'has', 'had', 'get',
+  'got', 'last', 'long', 'make', 'made', 'good', 'best', 'real', 'very', 'just', 'like',
+  'years', 'year', 'time', 'days', 'more', 'most', 'some', 'any', 'define', 'definition', 'meaning'
+]);
+
+export function isWebResultRelevant(query = '', hit = null) {
+  if (!hit || !hit.headline) return false;
+  const hay = `${hit.sourceLabel || ''} ${hit.headline || ''} ${(hit.bullets || []).join(' ')}`.toLowerCase();
+  const qLower = String(query || '').toLowerCase();
+
+  // Reject unrelated pop-culture / entertainment stubs when query is not asking about entertainment
+  const asksEntertainment = /\b(song|album|music|band|singer|rapper|vtuber|twitch|youtuber|streamer|movie|film|anime|manga|actor|actress|game|football|basketball)\b/.test(qLower);
+  if (!asksEntertainment && /\b(debut studio album|girl group|boy band|vtuber|twitch streamer|record label|billboard|discography|filmography|television series|video game|manga series|pop, r&b)\b/.test(hay)) {
+    return false;
+  }
+
+  const tokens = qLower
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 3 && !WEB_STOPWORDS.has(w));
+
+  if (!tokens.length) return false;
+  const matched = tokens.filter(t => hay.includes(t) || (t.length >= 5 && hay.includes(t.slice(0, t.length - 1))));
+  // Require at least 1 strong content overlap for 1-2 keyword queries, or >= 1 domain/content match overall
+  if (matched.length === 0) return false;
+  // If user specifically mentioned battery/ev/leaf/car, require at least one automotive/technical/topic keyword OR strong title match
+  if (tokens.length >= 2 && matched.length === 1 && /\b(nissan|leaf)\b/.test(matched[0]) && tokens.some(t => !['nissan', 'leaf', 'car'].includes(t))) {
+    // Only matched generic "Nissan Leaf" prefix, none of the actual topic words
+    const restMatched = tokens.filter(t => !['nissan', 'leaf', 'car'].includes(t) && hay.includes(t));
+    if (restMatched.length === 0) return false;
+  }
+  return true;
 }
 
 async function fetchRawSafe(url, { timeoutMs = 2600, fetcher = null, asText = false } = {}) {
@@ -487,36 +526,48 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = nu
     const slug = extractSubjectSlug(q);
     if (slug) {
       const grokJson = await fetchRawSafe(`https://www.spaceless.com/grokipedia/page/${encodeURIComponent(slug)}`, { timeoutMs, fetcher });
-      hit = extractFromGrokipediaJson(grokJson);
-      if (!hit) {
+      let cand = extractFromGrokipediaJson(grokJson);
+      if (!cand) {
         const grokUrl = `https://grokipedia.com/page/${encodeURIComponent(slug)}`;
         const grokHtml = await fetchRawSafe(grokUrl, { timeoutMs, fetcher, asText: true });
-        hit = extractFromGrokipediaHtml(grokHtml, grokUrl);
+        cand = extractFromGrokipediaHtml(grokHtml, grokUrl);
       }
-      if (hit) onlineState.providers.grok = true;
+      if (cand && isWebResultRelevant(q, cand)) {
+        hit = cand;
+        onlineState.providers.grok = true;
+      }
     }
   }
 
   // Tier 2A: Crossref Peer-Reviewed Engineering/Science (when technical/science terms appear)
   if (!hit && /\b(thermal|runaway|lithium|electrolyte|chemistry|oxide|impedance|anode|cathode|aerodynamic|physics|battery)\b/i.test(q)) {
     const crJson = await fetchRawSafe(`https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=1`, { timeoutMs, fetcher });
-    hit = extractFromCrossref(crJson);
-    if (hit) onlineState.providers.science = true;
+    const cand = extractFromCrossref(crJson);
+    if (cand && isWebResultRelevant(q, cand)) {
+      hit = cand;
+      onlineState.providers.science = true;
+    }
   }
 
   // Tier 3: DuckDuckGo Instant Answer
   if (!hit) {
     const ddgJson = await fetchRawSafe(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`, { timeoutMs, fetcher });
-    hit = extractFromDuckDuckGo(ddgJson);
-    if (hit) onlineState.providers.ddg = true;
+    const cand = extractFromDuckDuckGo(ddgJson);
+    if (cand && isWebResultRelevant(q, cand)) {
+      hit = cand;
+      onlineState.providers.ddg = true;
+    }
   }
 
-  // Tier 4: Wikipedia STRICTLY as Last-Resort Tiebreaker (never prime source, filters "List of..." stubs)
+  // Tier 4: Wikipedia STRICTLY as Last-Resort Tiebreaker (never prime source, filters "List of..." & irrelevant stubs)
   if (!hit) {
     const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=2&format=json&origin=*`;
     const wikiJson = await fetchRawSafe(wikiUrl, { timeoutMs, fetcher });
-    hit = extractFromWikipediaFallback(wikiJson);
-    if (hit) onlineState.providers.wiki = true;
+    const cand = extractFromWikipediaFallback(wikiJson);
+    if (cand && isWebResultRelevant(q, cand)) {
+      hit = cand;
+      onlineState.providers.wiki = true;
+    }
   }
 
   if (hit) {

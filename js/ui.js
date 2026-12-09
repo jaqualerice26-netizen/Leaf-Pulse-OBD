@@ -3535,9 +3535,13 @@ function renderLeafMindBotInnerHtml(ans) {
     ? `<div class="cp-act-row">${ans.actions.map(a => `<button class="cp-act-btn" onclick="runCopilotAction('${escHtml(a.cmd)}')">${escHtml(a.label)}</button>`).join('')}</div>`
     : '';
   const citeHtml = ans.citations && ans.citations.length
-    ? `<div class="cp-cite-row">${ans.citations.slice(0, 4).map(c =>
-        `<button class="cp-cite-pill" onclick="openLeafMindInspector('${escHtml(c.docRef).replace(/'/g, '&#39;')}')" title="${escHtml(c.org + ': ' + c.title)}">${escHtml(c.docRef)}</button>`
-      ).join('')}</div>`
+    ? `<div class="cp-cite-row">${ans.citations.slice(0, 4).map(c => {
+        const label = c.type === 'web_reference' ? (c.title || c.org || 'Web Source') : (c.docRef || c.title);
+        const onClk = c.type === 'web_reference' && c.url
+          ? `window.open('${escHtml(c.url).replace(/'/g, '&#39;')}', '_blank', 'noopener')`
+          : `openLeafMindInspector('${escHtml(c.docRef || '').replace(/'/g, '&#39;')}')`;
+        return `<button class="cp-cite-pill" onclick="${onClk}" title="${escHtml((c.org || '') + ': ' + (c.title || ''))}">${escHtml(label)}</button>`;
+      }).join('')}</div>`
     : '';
 
   const pm = ans.proof?.physicsMath;
@@ -3550,9 +3554,15 @@ function renderLeafMindBotInnerHtml(ans) {
   const cardsLine = ans.sources && ans.sources.length
     ? ans.sources.map(s => `<div style="margin-top:4px;"><b>${escHtml(s.title)}</b> <span style="opacity:0.7;">(score ${s.score ?? '--'})</span>: ${escHtml(s.gist)}</div>`).join('')
     : '';
-  const proofCount = (ans.sources?.length || 0) + (ans.proof?.hypotheses?.length || 0);
-  const srcHtml = proofCount > 0 || pmLine
-    ? `<details class="cp-proof"><summary>Proof &amp; Sources (${ans.sources?.length || 0} cards · ${ans.latencyMs} ms)</summary>${pmLine}${hypLine}${cardsLine}</details>`
+  const webCiteLine = ans.citations?.filter(c => c.type === 'web_reference').length
+    ? ans.citations.filter(c => c.type === 'web_reference').map(c => `<div style="margin-top:3px;"><b>[${escHtml(c.org || 'Web')}]</b> ${escHtml(c.title || c.docRef)}</div>`).join('')
+    : '';
+  const proofCount = (ans.sources?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.citations?.length || 0);
+  const srcCountTxt = ans.sources?.length
+    ? `${ans.sources.length} cards`
+    : `${(ans.citations?.length || 0) + (ans.proof?.hypotheses?.length || 0)} sources`;
+  const srcHtml = (proofCount > 0 || pmLine)
+    ? `<details class="cp-proof"><summary>Proof &amp; Sources (${srcCountTxt} · ${ans.latencyMs} ms)</summary>${pmLine}${hypLine}${cardsLine}${webCiteLine}</details>`
     : '';
 
   const toolHtml = ans.tool ? `<div class="cp-tool-pill">⚙ ${escHtml(ans.tool)}</div>` : '';
@@ -3781,8 +3791,41 @@ export function renderVaultSearchResults(rawQuery = '') {
   }).join('');
 }
 
+let kbViewportBound = false;
+function bindKeyboardInsetSync() {
+  if (kbViewportBound || typeof window === 'undefined') return;
+  kbViewportBound = true;
+  const vv = window.visualViewport;
+  const sync = () => {
+    if (!vv) return;
+    const isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    if (!isNative) {
+      const kbPx = Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0)));
+      document.documentElement.style.setProperty('--kb', `${kbPx}px`);
+    }
+    if (document.body.classList.contains('copilot-open')) {
+      window.scrollTo(0, 0);
+      const thread = document.getElementById('cpThread');
+      if (thread) thread.scrollTop = thread.scrollHeight;
+    }
+  };
+  if (vv) {
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+  }
+  const cpInp = document.getElementById('cpInput');
+  if (cpInp) {
+    cpInp.addEventListener('focus', () => setTimeout(sync, 180));
+    cpInp.addEventListener('blur', () => setTimeout(() => {
+      const isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (!isNative) document.documentElement.style.setProperty('--kb', '0px');
+    }, 120));
+  }
+}
+
 export function openCopilotModal() {
   haptic('select');
+  bindKeyboardInsetSync();
   document.body.classList.add('copilot-open');
   initCopilotEngine('./ai/models').then(() => updateCopilotChrome()).catch(() => {});
   const net = getOnlineBrainState();
@@ -3886,6 +3929,10 @@ export async function toggleCopilotVoiceInput() {
 
 export function runCopilotAction(cmd) {
   haptic('select');
+  if (typeof cmd === 'string' && cmd.startsWith('ask:')) {
+    sendCopilotPrompt(cmd.slice(4));
+    return;
+  }
   closeCopilotModal();
   if (cmd === 'tab:trip') switchTab('trip');
   else if (cmd === 'tab:power') switchTab('power');
@@ -3893,6 +3940,7 @@ export function runCopilotAction(cmd) {
   else if (cmd === 'tab:tools') switchTab('tools');
   else if (cmd === 'act:smart_eff') activateSmartEffMode();
   else if (cmd === 'act:pdf') downloadBuyerPdf();
+  else if (cmd === 'act:connect' && typeof window.openConnectHub === 'function') window.openConnectHub();
   else if (cmd === 'act:scan_dtcs') { switchTab('tools'); scanDtcs(); }
 }
 

@@ -628,14 +628,18 @@ select.pack-sel option { background: #0d121a; color: #fff; }
 /* Slide-Up Drawers & Modals (Spring Physics + Swipe Grabber) */
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(0,0,0,0.72); backdrop-filter: blur(12px);
-  display: flex; align-items: flex-end; z-index: 100; padding: 14px;
+  display: flex; align-items: flex-end; z-index: 100;
+  padding: calc(var(--sat, env(safe-area-inset-top, 0px)) + 10px) 12px calc(max(12px, var(--sab, env(safe-area-inset-bottom, 0px))) + var(--kb, 0px));
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 0.26s var(--spring), visibility 0s linear 0.26s;
 }
 .modal-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.26s var(--spring), visibility 0s linear 0s; }
 .modal-sheet {
   width: 100%; background: #0d131c; border: 1px solid var(--hairline-hi);
-  border-radius: 26px; padding: 10px 16px 18px; max-height: 82vh; overflow-y: auto;
+  border-radius: 26px; padding: 10px 16px 16px;
+  max-height: calc(100vh - var(--sat, env(safe-area-inset-top, 0px)) - max(12px, var(--sab, env(safe-area-inset-bottom, 0px))) - var(--kb, 0px) - 22px);
+  max-height: calc(100dvh - var(--sat, env(safe-area-inset-top, 0px)) - max(12px, var(--sab, env(safe-area-inset-bottom, 0px))) - var(--kb, 0px) - 22px);
+  overflow-y: auto;
   box-shadow: 0 20px 50px rgba(0,0,0,0.8);
   transform: translateY(42px) scale(0.985);
   transition: transform 0.34s var(--spring);
@@ -817,7 +821,11 @@ select.pack-sel option { background: #0d121a; color: #fff; }
 }
 .cp-fab:active { transform: scale(0.91); }
 body.copilot-open .cp-fab { opacity: 0; pointer-events: none; transform: scale(0.75); }
-.cp-sheet { height: 82vh; height: 82dvh; max-height: 82dvh; display: flex; flex-direction: column; gap: 10px; overflow: hidden; overscroll-behavior: contain; }
+.cp-sheet {
+  height: min(82dvh, calc(100dvh - var(--sat, env(safe-area-inset-top, 0px)) - max(12px, var(--sab, env(safe-area-inset-bottom, 0px))) - var(--kb, 0px) - 22px));
+  max-height: calc(100dvh - var(--sat, env(safe-area-inset-top, 0px)) - max(12px, var(--sab, env(safe-area-inset-bottom, 0px))) - var(--kb, 0px) - 22px);
+  display: flex; flex-direction: column; gap: 10px; overflow: hidden; overscroll-behavior: contain;
+}
 .cp-sheet > * { flex-shrink: 0; }
 .cp-sheet > .cp-thread, .cp-sheet > .lm-vault-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 .cp-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

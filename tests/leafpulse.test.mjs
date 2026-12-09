@@ -902,6 +902,13 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   ]) {
     assert.ok(fs.existsSync(path.join(root, modName)), `${modName} must be synced for Capacitor`);
   }
+
+  const mainCss = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const mainAct = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/leafpulse/obd/MainActivity.java'), 'utf8');
+  const manifestXml = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.ok(mainCss.includes('--kb') && mainCss.includes('var(--sat'), '.modal-backdrop/.cp-sheet must respect --sat and --kb');
+  assert.ok(mainAct.includes('WindowInsetsCompat.Type.ime()') && mainAct.includes('--kb'), 'MainActivity must inject Android IME height as --kb');
+  assert.ok(manifestXml.includes('windowSoftInputMode="adjustResize"'), 'AndroidManifest must use adjustResize');
 }
 
-console.log('ALL LEAFPULSE v11.0-p0..v13.0.0 TESTS PASSED!');
+console.log('ALL LEAFPULSE v11.0-p0..v13.1.0 TESTS PASSED!');

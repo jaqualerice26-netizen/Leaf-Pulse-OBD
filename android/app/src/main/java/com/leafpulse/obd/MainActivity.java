@@ -18,6 +18,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     private int topInsetPx = 0;
     private int bottomInsetPx = 0;
+    private int kbInsetPx = 0;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -44,12 +45,14 @@ public class MainActivity extends BridgeActivity {
         ctl.setAppearanceLightStatusBars(false);
         ctl.setAppearanceLightNavigationBars(false);
 
-        // Feed real system bar heights to CSS (--sat / --sab) since older WebViews report env() as 0
+        // Feed real system bar + soft keyboard heights to CSS (--sat / --sab / --kb)
         final View root = getWindow().getDecorView();
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
             topInsetPx = bars.top;
             bottomInsetPx = bars.bottom;
+            kbInsetPx = Math.max(0, ime.bottom - bars.bottom);
             pushInsetsToWebView();
             return ViewCompat.onApplyWindowInsets(v, insets);
         });
@@ -84,9 +87,11 @@ public class MainActivity extends BridgeActivity {
         final float density = getResources().getDisplayMetrics().density;
         final int topCss = Math.round(topInsetPx / density);
         final int bottomCss = Math.round(bottomInsetPx / density);
+        final int kbCss = Math.round(kbInsetPx / density);
         final String js = "(function(){var s=document.documentElement.style;"
                 + "s.setProperty('--sat','" + topCss + "px');"
-                + "s.setProperty('--sab','" + bottomCss + "px');})();";
+                + "s.setProperty('--sab','" + bottomCss + "px');"
+                + "s.setProperty('--kb','" + kbCss + "px');})();";
         wv.post(() -> wv.evaluateJavascript(js, null));
         // Re-apply after page load in case the first injection ran before the DOM existed
         wv.postDelayed(() -> wv.evaluateJavascript(js, null), 900);

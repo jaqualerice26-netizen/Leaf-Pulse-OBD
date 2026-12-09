@@ -160,6 +160,14 @@ export function isChemistryQuestion(ql = '') {
   return false;
 }
 
+export function isLifespanQuestion(ql = '') {
+  if (/\b(how (?:many years|long)|years? left|years? remaining|lifespan|longevity|how much longer|when will .* (?:die|fail|wear out)|last (?:for|me|another)?)\b/.test(ql) &&
+      /\b(battery|pack|cell|leaf|ev|last|years?)\b/.test(ql)) {
+    return !/\b(12v|aux|wiper|tire|brake)\b/.test(ql);
+  }
+  return false;
+}
+
 function inferPackProfile(liveCtx = {}, slots = {}) {
   const snap = liveCtx.snap || null;
   const specId = slots?.spec?.id || snap?.spec?.id || liveCtx.packId || null;
@@ -229,6 +237,65 @@ export function evaluateReasoningCortex({ query = '', ql = '', liveCtx = {}, slo
         }
       };
     }
+  }
+
+  // 3) Pack Lifespan & Remaining Useful Years Estimator
+  if (isLifespanQuestion(ql)) {
+    const inferred = inferPackProfile(liveCtx, slots) || { id: 'ze0_24', prof: PACK_CHEMISTRY_PROFILES.ze0_24, liveMatched: Boolean(snap) };
+    const { id: packId, prof, liveMatched } = inferred;
+    if (liveMatched && snap && snap.soh !== null && snap.soh !== undefined) {
+      const yr = liveCtx.vehicleYear || (packId === 'ze0_24' ? 2012 : (packId.startsWith('aze0') ? 2015 : 2019));
+      const age = Math.max(1, new Date().getFullYear() - yr);
+      const isBalanced = snap.spread === null || snap.spread <= 30;
+      const avgLossPerYr = Math.round(((100 - snap.soh) / age) * 10) / 10;
+      // Late-life Leaf fade stabilizes slower than initial hot-climate years unless a cell group diverges (>60 mV)
+      const projectedAnnualLoss = snap.soh < 50 ? 2.0 : 2.3;
+      const usableFloorSoh = 25;
+      const lowYrs = Math.max(1, Math.floor((snap.soh - usableFloorSoh) / (projectedAnnualLoss + 0.8)));
+      const highYrs = Math.max(lowYrs + 1, Math.ceil((snap.soh - usableFloorSoh) / Math.max(1.2, projectedAnnualLoss - 0.5)));
+      const fullMilesNow = Math.round((snap.soh / 100) * (packId === 'ze1_62' ? 220 : packId === 'ze1_40' ? 148 : packId === 'aze0_30' ? 107 : 80));
+
+      const headline = snap.soh <= 28
+        ? `At ${snap.soh}% SOH (~${fullMilesNow} mi full), your ${prof.name} is already in late-life territory — expect ~1–3 more years for short errands if cells stay balanced.`
+        : isBalanced
+          ? `Realistically ~${lowYrs}–${highYrs} more years of reliable short-trip use on your ${prof.name} (currently ${snap.soh}% SOH, tight ${snap.spread ?? '--'} mV spread).`
+          : `Watch closely: ${snap.spread} mV spread at ${snap.soh}% SOH means one weak cell group limits real lifespan more than average fade (~1–${lowYrs} yrs unless rebalanced/swapped).`;
+
+      const bullets = [
+        `Degradation Pace: ~${avgLossPerYr}%/yr historical average over ${age} yrs; late-life slope typically tapers to ~1.5–2.5%/yr unless a single cell diverges (>60 mV under load).`,
+        isBalanced
+          ? `Balance Health: Your ${snap.spread ?? '--'} mV spread${snap.hx !== null ? ` & ${snap.hx}% Hx` : ''} show all 96 cells aging evenly together (~${fullMilesNow} mi city range on full charge) — balanced old packs usually outlast sudden-failure expectations.`
+          : `Cell-Spread Risk: Monitor peak acceleration sag at low SOC (<25%); high spread trips premature Turtle Mode before calendar fade does.`,
+        `How to Stretch It Further: Keep heat exposure low in summer (avoid sitting at 100% SOC above 85°F), favor L1/L2 over back-to-back fast charges, and keep your 12V battery healthy.`
+      ];
+      return {
+        handled: true,
+        detectedSubsystem: 'pack_lifespan',
+        answer: {
+          headline,
+          bullets,
+          actions: [{ label: 'Open 96-Cell Map', cmd: 'tab:cells' }, { label: 'Check BMS Audit', cmd: 'act:pdf' }],
+          sourceIds: ['geotab_2026_ev', 'recurrent_leaf_guide', 'nissan_ze0_fsm'],
+          tool: 'Pack Longevity Estimator'
+        }
+      };
+    }
+
+    return {
+      handled: true,
+      detectedSubsystem: 'pack_lifespan',
+      answer: {
+        headline: 'Nissan Leaf packs typically deliver 10–18 years of useful service — the limiter is pack temperature & cell balance, not a sudden calendar timer.',
+        bullets: [
+          'Gen-1 (2011–12 ZE0) packs in hot climates fade fastest (~3–6%/yr early), yet balanced packs commonly keep running 12–15+ years as 25–45 mile city commuters.',
+          'Mid-2014–17 ("Lizard") & 2018+ ZE1 (40/62 kWh) packs hold ~2%/yr fleet average loss and routinely run 15+ years when kept out of extreme summer fast-charge heat.',
+          'Connect your OBD scanner or tell me your Leaf year & SOH% (e.g. "2012 Leaf 38% SOH") and I’ll calculate your exact remaining years.'
+        ],
+        actions: [{ label: 'Connect OBD Scanner', cmd: 'act:connect' }],
+        sourceIds: ['geotab_2026_ev', 'recurrent_leaf_guide'],
+        tool: 'Pack Longevity Estimator'
+      }
+    };
   }
 
   return {

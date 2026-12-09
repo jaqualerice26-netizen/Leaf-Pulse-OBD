@@ -312,6 +312,35 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     return out;
   }
 
+  // 1.05) Detect truncated/incomplete fragments (e.g., "How many years f") before blindly querying the web
+  const qTrim = String(query || '').trim();
+  const looksCutOff = qTrim.length >= 4
+    && /\s+[b-hj-z]$/i.test(qTrim)
+    && !/\b\d+\s*[cfvwak]$/i.test(qTrim)
+    && !/\b(?:grade|type|class|plan|part|option|mode|step)\s+[a-z]$/i.test(qTrim);
+  if (looksCutOff) {
+    const suggest = /\bhow\s+many\s+years\b/i.test(qTrim)
+      ? 'Did you mean "How many years will my battery pack last?"'
+      : 'Finish typing what you wanted to ask (or pick a quick prompt below) so I can give you an accurate answer.';
+    return {
+      ...base,
+      headline: `Looks like that message got cut off ("${qTrim}").`,
+      bullets: [
+        suggest,
+        'I’d rather ask you to finish the thought than guess from a half-typed fragment.'
+      ],
+      evidence: snap ? [`SOC ${snap.soc}%`, `SOH ${snap.soh ?? '--'}%`] : ['Awaiting full question'],
+      actions: /\bhow\s+many\s+years\b/i.test(qTrim)
+        ? [{ label: 'Ask: Battery Lifespan?', cmd: 'ask:How many years do you think my battery pack will last?' }]
+        : [],
+      speedTable: null,
+      tool: 'Intent Clarification',
+      lowConfidence: true,
+      needsWebGrounding: false,
+      latencyMs
+    };
+  }
+
   // 1.1) Passive Perception ("Seeing" live CAN milestones & saving lived experiences)
   if (snap) {
     convMemory.lastPackId = snap.spec?.id || convMemory.lastPackId;
