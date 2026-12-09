@@ -1,0 +1,815 @@
+[
+  {
+    "id": "phy_aero_v3",
+    "title": "Aerodynamic Drag v^3 Power Law",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "sae_j1772_chademo"
+    ],
+    "triggers": [
+      "speedMph>55"
+    ],
+    "keywords": [
+      "aero",
+      "drag",
+      "highway",
+      "speed",
+      "cd",
+      "v3"
+    ],
+    "gist": "Aerodynamic power scales with velocity cubed (P_aero = 0.5 * rho * Cd * A * v^3), dominating highway consumption.",
+    "facts": [
+      "Nissan Leaf Cd is 0.28-0.29 with frontal area A = 2.27 m^2 (CdA ~ 0.65 m^2).",
+      "Slowing from 65 mph to 55 mph cuts aero drag ~28% and recovers 18-22% range.",
+      "At 70 mph, aerodynamic drag consumes over 65% of total battery power."
+    ],
+    "actions": [
+      "Drop highway speed by 5-10 mph to extend range immediately.",
+      "Use 55 mph target when arrival SOC < 15%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_speed_curve_35_75",
+    "title": "Leaf Efficiency Curve (35-75 mph)",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev"
+    ],
+    "triggers": [
+      "speedMph>30"
+    ],
+    "keywords": [
+      "35mph",
+      "45mph",
+      "55mph",
+      "65mph",
+      "75mph",
+      "mi/kwh"
+    ],
+    "gist": "Steady flat-road Leaf efficiency peaks near 35 mph (~5.2 mi/kWh) and drops to ~2.7 mi/kWh at 75 mph.",
+    "facts": [
+      "35 mph: ~5.2 mi/kWh (192 Wh/mi); 45 mph: ~4.6 mi/kWh (217 Wh/mi).",
+      "55 mph: ~4.0 mi/kWh (250 Wh/mi); 60 mph: ~3.7 mi/kWh (270 Wh/mi).",
+      "65 mph: ~3.3 mi/kWh (303 Wh/mi); 70 mph: ~3.0 mi/kWh; 75 mph: ~2.7 mi/kWh."
+    ],
+    "actions": [
+      "Plan highway legs at 3.0-3.3 mi/kWh instead of city averages.",
+      "Check SMART range in Trip tab for speed-weighted estimates."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_grade_climb_math",
+    "title": "Elevation Climb & Downhill Regen Math",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [
+      "gradePct>2"
+    ],
+    "keywords": [
+      "grade",
+      "hill",
+      "climb",
+      "elevation",
+      "regen",
+      "1000ft"
+    ],
+    "gist": "Climbing 1,000 ft in a 3,500 lb Leaf requires ~0.45-0.55 kWh extra, with 55-65% recoverable downhill.",
+    "facts": [
+      "Potential energy m*g*h for 1,600 kg over 305 m is 1.33 kWh gross (~0.45-0.55 kWh per 1,000 ft net of drivetrain).",
+      "Downhill regen recovers 55-65% of climb energy when SOC < 90% and pack > 40 F.",
+      "Above 92% SOC, regen is clamped near 0 kW, wasting downhill potential energy."
+    ],
+    "actions": [
+      "Charge to 80-85% if your commute starts with a long descent.",
+      "Pin hilltop destinations so LeafPulse tracks directional corridors."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_rain_rolling",
+    "title": "Wet Road & Standing Water Penalty",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "rain",
+      "wet",
+      "rolling",
+      "puddles",
+      "penalty"
+    ],
+    "gist": "Wet pavement and standing water increase rolling resistance and water displacement drag by 8-15%.",
+    "facts": [
+      "Light rain reduces efficiency 6-10%; heavy rain with standing water cuts 12-15%.",
+      "Defroster A/C + heater adds another 1.0-2.0 kW continuous draw.",
+      "Combined rain + defrost can drop a 4.0 mi/kWh commute to 3.1 mi/kWh."
+    ],
+    "actions": [
+      "Add 15% SOC buffer on rainy highway trips.",
+      "Keep tire tread depth above 4/32 in to cut hydroplane drag."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_tire_psi_drag",
+    "title": "Tire Pressure (PSI) vs Rolling Resistance",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [
+      "tpmsLow"
+    ],
+    "keywords": [
+      "tpms",
+      "psi",
+      "tires",
+      "rolling",
+      "pressure"
+    ],
+    "gist": "Every 5 PSI drop below 36 PSI increases rolling resistance ~3-5% and trims 2-4% off range.",
+    "facts": [
+      "Factory placard is 36 PSI cold; many hypermilers run 38-40 PSI safely within sidewall max.",
+      "Cold weather drops tire pressure ~1 PSI per 10 F ambient drop.",
+      "Low-rolling-resistance Ecopia tires save 5-8% vs standard touring tires."
+    ],
+    "actions": [
+      "Read CAR-CAN 0x385 TPMS after driving >15 mph.",
+      "Inflate cold tires to 36-38 PSI before winter."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_headwind_vector",
+    "title": "Headwind & Crosswind Vector Penalty",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "sae_j1772_chademo"
+    ],
+    "triggers": [],
+    "keywords": [
+      "headwind",
+      "wind",
+      "crosswind",
+      "aero"
+    ],
+    "gist": "Aero drag depends on airspeed cubed, so a 15 mph headwind at 60 mph equals driving 75 mph in still air.",
+    "facts": [
+      "A 15 mph headwind at 60 mph raises aero drag by ~95% and cuts range ~20-25%.",
+      "Tailwinds recover less than headwinds cost due to cubic asymmetry (Wh/mi).",
+      "Crosswinds induce yaw drag equivalent to a 30-50% headwind component."
+    ],
+    "actions": [
+      "Watch wind mph tag in Trip tab on exposed highways.",
+      "Reduce ground speed by half the headwind speed."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_eco_vs_drive",
+    "title": "ECO vs Drive Pedal Mapping",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "eco",
+      "vs",
+      "drive"
+    ],
+    "gist": "ECO softens throttle mapping and limits HVAC power by ~15-25% without changing motor peak efficiency.",
+    "facts": [
+      "ECO mode reduces initial accelerator gain for smoother city launches (Wh/mi).",
+      "HVAC compressor and PTC duty cycle are slightly throttled in ECO (Wh/mi).",
+      "Flooring past the detent still delivers 100% motor kW."
+    ],
+    "actions": [
+      "Use ECO in stop-and-go city traffic.",
+      "Switch to Drive on highway merges if pedal feels sluggish."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_regen_clamping_soc",
+    "title": "High-SOC Regen Clamping (>90%)",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "regen",
+      "clamping",
+      "soc"
+    ],
+    "gist": "Above 90% SOC the LBC restricts regenerative braking current to prevent cell over-voltage (>4.20 V).",
+    "facts": [
+      "At 98-100% SOC, max regen drops to 0-5 kW and friction brakes handle stops.",
+      "Full 30-40 kW regen returns below ~85% SOC at warm pack temps.",
+      "Clamping is stricter below 45 F due to higher cell impedance."
+    ],
+    "actions": [
+      "Charge to 80% daily to keep full regen and lower calendar aging.",
+      "Expect longer pedal travel on first miles after 100% charge."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_regen_clamping_cold",
+    "title": "Cold-Pack Regen Clamping (<40 F)",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "regen",
+      "clamping",
+      "cold"
+    ],
+    "gist": "Below 40 F, LBC limits regen kW to prevent lithium plating on cold graphite anodes.",
+    "facts": [
+      "At 32 F pack temp, peak regen drops from 30 kW to ~10-15 kW.",
+      "Below 15 F, regen can clamp under 5 kW until pack self-heats.",
+      "Reduced regen lowers city mi/kWh by 10-15% in winter."
+    ],
+    "actions": [
+      "Coast earlier in freezing weather to avoid friction brake waste.",
+      "Check Regen % stat in Trip tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_aux_base_load",
+    "title": "Base 12V & Electronics Overhead (180-300 W)",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "aux",
+      "base",
+      "load"
+    ],
+    "gist": "Vehicle computers, coolant pumps, and headlights draw 180-350 W continuously regardless of speed.",
+    "facts": [
+      "At 15 mph average city crawl, 300 W aux costs 20 Wh/mi (~7% loss).",
+      "At 60 mph, 300 W aux costs only 5 Wh/mi (~1.5% loss).",
+      "Halogen headlights add ~110 W vs ~30 W for LED headlights."
+    ],
+    "actions": [
+      "Avoid long parked IDLE sessions in READY with HVAC on.",
+      "Monitor Aux W in Power tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_roof_rack_drag",
+    "title": "Roof Racks & Cargo Boxes Aero Hit",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "roof",
+      "rack",
+      "drag"
+    ],
+    "gist": "Crossbars add 5-8% highway drag; a roof cargo box cuts 65 mph range by 18-28%.",
+    "facts": [
+      "Roof boxes increase frontal area ~0.35 m^2 and spoil roof airflow.",
+      "Rear hitch bike racks cost 10-15% vs 20%+ for roof-mounted bikes.",
+      "Remove unused crossbars before road trips (Wh/mi)."
+    ],
+    "actions": [
+      "Remove roof racks when not carrying gear.",
+      "Let SMART Trip blend adapt to cargo load over first 2 miles."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_city_stop_go",
+    "title": "City Stop-and-Go Efficiency Mechanics",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "city",
+      "stop",
+      "go"
+    ],
+    "gist": "Low-speed city driving avoids v^3 aero drag, yielding 4.2-5.0 mi/kWh when regen is smooth.",
+    "facts": [
+      "Hard braking above 30 kW wastes kinetic energy into friction pads.",
+      "Gentle deceleration at 10-20 kW captures 65-75% back into the pack.",
+      "Short 1-2 mile cold trips suffer high HVAC startup overhead."
+    ],
+    "actions": [
+      "Anticipate red lights and coast in D or light regen.",
+      "Track City vs Hwy split in Trip tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_drafting_distance",
+    "title": "Safe Following Distance & Slipstream",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "drafting",
+      "distance"
+    ],
+    "gist": "Maintaining a 3-second gap keeps you safe; never tailgate trucks for marginal aero gains.",
+    "facts": [
+      "Dropping speed from 65 to 58 mph saves 15% safely without close following.",
+      "Aggressive acceleration spikes I^2*R heat loss in aged cells.",
+      "Smooth 15-25 kW launches keep cell spread tight."
+    ],
+    "actions": [
+      "Prioritize steady speed over slipstreaming.",
+      "Watch Live Load & Voltage-Sag graph during merges."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_wh_per_mi_math",
+    "title": "Wh/mi vs mi/kWh Conversion",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "wh",
+      "per",
+      "mi",
+      "math"
+    ],
+    "gist": "Wh/mi = 1000 / (mi/kWh); lower Wh/mi means better efficiency.",
+    "facts": [
+      "4.0 mi/kWh = 250 Wh/mi; 3.5 mi/kWh = 286 Wh/mi; 3.0 mi/kWh = 333 Wh/mi.",
+      "Multiplying Wh/mi by trip miles gives exact watt-hours required.",
+      "Wh/mi scales linearly with energy cost, making hill/HVAC math intuitive."
+    ],
+    "actions": [
+      "Pin the Wh/mi tile on Overview for linear energy tracking.",
+      "Compare trip Wh/mi across seasons."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_air_density_temp",
+    "title": "Cold Air Density Aero Penalty",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "air",
+      "density",
+      "temp"
+    ],
+    "gist": "Cold 20 F air is ~10% denser than 70 F air, directly raising aerodynamic drag by 10%.",
+    "facts": [
+      "Air density rho rises from 1.20 kg/m^3 at 70 F to 1.32 kg/m^3 at 20 F.",
+      "High altitude (5,000 ft) lowers air density ~15%, improving highway aero.",
+      "Cold highway losses combine denser air + stiffer tires + cabin heat (Wh/mi)."
+    ],
+    "actions": [
+      "Account for 10% extra highway drag in freezing air.",
+      "Use 5-band temperature memory in Trip tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_payload_weight",
+    "title": "Passenger & Cargo Weight Impact",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "payload",
+      "weight"
+    ],
+    "gist": "Adding 400 lb (~11% mass) increases rolling and climb energy ~6-8% but barely changes flat highway aero.",
+    "facts": [
+      "Flat 65 mph cruise loses only ~2-3% with 4 passengers.",
+      "Steep 6% climbs lose ~10% proportional to total vehicle mass.",
+      "Extra weight increases kinetic energy partially recovered by regen (Wh/mi)."
+    ],
+    "actions": [
+      "Expect larger climb kWh draw when fully loaded.",
+      "Check Arrival SOC % before mountain passes."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_corridor_asymmetry",
+    "title": "Directional Corridor Asymmetry (Home->Work)",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "corridor",
+      "asymmetry"
+    ],
+    "gist": "Outbound and return commutes often differ by 20-35% in kWh due to net elevation and wind.",
+    "facts": [
+      "A 500 ft net climb uses ~0.25 kWh more outbound than the return leg.",
+      "Morning cold-soak vs afternoon warmth further separates outbound/return Wh/mi.",
+      "LeafPulse stores Home->Work and Work->Home as separate EWMA corridors (Wh/mi)."
+    ],
+    "actions": [
+      "Pin both Home and Work in Trip tab.",
+      "Check directional corridor forecast before leaving."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_rolling_coeff",
+    "title": "Tire Rolling Resistance Coefficient (Crr)",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "rolling",
+      "coeff"
+    ],
+    "gist": "EV low-rolling-resistance tires run Crr ~0.0075 vs 0.011 for aggressive all-season tires.",
+    "facts": [
+      "At 40 mph, rolling resistance accounts for ~45% of traction load.",
+      "Switching to non-LRR snow tires typically reduces range 8-12%.",
+      "Wheel alignment toe-out >0.2 deg rapidly increases rolling drag."
+    ],
+    "actions": [
+      "Check tire wear patterns for alignment drag.",
+      "Expect ~10% range drop when mounting winter tires."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_window_open_drag",
+    "title": "Open Windows vs A/C Crossover Speed",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "window",
+      "open",
+      "drag"
+    ],
+    "gist": "Below 40 mph open windows beat A/C; above 50 mph closed windows with A/C use less energy.",
+    "facts": [
+      "Open windows at 60 mph add ~8-12% aero drag (~1.5-2.0 kW).",
+      "Steady A/C on recirculate draws only 0.5-0.9 kW once cabin cools.",
+      "Crack windows 2 min at start to vent 130 F parked heat first."
+    ],
+    "actions": [
+      "Vent cabin briefly, then close windows and use A/C on highway.",
+      "Monitor A/C W in Power tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_drivetrain_eff",
+    "title": "Motor & Inverter Efficiency Map",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "drivetrain",
+      "eff"
+    ],
+    "gist": "Permanent-magnet Leaf motors achieve 88-93% efficiency across 25-65 mph cruise loads.",
+    "facts": [
+      "Efficiency dips below 80% at very light <3 kW creep or >90 kW full throttle.",
+      "Single-speed 8.19:1 reduction gear loses only ~2-3% mechanically.",
+      "Sustained I^2*R pack losses rise quadratically with current squared."
+    ],
+    "actions": [
+      "Accelerate briskly but smoothly (20-35 kW) to cruise speed.",
+      "Avoid repeated full-throttle pulls on degraded packs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_gom_vs_true_range",
+    "title": "Why Dash GOM Lies vs True Local Range",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "gom",
+      "vs",
+      "true",
+      "range"
+    ],
+    "gist": "Nissan's dash Guess-O-Meter over-reacts to the last 2 miles of downhill or uphill driving.",
+    "facts": [
+      "Finishing a 1-mile descent can inflate dash GOM by +25 false miles.",
+      "LeafPulse SMART range anchors to your learned temp band, speed mix, and corridor (Wh/mi).",
+      "Reserve kWh (1.18-2.10 kWh) is subtracted so 0 mi means safe buffer before Turtle."
+    ],
+    "actions": [
+      "Switch Cockpit range mode to SMART in Trip tab.",
+      "Use Arrival SOC % to pinned places instead of dash GOM."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_reserve_kwh_floor",
+    "title": "Usable Reserve Floor by Pack Size",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "reserve",
+      "kwh",
+      "floor"
+    ],
+    "gist": "LeafPulse subtracts a safety reserve (1.15-2.10 kWh) from remainKwh so displayed range stops before Turtle.",
+    "facts": [
+      "24 kWh reserve: 1.15-1.18 kWh; 30 kWh: 1.30 kWh.",
+      "40 kWh reserve: 1.60 kWh; 62 kWh Plus: 2.10 kWh.",
+      "Reaching 0 displayed miles still leaves ~1.2-2.0 kWh emergency crawl."
+    ],
+    "actions": [
+      "Treat 0 SMART miles as time to plug in immediately.",
+      "Never rely on reserve kWh on highway grades."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_preheat_l2_savings",
+    "title": "L2 Preconditioning Range Gain",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "preheat",
+      "l2",
+      "savings"
+    ],
+    "gist": "Warming the cabin for 15 min on L2 saves 1.0-1.5 kWh (~4-6 miles) of winter battery energy.",
+    "facts": [
+      "On 240 V L2 (3.6-6.6 kW), heater draws directly from wall power.",
+      "On 120 V L1 (1.4 kW), 3 kW PTC heater still drains 1.6 kW from the pack.",
+      "Preheating also warms cabin surfaces so steady heat drops to 1.0 kW."
+    ],
+    "actions": [
+      "Use climate timer on 240 V L2 in freezing weather.",
+      "Avoid long preheats on 120 V L1."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_gps_vs_can_speed",
+    "title": "CAN 0x284 Speed vs GPS Distance",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "gps",
+      "vs",
+      "can",
+      "speed"
+    ],
+    "gist": "CAR-CAN 0x284 gives 0.01 km/h wheel speed; EV-CAN-only adapters fall back to GPS cleanly.",
+    "facts": [
+      "0x284 bytes 4-5 encode unsigned 16-bit speed at 0.01 km/h per bit.",
+      "2011-2012 ZE0 adapters on EV-CAN pins 12/13 lack 0x284.",
+      "LeafPulse automatically switches to GPS distance when 0x284 is absent."
+    ],
+    "actions": [
+      "Allow Location permission for EV-CAN-only ZE0 trips and elevation.",
+      "Verify live speed in Power/Trip tabs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_red_light_immunity",
+    "title": "False-Stop Immunity in Trip Recording",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "red",
+      "light",
+      "immunity"
+    ],
+    "gist": "Brief red lights and drive-thrus (<12 min) do not split an active trip.",
+    "facts": [
+      "Active trips auto-close within 20 s of stopping inside a saved Geo-Pin.",
+      "Away from pins, trips stay open through traffic stops until IGN OFF >=3 min.",
+      "Trips under 0.15 mi are discarded so parking shuffles never skew averages."
+    ],
+    "actions": [
+      "Pin Home, Work, and regular chargers for instant auto-completion.",
+      "Use Finish Trip button for manual logging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "phy_winding_factor",
+    "title": "Road Winding Factor (1.24x) vs Learned Corridor",
+    "category": "physics",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "physics",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "phy",
+      "winding",
+      "factor"
+    ],
+    "gist": "Unlearned Geo-Pin estimates multiply straight-line distance by 1.24x until you drive the route once.",
+    "facts": [
+      "Haversine straight-line distance underestimates real roads by ~20-28%.",
+      "After 1 completed pin-to-pin drive, LeafPulse switches to exact learned corridor miles and kWh.",
+      "Corridor kWh adjusts automatically when ambient temperature shifts."
+    ],
+    "actions": [
+      "Complete one drive between pinned places to lock exact corridor math.",
+      "Check Learned Corridor badge on Pin cards."
+    ],
+    "relatedIds": []
+  }
+]

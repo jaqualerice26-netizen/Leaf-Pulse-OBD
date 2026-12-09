@@ -1,0 +1,808 @@
+[
+  {
+    "id": "dtc_p0a1f",
+    "title": "P0A1F LBC Internal Controller Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p0a1f",
+      "lbc",
+      "internal"
+    ],
+    "gist": "P0A1F indicates an internal LBC logic/memory fault; check 12V stability before replacing LBC.",
+    "facts": [
+      "Low 12V (<11.5 V) during boot can trigger transient P0A1F.",
+      "Persistent P0A1F after 12V check and IGN ON clear points to LBC hardware.",
+      "Stored on ECU 79B/7BB."
+    ],
+    "actions": [
+      "Verify 12V >= 12.4 V.",
+      "Clear in IGN ON and re-scan."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p0aa6",
+    "title": "P0AA6 HV Isolation Leakage Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p0aa6",
+      "isolation",
+      "leakage"
+    ],
+    "gist": "P0AA6 sets when HV-to-chassis resistance drops below ~500 ohm/V.",
+    "facts": [
+      "Top causes: water in PTC heater, corroded A/C compressor harness, or pack moisture (LBC 79B).",
+      "Isolate by disconnecting PTC and A/C HV leads with service plug removed (LBC 79B).",
+      "May prevent READY mode after key-off (LBC 79B)."
+    ],
+    "actions": [
+      "Inspect PTC heater and A/C HV plugs.",
+      "Do not clear repeatedly without fixing leak."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p3049_asic1",
+    "title": "P3049-P3054 Cell Controller ASIC 1-12 Sense",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3049",
+      "p3050",
+      "asic"
+    ],
+    "gist": "P3049-P3054 flag voltage-sense faults on cell controller ASICs 1 through 12.",
+    "facts": [
+      "Each ASIC monitors 8 consecutive cell pairs.",
+      "Corroded internal sense ribbon or failed ASIC causes 8-cell block anomalies.",
+      "Check Cells tab for a block of 8 N/A or pegged cells."
+    ],
+    "actions": [
+      "Inspect Cells heatmap for 8-cell block dropouts.",
+      "Verify 12V health first."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p3055_mux",
+    "title": "P3055-P3060 ASIC Comm / Mux Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3055",
+      "p3060",
+      "mux"
+    ],
+    "gist": "P3055-P3060 indicate internal communication timeouts between LBC main CPU and ASICs 1-12.",
+    "facts": [
+      "Often triggered by pack water intrusion or damaged internal harness (LBC 79B).",
+      "Can cause sudden drop of 8+ cells to 0xFFFF.",
+      "Requires pack drop if persistent (LBC 79B)."
+    ],
+    "actions": [
+      "Check Cells tab for missing 8-cell group.",
+      "Scan for accompanying P0AA6 moisture code."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p3061_sense",
+    "title": "P3061 / P3062 Cell Voltage Sense Open/Short",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3061",
+      "p3062",
+      "sense"
+    ],
+    "gist": "P3061/P3062 identify an open or shorted cell voltage tap wire inside the pack.",
+    "facts": [
+      "Single cell reads 0xFFFF (N/A) or spikes >4500 mV.",
+      "LBC disables READY or limits power to protect unmonitored cell (LBC 79B).",
+      "Pinpoint exact cell # in LeafPulse Cells tab (LBC 79B)."
+    ],
+    "actions": [
+      "Locate N/A cell # in Cells tab.",
+      "Inspect sense harness at that module."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p30fd_precharge",
+    "title": "P30FD HV Contactor / Precharge Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p30fd",
+      "precharge",
+      "contactor"
+    ],
+    "gist": "P30FD indicates main HV contactor or precharge resistor failed to close cleanly.",
+    "facts": [
+      "Weak 12V battery (<11.8 V) often lacks coil current to pull contactors shut.",
+      "Welded or high-resistance contactor inside junction box causes persistent P30FD.",
+      "Car refuses READY mode (LBC 79B)."
+    ],
+    "actions": [
+      "Load-test 12V battery first.",
+      "Listen for contactor clunk on startup."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p3102_comm",
+    "title": "P3102 LBC CAN Communication Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3102",
+      "lbc",
+      "can"
+    ],
+    "gist": "P3102 logs lost EV-CAN communication between LBC and VCM.",
+    "facts": [
+      "Commonly set during 12V brownouts or loose OBD splitter cables.",
+      "Inspect 12V resting voltage and clear in IGN ON.",
+      "Persistent P3102 points to EV-CAN wiring or VCM gateway."
+    ],
+    "actions": [
+      "Check 12V voltage and OBD adapter fit.",
+      "Clear all 6 ECUs in IGN ON."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p312f_iso",
+    "title": "P312F HV Battery Isolation Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p312f",
+      "isolation",
+      "pack"
+    ],
+    "gist": "P312F specifically flags HV isolation leakage detected by the LBC.",
+    "facts": [
+      "Frequently paired with P0AA6 on VCM.",
+      "ZE0 liquid PTC heater is the #1 external cause.",
+      "Internal pack coolant/water intrusion is the #2 cause."
+    ],
+    "actions": [
+      "Unplug PTC heater HV connector to split-test.",
+      "Check pack perimeter gasket for water."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p3176_inv",
+    "title": "P3176 Inverter / VCM Discharge Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3176",
+      "inverter",
+      "discharge"
+    ],
+    "gist": "P3176 indicates HV bus capacitor failed to discharge or charge within expected time.",
+    "facts": [
+      "Can set after abrupt HV interlock open or inverter IGBT failure (LBC 79B).",
+      "Check INV ECU 784/78C for companion codes.",
+      "Verify 12V battery before condemning inverter."
+    ],
+    "actions": [
+      "Scan INV 784 and LBC 79B together.",
+      "Clear in IGN ON and test key-cycle."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p31e7_hvil",
+    "title": "P31E7 HV Interlock / Service Plug Open",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p31e7",
+      "interlock",
+      "plug"
+    ],
+    "gist": "P31E7 sets when the HVIL safety loop is open at the center service plug or PDM/inverter lid.",
+    "facts": [
+      "Orange service plug must push down AND slide forward until it clicks (LBC 79B).",
+      "Missing lid screw on PDM or inverter opens the interlock microswitch (LBC 79B).",
+      "Clears cleanly once loop is closed (LBC 79B)."
+    ],
+    "actions": [
+      "Reseat orange center service plug fully.",
+      "Verify PDM and inverter cover interlocks."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33d5_shunt",
+    "title": "P33D5 LBC Current Sensor Calibration",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33d5",
+      "current",
+      "sensor"
+    ],
+    "gist": "P33D5 flags out-of-range zero-point drift on the LBC Hall-effect current sensor.",
+    "facts": [
+      "Normal zero-drift is +/-0.4 to 1.4 A; >5 A offset triggers P33D5.",
+      "Check idle amps in IGN ON on Overview (LBC 79B).",
+      "May require LBC current sensor replacement (LBC 79B)."
+    ],
+    "actions": [
+      "Check IGN ON idle amps (should be within +/-1.5 A).",
+      "Clear in IGN ON and monitor."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33df_bal",
+    "title": "P33DF LBC Cell Balancing Circuit Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33df",
+      "shunt",
+      "balancing"
+    ],
+    "gist": "P33DF indicates a stuck-on or open passive shunt bleed resistor on the LBC board.",
+    "facts": [
+      "Stuck-on shunt slowly drains one cell pair while parked (LBC 79B).",
+      "Shows as one cell dropping 30-100 mV lower overnight.",
+      "Visible in 2106 shunt map."
+    ],
+    "actions": [
+      "Monitor overnight cell voltage drift.",
+      "Check 2106 shunt map in Cells tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33e0_ov",
+    "title": "P33E0 Cell Over-Voltage Protection",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33e0",
+      "overvoltage",
+      "4.25v"
+    ],
+    "gist": "P33E0 triggers if any cell pair exceeds ~4.25-4.30 V during charging or regen.",
+    "facts": [
+      "Caused by extreme cell imbalance or high-IR module spiking during regen (LBC 79B).",
+      "LBC immediately opens contactors to prevent thermal runaway (LBC 79B).",
+      "Inspect highest cell mV in Cells tab."
+    ],
+    "actions": [
+      "Stop charging and inspect max cell mV.",
+      "Balance or replace outlier module."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33e1_uv",
+    "title": "P33E1 Cell Under-Voltage Protection",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33e1",
+      "undervoltage",
+      "2.8v"
+    ],
+    "gist": "P33E1 sets when any cell drops below ~2.80 V under load or deep storage.",
+    "facts": [
+      "Indicates either extreme discharge or a dead/open-tab cell module (LBC 79B).",
+      "Do not attempt fast charging until cell voltage is verified (LBC 79B).",
+      "Check lowest cell mV in Cells tab."
+    ],
+    "actions": [
+      "Check vMin mV in Cells tab immediately.",
+      "Slow-charge on L1 if vMin > 2.8 V; replace module if dead."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33e6_temp",
+    "title": "P33E6 Pack Temperature Sensor Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33e6",
+      "thermistor",
+      "2104"
+    ],
+    "gist": "P33E6 indicates an open/shorted pack thermistor inside the HV battery.",
+    "facts": [
+      "Sensor reads -40 F, +185 F, or drops to 0xFF.",
+      "LBC limits power and disables fast charging when thermal sensing fails (LBC 79B).",
+      "Check Pack Temp in Power tab (LBC 79B)."
+    ],
+    "actions": [
+      "Check Pack Temp readout in Power tab.",
+      "Inspect pack thermistor connector."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33e7_weak",
+    "title": "P33E7 Weak / Imbalanced Cell Module",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33e7",
+      "weak",
+      "imbalanced"
+    ],
+    "gist": "P33E7 confirms LBC detected a degraded cell module with excessive sag or low capacity.",
+    "facts": [
+      "Accompanied by >80-150 mV load sag on one specific cell #.",
+      "Will return on next load pull if cleared without repair (LBC 79B).",
+      "Identify cell # via LeafPulse Peak Load Sag (LBC 79B)."
+    ],
+    "actions": [
+      "Record weakest cell # and Peak Load Sag.",
+      "Plan module or pack replacement."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33ed_mem",
+    "title": "P33ED LBC Memory / Checksum Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33ed",
+      "checksum",
+      "eeprom"
+    ],
+    "gist": "P33ED logs an internal LBC EEPROM checksum error.",
+    "facts": [
+      "Can appear after interrupted Consult flashing or severe 12V drop.",
+      "Sometimes clears permanently after 12V reset + IGN ON clear.",
+      "Persistent P33ED requires LBC reflash or replacement."
+    ],
+    "actions": [
+      "Check 12V battery and clear in IGN ON.",
+      "Reflash LBC if fault returns immediately."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p33ee_subcpu",
+    "title": "P33EE LBC Sub-CPU Watchdog Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p33ee",
+      "watchdog",
+      "subcpu"
+    ],
+    "gist": "P33EE indicates the LBC safety sub-processor reset unexpectedly.",
+    "facts": [
+      "Check 12V voltage stability and ground straps first.",
+      "Persistent P33EE requires LBC board replacement.",
+      "Stored on ECU 79B/7BB."
+    ],
+    "actions": [
+      "Load-test 12V battery.",
+      "Clear in IGN ON and monitor."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_p3180_lbc",
+    "title": "P3180-P3183 LBC Comm & Sensor Range",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3180",
+      "p3183",
+      "lbc"
+    ],
+    "gist": "P3180-P3183 flag LBC-to-VCM message counter or checksum mismatches.",
+    "facts": [
+      "Common when an aftermarket CAN bridge has loose pins or wrong firmware (LBC 79B).",
+      "Also triggered by 12V brownouts during startup.",
+      "Inspect CAN bridge harness on swapped packs (LBC 79B)."
+    ],
+    "actions": [
+      "Check CAN bridge connections on swapped packs.",
+      "Verify 12V >= 12.4 V."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_uds_status_bits",
+    "title": "UDS 19 02 FF DTC Status Byte Decoding",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "uds",
+      "1902ff",
+      "status"
+    ],
+    "gist": "UDS status bits separate ACTIVE (0x01), CONFIRMED (0x08), PENDING (0x04), and STORED (0x22).",
+    "facts": [
+      "LeafPulse drops priority-0 shadow records (untested bits) automatically.",
+      "Deduplicates multiple records per ECU keeping highest severity (LBC 79B).",
+      "Matches Nissan Consult III+ severity classification (LBC 79B)."
+    ],
+    "actions": [
+      "Focus on ACTIVE and CONFIRMED red faults first.",
+      "Clear STORED history faults after fixing root cause."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_kwp_fallback",
+    "title": "KWP2000 18 00 FF 00 Legacy Fallback",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "kwp",
+      "1800ff00",
+      "legacy"
+    ],
+    "gist": "Older 2011-2012 ECUs that ignore UDS 19 02 FF are automatically queried via KWP 18 00 FF 00.",
+    "facts": [
+      "Response 0x58 returns count + 3-byte DTC/status triplets.",
+      "Bit 0x20 marks ACTIVE vs STORED.",
+      "Ensures full 6-ECU coverage on ZE0."
+    ],
+    "actions": [
+      "Run Scan All 6 ECUs in Tools tab.",
+      "Note silent ECUs on EV-CAN-only ZE0 adapters."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_7f1478_pending",
+    "title": "Handling 7F 14 78 Response Pending on Clear",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "7f1478",
+      "54",
+      "erase"
+    ],
+    "gist": "ECUs erasing non-volatile DTC memory often emit 7F 14 78 (Busy) before returning 0x54 (Cleared).",
+    "facts": [
+      "LeafPulse scans all lines for 0x54 before flagging 7F 14 XX rejection.",
+      "Waits an extra 2500 ms read window if reply ends on 7F 14 78.",
+      "Prevents false 'Clear Failed' errors on slow BCM/LBC modules (LBC 79B)."
+    ],
+    "actions": [
+      "Keep ignition steady in IGN ON during 6-ECU clear.",
+      "Wait for scan confirmation after clear."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_nrc22_conditions",
+    "title": "UDS NRC 0x22 Conditions Not Correct",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "nrc22",
+      "0x22",
+      "conditions"
+    ],
+    "gist": "NRC 0x22 during Clear Faults means HV contactors are closed (READY or CHARGING).",
+    "facts": [
+      "ECUs block DTC erasure whenever the car is in READY or plugged into EVSE (LBC 79B).",
+      "Unplug charger, turn OFF, then press Start 2x without brake (IGN ON).",
+      "READY pill must read IGN ON before clearing (LBC 79B)."
+    ],
+    "actions": [
+      "Unplug charger and enter IGN ON.",
+      "Tap Clear Faults again."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_subcode_dash",
+    "title": "Nissan UDS Sub-Code Suffix (e.g. P312F-09)",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "subcode",
+      "uds",
+      "suffix"
+    ],
+    "gist": "The 3rd DTC byte in UDS 19 02 FF is the failure-type sub-code appended as -XX.",
+    "facts": [
+      "Distinguishes open circuit (-13) vs short to ground (-11) vs signal invalid (-09).",
+      "LeafPulse displays full code-XX while matching base code descriptions (LBC 79B).",
+      "Matches LeafSpy Pro and Consult III+ format (LBC 79B)."
+    ],
+    "actions": [
+      "Include full -XX sub-code when researching repairs.",
+      "Export Buyer PDF to preserve exact codes."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_shadow_drop",
+    "title": "Why Shadow DTCs Are Filtered Out",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "shadow",
+      "priority",
+      "filter"
+    ],
+    "gist": "Zero-priority UDS records represent never-failed monitor placeholders, not real faults.",
+    "facts": [
+      "Displaying untested shadow records creates false alarm panic (LBC 79B).",
+      "LeafPulse drops priority-0 entries while keeping ACTIVE/CONFIRMED/PENDING/STORED.",
+      "Guarantees 0 Faults (Verified) means genuinely clean ECUs."
+    ],
+    "actions": [
+      "Trust Verified 0 Faults badge when all 6 ECUs reply.",
+      "Check silent ECU list on ZE0."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "dtc_clear_arm_guard",
+    "title": "Two-Tap Clear Faults Safety Arm",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "clear",
+      "arm",
+      "safety"
+    ],
+    "gist": "Clear Faults requires two taps within 4 seconds so you never erase dealer evidence accidentally.",
+    "facts": [
+      "Warns explicitly if HV contactors are still closed (LBC 79B).",
+      "Never clear P4A38/P5A22 recall triggers before dealer visit.",
+      "Purges local list only for ECUs returning positive 0x54."
+    ],
+    "actions": [
+      "Export PDF before clearing any active faults.",
+      "Tap twice in IGN ON to clear."
+    ],
+    "relatedIds": []
+  }
+]

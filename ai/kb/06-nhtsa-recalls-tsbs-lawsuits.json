@@ -1,0 +1,855 @@
+[
+  {
+    "id": "rec_24v700",
+    "title": "NHTSA Recall 24V-700 (MY 2019-2020 L3)",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "24v-700",
+      "r24b2",
+      "p4a38"
+    ],
+    "gist": "Recall 24V-700 (Nissan R24B2) covers 25,704 MY 2019-2020 Leafs for L3 CHAdeMO overheating fire risk.",
+    "facts": [
+      "Excessive lithium deposits inside cells raise resistance during DCFC (VIN/ECU).",
+      "Software remedy adds monitors setting DTC P4A38 or P5A22.",
+      "Avoid Level 3 CHAdeMO until R24B2 software is installed."
+    ],
+    "actions": [
+      "Verify 24V-700 status by 17-char VIN.",
+      "Scan LBC for P4A38 / P5A22."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_25v655",
+    "title": "NHTSA Recall 25V-655 (MY 2021-2022 L3)",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "25v-655",
+      "r25c8",
+      "repurchase"
+    ],
+    "gist": "Recall 25V-655 (R25C8) covers 19,077 MY 2021-2022 Leafs; Apr 29, 2026 remedy adds free pack or repurchase.",
+    "facts": [
+      "Free software -> free pack replacement if fault triggers -> 3-day repurchase + rental if unavailable.",
+      "Proudfoot class action dismissed mid-2026 with no cash settlement.",
+      "Avoid CHAdeMO DCFC until dealer completes R25C8."
+    ],
+    "actions": [
+      "Check VIN for open 25V-655 / R25C8.",
+      "Keep L2 charging only until remedied."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_26v188",
+    "title": "NHTSA Recall 26V-188 (MY 2026 Short)",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "26v-188",
+      "r25f1",
+      "2026"
+    ],
+    "gist": "Recall 26V-188 (R25F1) affects 51 MY 2026 Leafs with internal module damage and fire risk.",
+    "facts": [
+      "Immediate park-outside and do-not-charge safety advisory (VIN/ECU).",
+      "Dealer replaces affected HV battery modules free (VIN/ECU).",
+      "Verify VIN before charging any MY 2026 unit."
+    ],
+    "actions": [
+      "Run NHTSA VIN check on MY 2026 units.",
+      "Park outside and do not charge if open."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_ntb18_039",
+    "title": "TSB NTB18-039 (30 kWh BMS Firmware)",
+    "category": "recalls",
+    "appliesTo": [
+      "aze0_30"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ntb18-039",
+      "30kwh",
+      "4np4c"
+    ],
+    "gist": "NTB18-039 updates 2016-2017 30 kWh LBC firmware (4NP4C/4NP4D) to fix 10-15% false SOH drop.",
+    "facts": [
+      "Unpatched 30 kWh cars display falsely low SOH and missing dash bars.",
+      "Update takes ~45 min at a Nissan dealer via Consult III+.",
+      "Restores true capacity and range immediately (VIN/ECU)."
+    ],
+    "actions": [
+      "Read LBC firmware ID in Tools -> Service.",
+      "Request NTB18-039 update if unpatched."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_ntb12_055",
+    "title": "TSB NTB12-055 Front Axle Click",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ntb12-055",
+      "axle",
+      "click"
+    ],
+    "gist": "NTB12-055 fixes front hub click during regen-to-accel transitions via spline grease and 133 ft-lb nut torque.",
+    "facts": [
+      "Applies across 2011-2024 Leafs due to instant torque reversals.",
+      "Purely mechanical spline play, not motor or inverter damage (VIN/ECU).",
+      "New cotter pin and moly grease eliminate click (VIN/ECU)."
+    ],
+    "actions": [
+      "Retorque front axle nuts to 133 ft-lb with moly grease.",
+      "Confirm zero INV 784 fault codes."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_p4a38_trigger",
+    "title": "DTC P4A38 / P5A22 Recall Software Trigger",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p4a38",
+      "p5a22",
+      "r24b2"
+    ],
+    "gist": "DTC P4A38 or P5A22 after R24B2/R25C8 software confirms abnormal cell impedance qualifying for free pack replacement.",
+    "facts": [
+      "Triggered by elevated internal resistance during fast charging (VIN/ECU).",
+      "Do not clear P4A38/P5A22 before dealer inspection\u2014dealer needs the stored code.",
+      "Qualifies for free module/pack replacement or repurchase under 25V-655."
+    ],
+    "actions": [
+      "Leave P4A38/P5A22 stored and book Nissan dealer immediately.",
+      "Export LeafPulse PDF as documentation."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_ze0_brake_tsb",
+    "title": "ZE0 Intelligent Brake Unit Cold TSB",
+    "category": "recalls",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "brake",
+      "booster",
+      "ze0",
+      "cold"
+    ],
+    "gist": "2011-2012 ZE0 brake booster firmware TSB improves pedal feel and prevents cold-weather C1109 warnings.",
+    "facts": [
+      "Early 2011 firmware could set brake warning lights below 15 F.",
+      "Weak 12V battery amplifies brake booster fault triggers.",
+      "Check ABS ECU 740/760 for stored C1109."
+    ],
+    "actions": [
+      "Scan ABS ECU 740 if brake lights appear.",
+      "Maintain healthy 12V AGM battery."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_pdm_diode_tsb",
+    "title": "2013-2015 PDM / OBC Diode Failure TSB",
+    "category": "recalls",
+    "appliesTo": [
+      "aze0_24"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "pdm",
+      "diode",
+      "b2801",
+      "2013"
+    ],
+    "gist": "Early 2013-2014 AZE0 PDMs suffered internal AC input diode failures causing sudden L1/L2 charge abort.",
+    "facts": [
+      "Logs B2801, B2840, or P3170 on charger ECU 792/793.",
+      "CHAdeMO DCFC often still works even when AC OBC fails (VIN/ECU).",
+      "Updated 2015+ PDM units resolved the diode weakness."
+    ],
+    "actions": [
+      "Scan CHG 792 for B2801/B2840 if AC charging fails.",
+      "Test CHAdeMO to isolate OBC vs HV battery."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_2018_vcm_accel",
+    "title": "2018-2023 VCM Unintended Acceleration Recall (23V-499)",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "23v-499",
+      "vcm",
+      "cruise"
+    ],
+    "gist": "Recall 23V-499 updated VCM software on 2018-2023 Leafs to prevent unintended acceleration after exiting cruise control.",
+    "facts": [
+      "Occurred when switching drive mode (D->B or e-Pedal) immediately after canceling cruise (VIN/ECU).",
+      "Remedy is a free 30-minute VCM software reflash at Nissan.",
+      "Verify VCM firmware ID in Tools -> Service (VIN/ECU)."
+    ],
+    "actions": [
+      "Check VIN for open 23V-499 VCM recall.",
+      "Confirm VCM update at dealer."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_2013_passenger_ocs",
+    "title": "2013-2017 Passenger Airbag OCS Recall",
+    "category": "recalls",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ocs",
+      "airbag",
+      "passenger"
+    ],
+    "gist": "2013-2017 AZE0 Leafs had an Occupant Classification System (OCS) software/sensor recall for passenger airbag.",
+    "facts": [
+      "Misclassified adult passengers as empty seat, disabling airbag (VIN/ECU).",
+      "Free dealer recalibration/replacement under NHTSA campaign (VIN/ECU).",
+      "Check dash passenger airbag OFF light when occupied (VIN/ECU)."
+    ],
+    "actions": [
+      "Verify OCS recall completion by VIN.",
+      "Confirm passenger airbag status indicator works."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_rear_camera_2018",
+    "title": "2018-2019 Rearview Camera Display Recall",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "camera",
+      "display",
+      "19v-654"
+    ],
+    "gist": "2018-2019 ZE1 Leafs had a software recall (19V-654) preventing blank rearview camera screens in Reverse.",
+    "facts": [
+      "Display brightness settings could lock the backup camera image black (VIN/ECU).",
+      "Free head-unit firmware update at Nissan dealer (VIN/ECU).",
+      "Does not affect CAN bus or battery telemetry (VIN/ECU)."
+    ],
+    "actions": [
+      "Verify backup camera displays immediately in Reverse.",
+      "Check VIN for 19V-654."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_charge_port_freeze",
+    "title": "Winter Charge Port Lid & Lock Pin TSB",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "charge port",
+      "lock",
+      "frozen",
+      "b2980"
+    ],
+    "gist": "Freezing rain can jam the J1772 motorized lock pin, setting BCM/CHG DTC B2980.",
+    "facts": [
+      "Manual emergency release cable sits under the hood above the charge port (VIN/ECU).",
+      "Silicone spray on the lid latch rubber prevents ice bonding (VIN/ECU).",
+      "Never force the J1772 handle if lock pin is engaged."
+    ],
+    "actions": [
+      "Use manual under-hood release if plug jams.",
+      "Scan CHG 792 for B2980 if lock pin fails."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_hv_ground_plate",
+    "title": "2018-2020 HV Battery Bonding Plate Recall",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ground",
+      "bonding",
+      "corrosion"
+    ],
+    "gist": "Cold-belt 2018-2020 ZE1 Leafs had a recall for corrosion on HV battery ground bonding plates.",
+    "facts": [
+      "Road salt corrosion between aluminum pack case and chassis ground strap (VIN/ECU).",
+      "Dealer cleans contact and applies anti-corrosion sealer (VIN/ECU).",
+      "Prevents false isolation/ground anomalies (VIN/ECU)."
+    ],
+    "actions": [
+      "Inspect underside ground straps in salt-belt states.",
+      "Verify recall completion by VIN."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_defroster_ptc_2011",
+    "title": "2011-2012 ZE0 PTC Heater Relay TSB",
+    "category": "recalls",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ptc",
+      "relay",
+      "no heat",
+      "ze0"
+    ],
+    "gist": "2011-2012 ZE0 liquid PTC heaters can fail open or blow the 30A HV heater fuse inside the junction box.",
+    "facts": [
+      "Symptom: cabin blows cold air while 0x54F heaterW stays 0 W.",
+      "Often sets P312F isolation fault if internal PTC ceramic cracks.",
+      "Replacement requires draining heater coolant loop and pulling HV service plug (VIN/ECU)."
+    ],
+    "actions": [
+      "Check Heater W in Power tab with heat on Max.",
+      "Scan for P312F if PTC fails."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_12v_drain_telematics",
+    "title": "2011-2017 2G/3G TCU Telematics 12V Drain",
+    "category": "recalls",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "tcu",
+      "telematics",
+      "3g",
+      "drain"
+    ],
+    "gist": "Sunset 2G/3G TCU modules in 2011-2017 Leafs can stay awake searching for towers and drain the 12V battery.",
+    "facts": [
+      "Parasitic draw of 150-300 mA flattens a 12V battery in 3-5 days parked.",
+      "Pulling the TCU fuse or unplugging TCU behind glovebox stops the drain (VIN/ECU).",
+      "Does not affect OBD-II, CAN bus, or driving (VIN/ECU)."
+    ],
+    "actions": [
+      "Check 12V voltage after 48 hours parked.",
+      "Unplug obsolete 2G/3G TCU if parasitic drain occurs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_ze1_ebrake_caliper",
+    "title": "ZE1 Rear Electronic Parking Brake Caliper TSB",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "epb",
+      "caliper",
+      "brake"
+    ],
+    "gist": "Salt-belt ZE1 rear calipers can drag slightly if slide pins dry out, hurting efficiency 5-10%.",
+    "facts": [
+      "Regen braking means rear pads rarely scrub rust off rotors (VIN/ECU).",
+      "Annual slide-pin lubrication restores full rolling coast (VIN/ECU).",
+      "Feel rear wheels after a drive\u2014hot rotor indicates dragging caliper (VIN/ECU)."
+    ],
+    "actions": [
+      "Lubricate rear brake slide pins annually in salt belts.",
+      "Check coasting Wh/mi if range drops unexpectedly."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_steering_clockspring",
+    "title": "Steering Angle Sensor & Clockspring TSB",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "clockspring",
+      "steering",
+      "abs"
+    ],
+    "gist": "A worn steering clockspring disables cruise/steering buttons and can trigger ABS stability warnings.",
+    "facts": [
+      "Logs steering angle sensor fault on ABS ECU 740/760.",
+      "Common above 100,000 miles.",
+      "Check horn and steering audio buttons for intermittent dropouts (VIN/ECU)."
+    ],
+    "actions": [
+      "Scan ABS 740 if stability light illuminates.",
+      "Test steering wheel buttons at full lock."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_ac_condenser_rock",
+    "title": "Low-Mounted A/C Condenser Rock Damage",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "condenser",
+      "ac",
+      "refrigerant"
+    ],
+    "gist": "Leaf's low front bumper opening exposes the A/C condenser to road debris, causing refrigerant leaks.",
+    "facts": [
+      "Symptom: A/C W reads 0-100 W and cabin blows warm air.",
+      "Heat-pump SV/SL models also lose winter heat-pump mode if refrigerant leaks (VIN/ECU).",
+      "Mesh grille guard prevents rock punctures (VIN/ECU)."
+    ],
+    "actions": [
+      "Check A/C W in Power tab when A/C is set to 60 F.",
+      "Inspect lower front condenser for oil stains."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_cabin_blower_resistor",
+    "title": "Cabin HVAC Blower Motor Failure",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "blower",
+      "fan",
+      "hvac"
+    ],
+    "gist": "A seized cabin blower motor stops airflow while PTC/A/C still draw power.",
+    "facts": [
+      "Located behind glovebox; difficult but DIY-replaceable (VIN/ECU).",
+      "Replacing cabin air filter every 15k miles extends blower life.",
+      "Zero airflow with Heater W > 1000 W confirms blower fault."
+    ],
+    "actions": [
+      "Replace clogged cabin filter every 15,000 miles.",
+      "Verify fan speeds 1-7 operate smoothly."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_strut_top_rust",
+    "title": "Front Strut Tower Top-Nut Water Rust",
+    "category": "recalls",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "strut",
+      "rust",
+      "cap"
+    ],
+    "gist": "Water pools in the front strut top mounts on 2011-2023 Leafs, rusting the center shock nut.",
+    "facts": [
+      "$10 rubber strut-top plunger caps seal out rain completely.",
+      "Prevents seized shock shafts during future suspension work (VIN/ECU).",
+      "Quick 30-second visual check under the hood."
+    ],
+    "actions": [
+      "Inspect front strut tops under hood for pooled water.",
+      "Install rubber strut-top caps if missing."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_reduction_gear_oil",
+    "title": "Reduction Gear ATF Matic-S Fluid Change",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gearbox",
+      "atf",
+      "matic-s"
+    ],
+    "gist": "Changing the 1.5 qt Nissan Matic-S reduction gear oil at 60k-100k miles removes metallic break-in paste.",
+    "facts": [
+      "Magnetic drain plug collects fine iron fuzz from the 8.19:1 helical gears.",
+      "Clean fluid reduces gear whine and friction drag slightly (VIN/ECU).",
+      "Uses ~1.5-1.7 quarts of Nissan Matic-S (or synthetic LV ATF)."
+    ],
+    "actions": [
+      "Change reduction gear fluid every 60,000-100,000 miles.",
+      "Clean magnetic drain plug during service."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_vsp_pedestrian_chime",
+    "title": "VSP Pedestrian Warning Speaker System",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "vsp",
+      "chime",
+      "speaker"
+    ],
+    "gist": "Vehicle Sound for Pedestrians (VSP) emits low-speed tones below 18 mph for federal safety compliance.",
+    "facts": [
+      "Speaker mounts behind the front driver bumper (VIN/ECU).",
+      "Water intrusion can silence VSP and log a BCM/VSP fault (VIN/ECU).",
+      "Keep VSP functional for pedestrian safety in parking lots (VIN/ECU)."
+    ],
+    "actions": [
+      "Verify pedestrian tone plays in Drive/Reverse under 15 mph.",
+      "Check speaker connector if silent."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_ecu_firmware_read",
+    "title": "Reading ECU Firmware IDs (22 F1 94 / 21 83)",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "firmware",
+      "22f194",
+      "2183"
+    ],
+    "gist": "Tools -> Service Backup reads LBC and VCM firmware strings to verify recall software completion.",
+    "facts": [
+      "Confirms whether NTB18-039, R24B2, or R25C8 updates were actually flashed.",
+      "Read-only UDS query with zero write risk (VIN/ECU).",
+      "Saved alongside VIN in JSON backup export (VIN/ECU)."
+    ],
+    "actions": [
+      "Run Read Service Backup in Tools tab.",
+      "Export JSON snapshot before any dealer visit."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_nhtsa_vin_lookup",
+    "title": "Official NHTSA 17-Char VIN Recall Lookup",
+    "category": "recalls",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "nhtsa",
+      "vin",
+      "lookup"
+    ],
+    "gist": "Always run the 17-character VIN from LBC 2181 through nhtsa.gov/recalls before buying or DCFC.",
+    "facts": [
+      "Confirms exact open vs completed status for 24V-700, 25V-655, 26V-188, and 23V-499.",
+      "Recall remedies are 100% free regardless of vehicle age or ownership count.",
+      "Match 2181 ECU VIN against windshield VIN plate."
+    ],
+    "actions": [
+      "Verify 2181 VIN matches windshield plate.",
+      "Check nhtsa.gov/recalls for open campaigns."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_proudfoot_settlement",
+    "title": "Proudfoot Class Action Status (Mid-2026)",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "proudfoot",
+      "lawsuit",
+      "dismissed"
+    ],
+    "gist": "The Proudfoot Nissan Leaf battery class action was dismissed in mid-2026 with no cash payout.",
+    "facts": [
+      "Owners of affected 2021-2022 Leafs rely on NHTSA 25V-655 / R25C8 remedy instead.",
+      "R25C8 provides free software, free pack replacement if triggered, or 3-day repurchase.",
+      "Keep dealer service receipts for all recall visits (VIN/ECU)."
+    ],
+    "actions": [
+      "Use official NHTSA 25V-655 remedy rather than waiting on class action.",
+      "Document any P4A38/P5A22 DTCs immediately."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "rec_lemon_buyback_check",
+    "title": "Checking Branded / Buyback Titles on ZE1",
+    "category": "recalls",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_24v700",
+      "nhtsa_25v655",
+      "nhtsa_26v188",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [],
+    "keywords": [
+      "buyback",
+      "lemon",
+      "title"
+    ],
+    "gist": "Many 2019-2022 Leafs repurchased under 24V-700/25V-655 return to auction with branded titles.",
+    "facts": [
+      "Verify whether the replacement pack or software remedy was completed before resale (VIN/ECU).",
+      "Branded titles typically trade 15-25% below clean-title market value.",
+      "Always run LeafPulse 6-ECU scan + Load Sag test on buyback units."
+    ],
+    "actions": [
+      "Check vehicle history for manufacturer buyback branding.",
+      "Confirm R24B2/R25C8 completion before purchase."
+    ],
+    "relatedIds": []
+  }
+]

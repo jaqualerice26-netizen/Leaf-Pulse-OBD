@@ -1,0 +1,866 @@
+[
+  {
+    "id": "gen_ze0_pack",
+    "title": "ZE0 24 kWh Pack Architecture",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm"
+    ],
+    "triggers": [
+      "frameLen==41"
+    ],
+    "keywords": [
+      "ze0",
+      "24kwh",
+      "2011",
+      "2012",
+      "48 modules",
+      "lmo"
+    ],
+    "gist": "2011-2012 ZE0 packs use 48 2P2S laminated LMO/NCA modules totaling 192 cells and 66.0 Ah nominal.",
+    "facts": [
+      "Nominal usable energy is 21.3 kWh across 96 series cell pairs (360 V nominal, 394 V full).",
+      "Original LMO/NCA chemistry degrades faster in >90 F climates due to passive air cooling.",
+      "On-board charger is 3.6 kW mounted in the rear trunk cargo area."
+    ],
+    "actions": [
+      "Verify 2101 frame length is 41 bytes.",
+      "Check Hx alongside SOH for heat-aged packs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_aze0_24_pack",
+    "title": "AZE0 24 kWh Pack & Lizard Chemistry",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_24"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [
+      "frameLen==41"
+    ],
+    "keywords": [
+      "aze0",
+      "lizard",
+      "2013",
+      "2014",
+      "2015",
+      "pdm"
+    ],
+    "gist": "2013-2015 AZE0 24 kWh Leafs moved the 3.6/6.6 kW PDM under-hood and introduced heat-resistant Lizard cells in mid-2014.",
+    "facts": [
+      "Nominal capacity remains 66.0 Ah (21.3 kWh usable) with 96 series cell pairs.",
+      "SV/SL trims add a hybrid heat pump reducing winter cabin draw by 40-50%.",
+      "VCM acts as a gateway allowing LBC 79B/7BB polling over standard CAR-CAN pins 6/14."
+    ],
+    "actions": [
+      "Confirm 6.6 kW vs 3.6 kW charger rating via L2 charge kW.",
+      "Prefer mid-2014+ Lizard VINs in hot states."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_aze0_30_pack",
+    "title": "AZE0 30 kWh Pack & NTB18-039",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_30"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ntb18_039"
+    ],
+    "triggers": [
+      "frameLen==43"
+    ],
+    "keywords": [
+      "30kwh",
+      "2016",
+      "2017",
+      "ntb18-039",
+      "80ah"
+    ],
+    "gist": "2016-2017 30 kWh Leafs use 80.0 Ah NMC cells returning 43-byte 2101 frames and require NTB18-039 firmware.",
+    "facts": [
+      "Usable capacity is 27.5-28.0 kWh across 96 series pairs with 80.0 Ah denominator.",
+      "Unpatched 30 kWh LBC firmware under-reports SOH by 10-15% prematurely.",
+      "Nissan warranty replacements for failed 30 kWh packs often installed 40 kWh packs."
+    ],
+    "actions": [
+      "Verify NTB18-039 firmware update before judging low SOH.",
+      "Check 2101 length (43B vs 53B) for 40 kWh warranty swaps."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ze1_40_pack",
+    "title": "ZE1 40 kWh Pack Architecture",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_40"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [
+      "frameLen==53"
+    ],
+    "keywords": [
+      "ze1",
+      "40kwh",
+      "2018",
+      "115ah",
+      "192 cells"
+    ],
+    "gist": "2018+ ZE1 40 kWh Leafs use 192 NMC-622 pouch cells in 2P96S layout rated at 115.4 Ah.",
+    "facts": [
+      "Usable energy is 36.0-38.0 kWh with 53-byte 2101 LBC frames.",
+      "Pack voltage spans 300-403 V across 96 monitored cell pairs.",
+      "Peak DCFC charge rate is ~46 kW before thermal Rapidgate throttling."
+    ],
+    "actions": [
+      "Poll 2161 for authoritative SOH on 53-byte ZE1 frames.",
+      "Monitor pack temp during consecutive CHAdeMO sessions."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ze1_62_pack",
+    "title": "ZE1 Plus 62 kWh Pack Architecture",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [
+      "frameLen==53",
+      "ah>122"
+    ],
+    "keywords": [
+      "62kwh",
+      "plus",
+      "e+",
+      "288 cells",
+      "176ah"
+    ],
+    "gist": "2019+ ZE1 Plus 62 kWh Leafs pack 288 cells in 3P96S mixed 4S3P/7S3P/9S3P blocks rated 176.0 Ah.",
+    "facts": [
+      "Usable energy is 56.0-58.0 kWh with 100 kW peak CHAdeMO capability.",
+      "Pack weighs ~150 lb more than 40 kWh and uses reinforced copper HV busbars.",
+      "Hold 88-122 Ah ZE1 frames until 2161 SOH distinguishes degraded 62 kWh from healthy 40 kWh."
+    ],
+    "actions": [
+      "Confirm 62 kWh via ah > 122 Ah or impliedAhMax > 140 Ah.",
+      "Inspect rear suspension sag on high-mileage Plus models."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_my2026_transition",
+    "title": "MY 2026 Gen 3 Platform & Unverified PID Guard",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "recall",
+    "sourceIds": [
+      "nhtsa_26v188"
+    ],
+    "triggers": [
+      "year==2026"
+    ],
+    "keywords": [
+      "2026",
+      "26v-188",
+      "r25f1",
+      "transition"
+    ],
+    "gist": "MY 2026 transitions Leaf architecture; LeafPulse refuses unverified CAN PIDs until raw hardware captures confirm them.",
+    "facts": [
+      "Gen 3 crossover architecture diverges from 2011-2025 ZE0/AZE0/ZE1 41/43/53-byte 2101 frames.",
+      "LeafPulse strictly drops unknown 2101 lengths rather than fabricating SOH or Ah.",
+      "Raw CAN Console captures 120 TX/RX frames to validate new ECU 79B/7BB layouts."
+    ],
+    "actions": [
+      "Run NHTSA VIN check immediately on any MY 2026 unit.",
+      "Verify raw 2101/2161 frames in Raw Console."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ze0_obc_loc",
+    "title": "ZE0 Rear Trunk 3.6 kW OBC",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "ze0",
+      "obc",
+      "loc"
+    ],
+    "gist": "2011-2012 OBC sits behind rear seats with 3.3 kW net HV delivery.",
+    "facts": [
+      "Wall draw is 3.6-3.8 kW at 240 V / 16 A with ~87% efficiency.",
+      "Coolant loop shares the front inverter radiator and electric water pump (96S pack).",
+      "Internal diode failure triggers B2801 or P3170 on charger ECU 792."
+    ],
+    "actions": [
+      "Check charger coolant level in front reservoir.",
+      "Verify 3.3 kW net HV rate during L2 charging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_aze0_pdm_stack",
+    "title": "AZE0 Under-Hood PDM Stack",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "aze0",
+      "pdm",
+      "stack"
+    ],
+    "gist": "2013+ integrated OBC, DC-DC converter, and junction box into one under-hood PDM.",
+    "facts": [
+      "6.6 kW option delivers ~6.0 kW net HV at 240 V / 27.5 A.",
+      "Frees 3.2 cu ft of rear cargo space compared to 2011-2012 ZE0.",
+      "PDM faults report on ECU 792/793 and VCM 797/79A."
+    ],
+    "actions": [
+      "Confirm 6.0 kW net HV charge rate on 30 A EVSE.",
+      "Scan ECU 792 for B2850 if L2 charging aborts."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_cell_chemistry_lmo",
+    "title": "LMO Spinel vs NMC-622 Voltage Curve",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "cell",
+      "chemistry",
+      "lmo"
+    ],
+    "gist": "LMO/NCA 24 kWh cells have steeper voltage drop below 25% SOC than ZE1 NMC-622.",
+    "facts": [
+      "Nominal cell voltage is 3.75 V (24 kWh) vs 3.65 V (40/62 kWh).",
+      "Full charge rests at 4.10-4.12 V/cell (ZE0) vs 4.18-4.20 V/cell (ZE1).",
+      "Knee voltage drops rapidly below 3.45 V/cell under >40 A load."
+    ],
+    "actions": [
+      "Watch weakest cell mV below 20% SOC.",
+      "Avoid deep discharges below 3.20 V/cell."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ah_denominators",
+    "title": "Pack Ah Denominators by Generation",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "ah",
+      "denominators"
+    ],
+    "gist": "Exact Ah denominators prevent fake SOH inflation when 2161 is unavailable.",
+    "facts": [
+      "24 kWh ZE0/AZE0 denominator is 66.0 Ah; 30 kWh AZE0 is 80.0 Ah.",
+      "40 kWh ZE1 denominator is 115.4 Ah; 62 kWh Plus is 176.0 Ah.",
+      "Using 66 Ah on a 40 kWh pack falsely caps SOH at 100%."
+    ],
+    "actions": [
+      "Keep Pack Profile on Auto unless resolving 88-122 Ah ZE1 hold.",
+      "Trust 2161 SOH over Ah fallback whenever supported."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ze1_ambiguous_hold",
+    "title": "ZE1 88-122 Ah Ambiguity Hold",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "ze1",
+      "ambiguous",
+      "hold"
+    ],
+    "gist": "A 53-byte ZE1 pack between 88 and 122 Ah can be a healthy 40 kWh or degraded 62 kWh.",
+    "facts": [
+      "88-122 Ah represents 76-105% SOH on 40 kWh or 50-69% SOH on 62 kWh.",
+      "LeafPulse blanks kWh, GIDs, and miles until 2161 SOH resolves impliedAhMax.",
+      "Threshold impliedAhMax > 140 Ah uniquely identifies 62 kWh Plus."
+    ],
+    "actions": [
+      "Wait 1-2 poll cycles for 2161 SOH.",
+      "Select 40 kWh or 62 kWh manually if 2161 is unsupported."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_vin_chassis_decode",
+    "title": "Nissan Leaf VIN Chassis & Year Decode",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "vin",
+      "chassis",
+      "decode"
+    ],
+    "gist": "LBC 2181 returns the 17-character VIN identifying plant, chassis, and model year.",
+    "facts": [
+      "Characters 4-6: AZ0 = 2011-2017 ZE0/AZE0; AZ1 = 2018+ ZE1.",
+      "Character 10 year codes: B=2011 through T=2026.",
+      "Prefix 1N4 = US Smyrna plant; JN1 = Japan Oppama; SJN = UK Sunderland."
+    ],
+    "actions": [
+      "Cross-check VIN year against 2101 byte length (41/43/53B).",
+      "Use US 1N4 + ZE1 flag for 0x5C5 miles vs km."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_24kwh_bars",
+    "title": "24 kWh Dash Capacity Bar Mapping",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "24kwh",
+      "bars"
+    ],
+    "gist": "Dash capacity bars lose the first bar at 85% SOH and each subsequent bar every 6.25%.",
+    "facts": [
+      "12 bars = 85-100% SOH; 11 bars = 78.75-85%; 10 bars = 72.5-78.75%.",
+      "8 bars (<66.25% SOH) was Nissan's 5-year/60k-mile warranty trigger.",
+      "Dash bars lag sudden Ah drops by several weeks of BMS filtering."
+    ],
+    "actions": [
+      "Judge pack health by SOH % and Hx %, not dash bars.",
+      "Flag 12 bars with Hx < 65% as possible BMS reset."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_40kwh_warranty",
+    "title": "40/62 kWh 8-Year Capacity Warranty",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "40kwh",
+      "warranty"
+    ],
+    "gist": "Nissan covers 40/62 kWh packs for 8 years / 100,000 miles below 9 of 12 capacity bars.",
+    "facts": [
+      "9-bar threshold corresponds to roughly 66.25-68% SOH on ZE1.",
+      "Warranty replaces degraded modules or entire pack to restore >=9 bars.",
+      "Dealer requires official Nissan Consult battery report (96S pack)."
+    ],
+    "actions": [
+      "Log SOH % and odometer monthly as warranty approaches.",
+      "Export Buyer PDF as longitudinal proof."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_passive_cooling",
+    "title": "Passive Air-Cooled Pack Thermal Mass",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "passive",
+      "cooling"
+    ],
+    "gist": "All 2011-2025 Leafs lack liquid battery cooling, relying on ~650 lb thermal mass.",
+    "facts": [
+      "Pack temperature rises 15-25 F per 30-minute CHAdeMO fast charge.",
+      "Overnight ambient cooling removes only 10-15 F in summer.",
+      "Sustained >115 F accelerates calendar and cycle capacity fade."
+    ],
+    "actions": [
+      "Avoid back-to-back DCFC sessions above 105 F pack temp.",
+      "Park in shade before L2/DCFC charging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_pack_weight_layout",
+    "title": "24L / 24R / 48Rear Module Layout",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "pack",
+      "weight",
+      "layout"
+    ],
+    "gist": "Leaf packs split 96 cell pairs into front-left 24, front-right 24, and rear 48 banks.",
+    "facts": [
+      "Rear stack (cells 49-96) runs 3-6 F warmer due to double-stack height.",
+      "Weakest cells statistically cluster in the hotter rear stack (96S pack).",
+      "Orange HV service disconnect plug sits at the center tunnel (96S pack)."
+    ],
+    "actions": [
+      "Inspect Rear bank heatmap in Cells tab for thermal hotspots.",
+      "Track recurring weak cell index across drives."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_hx_conductance",
+    "title": "What Hx Conductance Measures",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "hx",
+      "conductance"
+    ],
+    "gist": "Hx is the LBC's inverse internal resistance percentage; lower Hx means higher voltage sag.",
+    "facts": [
+      "New packs read 95-110% Hx; aged packs drop below 60% Hx.",
+      "Hx drops faster than SOH when cells develop high ohmic resistance.",
+      "Low Hx (<50%) causes aggressive regen limiting and early Turtle mode."
+    ],
+    "actions": [
+      "Compare Hx directly against SOH for BMS tamper screening.",
+      "Expect lower peak kW output when Hx < 55%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_gids_definition",
+    "title": "GIDs Energy Unit (77.5 Wh/GID)",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "gids",
+      "definition"
+    ],
+    "gist": "One GID equals 77.5 Wh of remaining stored battery energy reported on CAN 0x5BC.",
+    "facts": [
+      "Full new pack GIDs: ~281 (24 kWh), ~363 (30 kWh), ~502 (40 kWh), ~775 (62 kWh).",
+      "0x5BC encodes 10-bit GIDs at (b[0]<<2)|(b[1]>>6).",
+      "GIDs drop nonlinearly below 15% SOC when a weak cell pulls pack cutoff."
+    ],
+    "actions": [
+      "Use live 0x5BC GIDs for true remaining energy.",
+      "Multiply usable GIDs above LBW by 0.0775 for kWh."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_2013_regen_bmode",
+    "title": "2013+ AZE0 B-Mode & Eco Regen",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "2013",
+      "regen",
+      "bmode"
+    ],
+    "gist": "2013+ Leafs added B-mode stronger regenerative braking up to 30 kW (40 kW on ZE1).",
+    "facts": [
+      "B-mode increases lift-off regen without changing pedal-blended peak regen (96S pack).",
+      "2011-2012 ZE0 uses ECO mode for maximum lift-off regeneration.",
+      "e-Pedal on 2018+ ZE1 blends friction brakes smoothly to 0 mph."
+    ],
+    "actions": [
+      "Use B-mode or e-Pedal on descents to maximize regen %.",
+      "Avoid B-mode on icy roads where front wheels can slip."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_30kwh_40kwh_swap",
+    "title": "30 kWh to 40 kWh Nissan Warranty Swaps",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "30kwh",
+      "40kwh",
+      "swap"
+    ],
+    "gist": "Nissan replaced many failed 2016-2017 30 kWh packs with 40 kWh packs under warranty.",
+    "facts": [
+      "Swapped cars keep an AZ0 VIN but report 53-byte 2101 frames and ~115 Ah.",
+      "LeafPulse detects the 53B frame and flags VIN-vs-frame mismatch transparently.",
+      "Range jumps from ~107 mi EPA to ~150 mi EPA immediately."
+    ],
+    "actions": [
+      "Verify 53-byte frame length and ~115 Ah on any claimed 40 kWh swap.",
+      "Confirm 2161 SOH matches healthy 40 kWh range."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ze1_heatpump",
+    "title": "ZE1 Hybrid Heat Pump Thresholds",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "ze1",
+      "heatpump"
+    ],
+    "gist": "SV/SL heat pumps deliver COP 2.0-3.0 above 20 F before falling back to PTC resistance.",
+    "facts": [
+      "Steady cabin heat draws 0.8-1.4 kW above 25 F vs 2.5-4.0 kW on PTC.",
+      "Below 14-20 F ambient, PTC strips engage to supplement defrost.",
+      "Preheating while plugged into L2 saves 1.5-3.0 kWh of pack energy."
+    ],
+    "actions": [
+      "Precondition cabin on L2 before unplugging in winter.",
+      "Use heated seats (100 W) to lower cabin setpoint 4 F."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ze0_brake_booster",
+    "title": "ZE0 Electric Brake Booster Draw",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "ze0",
+      "brake",
+      "booster"
+    ],
+    "gist": "2011-2012 ZE0 intelligent brake unit draws brief 12V and HV spikes during pedal apply.",
+    "facts": [
+      "Brief 1-2 A HV transients can occur in IGN ON when pressing brake.",
+      "LeafPulse 3-frame debounce (-2.2 A) prevents false CHARGING flashes.",
+      "Weak 12V battery triggers C1109 ABS/brake warning lights."
+    ],
+    "actions": [
+      "Maintain 12V AGM resting voltage above 12.5 V.",
+      "Scan ABS ECU 740 if brake warning illuminates."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_12v_dcdc_logic",
+    "title": "Leaf 12V DC-DC Charging Logic",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "12v",
+      "dcdc",
+      "logic"
+    ],
+    "gist": "The HV-to-12V DC-DC converter outputs 13.0-14.4 V in READY and intermittently while parked.",
+    "facts": [
+      "2011-2017 Leafs use a 13.0 V float strategy that can undercharge flooded 12V batteries.",
+      "A 3-minute blink of the dash charge LED while parked indicates 12V top-up.",
+      "Group 51R AGM batteries tolerate Leaf cycling far better than flooded lead-acid."
+    ],
+    "actions": [
+      "Check AT RV 12V pill in header; <12.1 V resting needs attention.",
+      "Replace aging 12V batteries with Group 51R AGM."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_smyrna_vs_oppama",
+    "title": "VIN Plant & Market Odometer Units",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "smyrna",
+      "vs",
+      "oppama"
+    ],
+    "gist": "CAR-CAN 0x5C5 odometer transmits km on ZE0/AZE0/CA ZE1 and miles on US ZE1.",
+    "facts": [
+      "US Smyrna 2018+ ZE1 (1N4... + 53B frame) broadcasts 0x5C5 in miles.",
+      "All 2011-2017 Leafs and Canadian/EU ZE1s broadcast 0x5C5 in kilometers.",
+      "Misreading km as mi inflates odometer by 1.609x."
+    ],
+    "actions": [
+      "Leave Odometer Unit on Auto or override in Controls if imported.",
+      "Verify dash cluster unit matches PDF report."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_motor_inverter_kw",
+    "title": "Motor & Inverter Peak Power by Gen",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "motor",
+      "inverter",
+      "kw"
+    ],
+    "gist": "Peak traction power grew from 80 kW (Gen 1) to 110 kW (40 kWh) and 160 kW (62 kWh Plus).",
+    "facts": [
+      "ZE0/AZE0 motor EM61/EM57 peaks at 80 kW (107 hp) and ~220-250 A HV.",
+      "ZE1 40 kWh EM57 peaks at 110 kW (147 hp) and ~300 A HV.",
+      "ZE1 62 kWh Plus peaks at 160 kW (214 hp) and ~430 A HV."
+    ],
+    "actions": [
+      "Use Peak Load Sag tile after a 40+ kW pull to test cell IR.",
+      "Limit full throttle below 20% SOC on high-IR packs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "gen_ntb12_055_axle",
+    "title": "Front Half-Shaft Spline Torque Reversal Mechanics",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gen",
+      "ntb12",
+      "055",
+      "axle"
+    ],
+    "gist": "Instant 250-340 Nm electric motor torque reversals expose micro-play in front CV hub splines.",
+    "facts": [
+      "EM57/EM61 delivers 250-340 Nm instant torque from 0 rpm across an 8.19:1 gear ratio.",
+      "Dry hub splines produce an audible click when shifting from +20 kW accel to -20 kW regen.",
+      "Hub axle nut torque spec is 133 ft-lb (180 Nm) with molybdenum disulfide grease."
+    ],
+    "actions": [
+      "Inspect axle nut torque and spline grease before suspecting motor.",
+      "Verify no INV 784 DTCs are present."
+    ],
+    "relatedIds": []
+  }
+]

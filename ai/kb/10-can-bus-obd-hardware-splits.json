@@ -1,0 +1,759 @@
+[
+  {
+    "id": "can_ze0_ev_car_split",
+    "title": "2011-2012 ZE0 EV-CAN vs CAR-CAN Split",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ze0",
+      "ev-can",
+      "pins 12 13"
+    ],
+    "gist": "2011-2012 ZE0 puts LBC/CHG on pins 12/13 (EV-CAN) and VCM/ABS/BCM on pins 6/14 (CAR-CAN).",
+    "facts": [
+      "Standard dongles only connect pins 6/14.",
+      "EV-CAN-only dongles read 2101/2102 while CAR-CAN frames time out cleanly.",
+      "2013+ AZE0/ZE1 bridge LBC onto standard pins 6/14."
+    ],
+    "actions": [
+      "Use EV-CAN adapter on 2011-12 ZE0.",
+      "Use GPS fallback for Trip AI on EV-CAN."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_elm_init_seq",
+    "title": "Frozen ELM327 Init Sequence",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "init",
+      "at st ff",
+      "at caf1"
+    ],
+    "gist": "LeafPulse initializes adapters with AT PC, AT WS, AT E0, AT L0, AT S0, AT H1, AT AL, AT CAF1, AT SP 6.",
+    "facts": [
+      "Sets AT SH 79B, AT CRA 7BB, AT CFC1, AT FC SH 79B, AT FC SD 30 00 20, AT ST FF.",
+      "5000-6000 ms timeouts accommodate 29-frame 2102 cell bursts.",
+      "Proven across ZE0, AZE0, and ZE1."
+    ],
+    "actions": [
+      "Use Reset Link if adapter loses sync.",
+      "Inspect init sequence in Raw CAN Console."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_isotp_3paths",
+    "title": "3-Path ISO-TP Frame Reassembly",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "isotp",
+      "caf1",
+      "pci"
+    ],
+    "gist": "parseIsotp handles CAF1 colon-indexed (7BB0:...), raw PCI (0x/1xxx/2x), and un-numbered CAF1 frames.",
+    "facts": [
+      "Eliminates compatibility breaks across LELink, OBDLink, vLinker, and Wi-Fi dongles (CAN 500k).",
+      "Strips optional 3-hex byte-count headers cleanly.",
+      "Verified against real Leaf captures (CAN 500k)."
+    ],
+    "actions": [
+      "Inspect raw RX frames in Tools -> Raw Console.",
+      "Avoid cheap v2.1 clones that truncate multi-frame replies."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_stn_fast_fc",
+    "title": "STN / vLinker / OBDLink Fast Profile (30 00 08)",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "stn",
+      "vlinker",
+      "obdlink",
+      "08"
+    ],
+    "gist": "STN1110/2120/vLinker/OBDLink adapters run 8 ms flow-control spacing (30 00 08) for 2-3x faster polling.",
+    "facts": [
+      "Detected automatically via AT I and ST I during initCan() (CAN 500k).",
+      "Auto-downgrades to 30 00 20 if 2 consecutive 2102 bursts drop.",
+      "Achieves ~2-4 Hz refresh rates."
+    ],
+    "actions": [
+      "Check Adapter Silicon badge in Tools -> Service.",
+      "Prefer STN/vLinker/OBDLink for fastest response."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_lelink2_guard",
+    "title": "LELink2 ZE1 Zero Power Mode Warning",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "lelink",
+      "zero power",
+      "ze1"
+    ],
+    "gist": "Never enable LELink2 Zero Power Mode on 2018+ ZE1 Leafs\u2014it locks the dongle off.",
+    "facts": [
+      "ZE1 OBD pin 16 behavior fails to wake LELink2 from Zero Power Mode.",
+      "Dongle must be plugged into an older car to unlock if enabled (CAN 500k).",
+      "Standard LELink2 mode works reliably with 30 00 20."
+    ],
+    "actions": [
+      "Leave Zero Power Mode OFF on 2018+ Leafs.",
+      "Use standard LELink2 or OBDLink CX."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_bus_lock_mutex",
+    "title": "Single-Flight withBusLock Transport Mutex",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "mutex",
+      "withbuslock",
+      "single-flight"
+    ],
+    "gist": "Every CAN command, sniff, and DTC scan serializes through withBusLock to prevent interleaved frames.",
+    "facts": [
+      "Prevents background polling from colliding with TPMS, DTC, or manual console commands (CAN 500k).",
+      "Pause flag halts polling cleanly during diagnostic tasks (CAN 500k).",
+      "Always calls restoreLbcBus() in finally (CAN 500k)."
+    ],
+    "actions": [
+      "Run TPMS or DTC scans freely while connected.",
+      "Use Raw Console safely without corrupting LBC headers."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_prompt_safe_sniff",
+    "title": "Prompt-Safe AT MA Frame Sniffing",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "at ma",
+      "sniff",
+      "prompt"
+    ],
+    "gist": "sniffCanFrame checks rxBuffer for '>' before sending stop <CR>, preventing double-prompt desync.",
+    "facts": [
+      "Sets AT CRA <id> before AT MA so busy bus traffic cannot overflow ELM buffer (CAN 500k).",
+      "Resolves immediately on first matching frame (CAN 500k).",
+      "Restores LBC 79B/7BB headers afterward."
+    ],
+    "actions": [
+      "Check CAR-CAN Live badge in Power tab.",
+      "Watch sniff frames in Raw Console."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_ble_gatt_mtu",
+    "title": "BLE 16-Byte Chunking vs Classic/Wi-Fi Atomic",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ble",
+      "gatt",
+      "classic",
+      "wifi"
+    ],
+    "gist": "BLE writes chunk to 16 bytes for universal MTU safety; Classic SPP and Wi-Fi TCP write atomically.",
+    "facts": [
+      "Prevents silent packet drops on older Android BLE stacks (CAN 500k).",
+      "Native Android APK supports BLE, Bluetooth Classic SPP, and Wi-Fi TCP 192.168.0.10:35000.",
+      "Zero Chrome Web Bluetooth flags needed in APK (CAN 500k)."
+    ],
+    "actions": [
+      "Use Connect Hub tabs for BLE, Classic BT, or Wi-Fi.",
+      "Prefer BLE or Classic BT over Wi-Fi so cellular data stays active."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_0x11a_ready",
+    "title": "CAR-CAN 0x11A Shifter & READY Bit",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "0x11a",
+      "ready",
+      "shifter"
+    ],
+    "gist": "CAR-CAN 0x11A byte 1 bit 6 (0x40) authoritatively reports Vehicle READY (HV contactors closed).",
+    "facts": [
+      "Byte 0 high nibble reports shifter state (0/1 = Park).",
+      "Fresh within 6 s window separates READY from IGN ON.",
+      "Never infers READY from 12V voltage (AT RV)."
+    ],
+    "actions": [
+      "Check READY pill in header before clearing DTCs.",
+      "Use 0x11A for ABRP is_parked accuracy."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_0x284_speed",
+    "title": "CAR-CAN 0x284 16-Bit Vehicle Speed",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "0x284",
+      "speed",
+      "0.01"
+    ],
+    "gist": "CAR-CAN 0x284 bytes 4-5 encode unsigned 16-bit vehicle speed at 0.01 km/h per bit.",
+    "facts": [
+      "Example: 0x189C (6300) = 63.0 km/h (39.1 mph).",
+      "Drives isMoving (>1.5 km/h), ABRP speed, and Trip AI distance.",
+      "Falls back to GPS on EV-CAN-only ZE0 adapters."
+    ],
+    "actions": [
+      "Verify live speed matches dash cluster.",
+      "Check Trip tab distance accumulation."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_0x54f_hvac",
+    "title": "CAR-CAN 0x54F Cabin Temp, A/C & Heater",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "0x54f",
+      "acw",
+      "heaterw"
+    ],
+    "gist": "0x54F decodes cabin temp (b[0]*0.5-14 C), A/C (b[1]*50 W), and PTC heater ((b[5]&0x3F)*300 W).",
+    "facts": [
+      "Feeds live Power X-ray conduits and Smart Range HVAC penalty (CAN 500k).",
+      "Capped at 6000 W for noise immunity.",
+      "Available on CAR-CAN pins 6/14."
+    ],
+    "actions": [
+      "Check Power tab conduits with heat/A/C toggled.",
+      "Verify Motor W excludes HVAC draw."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_0x54c_ambient",
+    "title": "CAR-CAN 0x54C Exterior Ambient Temp",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "0x54c",
+      "ambient",
+      "-40c"
+    ],
+    "gist": "0x54C byte 6 decodes bumper ambient temperature at (b[6]*0.5) - 40 C.",
+    "facts": [
+      "Feeds Trip AI 5-band weather memory and ABRP ext_temp.",
+      "Falls back to silent Open-Meteo weather when 0x54C is absent.",
+      "Ignores 0x00 and 0xFE/0xFF invalid markers."
+    ],
+    "actions": [
+      "Check Ambient Temp in Power tab.",
+      "Compare against dash exterior readout."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_0x5bc_gids",
+    "title": "LBC 0x5BC Real 10-Bit GIDs Frame",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "0x5bc",
+      "gids",
+      "10bit"
+    ],
+    "gist": "0x5BC encodes true LBC GIDs in 10 bits at (b[0]<<2)|((b[1]>>6)&0x03).",
+    "facts": [
+      "Valid range 1..820 GIDs (77.5 Wh/GID).",
+      "Preferred over estimated GIDs whenever fresh within 15 s.",
+      "Matches LeafSpy Pro GIDs readout (CAN 500k)."
+    ],
+    "actions": [
+      "Check GIDs in Cells histogram header.",
+      "Use GIDs for bottom-end reserve accuracy."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_0x5c5_odo",
+    "title": "CAR-CAN 0x5C5 24-Bit Odometer",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "0x5c5",
+      "odometer",
+      "24bit"
+    ],
+    "gist": "0x5C5 bytes 1-3 encode 24-bit unsigned odometer (mi on US ZE1, km on ZE0/AZE0/CA ZE1).",
+    "facts": [
+      "Guarded 0 < val < 999,999.",
+      "Auto-resolves mi vs km from isZe1Frame + US 1N4 VIN.",
+      "Manual Auto/km/mi override in Controls (CAN 500k)."
+    ],
+    "actions": [
+      "Verify Odometer unit in Controls if imported.",
+      "Check Odometer row in Buyer PDF."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_0x385_tpms",
+    "title": "CAR-CAN 0x385 TPMS Wheel Pressures",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "0x385",
+      "tpms",
+      "0.25"
+    ],
+    "gist": "0x385 bytes 2-5 encode FL, FR, RR, RL tire pressures at 0.25 PSI/bit (raw 60..248).",
+    "facts": [
+      "Sensors wake above 15 mph and sleep when parked.",
+      "No bogus BCM 2102 fallback.",
+      "Persists into offline session cache and Buyer PDF (CAN 500k)."
+    ],
+    "actions": [
+      "Tap Read TPMS after driving >15 mph.",
+      "Check all 4 corners for low PSI."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_2101_lengths",
+    "title": "LBC 2101 Exact Frame Length Gate (41/43/53B)",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "2101",
+      "41b",
+      "43b",
+      "53b"
+    ],
+    "gist": "decodeGroup01 accepts strictly 41B (24 kWh), 43B (30 kWh), or 53B (ZE1 40/62 kWh) frames.",
+    "facts": [
+      "Drops 44-byte ZE1 wake stubs that contain garbage SOC/Ah.",
+      "Uses d[20..21] voltage fallback on 53B ZE1 vs d[18..19] on 41/43B.",
+      "Prevents corrupted snapshots during car wake-up (CAN 500k)."
+    ],
+    "actions": [
+      "Check frameLen in VIN status line.",
+      "Wait 2 s after car boot for valid 2101."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_2161_soh",
+    "title": "LBC 2161 Authoritative SOH/Hx/Ah",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "2161",
+      "soh",
+      "hx"
+    ],
+    "gist": "LBC 2161 provides authoritative Hx (p[2..3]/100), SOH (p[4..5]/100), and Ah (p[14..17]/10000).",
+    "facts": [
+      "Polled on connect and every 10 cycles.",
+      "If ECU returns 7F 21 (unsupported on older ZE0), falls back cleanly to 2101 Ah/ahMax.",
+      "Resolves 88-122 Ah ZE1 40 vs 62 kWh ambiguity."
+    ],
+    "actions": [
+      "Wait 1-2 cycles on ZE1 for 2161 SOH.",
+      "Check SOH source (~ prefix = Ah fallback)."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_vcm_charge_counts",
+    "title": "VCM 221203 (QC) & 221205 (L1/L2) Counters",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "221203",
+      "221205",
+      "vcm"
+    ],
+    "gist": "VCM 797->79A PIDs 221203 and 221205 return uint16 Quick Charge and L1/L2 counts.",
+    "facts": [
+      "Polled once on connect and Reset Link under withBusLock (CAN 500k).",
+      "Guarded < 65000 to reject 0xFFFF unpopulated values.",
+      "Times out cleanly on EV-CAN-only ZE0 without blocking LBC."
+    ],
+    "actions": [
+      "Review QC and L1/L2 tiles on Overview.",
+      "Compare against odometer in Buyer PDF."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_raw_console",
+    "title": "Raw CAN / ELM327 Diagnostic Console",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "console",
+      "raw",
+      "120"
+    ],
+    "gist": "Tools -> Raw CAN Console logs the last 120 TX/RX/ERR frames with [HH:MM:SS] timestamps.",
+    "facts": [
+      "Manual command input pauses polling and acquires withBusLock (CAN 500k).",
+      "Automatically runs restoreLbcBus() if manual command changes AT SH/CRA/FC (CAN 500k).",
+      "1-tap Copy Log for sharing real captures."
+    ],
+    "actions": [
+      "Use Raw Console to debug adapter replies.",
+      "Copy Log when capturing new Leaf models."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_clone_elm_v21",
+    "title": "Why Cheap ELM327 v2.1 Clones Fail",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "v2.1",
+      "clone",
+      "elm327"
+    ],
+    "gist": "Counterfeit $5 ELM327 v2.1 clones strip AT FC flow control and AT CRA filters, breaking 96-cell 2102 reads.",
+    "facts": [
+      "Symptom: 2101 works or returns NO DATA, while 29-frame 2102 always fails.",
+      "Genuine ELM327 v1.5, LELink2, vLinker MC+/FD+, and OBDLink CX/LX work reliably.",
+      "ST I recovery protects against clone stalls (CAN 500k)."
+    ],
+    "actions": [
+      "Replace v2.1 clones with LELink2, vLinker, or OBDLink.",
+      "Check Adapter Silicon in Tools -> Service."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_wifi_tcp_mode",
+    "title": "Wi-Fi OBD-II TCP Socket (192.168.0.10:35000)",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "wifi",
+      "tcp",
+      "35000"
+    ],
+    "gist": "Native Android APK connects directly to Wi-Fi ELM327/STN dongles over raw TCP sockets.",
+    "facts": [
+      "Default host 192.168.0.10, port 35000 (configurable in Connect Hub).",
+      "Writes commands atomically without BLE 16-byte chunking.",
+      "Note: Wi-Fi OBD APs have no internet; BLE/Classic keeps cellular data online (CAN 500k)."
+    ],
+    "actions": [
+      "Select Wi-Fi tab in Connect Hub.",
+      "Use BLE/Classic if you also want live ABRP uploads."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_classic_spp",
+    "title": "Bluetooth Classic SPP Adapters (OBDLink LX/MX+)",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "classic",
+      "spp",
+      "obdlink"
+    ],
+    "gist": "Native Android APK supports paired Bluetooth Classic RFCOMM/SPP adapters alongside BLE.",
+    "facts": [
+      "Unlocks OBDLink LX, OBDLink MX+, and vLinker FD without needing BLE (CAN 500k).",
+      "Pair once in Android Bluetooth settings, then tap Connect Hub -> Classic (CAN 500k).",
+      "Fast, stable RFCOMM stream with zero Chrome flag friction (CAN 500k)."
+    ],
+    "actions": [
+      "Pair Classic dongle in Android settings first.",
+      "Select it in Connect Hub -> Classic BT."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_abrp_bridge",
+    "title": "ABRP Live Telemetry Bridge (CORS-Safe)",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "abrp",
+      "iternio",
+      "telemetry"
+    ],
+    "gist": "Sends URL-encoded api_key + token + tlm JSON every 6 s to api.iternio.com/1/tlm/send.",
+    "facts": [
+      "Uses exponential backoff (up to 120 s) in dead cell zones so CAN never stalls.",
+      "Maps exact activeSpec.abrpModel, SOC, SOH, signed kW, speed, GPS, and odometer.",
+      "Zero custom Authorization headers -> zero CORS preflight (CAN 500k)."
+    ],
+    "actions": [
+      "Enter ABRP user token + api_key in Tools -> ABRP.",
+      "Toggle ABRP Bridge ON before road trips."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_no_lbc_diag",
+    "title": "NO LBC vs CAR OFF Auto-Diagnosis",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "no lbc",
+      "car off",
+      "diagnose"
+    ],
+    "gist": "After 3 LBC failures, LeafPulse sniffs 11A/284/54F to distinguish CAR OFF from NO LBC (wrong bus).",
+    "facts": [
+      "CAR OFF: zero CAN traffic, car asleep; zeros stateDebounce (CAN 500k).",
+      "NO LBC: CAR-CAN alive but 79B silent (e.g., 2011-12 ZE0 on pins 6/14).",
+      "Never guesses READY from 12V voltage."
+    ],
+    "actions": [
+      "Check header status chip for CAR OFF vs NO LBC.",
+      "Turn car ON or switch to EV-CAN pins on ZE0."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_session_isolation",
+    "title": "Cross-Vehicle VIN Session Isolation",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "vin",
+      "isolation",
+      "bleed"
+    ],
+    "gist": "Connecting a new car or seeing a different 2181 VIN flushes all prior odometer, DTC, TPMS, and sag state.",
+    "facts": [
+      "Prevents Car A's telemetry from bleeding into Car B's Buyer PDF (CAN 500k).",
+      "Resets stateDebounce, cachedGroup61, and vehicleStats cleanly.",
+      "Preserves per-VIN Trip AI learning profiles separately (CAN 500k)."
+    ],
+    "actions": [
+      "Inspect multiple used Leafs back-to-back safely.",
+      "Verify VIN line in Tools -> Buyer's Report."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "can_wakelock_native",
+    "title": "Native Keep-Screen-On & Background Resume",
+    "category": "can_hw",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "wakelock",
+      "screen",
+      "resume"
+    ],
+    "gist": "Native APK uses FLAG_KEEP_SCREEN_ON while connected so telemetry never sleeps mid-drive.",
+    "facts": [
+      "Automatically releases wake lock on disconnect or backgrounding (CAN 500k).",
+      "Resumes BLE/Classic polling seamlessly on visibilitychange (CAN 500k).",
+      "Zero battery drain when disconnected (CAN 500k)."
+    ],
+    "actions": [
+      "Leave dashboard open during drives.",
+      "Tap Disconnect when finished."
+    ],
+    "relatedIds": []
+  }
+]

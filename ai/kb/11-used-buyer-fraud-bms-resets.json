@@ -1,0 +1,784 @@
+[
+  {
+    "id": "buy_bms_reset_hx",
+    "title": "BMS Reset Tamper: SOH >85% vs Hx <65%",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "bms reset",
+      "tamper",
+      "hx"
+    ],
+    "gist": "Resetting a Leaf BMS inflates SOH and dash bars to 12/12 while Hx stays depressed below 65%.",
+    "facts": [
+      "Internal resistance (Hx) cannot be forged by a software reset.",
+      "Fake SOH collapses back to true degraded Ah within 2-6 weeks.",
+      "LeafPulse Integrity Audit automatically flags BMS RESET SUSPECTED (SOH/Hx)."
+    ],
+    "actions": [
+      "Check Integrity Audit in Tools -> Buyer's Report.",
+      "Walk away if SOH >85% while Hx <65%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_bms_reset_sag",
+    "title": "BMS Reset Tamper: High SOH + >=80 mV Sag",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "bms reset",
+      "sag",
+      "80mv"
+    ],
+    "gist": "A pack claiming >85% SOH that sags >=80 mV under a 15-30 A pull is either tampered or has a bad module.",
+    "facts": [
+      "Healthy >85% SOH packs hold <35 mV spread under moderate pull.",
+      "Always perform a 2-minute acceleration test during inspection.",
+      "LeafPulse latches Peak Load Sag automatically (SOH/Hx)."
+    ],
+    "actions": [
+      "Accelerate briskly (25-40 A) on test drive.",
+      "Check Peak Load Sag in Buyer's Report."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_pack_swap_vin",
+    "title": "Detecting Unlisted Pack Swaps (VIN vs 2101)",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "pack swap",
+      "vin",
+      "41b",
+      "53b"
+    ],
+    "gist": "Comparing 2181 VIN model year against 2101 frame length (41B/43B/53B) detects pack swaps immediately.",
+    "facts": [
+      "Example: 2016 AZ0 VIN with 53B frame + 115 Ah = 40 kWh warranty upgrade (value add).",
+      "Example: 2018 AZ1 VIN with 41B frame = illegal/downgraded 24 kWh swap.",
+      "LeafPulse flags PACK SWAP / MISMATCH transparently (SOH/Hx)."
+    ],
+    "actions": [
+      "Verify VIN year vs 2101 frame length.",
+      "Confirm swap documentation with seller."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_odo_charge_ratio",
+    "title": "Odometer Rollback Check (0x5C5 vs VCM)",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "rollback",
+      "odometer",
+      "charges"
+    ],
+    "gist": "Implausibly low QC + L1/L2 counts relative to 0x5C5 odometer signal a VCM swap or odometer tamper.",
+    "facts": [
+      "Normal Leaf averages 20-50 miles per charge event.",
+      "60,000 miles with <150 total charges is a major red flag.",
+      "Check both QC (221203) and L1/L2 (221205)."
+    ],
+    "actions": [
+      "Compare Odometer against QC + L1/L2 counts.",
+      "Pull Carfax/AutoCheck if ratio is abnormal."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_dealer_pdf",
+    "title": "Vector Buyer's Report PDF Export",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "pdf",
+      "report",
+      "buyer"
+    ],
+    "gist": "LeafPulse generates a 1-tap vector PDF with SOH, Hx, Ah, 96-cell spread, Load Sag, TPMS, Odo, QC/L1-L2, DTCs, and Integrity Audit.",
+    "facts": [
+      "Works offline from cached last session after leaving the dealership (SOH/Hx).",
+      "Native Android Share sheet sends directly to WhatsApp, Email, or Drive (SOH/Hx).",
+      "Zero watermarks or paywalls (SOH/Hx)."
+    ],
+    "actions": [
+      "Tap Download PDF after test drive.",
+      "Use PDF to negotiate battery-adjusted price."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_12bar_illusion",
+    "title": "Why 12 Dash Bars Can Mean 85% SOH",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "12 bars",
+      "85%",
+      "dash"
+    ],
+    "gist": "The 12th dash capacity bar does not drop until SOH falls below 85.0%.",
+    "facts": [
+      "A car at 85.5% SOH shows all 12 bars\u20141% away from losing a bar next month.",
+      "Always read exact SOH % from 2161/2101 rather than counting bars.",
+      "Same applies to 11 bars (78.8% vs 84.9%)."
+    ],
+    "actions": [
+      "Read exact SOH % in LeafPulse.",
+      "Check if SOH is hovering near a bar boundary."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_cold_test_drive",
+    "title": "Evaluating a Used Leaf in Cold Weather",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "cold",
+      "test drive",
+      "winter"
+    ],
+    "gist": "Cold weather lowers range and slightly widens cell spread, but SOH % and Hx % remain accurate.",
+    "facts": [
+      "Expect 25-35% lower dash range at 25 F vs 70 F.",
+      "Do not reject a healthy 88% SOH pack just because dash GOM says 95 mi in winter.",
+      "Check Peak Load Sag with awareness of cold impedance (SOH/Hx)."
+    ],
+    "actions": [
+      "Judge pack by SOH %, Hx %, and balanced cells.",
+      "Use SMART Range for temperature-adjusted miles."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_66kw_vs_36kw_check",
+    "title": "Verifying 6.6 kW vs 3.6 kW Charger Option",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "6.6kw",
+      "3.6kw",
+      "verify"
+    ],
+    "gist": "2013-2017 Leaf S trims came standard with 3.6 kW OBC unless equipped with the Charge Package.",
+    "facts": [
+      "Plug into a 30A L2 station: 6.6 kW shows ~5.8-6.1 kW HV; 3.6 kW caps at ~3.3 kW.",
+      "Charge Package also adds the CHAdeMO quick-charge port on the left (SOH/Hx).",
+      "6.6 kW doubles home charging speed."
+    ],
+    "actions": [
+      "Check for CHAdeMO port on left side of nose.",
+      "Verify ~6.0 kW net HV on 30A L2."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_heatpump_verify",
+    "title": "Verifying Heat Pump Presence (SV/SL vs S)",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "heat pump",
+      "sv",
+      "sl",
+      "s"
+    ],
+    "gist": "2013-2025 SV and SL trims include the winter heat pump; S trims use resistive PTC only.",
+    "facts": [
+      "Heat pump cuts winter cabin draw from 3.5 kW down to ~1.1 kW above 20 F.",
+      "Worth 15-20% extra winter range in northern states.",
+      "Verify trim badge and under-hood heat-pump piping (SOH/Hx)."
+    ],
+    "actions": [
+      "Prefer SV/SL trims in cold climates.",
+      "Check Heater W in Power tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_chademo_port_check",
+    "title": "Inspecting CHAdeMO Port & Pins",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "chademo",
+      "port",
+      "pins"
+    ],
+    "gist": "Inspect the CHAdeMO port for bent pins, melted plastic, or missing weather cap before buying.",
+    "facts": [
+      "Replacement CHAdeMO inlet harness costs $800-$1,500.",
+      "Verify 24V-700/25V-655 recall status before testing DCFC on 2019-2022 ZE1.",
+      "Check J1772 lock pin operates cleanly."
+    ],
+    "actions": [
+      "Visually inspect both charge ports.",
+      "Test L1/L2 charging during inspection."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_12v_dealer_lot",
+    "title": "Dealer Lot Dead-12V Warning",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "dealer",
+      "lot",
+      "12v"
+    ],
+    "gist": "Used Leafs sitting on dealer lots for months frequently have sulfated 12V batteries.",
+    "facts": [
+      "Causes U1000/C1109 fault storms during test drive.",
+      "Check AT RV in IGN ON; demand a new Group 51R AGM if <12.2 V.",
+      "Do not mistake a $180 12V issue for a $5,000 HV failure."
+    ],
+    "actions": [
+      "Check AT RV pill before driving off lot.",
+      "Negotiate fresh 12V battery if <12.2 V."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_flood_corrosion",
+    "title": "Checking for Flood / Underbody Pack Rust",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "flood",
+      "rust",
+      "underbody"
+    ],
+    "gist": "Inspect the HV pack perimeter bolts and orange service plug well for mud, silt, or heavy salt rust.",
+    "facts": [
+      "Flooded packs develop P0AA6/P312F isolation faults months later.",
+      "Lift rear floor carpet flap to inspect the center HV service plug cover (SOH/Hx).",
+      "Check front strut tops for water pooling (SOH/Hx)."
+    ],
+    "actions": [
+      "Inspect center service plug well for silt/rust.",
+      "Scan LBC for P0AA6 / P312F."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_tire_lr_check",
+    "title": "Checking Tire Age, Tread & LRR Type",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "tires",
+      "tread",
+      "lrr"
+    ],
+    "gist": "Front-wheel-drive EV torque wears front tires fast; worn or mismatched tires cut range and grip.",
+    "facts": [
+      "Inspect inner edges for alignment wear (SOH/Hx).",
+      "Read CAR-CAN 0x385 TPMS after 15 mph to catch dead $100 TPMS sensors.",
+      "Budget $500-$700 if all 4 tires are <4/32 in."
+    ],
+    "actions": [
+      "Run Read TPMS after test drive.",
+      "Factor worn tires or dead TPMS into offer."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_axle_click_test",
+    "title": "Testing for NTB12-055 Axle Click",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "axle",
+      "click",
+      "test"
+    ],
+    "gist": "Shift gently between Drive and Reverse in a quiet lot to listen for a metallic front hub click.",
+    "facts": [
+      "Click is NTB12-055 spline play\u2014cheap ~$150 grease/retorque fix, not motor failure.",
+      "Use it as minor negotiation leverage rather than a deal-breaker (SOH/Hx).",
+      "Verify no loud whining from reduction gear at 50 mph."
+    ],
+    "actions": [
+      "Listen for single click on D/R torque reversal.",
+      "Verify quiet gearbox at 50 mph."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_brakes_rust_check",
+    "title": "Inspecting Rusty Rear Brake Rotors",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "rotors",
+      "rust",
+      "brakes"
+    ],
+    "gist": "Heavy regen means Leaf brake rotors rust before pads wear out in wet/salt climates.",
+    "facts": [
+      "Pitted rotors cause pulsation and scraping noise (SOH/Hx).",
+      "Perform two firm 40-10 mph stops in Neutral (disables regen) to test friction brakes.",
+      "Check electronic parking brake engages/releases cleanly (SOH/Hx)."
+    ],
+    "actions": [
+      "Test friction brakes in Neutral at 30 mph.",
+      "Inspect rotor faces through wheel spokes."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_steering_knock",
+    "title": "Checking Steering Rack & Sway Bar Links",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "sway bar",
+      "clunk",
+      "suspension"
+    ],
+    "gist": "Clunking over speed bumps on high-mileage Leafs is usually $40 front sway-bar end links.",
+    "facts": [
+      "Heavy pack weight stresses lower control arm bushings above 80k miles.",
+      "Verify straight tracking at 60 mph with hands light on wheel.",
+      "Check for uneven tire wear (SOH/Hx)."
+    ],
+    "actions": [
+      "Drive over speed bumps with radio off.",
+      "Verify straight highway tracking."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_ac_heat_both",
+    "title": "Testing Both Max Heat & Max A/C",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "max heat",
+      "max ac",
+      "ptc"
+    ],
+    "gist": "Always test both Max Heat (90 F) and Max A/C (60 F) for 2 minutes while watching Power tab.",
+    "facts": [
+      "Confirms PTC heater (>1500 W), heat pump, and A/C compressor (>500 W) all draw power.",
+      "Failed ZE0 PTC heater or A/C condenser is a $1,200-$2,000 repair.",
+      "Feel vents for hot and cold air (SOH/Hx)."
+    ],
+    "actions": [
+      "Watch Heater W and A/C W in Power tab.",
+      "Verify hot and cold airflow."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_30kwh_software_bargain",
+    "title": "Spotting Unpatched 30 kWh Bargains",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "30kwh",
+      "bargain",
+      "ntb18-039"
+    ],
+    "gist": "An unpatched 2016-17 30 kWh showing 8-9 bars often jumps back to 11 bars after free NTB18-039 update.",
+    "facts": [
+      "Check ECU firmware ID in Tools -> Service Backup (SOH/Hx).",
+      "If Hx is strong (>75%) and spread <25 mV while SOH looks low (~68%), it's likely unpatched.",
+      "Verify with Nissan dealer by VIN (SOH/Hx)."
+    ],
+    "actions": [
+      "Check LBC firmware ID on 2016-17 30 kWh.",
+      "Confirm NTB18-039 status by VIN."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_used_ev_tax_credit",
+    "title": "Checking VIN & Price Thresholds",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "price",
+      "value",
+      "soh"
+    ],
+    "gist": "Always price a used Leaf by usable kWh remaining (healthCapKwh), not just model year.",
+    "facts": [
+      "Example: 88% SOH 40 kWh (33.4 kWh) beats a 65% SOH 40 kWh (24.7 kWh) by +35% range.",
+      "LeafPulse Buyer's Report calculates exact healthCapKwh and full-charge SMART miles (SOH/Hx).",
+      "Compare $/kWh across candidate listings."
+    ],
+    "actions": [
+      "Compare healthCapKwh across cars you inspect.",
+      "Save each car's PDF for side-by-side comparison."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_key_count_check",
+    "title": "Confirming Two Smart Keys Included",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "keys",
+      "fob",
+      "cost"
+    ],
+    "gist": "Replacing a missing Nissan Leaf proximity smart key costs $250-$400 at a dealer/locksmith.",
+    "facts": [
+      "Verify both fobs lock/unlock doors and start the car (SOH/Hx).",
+      "Check physical emergency blade inside each fob (SOH/Hx).",
+      "Factor missing 2nd key into negotiation."
+    ],
+    "actions": [
+      "Test both smart keys before signing.",
+      "Deduct $300 if only 1 key is included."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_evse_cord_included",
+    "title": "Checking OEM 120V/240V EVSE Cord",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "evse",
+      "cord",
+      "trunk"
+    ],
+    "gist": "Verify the OEM Nissan portable EVSE cord is in the trunk well (worth $250-$450).",
+    "facts": [
+      "2018+ ZE1 SV/SL often include dual-voltage 120V/240V NEMA 14-50 portable EVSE.",
+      "2011-2017 OEM cords are 120V / 12A only.",
+      "Inspect plug prongs for burn marks (SOH/Hx)."
+    ],
+    "actions": [
+      "Check trunk under-floor bin for OEM EVSE.",
+      "Inspect plug for heat discoloration."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_quick_charge_ratio",
+    "title": "Evaluating Lifetime QC Ratio",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "qc",
+      "ratio",
+      "fast charge"
+    ],
+    "gist": "Divide QC count (221203) by total charges (QC + L1/L2) to see if the car was fast-charge abused.",
+    "facts": [
+      "<10% QC ratio: Gentle home-charged history.",
+      "10-30% QC ratio: Normal mixed commuter/road-trip use.",
+      ">40% QC ratio: Heavy DCFC history\u2014scrutinize Hx and Load Sag."
+    ],
+    "actions": [
+      "Check QC / L1-L2 row in Buyer's Report.",
+      "Prefer low-QC history in hot states."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_vin_plate_match",
+    "title": "Matching 2181 ECU VIN vs Windshield VIN",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "vin",
+      "match",
+      "lbc"
+    ],
+    "gist": "Verify the 17-character VIN read from LBC 2181 matches the windshield and door-jamb sticker.",
+    "facts": [
+      "Mismatch indicates a swapped LBC/pack from a donor vehicle (SOH/Hx).",
+      "Not necessarily bad if documented (e.g., 40 kWh upgrade), but must be disclosed.",
+      "LeafPulse displays 2181 VIN on Buyer's Report."
+    ],
+    "actions": [
+      "Compare LeafPulse VIN against windshield VIN.",
+      "Ask for donor pack paperwork if different."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_silent_ecu_check",
+    "title": "Checking Silent ECUs on 2013+ Leafs",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "silent",
+      "ecu",
+      "2013"
+    ],
+    "gist": "On 2013-2025 Leafs, all 6 ECUs (LBC, VCM, CHG, INV, ABS, BCM) should reply on standard pins 6/14.",
+    "facts": [
+      "A silent ABS or BCM on a 2013+ car indicates a blown fuse, wiring fault, or cheap adapter.",
+      "On 2011-12 ZE0, silent CAR-CAN ECUs are normal on EV-CAN-only adapters.",
+      "Verify '0 Faults (Verified)' with 6/6 ECUs."
+    ],
+    "actions": [
+      "Confirm 6/6 ECUs respond on 2013+ Leafs.",
+      "Re-scan if an ECU times out."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_warranty_remaining",
+    "title": "Checking 8-Year Battery Warranty Transfer",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "warranty",
+      "transfer",
+      "8yr"
+    ],
+    "gist": "Nissan's 8-year / 100,000-mile HV battery warranty transfers automatically to subsequent owners.",
+    "facts": [
+      "Covers both battery defects and capacity loss below 9 of 12 bars (40/62 kWh).",
+      "Starts from original in-service date, not model year (SOH/Hx).",
+      "Verify in-service date via Nissan dealer with VIN (SOH/Hx)."
+    ],
+    "actions": [
+      "Confirm original in-service date by VIN.",
+      "Check remaining months/miles on 8-yr warranty."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "buy_range_reality_check",
+    "title": "Matching Pack Size to Daily Commute",
+    "category": "buyer",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "commute",
+      "range",
+      "buffer"
+    ],
+    "gist": "Buy a pack whose winter SMART range is at least 1.5x your longest daily round-trip commute.",
+    "facts": [
+      "24 kWh (75% SOH): ~45-55 mi mild / ~35 mi winter.",
+      "40 kWh (85% SOH): ~120 mi mild / ~85 mi winter.",
+      "62 kWh (90% SOH): ~195 mi mild / ~140 mi winter."
+    ],
+    "actions": [
+      "Calculate winter range = mild range x 0.72.",
+      "Choose pack size with comfortable winter margin."
+    ],
+    "relatedIds": []
+  }
+]

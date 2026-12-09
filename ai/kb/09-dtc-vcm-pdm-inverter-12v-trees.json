@@ -1,0 +1,784 @@
+[
+  {
+    "id": "aux_u1000_cascade",
+    "title": "U1000 Multi-ECU 12V Brownout Cascade",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "u1000",
+      "12v",
+      "brownout"
+    ],
+    "gist": "U1000 across VCM/ABS/BCM/LBC is almost always a weak 12V battery causing staggered ECU boot.",
+    "facts": [
+      "Resting 12V <11.8 V or load <10.5 V triggers U1000 + C1109.",
+      "Replace with Group 51R AGM and clear all 6 ECUs.",
+      "Resolves 90% of 'Christmas tree' dash warnings."
+    ],
+    "actions": [
+      "Check AT RV 12V pill.",
+      "Replace weak 12V battery before diagnosing ECUs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_c1109_abs",
+    "title": "C1109 ABS Battery Voltage Abnormal",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "c1109",
+      "abs",
+      "740"
+    ],
+    "gist": "C1109 on ABS ECU 740/760 directly confirms a 12V voltage dip below ~10.5 V.",
+    "facts": [
+      "Often illuminates yellow brake + traction lights on startup (12V/CAN).",
+      "Classic early indicator of a dying Group 51R 12V battery.",
+      "Clears cleanly once 12V is healthy."
+    ],
+    "actions": [
+      "Load-test 12V battery immediately.",
+      "Clear ABS 740 in IGN ON."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2801_obc",
+    "title": "B2801 / B2802 / B2803 OBC Power Stage",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2801",
+      "b2802",
+      "b2803",
+      "obc"
+    ],
+    "gist": "B2801-B2803 on CHG 792/793 flag internal OBC power supply or AC/DC voltage sensor faults.",
+    "facts": [
+      "Test on a second EVSE to rule out bad wall voltage (12V/CAN).",
+      "Persistent B2801 indicates failed OBC/PDM internal diode or board.",
+      "CHAdeMO DCFC usually still operates (12V/CAN)."
+    ],
+    "actions": [
+      "Test different EVSE first.",
+      "Inspect PDM/OBC if fault persists."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2813_b2814",
+    "title": "B2813 / B2814 OBC Thermal Over-Temp",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2813",
+      "b2814",
+      "cooling"
+    ],
+    "gist": "B2813/B2814 indicate OBC cooling sensor fault or thermal shutdown during L2 charging.",
+    "facts": [
+      "Check blue coolant reservoir level and electric water pump (12V/CAN).",
+      "Airlock in coolant loop after service causes rapid B2814.",
+      "OBC resumes once cooled (12V/CAN)."
+    ],
+    "actions": [
+      "Check coolant level and pump hum.",
+      "Bleed coolant loop if recently serviced."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2820_b2821",
+    "title": "B2820 / B2821 Charger Relay & Precharge",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2820",
+      "b2821",
+      "relay"
+    ],
+    "gist": "B2820/B2821 flag stuck AC charge relay or inrush precharge fault inside OBC/PDM.",
+    "facts": [
+      "Can set after severe grid voltage surge during charging (12V/CAN).",
+      "Verify 12V battery health before condemning PDM.",
+      "Stored on ECU 792/793."
+    ],
+    "actions": [
+      "Check 12V voltage and clear in IGN ON.",
+      "Test on clean 240V EVSE."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2827_pfc",
+    "title": "B2827 OBC Power Factor Correction Fault",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2827",
+      "pfc",
+      "obc"
+    ],
+    "gist": "B2827 indicates internal PFC boost stage failure inside the on-board charger.",
+    "facts": [
+      "Commonly causes immediate EVSE GFCI trip on plug-in (12V/CAN).",
+      "Requires OBC/PDM replacement or board-level repair (12V/CAN).",
+      "Stored on CHG 792/793."
+    ],
+    "actions": [
+      "Test alternate EVSE to confirm.",
+      "Plan PDM/OBC repair if B2827 returns."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2830_dcdc",
+    "title": "B2830 DC-DC Converter Stage Fault",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2830",
+      "dcdc",
+      "12v"
+    ],
+    "gist": "B2830 flags failure of the HV-to-12V DC-DC converter inside the PDM.",
+    "facts": [
+      "Symptom: AT RV stays <= 12.2 V in READY instead of 13.0-14.4 V.",
+      "12V battery will drain dead while driving within 1-2 hours.",
+      "Requires PDM/DC-DC service (12V/CAN)."
+    ],
+    "actions": [
+      "Check AT RV in READY mode immediately.",
+      "Do not drive far if 12V drops below 11.8 V."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2840_b2850",
+    "title": "B2840 / B2850 AC Charge Interrupt",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2840",
+      "b2850",
+      "pdm"
+    ],
+    "gist": "B2840/B2850 log an unexpected AC input dropout or PDM circuit fault during charging.",
+    "facts": [
+      "Single occurrence after a storm or loose EVSE plug is harmless (12V/CAN).",
+      "Repeated B2840 on multiple EVSEs points to PDM input stage.",
+      "Clear in IGN ON and retest (12V/CAN)."
+    ],
+    "actions": [
+      "Inspect J1772 plug fit.",
+      "Clear and test on known-good EVSE."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2880_b29c1",
+    "title": "B2880 / B29C1 EVSE Pilot & Proximity",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2880",
+      "b29c1",
+      "pilot"
+    ],
+    "gist": "B2880 and B29C1 indicate J1772 control pilot or proximity signal failure.",
+    "facts": [
+      "Often caused by a broken wire inside a portable EVSE cord (12V/CAN).",
+      "Check charge port pins for bent contacts or moisture (12V/CAN).",
+      "Test a public J1772 station to confirm."
+    ],
+    "actions": [
+      "Try a second J1772 EVSE.",
+      "Clean and dry charge port pins."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2900_b2902",
+    "title": "B2900 / B2902 CHAdeMO Contactor & CAN",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2900",
+      "b2902",
+      "chademo"
+    ],
+    "gist": "B2900/B2902 log CHAdeMO DC contactor or fast-charger CAN handshake failure.",
+    "facts": [
+      "Often caused by a faulty public CHAdeMO station rather than the car (12V/CAN).",
+      "Support heavy cable during startup to prevent pin tilt (12V/CAN).",
+      "Clear in IGN ON and test another station (12V/CAN)."
+    ],
+    "actions": [
+      "Try a different CHAdeMO stall.",
+      "Inspect CHAdeMO pins for debris."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b2980_lock",
+    "title": "B2980 Charge Port Lock Actuator Fault",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b2980",
+      "lock",
+      "port"
+    ],
+    "gist": "B2980 flags a jammed or failed J1772 charge port lock pin motor.",
+    "facts": [
+      "Ice or debris in the lock slot is the most common cause (12V/CAN).",
+      "Use manual under-hood release if plug is stuck (12V/CAN).",
+      "Clear once lock pin moves freely (12V/CAN)."
+    ],
+    "actions": [
+      "Clear ice/debris from lock pin.",
+      "Test lock switch on dash."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_b29a0_cover",
+    "title": "B29A0 Charger HV Interlock Cover Switch",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "b29a0",
+      "interlock",
+      "cover"
+    ],
+    "gist": "B29A0 sets if the PDM/OBC HV cover interlock switch is open.",
+    "facts": [
+      "Check that the under-hood PDM access cover is fully bolted down (12V/CAN).",
+      "Prevents HV charging until cover interlock closes (12V/CAN).",
+      "Clears in IGN ON (12V/CAN)."
+    ],
+    "actions": [
+      "Verify PDM cover bolts are tight.",
+      "Clear CHG 792 in IGN ON."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_c1711_tpms",
+    "title": "C1711 BCM Missing TPMS Wheel Signal",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "c1711",
+      "tpms",
+      "bcm"
+    ],
+    "gist": "C1711 on BCM 745/765 indicates a silent/dead TPMS wheel sensor battery.",
+    "facts": [
+      "Sensor batteries last 7-10 years.",
+      "Drive >15 mph then tap Read TPMS; the blank corner is the dead sensor.",
+      "315 MHz OEM-compatible sensors relearn cleanly."
+    ],
+    "actions": [
+      "Drive >15 mph and tap Read TPMS.",
+      "Replace dead corner sensor."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_u1908_u1910",
+    "title": "U1908 / U190A / U190B / U1910 Charger CAN",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "u1908",
+      "u190a",
+      "u1910"
+    ],
+    "gist": "U1908-U1910 log EV-CAN communication timeouts at the on-board charger.",
+    "facts": [
+      "Usually secondary to a 12V brownout or blown charger 12V fuse.",
+      "Check 12V voltage and clear all 6 ECUs.",
+      "Persistent U1910 points to charger EV-CAN harness."
+    ],
+    "actions": [
+      "Check 12V resting voltage.",
+      "Clear all 6 ECUs in IGN ON."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_p3170_p3173",
+    "title": "P3170 / P3173 OBC Internal & Rectifier",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3170",
+      "p3173",
+      "rectifier"
+    ],
+    "gist": "P3170-P3173 on CHG/VCM flag internal on-board charger rectifier failure.",
+    "facts": [
+      "Often follows a lightning/grid surge while plugged in (12V/CAN).",
+      "Car drives normally and DCFC still works, but AC charging fails (12V/CAN).",
+      "Requires OBC/PDM replacement (12V/CAN)."
+    ],
+    "actions": [
+      "Test alternate AC EVSE.",
+      "Verify DCFC still operates as backup."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_p0a90_p0a94",
+    "title": "P0A90 / P0A94 Traction Motor & Inverter",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p0a90",
+      "p0a94",
+      "inverter"
+    ],
+    "gist": "P0A90/P0A94 on INV 784/78C indicate traction motor phase or inverter IGBT fault.",
+    "facts": [
+      "Check inverter coolant level and 12V supply first.",
+      "Persistent P0A94 requires inverter inspection.",
+      "Very rare on Nissan Leafs (12V/CAN)."
+    ],
+    "actions": [
+      "Check blue inverter coolant level.",
+      "Scan INV 784 and VCM 797."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_group51r_agm",
+    "title": "Group 51R 12V AGM Replacement Spec",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "51r",
+      "agm",
+      "12v"
+    ],
+    "gist": "Nissan Leafs use a Group 51R 12V battery; AGM chemistry lasts 2x longer than flooded.",
+    "facts": [
+      "Healthy resting voltage: 12.6-12.8 V; replace below 12.1 V resting.",
+      "Flooded batteries sulfate early under Leaf's 13.0 V float profile.",
+      "Always check 12V first on any multi-ECU warning."
+    ],
+    "actions": [
+      "Upgrade to Group 51R AGM when replacing 12V.",
+      "Monitor AT RV pill in header."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_vcm_797_role",
+    "title": "VCM (797/79A) Vehicle Control Module Role",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "vcm",
+      "797",
+      "79a"
+    ],
+    "gist": "VCM coordinates pedal torque, regen blending, climate, charge counters (221203/221205), and CAN gateway.",
+    "facts": [
+      "2013+ VCM bridges LBC 79B onto standard CAR-CAN pins 6/14.",
+      "Stores lifetime QC and L1/L2 charge counters.",
+      "Responds on 797 -> 79A."
+    ],
+    "actions": [
+      "Check QC/L1-L2 counts in Overview/PDF.",
+      "Scan VCM 797 in Tools tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_inv_784_role",
+    "title": "Inverter (784/78C) Traction Controller",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "inv",
+      "784",
+      "78c"
+    ],
+    "gist": "Inverter converts 300-403 V DC into 3-phase AC for the permanent-magnet traction motor.",
+    "facts": [
+      "Included in LeafPulse's 6-ECU DTC scan and clear.",
+      "Cooled by the front blue coolant loop (12V/CAN).",
+      "Peak output 80 kW (Gen 1) to 160 kW (62 kWh Plus)."
+    ],
+    "actions": [
+      "Include INV 784 in pre-purchase DTC scan.",
+      "Check coolant reservoir level."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_abs_740_role",
+    "title": "ABS / Regenerative Brake ECU (740/760)",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "abs",
+      "740",
+      "760"
+    ],
+    "gist": "ABS ECU blends hydraulic friction braking with motor regeneration and broadcasts 0x284 wheel speed.",
+    "facts": [
+      "0x284 bytes 4-5 carry 16-bit speed at 0.01 km/h.",
+      "Sensitive to 12V dips (sets C1109).",
+      "Included in 6-ECU scan/clear."
+    ],
+    "actions": [
+      "Verify live speed in Power/Trip tabs.",
+      "Scan ABS 740 if brake lights show."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_bcm_745_role",
+    "title": "BCM (745/765) Body & TPMS Controller",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "bcm",
+      "745",
+      "765"
+    ],
+    "gist": "BCM manages locks, lights, VSP, and broadcasts 0x385 TPMS tire pressures.",
+    "facts": [
+      "Never query BCM 2102 for TPMS (returns body-switch bytes).",
+      "LeafPulse reads TPMS strictly from CAR-CAN 0x385.",
+      "Service Backup gates TPMS IDs strictly on UDS 22C001."
+    ],
+    "actions": [
+      "Use Read TPMS in Tools tab (0x385).",
+      "Export Service Backup JSON before any BCM work."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_12v_jumpstart",
+    "title": "Jump-Starting a Dead 12V Leaf Safely",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "jumpstart",
+      "12v",
+      "booster"
+    ],
+    "gist": "A dead 12V battery prevents HV contactors from closing\u2014any compact lithium jump pack wakes the car.",
+    "facts": [
+      "Connect booster to under-hood 12V terminals, enter READY, then disconnect booster.",
+      "Once in READY, HV DC-DC supplies 14.0+ V immediately.",
+      "Never jump-start a gas car FROM a Leaf's tiny 12V system."
+    ],
+    "actions": [
+      "Keep a compact 12V lithium jump pack in the trunk.",
+      "Replace 12V battery if jump was needed."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_12v_header_colors",
+    "title": "LeafPulse AT RV 12V Pill Thresholds",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "at rv",
+      "12.6v",
+      "12.1v"
+    ],
+    "gist": "Header 12V pill colors: Green >= 12.6 V, Amber 12.1-12.5 V, Red < 12.1 V.",
+    "facts": [
+      "Read directly from OBD adapter pin 16 via AT RV.",
+      "In READY/CHARGING, healthy DC-DC reads 13.0-14.4 V (Green).",
+      "Red <12.1 V in IGN ON warns of imminent 12V brownout."
+    ],
+    "actions": [
+      "Watch AT RV pill before clearing DTCs.",
+      "Charge or replace 12V if Red."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_p3196_p3197",
+    "title": "P3196 / P3197 VCM Power Switch & Relay",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "p3196",
+      "p3197",
+      "vcm"
+    ],
+    "gist": "P3196/P3197 flag VCM power-switch or main relay feedback errors.",
+    "facts": [
+      "Frequently triggered by corroded 12V battery clamps.",
+      "Clean and tighten 12V terminals before replacing relays.",
+      "Clear VCM 797 in IGN ON."
+    ],
+    "actions": [
+      "Clean and tighten 12V terminals.",
+      "Clear VCM 797 in IGN ON."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_keyfob_12v_no_start",
+    "title": "Smart Key Fob Low Battery Backup Start",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "keyfob",
+      "cr2025",
+      "start"
+    ],
+    "gist": "If the key fob CR2025 battery dies, touch the Nissan logo on the fob directly to the Start button.",
+    "facts": [
+      "Passive NFC transponder starts the Leaf with zero fob battery (12V/CAN).",
+      "Dash displays 'Key ID Incorrect' when fob battery is low (12V/CAN).",
+      "Replace with fresh CR2025/CR2032 cell."
+    ],
+    "actions": [
+      "Hold fob against Start button to boot.",
+      "Replace fob coin cell."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "aux_6ecu_coverage",
+    "title": "6-ECU Complete Diagnostic Coverage",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "6-ecu",
+      "scan",
+      "lbc",
+      "vcm"
+    ],
+    "gist": "LeafPulse scans and clears LBC (79B), VCM (797), CHG (792), INV (784), ABS (740), and BCM (745).",
+    "facts": [
+      "Reports exact responded vs silent ECU lists (12V/CAN).",
+      "Never fakes '0 Faults' if zero ECUs reply.",
+      "Matches LeafSpy Pro multi-ECU diagnostic scope (12V/CAN)."
+    ],
+    "actions": [
+      "Run 6-ECU scan before buying any used Leaf.",
+      "Verify all 6 ECUs respond on 2013+ cars."
+    ],
+    "relatedIds": []
+  }
+]

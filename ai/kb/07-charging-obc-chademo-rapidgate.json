@@ -1,0 +1,782 @@
+[
+  {
+    "id": "chg_l1_120v",
+    "title": "Level 1 (120V / 12A) Efficiency",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "l1",
+      "120v",
+      "1.44kw"
+    ],
+    "gist": "120V / 12A Level 1 draws 1.44 kW at the wall and puts ~1.0-1.1 kW (~75%) into the HV pack.",
+    "facts": [
+      "Computers and coolant pump draw ~300 W continuously during charging.",
+      "HV current reads -2.8 to -3.8 A (cleanly past -2.2 A debounce).",
+      "Adds ~3.5-4.5 miles per hour."
+    ],
+    "actions": [
+      "Use a dedicated 15A/20A circuit without extension cords.",
+      "Avoid L1 cabin preheating."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_l2_36kw",
+    "title": "Level 2 (240V) 3.6 kW OBC Profile",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "l2",
+      "3.6kw",
+      "16a"
+    ],
+    "gist": "3.6 kW OBCs (2011-12 ZE0 & base AZE0 S) draw 16 A at 240 V and deliver ~3.3 kW net HV.",
+    "facts": [
+      "Wall-to-battery efficiency is ~85-87%.",
+      "Full 0-100% on 24 kWh takes ~6.5 hours.",
+      "Adds ~11-13 miles of range per hour."
+    ],
+    "actions": [
+      "Verify ~3.3 kW net HV on Overview during L2.",
+      "Use 20A+ 240V circuit for 16A continuous load."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_l2_66kw",
+    "title": "Level 2 (240V) 6.6 kW OBC Profile",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "l2",
+      "6.6kw",
+      "27.5a"
+    ],
+    "gist": "6.6 kW OBCs draw 27.5 A at 240 V and deliver ~6.0 kW net HV at 87-88% efficiency.",
+    "facts": [
+      "Adds ~20-24 miles per hour of driving range.",
+      "Full 20-80% on 40 kWh takes ~3.8 hours.",
+      "Requires 40A breaker (32A continuous EVSE) for full speed."
+    ],
+    "actions": [
+      "Verify ~6.0 kW net HV on 30A+ EVSE.",
+      "Set 80% Charge Alert for daily overnight sessions."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_cc_cv_taper",
+    "title": "CC-CV Top-End Charge Taper (>82% SOC)",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "taper",
+      "cc-cv",
+      "80%"
+    ],
+    "gist": "Above 82-88% SOC, charging switches from Constant Current to Constant Voltage and tapers down to ~0.3 kW.",
+    "facts": [
+      "Final 90% to 100% takes 25-45 minutes even on 6.6 kW L2.",
+      "Protects cells from exceeding 4.12-4.19 V ceiling.",
+      "LeafPulse charge timer adds a 12-minute taper buffer automatically."
+    ],
+    "actions": [
+      "Unplug at 80-85% when in a hurry.",
+      "Allow full taper monthly for cell balancing."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_chademo_40kw",
+    "title": "CHAdeMO 50 kW Curve (24/30/40 kWh)",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "chademo",
+      "46kw",
+      "dcfc"
+    ],
+    "gist": "24/30/40 kWh Leafs peak near 44-46 kW on 50 kW CHAdeMO and taper steadily above 60% SOC.",
+    "facts": [
+      "20-80% takes ~30-45 minutes when pack starts at 65-90 F.",
+      "Above 80% SOC, rate drops below 15 kW.",
+      "Pack warms 15-25 F per session."
+    ],
+    "actions": [
+      "Unplug CHAdeMO near 75-80% SOC.",
+      "Watch Pack Temp in Power tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_chademo_62kw",
+    "title": "CHAdeMO 100 kW Curve (62 kWh Plus)",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "chademo",
+      "100kw",
+      "62kwh"
+    ],
+    "gist": "62 kWh Plus peaks at 75-100 kW on 100 kW+ CHAdeMO stations and sustains >50 kW past 60% SOC.",
+    "facts": [
+      "On standard 50 kW stations, holds ~46 kW flat to 70% SOC.",
+      "20-80% takes ~35-45 min on 100 kW CHAdeMO.",
+      "Larger 3P96S pack handles higher current with less voltage rise."
+    ],
+    "actions": [
+      "Seek 100 kW CHAdeMO stalls for Plus road trips.",
+      "Monitor pack temp on consecutive stops."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_rapidgate_detail",
+    "title": "Rapidgate Thermal Throttling (>115 F)",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "rapidgate",
+      "115f",
+      "throttle"
+    ],
+    "gist": "40 kWh ZE1 throttles CHAdeMO to 18-22 kW once pack temperature exceeds 115-122 F.",
+    "facts": [
+      "Prevents cell damage from passive air cooling limits (kW/SOC).",
+      "Second and third fast charges on a hot day are slowest (kW/SOC).",
+      "Cooler 55-60 mph driving between stops delays Rapidgate."
+    ],
+    "actions": [
+      "Start road trips at 100% from cool overnight L2.",
+      "Drive 60 mph between fast chargers in summer."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_j1772_pilot",
+    "title": "SAE J1772 1 kHz Pilot Signal Protocol",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "j1772",
+      "pilot",
+      "pwm"
+    ],
+    "gist": "J1772 EVSEs communicate max amperage via 1 kHz PWM duty cycle (e.g. 20% = 12 A, 50% = 30 A).",
+    "facts": [
+      "Car pulls pilot from +12 V to +9 V (connected) to +6 V (ready to charge).",
+      "Faulty pilot resistor or dirty pin triggers B29C1 / B2880.",
+      "Proximity pin cuts power before handle disconnects (kW/SOC)."
+    ],
+    "actions": [
+      "Inspect J1772 pilot pin if charging won't start.",
+      "Test a second EVSE to rule out cord fault."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_ccs_adapter",
+    "title": "CCS1-to-CHAdeMO Active Adapter Notes",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ccs",
+      "adapter",
+      "chademo"
+    ],
+    "gist": "Active CCS1-to-CHAdeMO adapters translate PLC/ISO-15118 to CHAdeMO CAN, unlocking CCS fast chargers.",
+    "facts": [
+      "Requires internal 12V battery/capacitor inside adapter to boot PLC handshake.",
+      "Supports 45-75 kW depending on Leaf pack and adapter firmware.",
+      "Keep adapter firmware updated for Electrify America/EVgo compatibility (kW/SOC)."
+    ],
+    "actions": [
+      "Update CCS-to-CHAdeMO adapter firmware regularly.",
+      "Check Pack Temp identically to native CHAdeMO."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_added_kwh_track",
+    "title": "Live +kWh Added Session Tracking",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "added",
+      "kwh",
+      "session"
+    ],
+    "gist": "LeafPulse tracks net +kWh added into the HV pack from the moment debounced CHARGING starts.",
+    "facts": [
+      "Uses live remainKwh delta rather than wall meter (excludes 12-25% OBC loss).",
+      "Resets automatically when unplugging and exiting CHARGING (kW/SOC).",
+      "Visible directly on the Overview Charge Card (kW/SOC)."
+    ],
+    "actions": [
+      "Divide +kWh Added by 0.87 (L2) to estimate wall kWh.",
+      "Use 80% Charge Alert to stop automatically."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_12v_during_charge",
+    "title": "12V Bus Voltage During HV Charging",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "12v",
+      "charging",
+      "14.4v"
+    ],
+    "gist": "While HV charging is active, the DC-DC converter holds the 12V bus at 13.0-14.4 V.",
+    "facts": [
+      "Header AT RV pill should read green >= 13.0 V while charging.",
+      "If 12V stays <12.2 V while plugged in, DC-DC stage may be failing (B2830).",
+      "Long L1/L2 sessions fully top up the 12V battery."
+    ],
+    "actions": [
+      "Check AT RV pill during charging.",
+      "Scan CHG 792 for B2830 if 12V stays low."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_timer_override",
+    "title": "Dash Charge Timer Override Button",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "timer",
+      "override",
+      "dash"
+    ],
+    "gist": "If all 3 dash charge LEDs blink sequentially, a scheduled charge timer is holding the EVSE off.",
+    "facts": [
+      "Press the Charge Timer Override button left of the steering wheel to charge immediately (kW/SOC).",
+      "LeafPulse shows IGN ON / OFF with 0 A until charging actually begins.",
+      "Timers are configured via dash menu or infotainment (kW/SOC)."
+    ],
+    "actions": [
+      "Press Timer Override if car won't start charging.",
+      "Disable old owner's timers on newly bought Leafs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_gfci_trip",
+    "title": "EVSE Ground-Fault (GFCI) Nuisance Trips",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gfci",
+      "ground",
+      "trip"
+    ],
+    "gist": "Repeated EVSE breaker trips indicate either a missing outlet ground or HV OBC leakage.",
+    "facts": [
+      "Portable EVSEs include built-in CCID20 (20 mA) ground fault protection.",
+      "Plugging an EVSE into a 5 mA bathroom/garage GFCI outlet can cause nuisance trips.",
+      "Hardwired 240V EVSEs avoid dual-GFCI conflicts."
+    ],
+    "actions": [
+      "Test car on a different circuit to isolate outlet vs OBC.",
+      "Scan for P0AA6 if multiple EVSEs trip."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_208v_commercial",
+    "title": "208V Commercial L2 vs 240V Home L2",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "208v",
+      "commercial",
+      "5.7kw"
+    ],
+    "gist": "Public commercial L2 stations run 208 V three-phase, delivering ~5.7 kW instead of 6.6 kW.",
+    "facts": [
+      "208 V x 27.5 A = 5.72 kW wall (~5.0 kW net HV).",
+      "Adds ~13% to charge time compared to 240 V residential.",
+      "Completely normal\u2014not a car charger fault (kW/SOC)."
+    ],
+    "actions": [
+      "Expect ~5.0 kW net HV at public 208V stations.",
+      "Use LeafPulse live kW for accurate ETA."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_nema_14_50",
+    "title": "NEMA 14-50 EV-Rated Receptacle Safety",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "nema",
+      "14-50",
+      "outlet"
+    ],
+    "gist": "Continuous 27.5-32 A EV charging requires an industrial EV-rated NEMA 14-50 receptacle torqued to 75 in-lb.",
+    "facts": [
+      "Cheap $10 dryer outlets overheat and melt under 4-hour continuous EV loads.",
+      "Hardwiring a 240V EVSE eliminates receptacle thermal failure points.",
+      "Always size breaker at 125% of continuous current (40A for 32A)."
+    ],
+    "actions": [
+      "Use Hubbell/Bryant industrial 14-50 or hardwire EVSE.",
+      "Check plug warmth after 1 hour of L2 charging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_obd_sleep_draw",
+    "title": "Leaving OBD Dongle Plugged In While Charging",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "obd",
+      "sleep",
+      "dongle"
+    ],
+    "gist": "STN/OBDLink/vLinker dongles auto-sleep cleanly; cheap ELM327 clones draw 30-60 mA continuously.",
+    "facts": [
+      "30-60 mA draw can drain a weak 12V battery over 5-7 days parked.",
+      "On 2018+ ZE1, never enable LELink2 Zero Power Mode.",
+      "Unplug cheap clones when parking >3 days."
+    ],
+    "actions": [
+      "Use auto-sleep STN/OBDLink/vLinker adapters.",
+      "Unplug generic ELM327 clones during long storage."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_l1_cold_net",
+    "title": "120V L1 Net Power in Sub-Zero Cold",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "l1",
+      "cold",
+      "warmer"
+    ],
+    "gist": "Below 1 F (-17 C), the 300 W pack warmer plus 300 W computer overhead leaves only ~0.7 kW on 120V L1.",
+    "facts": [
+      "Adds only ~2-3 miles per hour in extreme sub-zero cold.",
+      "Still keeps the pack warm and prevents electrolyte freeze (kW/SOC).",
+      "240V L2 easily powers both warmer and fast charging."
+    ],
+    "actions": [
+      "Keep plugged in overnight below 0 F.",
+      "Upgrade to 240V L2 in arctic climates."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_chademo_lock_pin",
+    "title": "CHAdeMO Handle Lock & Handshake",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "chademo",
+      "lock",
+      "handshake"
+    ],
+    "gist": "CHAdeMO locks the handle mechanically and runs a 500 V insulation check before closing DC contactors.",
+    "facts": [
+      "Holding the heavy cable slightly upward during start prevents pin misalignment (kW/SOC).",
+      "Error B2900/B2902 indicates DC contactor or CHAdeMO CAN handshake fault.",
+      "Never press Stop on car\u2014always stop via charger screen first (kW/SOC)."
+    ],
+    "actions": [
+      "Support heavy CHAdeMO cable during 10 s handshake.",
+      "Stop session from charger screen before unplugging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_soc_alert_80",
+    "title": "80% / 90% Target Charge Alert",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "80%",
+      "90%",
+      "alert"
+    ],
+    "gist": "LeafPulse chimes and vibrates once live SOC reaches your chosen 80% or 90% target.",
+    "facts": [
+      "Configurable in Controls modal (Off / 80% / 90%).",
+      "Resets automatically when you unplug and exit CHARGING (kW/SOC).",
+      "Helps prolong pack life on 2014-2025 Leafs that removed Nissan's built-in 80% limiter."
+    ],
+    "actions": [
+      "Set Charge Alert to 80% in Controls.",
+      "Unplug when alert triggers."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_hv_contactor_click",
+    "title": "HV Contactor Precharge Clunk Sound",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "contactor",
+      "precharge",
+      "clunk"
+    ],
+    "gist": "A soft mechanical clunk under the floor when plugging in is the HV precharge relay closing.",
+    "facts": [
+      "Precharge resistor limits inrush current into inverter capacitors before main contactor closes (kW/SOC).",
+      "Repeated rapid clicking indicates low 12V voltage or P30FD precharge fault.",
+      "Normal single click confirms healthy contactor sequence (kW/SOC)."
+    ],
+    "actions": [
+      "Check 12V battery if contactors chatter.",
+      "Scan LBC for P30FD if car refuses to charge."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_rain_evse_safety",
+    "title": "Charging Safely in Rain & Snow",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "rain",
+      "snow",
+      "j1772"
+    ],
+    "gist": "J1772 and CHAdeMO connectors are IP54+ weather-sealed and keep pins de-energized until locked.",
+    "facts": [
+      "Water cannot energize pins while unplugged\u2014contactor stays open until pilot handshake (kW/SOC).",
+      "Use a simple magnetic charge-port snow hood to keep freezing rain off the lid hinge (kW/SOC).",
+      "Never submerge the portable EVSE control brick in puddles (kW/SOC)."
+    ],
+    "actions": [
+      "Charge normally in rain/snow.",
+      "Keep EVSE brick elevated off standing water."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_bidirectional_v2g",
+    "title": "CHAdeMO V2H / V2G Bidirectional Capability",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "v2g",
+      "v2h",
+      "bidirectional"
+    ],
+    "gist": "All CHAdeMO-equipped Nissan Leafs support bidirectional DC discharge via certified V2H/V2G inverters.",
+    "facts": [
+      "LBC exposes pack energy over CHAdeMO CAN when commanded by Wallbox Quasar / Fermata units (kW/SOC).",
+      "Useful for home backup (24-62 kWh = 1-3 days essential loads).",
+      "Keep V2H discharge floor above 20% SOC to protect pack."
+    ],
+    "actions": [
+      "Set 20% minimum SOC floor on V2H inverters.",
+      "Monitor cycle count in VCM 221203."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_power_outage_resume",
+    "title": "Post-Outage L2 Charge Auto-Resume",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "outage",
+      "resume",
+      "evse"
+    ],
+    "gist": "After a brief grid power outage, most J1772 EVSEs automatically re-negotiate pilot and resume charging.",
+    "facts": [
+      "Some older 2011-12 ZE0 units may require unplugging/replugging after dirty brownouts.",
+      "Surge protector on garage panel protects the $2,500 OBC/PDM from lightning spikes.",
+      "Verify live kW after storm outages (kW/SOC)."
+    ],
+    "actions": [
+      "Install whole-home Type 2 surge protector for OBC protection.",
+      "Verify charge resumed after grid flickers."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_public_l2_sharing",
+    "title": "Shared-Power Public L2 Stations (3.3 kW Split)",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "shared",
+      "chargepoint",
+      "split"
+    ],
+    "gist": "Dual-port public L2 pedestals often split 6.6 kW into 3.3 kW per car when both plugs are occupied.",
+    "facts": [
+      "Dropping from 6.0 kW to 3.0 kW when a second EV plugs in is normal load sharing.",
+      "Returns to 6.0 kW automatically once the neighbor finishes.",
+      "Check live kW on Overview to spot power sharing (kW/SOC)."
+    ],
+    "actions": [
+      "Check Overview kW after plugging into dual pedestals.",
+      "Factor 3.3 kW split into parking duration."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_obc_coolant_flow",
+    "title": "OBC Thermal Protection & Coolant Pump",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "obc",
+      "pump",
+      "p3171"
+    ],
+    "gist": "During L2 charging, the electric coolant pump circulates blue coolant through the OBC/PDM.",
+    "facts": [
+      "Failed pump causes OBC over-temp shutdown and logs B2814 / P3171.",
+      "Gentle hum under hood during L2 confirms pump is running.",
+      "Check reservoir level if L2 cuts out after 20 minutes."
+    ],
+    "actions": [
+      "Listen for coolant pump hum during L2.",
+      "Scan CHG 792 for B2814 if L2 aborts thermally."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "chg_debounce_22a",
+    "title": "LeafPulse -2.2 A Charging Debounce",
+    "category": "charging",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "standard",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "debounce",
+      "-2.2a",
+      "hall"
+    ],
+    "gist": "LeafPulse requires 3 consecutive frames <= -2.2 A while stopped to enter CHARGING mode.",
+    "facts": [
+      "Eliminates false CHARGING flashes from +/-0.4 to 1.4 A Hall-effect zero-point drift.",
+      "120V L1 draws -2.8 to -3.8 A, leaving clean margin.",
+      "Prevents single-frame IGN ON brake-booster spikes from flickering the UI (kW/SOC)."
+    ],
+    "actions": [
+      "Trust CHARGING pill once 3 frames lock.",
+      "Wait ~2 s after plugging in for debounced lock."
+    ],
+    "relatedIds": []
+  }
+]

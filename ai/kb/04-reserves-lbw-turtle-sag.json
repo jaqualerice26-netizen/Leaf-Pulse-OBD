@@ -1,0 +1,788 @@
+[
+  {
+    "id": "res_lbw_24",
+    "title": "24 kWh Low Battery Warning (LBW)",
+    "category": "reserves",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "lbw",
+      "24kwh",
+      "49gids"
+    ],
+    "gist": "24 kWh Leafs chime LBW near 49 GIDs (~3.8 kWh remaining, ~17-19% dash SOC).",
+    "facts": [
+      "49 GIDs x 77.5 Wh = 3.80 kWh gross before VLBW.",
+      "Dash range flashes and climate reduces heat output (mV/GIDs).",
+      "Leaves ~10-14 mild miles before VLBW."
+    ],
+    "actions": [
+      "Navigate to nearest L2/CHAdeMO charger immediately.",
+      "Drop speed below 50 mph."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_vlbw_24",
+    "title": "24 kWh Very Low Battery Warning (VLBW)",
+    "category": "reserves",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "vlbw",
+      "24gids",
+      "dashed"
+    ],
+    "gist": "24 kWh VLBW triggers near 24 GIDs (~1.86 kWh) and replaces dash range with ---.",
+    "facts": [
+      "Only ~4-7 flat city miles remain before Turtle.",
+      "Weak cells below 3.30 V can trigger Turtle earlier.",
+      "Cabin heater is severely throttled to preserve traction (mV/GIDs)."
+    ],
+    "actions": [
+      "Turn off HVAC and keep power under 15 kW.",
+      "Head directly to any 120V/240V outlet."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_turtle_floor",
+    "title": "Turtle Mode Cutoff (~3.00 V / 6 GIDs)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "turtle",
+      "3.00v",
+      "6gids"
+    ],
+    "gist": "Turtle mode caps motor power to ~10-15 kW when any cell hits 3.00 V or pack drops below 6-8 GIDs.",
+    "facts": [
+      "Provides ~0.5-1.0 mile of limp speed (<25 mph) to pull off safely.",
+      "Hard shutdown occurs near 2.80 V/cell to prevent copper dissolution.",
+      "Repeated deep Turtle events accelerate permanent cell damage (mV/GIDs)."
+    ],
+    "actions": [
+      "Pull over safely and call flatbed tow if >1 mi from power.",
+      "Never restart repeatedly to force extra yards."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_lbw_40",
+    "title": "40 kWh ZE1 LBW & VLBW Floors",
+    "category": "reserves",
+    "appliesTo": [
+      "ze1_40"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "40kwh",
+      "80gids",
+      "lbw"
+    ],
+    "gist": "40 kWh ZE1 triggers LBW near ~80 GIDs (~6.2 kWh) and VLBW near ~39 GIDs (~3.0 kWh).",
+    "facts": [
+      "Dash SOC reads ~15-17% at LBW and ~7-8% at VLBW.",
+      "LeafPulse reserves 1.60 kWh so 0 SMART mi stops before VLBW.",
+      "Healthy 40 kWh packs hold <25 mV spread down to 12% SOC."
+    ],
+    "actions": [
+      "Plan highway stops above 15% SOC.",
+      "Monitor weakest cell mV below 20% SOC."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_lbw_62",
+    "title": "62 kWh Plus LBW & Reserve Margin",
+    "category": "reserves",
+    "appliesTo": [
+      "ze1_62"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "62kwh",
+      "110gids",
+      "reserve"
+    ],
+    "gist": "62 kWh Plus triggers LBW near ~110 GIDs (~8.5 kWh) with a 2.10 kWh LeafPulse reserve floor.",
+    "facts": [
+      "VLBW appears near ~54 GIDs (~4.2 kWh, ~7% dash SOC).",
+      "Higher 3P96S parallel capacity keeps voltage sag lower at 15% SOC.",
+      "Still vulnerable to single-cell cutoff if one block is damaged (mV/GIDs)."
+    ],
+    "actions": [
+      "Verify cell spread stays under 35 mV at 15% SOC.",
+      "Avoid 100+ kW pulls below 10% SOC."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_spread_under20",
+    "title": "Healthy Pack Spread (<20 mV)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "spread",
+      "20mv",
+      "balanced"
+    ],
+    "gist": "A cell spread under 20 mV at rest and under 35 mV at 30 A indicates well-matched modules.",
+    "facts": [
+      "All 96 series cell pairs share similar internal resistance and capacity.",
+      "Top-end 2106 shunt balancing keeps cells aligned within 5-15 mV.",
+      "No premature Turtle risk above 10% SOC."
+    ],
+    "actions": [
+      "Maintain normal 20-80% daily charging.",
+      "Full charge to 100% once a month for balancing."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_spread_40_80",
+    "title": "Moderate Spread (40-80 mV Warning)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "spread",
+      "40mv",
+      "80mv"
+    ],
+    "gist": "Spread between 40 and 80 mV under moderate load signals one or more aging cell pairs.",
+    "facts": [
+      "Usable bottom-end range shrinks 5-12% as the weak pair hits 3.1 V first.",
+      "Often worsens by 2x below 35 F ambient temperature.",
+      "Track whether the same cell # stays lowest across drives (mV/GIDs)."
+    ],
+    "actions": [
+      "Log Peak Load Sag weekly.",
+      "Avoid hard acceleration below 25% SOC."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_spread_over80",
+    "title": "Severe Load Sag (>80 mV Weak Module)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "sag",
+      "80mv",
+      "weak"
+    ],
+    "gist": "Load sag >= 80 mV at 15-30 A confirms high internal resistance in the weakest cell pair.",
+    "facts": [
+      "Cell voltage collapses rapidly under highway climbs or merges (mV/GIDs).",
+      "Can trigger sudden Turtle mode at 30-50% dash SOC.",
+      "Strong indicator of BMS tamper if paired with >85% SOH."
+    ],
+    "actions": [
+      "Scrub #cellsChartCanvas to identify the failing cell #.",
+      "Budget for module swap or pack replacement."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_shunt_2106",
+    "title": "LBC 2106 Passive Shunt Bleed (10-15 mA)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "2106",
+      "shunt",
+      "bleed"
+    ],
+    "gist": "LBC 2106 activates 10-15 mA bleed resistors on high cells to equalize pack top voltage.",
+    "facts": [
+      "12 bytes x 8 bits map cells 1-96 (LSB byte 0 = Cell 1).",
+      "Bleeds ~0.25 Ah per 24 h\u2014effective for minor drift, not bad modules.",
+      "All-0xFF reply is discarded as invalid frame."
+    ],
+    "actions": [
+      "Leave plugged in 1-2 hours after 100% occasionally.",
+      "Watch purple shunt ticks on #cellsChartCanvas."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_ocv_vs_load",
+    "title": "Resting OCV vs Loaded Terminal Voltage",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ocv",
+      "ir",
+      "ohmic",
+      "thevenin"
+    ],
+    "gist": "Terminal voltage equals OCV minus I*R0 plus RC polarization; resting hides weak-cell IR.",
+    "facts": [
+      "A bad cell can read 3.90 V at 0 A and plunge to 3.30 V at 60 A.",
+      "Ohmic drop recovers instantly (<1 s); diffusion polarization recovers over 15-90 s.",
+      "Always inspect cell spread under >= 15 A load."
+    ],
+    "actions": [
+      "Test used Leafs under a 25-40 A hill climb.",
+      "Check Peak Load Sag rather than parked spread."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_bell_curve_skew",
+    "title": "Voltage Histogram Skewness (Cell EKG)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "histogram",
+      "skew",
+      "ekg"
+    ],
+    "gist": "A left-skewed 96-cell voltage histogram reveals outlier weak cells pulling the tail down.",
+    "facts": [
+      "Healthy packs form a tight symmetric bell curve spanning 10-20 mV.",
+      "A single detached left bar indicates 1-2 failing modules.",
+      "Bimodal split can indicate a mismatched donor module swap (mV/GIDs)."
+    ],
+    "actions": [
+      "Inspect Voltage Bell Curve below #cellsChartCanvas.",
+      "Flag detached left-tail cells for replacement."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_cell_ffff_mask",
+    "title": "Single 0xFFFF Cell Word Masking",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ffff",
+      "2102",
+      "mask"
+    ],
+    "gist": "LBC 2102 occasionally reports 0xFFFF on a glitching sense slot; masking avoids dropping all 96 cells.",
+    "facts": [
+      "Valid cell range is 2000-4500 mV; out-of-range words become null.",
+      "Requires >= 90 valid cells to accept the 2102 frame.",
+      "Persistent null on the same cell # signals open sense wire P3061."
+    ],
+    "actions": [
+      "Check if a null cell persists across key cycles.",
+      "Scan LBC 79B for P3061 if persistent."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_top_buffer_412v",
+    "title": "Top-End 4.12-4.20 V Charge Cutoff Buffer",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "4.12v",
+      "4.20v",
+      "buffer"
+    ],
+    "gist": "Nissan caps charging at ~4.12 V/cell (ZE0) or ~4.19 V/cell (ZE1) to preserve cycle life.",
+    "facts": [
+      "Real 100% dash SOC corresponds to ~95-97% true LBC SOC.",
+      "Prevents cathode structural collapse above 4.22 V.",
+      "Explains why regen is disabled until SOC drops below ~92%."
+    ],
+    "actions": [
+      "Use true LBC SOC from 2101 for exact energy math.",
+      "Do not worry if 100% dash reads 96.5% LBC SOC."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_bottom_buffer_30v",
+    "title": "Bottom-End 3.00 V Protection Floor",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "3.00v",
+      "bottom",
+      "cutoff"
+    ],
+    "gist": "LBC halts discharge near 2.95-3.05 V on the lowest cell to avoid anode copper dissolution.",
+    "facts": [
+      "Below 2.50 V/cell, copper current collector dissolves causing internal shorts.",
+      "Self-discharge of a car parked at 0% for months can brick the pack.",
+      "Never store a Leaf below 20% SOC."
+    ],
+    "actions": [
+      "Plug in immediately after reaching VLBW.",
+      "Charge to 50% before long-term parking."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_high_ir_regen_cut",
+    "title": "High-IR Cell Over-Voltage Regen Cut",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "overvoltage",
+      "regen",
+      "ir"
+    ],
+    "gist": "High-resistance weak cells spike to 4.20 V during regen, causing LBC to cut regenerative braking.",
+    "facts": [
+      "V_terminal = OCV + I_regen * R0 spikes upward on high-R0 cells.",
+      "Car feels like friction brakes engage earlier than normal (mV/GIDs).",
+      "Common on aged packs with Hx < 55%."
+    ],
+    "actions": [
+      "Check Hx % and cell spread during deceleration.",
+      "Expect reduced regen % on low-Hx packs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_self_discharge_rate",
+    "title": "Healthy Pack Monthly Self-Discharge (1-2%)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "self-discharge",
+      "storage",
+      "vampire"
+    ],
+    "gist": "A healthy Leaf HV pack loses only 1-2% SOC per month when parked disconnected.",
+    "facts": [
+      "Faster HV loss (>5%/week) indicates 12V DC-DC waking constantly for a dying 12V battery.",
+      "Individual cell self-discharge shows as one cell dropping 50+ mV overnight.",
+      "Disconnect 12V negative only if storing >3 months at 50% SOC."
+    ],
+    "actions": [
+      "Check 12V battery if HV SOC drops while parked.",
+      "Compare overnight cell spread before and after rest."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_peak_sag_latch",
+    "title": "Automatic Peak Under-Load Sag Latch",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "peak",
+      "sag",
+      "15a",
+      "latch"
+    ],
+    "gist": "LeafPulse automatically latches maximum cell spread whenever pack current exceeds 15 A.",
+    "facts": [
+      "Requires >= 90 valid cells and |amps| >= 15 A to filter idle noise.",
+      "Records peakSpread mV, peakSpreadAmps, and peakWeakIdx.",
+      "Persists into Buyer's Report PDF until manually reset (mV/GIDs)."
+    ],
+    "actions": [
+      "Tap Reset Peaks before starting a fresh test-drive pull.",
+      "Include Peak Load Sag in every used-car PDF."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_cold_turtle_margin",
+    "title": "Winter Turtle Safety Margin (+15% SOC)",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "winter",
+      "turtle",
+      "margin"
+    ],
+    "gist": "Below 32 F, add a 15% SOC buffer because cold impedance doubles cell voltage drop.",
+    "facts": [
+      "A pack that reaches 5% SOC at 70 F may hit Turtle at 18% SOC at 15 F.",
+      "Steep highway hills in freezing air are the #1 premature Turtle scenario.",
+      "Reduce kW draw below 25 kW when SOC < 25% in winter."
+    ],
+    "actions": [
+      "Plug in by 20% SOC in freezing weather.",
+      "Watch weakest cell mV on climbs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_parallel_cell_fault",
+    "title": "2P / 3P Parallel Cell Open-Tab Symptom",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "2p",
+      "3p",
+      "parallel",
+      "tab"
+    ],
+    "gist": "If one pouch in a 2P pair fails open, that series slot has 50% capacity and 2x resistance.",
+    "facts": [
+      "Reaches 4.15 V earliest during charge and 3.05 V earliest during discharge.",
+      "Creates a massive >120 mV spread at both 95% and 20% SOC.",
+      "Cannot be balanced out by passive shunts (mV/GIDs)."
+    ],
+    "actions": [
+      "Check if the same cell is highest at 100% and lowest at 20%.",
+      "Replace that specific module pair."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_series_busbar_resist",
+    "title": "Corroded Inter-Module Busbar Resistance",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "busbar",
+      "corrosion",
+      "torque"
+    ],
+    "gist": "A loose or oxidized module busbar nut adds 5-20 mOhm resistance on one series cell pair.",
+    "facts": [
+      "Mimics a weak cell under load (high sag) while resting OCV looks normal (mV/GIDs).",
+      "Can heat up locally during 45 kW CHAdeMO fast charging.",
+      "Torque spec is 8-12 Nm with clean contact surfaces."
+    ],
+    "actions": [
+      "Inspect busbar nuts during any pack repair.",
+      "Check thermal delta across rear stack."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_soc_recal_100",
+    "title": "Full 100% Charge SOC Recalibration",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "recalibrate",
+      "100%",
+      "soc"
+    ],
+    "gist": "Charging to 100% on L2 once every 4-6 weeks lets the LBC reset coulomb-counting drift.",
+    "facts": [
+      "Continuous shallow 40-70% cycling can drift SOC estimation by 3-5%.",
+      "Top-of-charge CV taper gives the LBC a fixed 4.12-4.19 V voltage anchor.",
+      "Do not leave at 100% overnight in >85 F heat."
+    ],
+    "actions": [
+      "Charge to 100% right before a longer drive once a month.",
+      "Verify GIDs peak after full L2 taper."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_gids_vs_soc_diverge",
+    "title": "Why 0x5BC GIDs Diverge From SOC %",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "5bc",
+      "gids",
+      "diverge"
+    ],
+    "gist": "Real 0x5BC GIDs track usable energy down to weakest-cell cutoff, while SOC % tracks average pack charge.",
+    "facts": [
+      "On a pack with 1 weak cell, GIDs drop faster than SOC % below 25%.",
+      "LeafPulse reads live 0x5BC GIDs directly when CAR/EV-CAN provides them.",
+      "Falls back to remainKwh / 77.5 Wh only when 0x5BC is silent."
+    ],
+    "actions": [
+      "Watch GIDs alongside SOC % on aged packs.",
+      "Trust GIDs for bottom-end reserve decisions."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_safe_max_kw",
+    "title": "Safe Max kW Ceiling Before 3.05 V Cutoff",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "safemaxkw",
+      "ceiling",
+      "3.05v"
+    ],
+    "gist": "Safe traction power is bounded by (vMin - 3.05 V) / R0_cell * packVolts.",
+    "facts": [
+      "When weakest cell rests at 3.45 V with 15 mOhm R0, max safe current is ~26 A (~9 kW).",
+      "Exceeding safeMaxKw triggers immediate Turtle mode (mV/GIDs).",
+      "Keeping throttle below safeMaxKw extends limp range several miles (mV/GIDs)."
+    ],
+    "actions": [
+      "Feather throttle when weakest cell drops below 3.35 V.",
+      "Monitor Live Load & Voltage-Sag graph."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_shunt_count_zero",
+    "title": "Zero Active Shunts While Driving",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "shunts",
+      "zero",
+      "driving"
+    ],
+    "gist": "LBC disables passive balancing shunts under heavy driving load to avoid voltage-sense distortion.",
+    "facts": [
+      "Shunts normally activate near top of charge (>80% SOC) or during calm cruise.",
+      "0 shunts while accelerating at 30 kW is completely normal.",
+      "Persistent 0 shunts at 100% with >50 mV spread may indicate P33DF."
+    ],
+    "actions": [
+      "Check shunt count during L2 charging above 85% SOC.",
+      "Scan LBC for P33DF if balancing never occurs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_voltage_recovery",
+    "title": "Post-Load Voltage Bounce-Back Rate",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "recovery",
+      "bounce",
+      "polarization"
+    ],
+    "gist": "Healthy cells rebound >80% of voltage sag within 5 seconds of lifting off the accelerator.",
+    "facts": [
+      "Slow >30 s recovery indicates severe lithium diffusion polarization (cold or aged).",
+      "Fast ohmic snap-back followed by slow tail defines the 2-RC Thevenin curve.",
+      "Visible directly on the 120s Voltage-Sag sparkline."
+    ],
+    "actions": [
+      "Scrub the 120s Sag graph after a hill climb.",
+      "Compare bounce-back speed in summer vs winter."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "res_cell_bank_numbering",
+    "title": "Leaf 96-Cell Bank Numbering Map",
+    "category": "reserves",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [],
+    "keywords": [
+      "bank",
+      "24l",
+      "24r",
+      "48rear"
+    ],
+    "gist": "Cells 1-24 sit in Front-Left bank, 25-48 in Front-Right bank, and 49-96 in Rear stack.",
+    "facts": [
+      "LeafPulse physical heatmap maps all 96 cells to their true chassis bank.",
+      "2D tap/hold scrubbing highlights the exact bank (L, R, or Rear) and cell #.",
+      "Helps technicians locate failing modules without probing all 48 blocks."
+    ],
+    "actions": [
+      "Touch and hold the 2D Pack Map to inspect any cell.",
+      "Note bank + cell # before opening a pack."
+    ],
+    "relatedIds": []
+  }
+]

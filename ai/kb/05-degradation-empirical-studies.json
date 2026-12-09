@@ -1,0 +1,785 @@
+[
+  {
+    "id": "deg_geotab_2026",
+    "title": "Geotab 2026 Fleet Study (22,700+ EVs)",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "geotab",
+      "2026",
+      "2.3%"
+    ],
+    "gist": "Geotab 2026 fleet data (22,700+ EVs, 21 models) shows 2.3%/yr average fade and 1.4%/yr on stabilized packs.",
+    "facts": [
+      "Low DCFC (<12%): 1.5%/yr; moderate DCFC (>12%): 2.2%/yr; high-power DCFC (>40%): 3.0%/yr.",
+      "Hot climate adds +0.4%/yr baseline, amplified by Leaf's passive air cooling.",
+      "Most EV batteries outlast the chassis at 15-20 years."
+    ],
+    "actions": [
+      "Compare your annual SOH loss against 2.3%/yr.",
+      "Keep DCFC share below 12% of total charges."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_extreme_soc",
+    "title": "High-SOC (>80%) Storage Fade",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "80%",
+      "storage",
+      "calendar"
+    ],
+    "gist": "Keeping an EV above 80% SOC most of the time raises calendar fade to ~2.0%/yr.",
+    "facts": [
+      "Cathode voltage >4.05 V accelerates electrolyte oxidation and SEI thickening.",
+      "Storing at 40-60% SOC cuts calendar aging roughly in half.",
+      "LeafPulse 80% Charge Alert chimes when target SOC is reached."
+    ],
+    "actions": [
+      "Enable 80% Charge Alert in Controls for daily driving.",
+      "Charge to 100% only before long trips."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_arrhenius",
+    "title": "Arrhenius Thermal Calendar Aging",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "arrhenius",
+      "sei",
+      "heat"
+    ],
+    "gist": "Chemical calendar degradation roughly doubles for every 18 F (10 C) rise in average pack temperature.",
+    "facts": [
+      "Phoenix/Arizona 24 kWh Leafs lost 6-8%/yr vs 2-3%/yr in Seattle.",
+      "Mid-2014+ Lizard and 2018+ NMC-622 chemistries cut hot-climate fade ~40%.",
+      "Garage shade and overnight L2 scheduling meaningfully extend pack life."
+    ],
+    "actions": [
+      "Schedule L2 charging for 2-5 AM coolest hours.",
+      "Avoid parking at >85% SOC in direct summer sun."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_sei_first_year",
+    "title": "Initial First-Year SEI Formation Drop",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "sei",
+      "first year",
+      "knee"
+    ],
+    "gist": "New lithium-ion packs drop 3-5% SOH in year 1 from initial SEI formation, then flatten to 1.5-2.5%/yr.",
+    "facts": [
+      "Early 95% SOH at 12 months is normal, not linear collapse.",
+      "Middle life (85% to 65% SOH) is typically the flattest linear phase.",
+      "Late-life 'knee' accelerates once cells drop below ~60% SOH / high R0."
+    ],
+    "actions": [
+      "Track SOH slope over 6+ months rather than a single drop.",
+      "Watch Hx for early warning of the aging knee."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_lli_mechanism",
+    "title": "Loss of Lithium Inventory (LLI)",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "lli",
+      "lithium",
+      "dqdv"
+    ],
+    "gist": "LLI occurs as cyclable Li+ ions get trapped in the growing anode SEI layer, reducing Ah capacity.",
+    "facts": [
+      "Primary driver of normal calendar aging across all Leaf generations (SOH/Hx).",
+      "Appears in passive AC dQ/dV curves as uniform peak shrinkage (SOH/Hx).",
+      "Slowed by lower average SOC and cooler storage temps (SOH/Hx)."
+    ],
+    "actions": [
+      "Keep daily SOC between 20% and 80%.",
+      "Avoid sitting at 100% SOC for days."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_lam_mechanism",
+    "title": "Loss of Active Material (LAM)",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "lam",
+      "cathode",
+      "anode",
+      "cracking"
+    ],
+    "gist": "LAM is mechanical cracking or isolation of electrode particles from deep cycles and high C-rates.",
+    "facts": [
+      "Driven by repeated 0-100% deep cycles and heavy >80 kW acceleration.",
+      "Shows in dQ/dV as asymmetric shrinkage of high-voltage IC peaks (SOH/Hx).",
+      "Shallow 30-75% cycling minimizes electrode volume expansion."
+    ],
+    "actions": [
+      "Plug in daily for shallow cycles instead of weekly 10-100% cycles.",
+      "Avoid repeated full-throttle pulls."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_ori_resistance",
+    "title": "Ohmic Resistance Increase (ORI)",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ori",
+      "r0",
+      "impedance",
+      "hx"
+    ],
+    "gist": "ORI raises internal resistance R0, depressing Hx % and shifting dQ/dV peaks toward higher voltage.",
+    "facts": [
+      "Causes deeper voltage sag under acceleration and earlier Turtle mode (SOH/Hx).",
+      "Heat + high-power CHAdeMO DCFC accelerate ORI fastest (SOH/Hx).",
+      "Visible as Hx falling 15-25 points below SOH."
+    ],
+    "actions": [
+      "Monitor Hx % alongside SOH %.",
+      "Limit consecutive CHAdeMO sessions above 105 F."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_lithium_plating",
+    "title": "Cold-Charging Lithium Plating",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "plating",
+      "cold",
+      "dendrite"
+    ],
+    "gist": "High-current charging below 32 F deposits metallic lithium on graphite anodes, causing permanent capacity loss.",
+    "facts": [
+      "Metallic lithium permanently removes cyclable Li+ and raises short-circuit risk (SOH/Hx).",
+      "LBC throttles CHAdeMO and regen below 40 F specifically to prevent plating.",
+      "L1/L2 charging (<0.2C) is safe down to 0 F."
+    ],
+    "actions": [
+      "Avoid DCFC on a frozen <30 F pack.",
+      "Use L2 charging in sub-freezing weather."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_dcfc_frequency",
+    "title": "DCFC Share vs Annual Fade Rate",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "dcfc",
+      "chademo",
+      "frequency"
+    ],
+    "gist": "Vehicles using >40% high-power DCFC degrade at ~3.0%/yr vs 1.5%/yr for <12% DCFC.",
+    "facts": [
+      "VCM 221203 (QC) and 221205 (L1/L2) reveal exact lifetime fast-charge ratio.",
+      "Air-cooled Leaf packs retain DCFC heat for 6-12 hours afterward.",
+      "Occasional road-trip DCFC (<10%/yr) has negligible impact."
+    ],
+    "actions": [
+      "Check QC vs L1/L2 ratio in Buyer's Report.",
+      "Prefer L2 for routine charging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_depth_of_discharge",
+    "title": "Depth of Discharge (DoD) Cycle Multiplier",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "dod",
+      "shallow",
+      "cycles"
+    ],
+    "gist": "Cycling 40-70% (30% DoD) delivers 3-4x more total lifetime kWh throughput than 0-100% cycles.",
+    "facts": [
+      "Reduced graphite expansion prevents SEI micro-cracking (SOH/Hx).",
+      "Daily 30-mile commutes on a 40 kWh pack use only ~20% DoD.",
+      "Ideal daily window is 30-80% SOC."
+    ],
+    "actions": [
+      "Plug in nightly to 80% instead of draining to 10%.",
+      "Keep SOC above 20% when practical."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_ze0_canary_2011",
+    "title": "2011-2012 ZE0 Canary Pack Aging",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ze0",
+      "canary",
+      "2011"
+    ],
+    "gist": "Original 2011-2012 ZE0 LMO packs commonly sit at 45-68% SOH today unless replaced with Lizard cells.",
+    "facts": [
+      "Early 2011-12 chemistry lacked the 2014 Lizard electrolyte additives.",
+      "A 2011 Leaf with >75% SOH almost certainly had a warranty pack swap.",
+      "Still ideal for 25-40 mile city errands when cells stay balanced."
+    ],
+    "actions": [
+      "Verify pack swap history if a 2011-12 reads >75% SOH.",
+      "Check Hx and Peak Load Sag carefully."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_lizard_2014",
+    "title": "Mid-2014/2015 Lizard Pack Longevity",
+    "category": "degradation",
+    "appliesTo": [
+      "aze0_24"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "lizard",
+      "2015",
+      "longevity"
+    ],
+    "gist": "2015 AZE0 Lizard 24 kWh packs are the most durable Gen 1 packs, often holding 72-84% SOH at 10 years.",
+    "facts": [
+      "Electrolyte additive formulation reduced high-temp SEI growth ~40%.",
+      "Typically show tighter cell spread (<25 mV) than 2011-13 packs.",
+      "Strong value for budget commuters (SOH/Hx)."
+    ],
+    "actions": [
+      "Prioritize 2015 VINs when shopping for a 24 kWh Leaf.",
+      "Confirm Hx tracks within 15 points of SOH."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_30kwh_ntb_fade",
+    "title": "2016-2017 30 kWh True vs Reported Fade",
+    "category": "degradation",
+    "appliesTo": [
+      "aze0_30"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "30kwh",
+      "fade",
+      "ntb18-039"
+    ],
+    "gist": "30 kWh packs degrade slightly faster than 2015 24 kWh packs, but unpatched firmware exaggerates loss by 10-15%.",
+    "facts": [
+      "Higher energy density in the same passive enclosure raised thermal stress (SOH/Hx).",
+      "Applying NTB18-039 immediately restores falsely suppressed SOH.",
+      "Many 30 kWh packs qualified for 40 kWh warranty upgrades."
+    ],
+    "actions": [
+      "Check ECU firmware ID before assuming a 30 kWh pack is failing.",
+      "Verify 43B vs 53B frame length."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_40kwh_plateau",
+    "title": "2018+ 40 kWh Real-World Fade Curve",
+    "category": "degradation",
+    "appliesTo": [
+      "ze1_40"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "40kwh",
+      "plateau",
+      "soh"
+    ],
+    "gist": "Most 2018-2022 40 kWh Leafs settle at 82-90% SOH after 4-6 years in temperate climates.",
+    "facts": [
+      "Year 1 drops ~4-5%, then stabilizes near 1.5-2.0%/yr.",
+      "Hot-climate + frequent CHAdeMO units can drop to 72-78% SOH.",
+      "Watch for individual weak modules triggering P33E7."
+    ],
+    "actions": [
+      "Check both SOH % and Peak Load Sag on 40 kWh units.",
+      "Verify open 24V-700 / 25V-655 recalls."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_62kwh_thermal_mass",
+    "title": "62 kWh Plus Lower C-Rate Advantage",
+    "category": "degradation",
+    "appliesTo": [
+      "ze1_62"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "62kwh",
+      "crate",
+      "longevity"
+    ],
+    "gist": "The 62 kWh Plus experiences 35% lower C-rate per mile and slower cycle fade than 40 kWh.",
+    "facts": [
+      "Same 60 mph cruise (~17 kW) is only 0.27C on 62 kWh vs 0.42C on 40 kWh.",
+      "Higher thermal mass reduces temperature rise during 50 kW DCFC.",
+      "Commonly holds 88-94% SOH at 50,000+ miles."
+    ],
+    "actions": [
+      "Prefer 62 kWh Plus for highway commuting or hot climates.",
+      "Check rear springs and tire wear."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_soh_vs_ah_drift",
+    "title": "LBC 2161 SOH vs 2101 Ah Relationship",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "2161",
+      "soh",
+      "ah"
+    ],
+    "gist": "SOH % = (current Ah / nominal Ah_max) * 100, though LBC 2161 filters SOH smoothly across weeks.",
+    "facts": [
+      "Temporary Ah dips of 0.5-1.5 Ah in winter do not always move SOH immediately.",
+      "Sudden +10% SOH jump with unchanged Hx is a BMS reset signature.",
+      "Always log both SOH % and Ah."
+    ],
+    "actions": [
+      "Track SOH and Ah together in Buyer's Report.",
+      "Trust 2161 SOH over Ah fallback whenever present."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_quarterly_step",
+    "title": "Nissan LBC Quarterly SOH Re-Evaluation",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "quarterly",
+      "step",
+      "soh"
+    ],
+    "gist": "Leaf LBCs periodically re-adjust SOH in 0.5-2.0% steps every ~90 days based on accumulated coulomb counts.",
+    "facts": [
+      "A sudden 1.5% SOH drop after 3 months is normal BMS step calibration.",
+      "Often coincides with seasonal temperature transitions (SOH/Hx).",
+      "Does not indicate an abrupt physical cell failure (SOH/Hx)."
+    ],
+    "actions": [
+      "Watch 6-month trend rather than single-week SOH noise.",
+      "Verify cell spread remains normal."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_mile_vs_age",
+    "title": "Calendar Age vs Odometer Miles Weight",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "age",
+      "miles",
+      "calendar"
+    ],
+    "gist": "On Nissan Leafs, calendar age and climate heat explain ~70% of SOH loss; odometer miles explain ~30%.",
+    "facts": [
+      "A 10-year-old 25k-mile Phoenix Leaf often has worse SOH than a 6-year-old 90k-mile Oregon Leaf.",
+      "Never pay a premium for low miles without checking SOH and Hx.",
+      "Check VCM charge counts to confirm real usage (SOH/Hx)."
+    ],
+    "actions": [
+      "Price used Leafs by SOH %, Hx %, and Load Sag\u2014not odometer alone.",
+      "Export Buyer PDF to document true pack health."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_high_speed_heat",
+    "title": "Sustained 75 mph Highway Heating",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "75mph",
+      "heat",
+      "highway"
+    ],
+    "gist": "Continuous 75 mph driving draws 25-30 kW, warming the passive pack 10-15 F per hour.",
+    "facts": [
+      "Compounds with summer ambient heat before a CHAdeMO stop (SOH/Hx).",
+      "Cruising at 60-65 mph cuts I^2*R pack heating by ~45%.",
+      "Directly extends DCFC speed on multi-stop trips (SOH/Hx)."
+    ],
+    "actions": [
+      "Cruise 60-65 mph on summer road trips.",
+      "Watch Pack Temp in Power tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_winter_storage_ideal",
+    "title": "Cool-Weather Storage Preservation",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "cool",
+      "storage",
+      "preserve"
+    ],
+    "gist": "Storing a Leaf at 40-55 F and 50% SOC reduces calendar degradation below 0.8%/yr.",
+    "facts": [
+      "Electrolyte side reactions slow exponentially at cool temperatures (SOH/Hx).",
+      "Keep 12V battery on a 12V AGM tender if parked >30 days.",
+      "Avoid leaving HV pack at 100% or <20% during storage."
+    ],
+    "actions": [
+      "Park at 45-55% SOC for multi-week trips.",
+      "Use a 12V AGM maintainer for long storage."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_obc_ripple_myth",
+    "title": "L1 vs L2 AC Charging Longevity Parity",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "l1",
+      "l2",
+      "longevity"
+    ],
+    "gist": "L1 (1.4 kW) and L2 (3.6/6.6 kW) both run under 0.2C and cause virtually identical minimal cycle wear.",
+    "facts": [
+      "L2 is actually 10-12% more wall-efficient than L1 due to shorter computer runtime.",
+      "Neither L1 nor L2 causes thermal Rapidgate heating.",
+      "Only >25 kW DCFC significantly elevates pack temperature."
+    ],
+    "actions": [
+      "Use 240V L2 freely for daily charging.",
+      "Save 10-12% electricity vs 120V L1."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_hx_floor_warning",
+    "title": "Critical Hx Floor (<45% Impedance Warning)",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "hx",
+      "45%",
+      "impedance"
+    ],
+    "gist": "When Hx drops below 45%, internal resistance is >2x nominal and highway usability degrades sharply.",
+    "facts": [
+      "Voltage sags heavily on merges and winter hills (SOH/Hx).",
+      "Regen braking becomes severely restricted (SOH/Hx).",
+      "Pack is near end of automotive life and suited for second-life low-C storage (SOH/Hx)."
+    ],
+    "actions": [
+      "Test highway hill climb before buying any Leaf with Hx < 50%.",
+      "Plan for pack upgrade or city-only duty."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_regen_energy_wear",
+    "title": "Regenerative Braking Wear Impact",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "regen",
+      "wear",
+      "cycles"
+    ],
+    "gist": "Normal regenerative braking pulses (10-30 kW for 5-15 s) cause negligible cell degradation.",
+    "facts": [
+      "Brief pulses do not heat the pack significantly (SOH/Hx).",
+      "LBC automatically clamps regen when pack is cold (<40 F) or full (>90% SOC).",
+      "Saves 80%+ of mechanical brake pad and rotor wear."
+    ],
+    "actions": [
+      "Use B-mode / e-Pedal freely for efficiency.",
+      "Apply friction brakes occasionally to clear rotor rust."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_cell_swelling_sign",
+    "title": "Pouch Cell Gas Swelling & Resistance Spike",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "swelling",
+      "pouch",
+      "gas"
+    ],
+    "gist": "Electrolyte decomposition from >125 F heat or overcharge generates gas, swelling pouch cells and spiking R0.",
+    "facts": [
+      "Swollen modules show sudden Hx collapse and >100 mV load sag.",
+      "Cannot be reversed by balancing or BMS resets (SOH/Hx).",
+      "Requires physical module or pack replacement (SOH/Hx)."
+    ],
+    "actions": [
+      "Avoid sustained >120 F pack temps.",
+      "Inspect recurring weak cells with >100 mV sag."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_warranty_claim_prep",
+    "title": "Documenting Capacity Warranty Claims",
+    "category": "degradation",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "warranty",
+      "9 bars",
+      "claim"
+    ],
+    "gist": "Nissan 8-yr/100k-mi capacity warranty triggers when the 4th capacity bar drops (<9 of 12 bars).",
+    "facts": [
+      "Roughly corresponds to ~66-68% SOH on ZE1.",
+      "Monthly LeafPulse PDFs establish a clean longitudinal SOH/odometer record.",
+      "Ensure all recall software updates (R24B2/R25C8) are completed."
+    ],
+    "actions": [
+      "Export monthly Buyer PDFs if SOH approaches 70%.",
+      "Schedule dealer Consult test once 8 bars show."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "deg_dqdv_ic_peaks",
+    "title": "Passive AC dQ/dV Incremental Capacity Tracking",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "electrochem_ic_lit"
+    ],
+    "triggers": [],
+    "keywords": [
+      "dqdv",
+      "ic",
+      "electrochemistry"
+    ],
+    "gist": "Tracking dQ/dV during steady L1/L2 AC charging separates LLI, LAM, and ORI without lab gear.",
+    "facts": [
+      "Requires steady CC charge (-25 A to -2.2 A) across >= 180 mV in 10 mV bins.",
+      "Peak height drop = LLI/LAM; rightward voltage shift = ORI resistance growth (SOH/Hx).",
+      "Automatically stops when CV taper drops below 82% of CC plateau."
+    ],
+    "actions": [
+      "Log occasional full L2 charges from 30% to 85% SOC.",
+      "Compare pack vs weakest-cell voltage shifts."
+    ],
+    "relatedIds": []
+  }
+]

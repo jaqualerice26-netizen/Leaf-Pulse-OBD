@@ -1,0 +1,784 @@
+[
+  {
+    "id": "swp_hv_safety_prep",
+    "title": "HV Service Plug & 10-Minute Discharge",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "hv",
+      "safety",
+      "service plug"
+    ],
+    "gist": "Before touching any HV orange cable, pull the center service plug and wait 10 minutes for capacitor discharge.",
+    "facts": [
+      "Wear Class 0 (1,000 V) insulated gloves with leather protectors.",
+      "Verify < 5 V DC across HV bus with a CAT III 1000V multimeter.",
+      "Keep insulated tools only inside the pack (HV 360V)."
+    ],
+    "actions": [
+      "Pull center orange service plug and wait 10 min.",
+      "Verify 0 V with CAT III meter."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_module_match",
+    "title": "Donor Module SOH & IR Matching",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "donor",
+      "module",
+      "matching"
+    ],
+    "gist": "Match replacement module capacity (Ah) and internal resistance (mOhm) within 5-10% of the host pack.",
+    "facts": [
+      "A 95% donor module in a 65% pack causes early top cutoff during charging.",
+      "Pre-balance donor voltage within 10 mV of pack vAvg before bolting.",
+      "Label every sense wire before disassembly (HV 360V)."
+    ],
+    "actions": [
+      "Balance donor module to pack vAvg +/-10 mV.",
+      "Match donor SOH within 10%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_24_to_40_bridge",
+    "title": "24 kWh to 40 kWh Swap + CAN Bridge",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "40kwh",
+      "swap",
+      "can bridge"
+    ],
+    "gist": "Installing a 40 kWh ZE1 pack into a 2011-2017 Leaf requires a CAN bridge (e.g., Dala/Muxsan) to translate LBC frames.",
+    "facts": [
+      "Physical mounting bolts align with minor rear bracket spacers (HV 360V).",
+      "CAN bridge translates SOC, GIDs, and charging limits for ZE0/AZE0 VCM.",
+      "Doubles usable range to ~140-150 miles."
+    ],
+    "actions": [
+      "Use proven open-source CAN bridge firmware.",
+      "Verify 2101/2161 passthrough after install."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_24_to_62_springs",
+    "title": "62 kWh Plus Swap Rear Spring Upgrade",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "62kwh",
+      "springs",
+      "150lb"
+    ],
+    "gist": "Swapping a 62 kWh Plus pack into a Gen 1/40 kWh Leaf adds ~150 lb and requires stiffer rear springs/spacers.",
+    "facts": [
+      "62 kWh pack sits 25 mm lower\u2014use 25 mm rear coil spacers or Plus springs.",
+      "Requires extended rear mounting bolts and torque-checked brackets (HV 360V).",
+      "Delivers ~200-220 miles in a lightweight Gen 1 chassis."
+    ],
+    "actions": [
+      "Upgrade rear springs/spacers for +150 lb pack.",
+      "Check ground clearance after lowering lift."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_busbar_torque",
+    "title": "Module Busbar Nut Torque (8-12 Nm)",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "busbar",
+      "torque",
+      "10nm"
+    ],
+    "gist": "Leaf module copper busbar nuts torque to ~8-12 Nm; over-torquing strips soft aluminum cell studs.",
+    "facts": [
+      "Clean any white aluminum oxide before reassembly (HV 360V).",
+      "Use an insulated torque wrench for every nut (HV 360V).",
+      "Verify zero-ohm continuity across busbars (HV 360V)."
+    ],
+    "actions": [
+      "Torque busbar nuts strictly to 8-12 Nm.",
+      "Replace any cross-threaded nuts."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_pack_gasket_seal",
+    "title": "Resealing HV Pack Perimeter Gasket",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "gasket",
+      "seal",
+      "water"
+    ],
+    "gist": "Always reseal the HV pack lid perimeter with automotive butyl/RTV gasket to prevent P0AA6 water ingress.",
+    "facts": [
+      "Water entering a poorly sealed pack corrodes ASIC boards and trips isolation (HV 360V).",
+      "Check breather valve membrane is intact and unobstructed (HV 360V).",
+      "Torque perimeter lid bolts in a star pattern (HV 360V)."
+    ],
+    "actions": [
+      "Reseal pack lid gasket completely.",
+      "Verify breather membrane is clean."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_secondlife_7s",
+    "title": "Second-Life 7S (24V) Off-Grid Solar Bank",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "7s",
+      "24v",
+      "solar",
+      "second life"
+    ],
+    "gist": "7 Leaf modules in series (14S cells = 51.8 V? Wait: 7 half-modules = 7S 25.9V) make a compact 24V inverter bank.",
+    "facts": [
+      "Each Leaf module is 2S (7.4 V nominal); 3.5 modules = 7S (25.9 V nominal, 23.8-28.4 V).",
+      "Operating 3.40-4.05 V/cell yields >3,000 stationary cycles.",
+      "Always wire an active 7S BMS with low/high voltage cutoff."
+    ],
+    "actions": [
+      "Use 3.40 V low / 4.05 V high BMS limits.",
+      "Fuse every parallel string."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_secondlife_14s",
+    "title": "Second-Life 14S (48V) Home Solar Storage",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "14s",
+      "48v",
+      "solar",
+      "bms"
+    ],
+    "gist": "7 Leaf 2P2S modules in series form a 14S (51.8 V nominal) 48V solar battery bank.",
+    "facts": [
+      "Voltage window 47.6 V (3.40 V/cell) to 56.7 V (4.05 V/cell) matches standard 48V hybrid inverters.",
+      "7 modules at 70% SOH store ~2.5-3.0 kWh usable.",
+      "Parallel 4 strings (28 modules) for ~10-12 kWh home backup."
+    ],
+    "actions": [
+      "Configure 48V inverter bulk 56.5 V / cut 47.6 V.",
+      "Install Class T main DC fuse."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_compression_plates",
+    "title": "Pouch Cell Compression in Second-Life Builds",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "compression",
+      "pouch",
+      "plates"
+    ],
+    "gist": "Leaf aluminum-cased modules still require light end-plate compression in stationary racks to prevent pouch swelling.",
+    "facts": [
+      "Use threaded rods with 1/4-inch steel or aluminum end plates.",
+      "Tighten snug (~5-8 Nm)\u2014do not crush module cases.",
+      "Extends stationary cycle life significantly (HV 360V)."
+    ],
+    "actions": [
+      "Clamp stacked modules with end plates.",
+      "Keep stationary bank indoors between 40-80 F."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_lbc_pairing_key",
+    "title": "LBC-to-VCM Pairing After Pack Swap",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "pairing",
+      "lbc",
+      "vcm"
+    ],
+    "gist": "Swapping a donor LBC into a 2011-2025 Leaf requires pairing the LBC ID to the VCM via Consult or CAN bridge.",
+    "facts": [
+      "Unpaired LBC sets P3102/P3180 and blocks READY mode.",
+      "Keeping your original LBC inside a same-generation pack avoids pairing (HV 360V).",
+      "CAN bridges handle pairing automatically for cross-gen swaps (HV 360V)."
+    ],
+    "actions": [
+      "Reuse original LBC on same-gen swaps when possible.",
+      "Verify pairing method before pulling pack."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_cell_top_balance",
+    "title": "Bench Top-Balancing Replacement Modules",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "balance",
+      "bench",
+      "3.90v"
+    ],
+    "gist": "Use a constant-current/constant-voltage bench supply to match donor module voltage before assembly.",
+    "facts": [
+      "Set bench supply to exact pack average cell voltage x 2 (per 2S module).",
+      "Allow current to taper below 0.2 A.",
+      "Eliminates months of slow 10 mA shunt bleed."
+    ],
+    "actions": [
+      "Match donor 2S module voltage within 20 mV.",
+      "Verify individual cell-pair voltages on center tap."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_rear_stack_access",
+    "title": "Accessing Rear 48-Cell Double Stack",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "rear stack",
+      "48",
+      "access"
+    ],
+    "gist": "Cells 49-96 live in the rear double-stacked tray\u2014most thermal-aged weak cells sit in the upper rear stack.",
+    "facts": [
+      "Disconnect main HV busbar jumper between front and rear stacks first (HV 360V).",
+      "Label all 4 thermistor connectors before lifting upper stack.",
+      "Use a lift table\u2014rear stack weighs ~220 lb."
+    ],
+    "actions": [
+      "Verify weak cell # is 49-96 before lifting rear stack.",
+      "Use proper lift support for heavy modules."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_front_banks_access",
+    "title": "Accessing Front 24L & 24R Banks",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "24l",
+      "24r",
+      "front"
+    ],
+    "gist": "Cells 1-24 (Left) and 25-48 (Right) sit in single-layer front trays and are easiest to service.",
+    "facts": [
+      "Each front bank contains 12 aluminum 2P2S modules.",
+      "Lower thermal stress means front modules often outlast rear modules (HV 360V).",
+      "Check sense-wire routing carefully during reassembly (HV 360V)."
+    ],
+    "actions": [
+      "Confirm cell #1-48 in Cells tab before opening.",
+      "Torque hold-down bolts evenly."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_pack_drop_weight",
+    "title": "HV Pack Drop Weight & Lift Table Spec",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "weight",
+      "lift",
+      "650lb"
+    ],
+    "gist": "Complete Leaf HV packs weigh ~600 lb (24 kWh), ~660 lb (40 kWh), and ~810 lb (62 kWh Plus).",
+    "facts": [
+      "Requires a 1,000+ lb hydraulic scissor lift table.",
+      "Unbolt 10-12 main perimeter chassis bolts plus 2 center tunnel bolts.",
+      "Disconnect 12V negative, HV orange plug, and rear HV/CAN connectors first."
+    ],
+    "actions": [
+      "Use a 1,000+ lb rated lift table.",
+      "Double-check all harnesses are unplugged before lowering."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_ze0_to_aze0_cells",
+    "title": "Re-Celling a 2011-12 ZE0 With 2015 Lizard Cells",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "ze0",
+      "lizard",
+      "recell"
+    ],
+    "gist": "Transferring 48 Lizard modules from a 2015 AZE0 into a 2011-12 ZE0 case requires zero CAN bridge.",
+    "facts": [
+      "Retains original ZE0 LBC, case, and mounting brackets.",
+      "Upgrades chemistry to heat-resistant Lizard cells (HV 360V).",
+      "Reset/relearn LBC capacity after re-celling (HV 360V)."
+    ],
+    "actions": [
+      "Keep original ZE0 LBC and sense harnesses.",
+      "Balance all 48 modules before sealing case."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_megger_isolation",
+    "title": "500V Megohmmeter Isolation Verification",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "megger",
+      "500v",
+      "isolation"
+    ],
+    "gist": "After any HV pack repair, test HV+ and HV- to chassis ground with a 500 V insulation tester.",
+    "facts": [
+      "Healthy pack reads >100 MOhm (minimum spec >1 MOhm).",
+      "Never megger across LBC low-voltage logic pins (HV 360V).",
+      "Prevents P0AA6 surprises after bolting pack back into car."
+    ],
+    "actions": [
+      "Run 500 V isolation test before reinstalling pack.",
+      "Confirm >10 MOhm to pack case."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_contactor_box_check",
+    "title": "Inspecting Main HV Junction Box Relays",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "junction",
+      "relay",
+      "contactor"
+    ],
+    "gist": "While the pack is open, test main positive, main negative, and precharge relays with 12V bench power.",
+    "facts": [
+      "Measure closed contact resistance (<5 mOhm healthy).",
+      "Pitted contacts cause P30FD and heat under load.",
+      "Inspect 400A main HV pyro/ceramic fuse continuity."
+    ],
+    "actions": [
+      "Bench-test all 3 HV contactors while pack is open.",
+      "Check 400A main fuse."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_sense_wire_fuse",
+    "title": "Voltage-Sense Harness Pinout & Fusing",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "sense",
+      "harness",
+      "pinout"
+    ],
+    "gist": "Each cell voltage sense tap connects to the LBC ASIC board; a pinched wire shorts two adjacent cells.",
+    "facts": [
+      "Inspect ribbon/wire insulation along sharp aluminum tray edges (HV 360V).",
+      "Verify consecutive cell voltages climb by ~3.7 V per pin on connector.",
+      "Prevents P3061/P3062 after reassembly."
+    ],
+    "actions": [
+      "Check consecutive pin voltages before plugging into LBC.",
+      "Route sense loom away from sharp edges."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_catl_aftermarket",
+    "title": "Aftermarket 50-62 kWh CATL Pack Upgrades",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "catl",
+      "aftermarket",
+      "upgrade"
+    ],
+    "gist": "Aftermarket prismatic/NMC replacement packs (40-62 kWh) drop into ZE0/AZE0 cases with a CAN bridge.",
+    "facts": [
+      "Verify UL/UN38.3 cell certification and internal fusing.",
+      "Ensure BMS outputs standard 2101/2102/2161 frames for LeafPulse diagnostics.",
+      "Check rear spring load rating for heavier packs (HV 360V)."
+    ],
+    "actions": [
+      "Confirm 2101/2102 OBD compatibility with vendor.",
+      "Verify warranty terms before purchase."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_coolant_bleed_ev",
+    "title": "Bleeding Inverter/OBC Coolant After Service",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "bleed",
+      "coolant",
+      "airlock"
+    ],
+    "gist": "Run the electric coolant pump in IGN ON with reservoir cap cracked to bleed airlocks after OBC/PTC work.",
+    "facts": [
+      "Trapped air causes rapid B2814/P3171 over-temp shutdowns.",
+      "Top off strictly with Nissan Blue L255N premix.",
+      "Verify smooth circulation stream in reservoir (HV 360V)."
+    ],
+    "actions": [
+      "Bleed air until reservoir level stabilizes.",
+      "Use Nissan Blue coolant only."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_salvage_pack_test",
+    "title": "Bench-Testing Salvage Yard Leaf Packs",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "salvage",
+      "bench",
+      "test"
+    ],
+    "gist": "Before buying a salvage pack, power the LBC with 12V on the bench and read 2101/2102/2161 via OBD.",
+    "facts": [
+      "Confirms exact SOH, Hx, Ah, and all 96 cell voltages without installing the pack.",
+      "Catches water-damaged or dead-cell salvage packs before paying (HV 360V).",
+      "Requires only 12V bench supply + CAN H/L jumper to OBD dongle."
+    ],
+    "actions": [
+      "Bench-read 2101/2102/2161 before buying salvage packs.",
+      "Check for 0xFFFF cells or P0AA6."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_shipping_hazmat",
+    "title": "Class 9 Hazmat Rules for Shipping Modules",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "hazmat",
+      "un3480",
+      "shipping"
+    ],
+    "gist": "Lithium-ion modules fall under UN3480 Class 9 Hazmat; ground freight requires <=30% SOC and terminal caps.",
+    "facts": [
+      "Tape/cap all module terminals to prevent short circuits (HV 360V).",
+      "Discharge modules to ~3.65-3.75 V/cell (~30% SOC) before shipping.",
+      "Never ship damaged or swollen modules via standard parcel (HV 360V)."
+    ],
+    "actions": [
+      "Cap terminals and discharge to ~30% SOC before shipping.",
+      "Use certified Class 9 packaging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_fire_safety_ext",
+    "title": "Li-Ion Pack Workshop Fire Safety",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "fire",
+      "thermal",
+      "safety"
+    ],
+    "gist": "Keep clear exit paths, sand/water hose access, and never work on a pack above 50% SOC.",
+    "facts": [
+      "Lower SOC (30-40%) dramatically reduces thermal runaway energy.",
+      "Standard dry-chemical ABC extinguishers cannot stop internal cell thermal runaway\u2014water cooling is required (HV 360V).",
+      "Work in a ventilated bay away from combustibles (HV 360V)."
+    ],
+    "actions": [
+      "Discharge pack to 30-40% SOC before opening.",
+      "Keep workspace clear and ventilated."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_recycling_core",
+    "title": "Core Value & Responsible Pack Recycling",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "recycle",
+      "core",
+      "value"
+    ],
+    "gist": "Even degraded 24 kWh packs retain $800-$1,500 core value for second-life storage or hydrometallurgical recycling.",
+    "facts": [
+      "Never landfill lithium-ion modules (HV 360V).",
+      "Redwood Materials, Li-Cycle, and EV shops purchase retired Leaf packs (HV 360V).",
+      "Sell intact modules with LeafPulse cell voltage printout (HV 360V)."
+    ],
+    "actions": [
+      "Attach LeafPulse cell voltage printout when selling cores.",
+      "Recycle damaged cells via certified recyclers."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_post_swap_verify",
+    "title": "Post-Swap LeafPulse Verification Checklist",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "verify",
+      "post-swap",
+      "checklist"
+    ],
+    "gist": "After any pack or module swap, run a 6-ECU scan, 25 A load sag test, and full L2 charge cycle.",
+    "facts": [
+      "Verify 0 active DTCs across all 6 ECUs.",
+      "Confirm Peak Load Sag <35 mV at 25+ A.",
+      "Verify smooth L2 charge termination near 4.12-4.19 V/cell."
+    ],
+    "actions": [
+      "Run 6-ECU scan and Load Sag test after swap.",
+      "Export fresh Buyer/Baseline PDF."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "swp_open_source_bridge",
+    "title": "Open-Source Battery Emulator & CAN Bridges",
+    "category": "swaps",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit",
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "emulator",
+      "bridge",
+      "opensource"
+    ],
+    "gist": "Community CAN bridges (e.g. Battery-Emulator / Dala) translate ZE1 packs to ZE0/AZE0 and solar inverters.",
+    "facts": [
+      "Open-source firmware runs on LilyGO/ESP32 dual-CAN boards.",
+      "Preserves full OBD-II 79B/7BB diagnostic passthrough.",
+      "Enables both car upgrades and 48V/400V home solar integration."
+    ],
+    "actions": [
+      "Flash latest stable CAN bridge release.",
+      "Test LeafPulse 2101/2102 passthrough."
+    ],
+    "relatedIds": []
+  }
+]

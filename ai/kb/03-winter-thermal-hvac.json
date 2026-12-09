@@ -1,0 +1,816 @@
+[
+  {
+    "id": "thm_cold_bands",
+    "title": "6-Band Cold-Soak Impedance Impact",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "empirical_study",
+    "sourceIds": [
+      "geotab_2026_ev"
+    ],
+    "triggers": [
+      "avgF<40"
+    ],
+    "keywords": [
+      "winter",
+      "cold",
+      "impedance",
+      "bands",
+      "capacity"
+    ],
+    "gist": "Cold-soak lithium-ion impedance rises sharply below 35 F, temporarily cutting usable range 15-35%.",
+    "facts": [
+      "Mild 53-77 F = 1.00x baseline; Cold 35-52 F = 0.88x; Freezing <35 F = 0.76x.",
+      "Below 20 F, internal resistance doubles and cabin PTC adds 2.5-4.0 kW.",
+      "Warm 78-92 F = 0.96x (A/C); Hot >92 F = 0.89x (heavy A/C)."
+    ],
+    "actions": [
+      "Check active temperature band in Trip tab.",
+      "Expect full range to return when pack warms above 55 F."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_reversible_vs_perm",
+    "title": "Reversible Cold Loss vs Permanent Degradation",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "peer_reviewed",
+    "sourceIds": [
+      "electrochem_ic_lit"
+    ],
+    "triggers": [
+      "avgF<35"
+    ],
+    "keywords": [
+      "reversible",
+      "cold",
+      "soh",
+      "degradation"
+    ],
+    "gist": "Winter range loss is temporary electrolyte viscosity and HVAC load, not permanent SOH degradation.",
+    "facts": [
+      "Cold electrolyte slows Li+ diffusion, depressing cell voltage under load (pack F).",
+      "SOH % and Ah remain essentially unchanged between 25 F and 70 F.",
+      "Cold pack storage actually slows calendar aging compared to 95 F summer."
+    ],
+    "actions": [
+      "Judge pack health by SOH % rather than winter range miles.",
+      "Expect higher temporary cell spread below 30 F."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_ptc_vs_hp",
+    "title": "ZE0 PTC Heater vs AZE0/ZE1 Heat Pump",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [
+      "heaterW>1500"
+    ],
+    "keywords": [
+      "ptc",
+      "heat pump",
+      "heater",
+      "hvac",
+      "kw"
+    ],
+    "gist": "ZE0 resistive PTC heaters surge to 4.5-5.0 kW, while AZE0/ZE1 heat pumps run 0.8-1.5 kW above 20 F.",
+    "facts": [
+      "ZE0 PTC steady draw is 1.5-2.5 kW (costing 6-10 mi/hr of driving).",
+      "SV/SL heat pump cuts cabin power 40-55% between 20 F and 50 F.",
+      "Heated seats + steering wheel draw only 80-150 W total."
+    ],
+    "actions": [
+      "Use heated seats and wheel first, then set cabin to 64-66 F.",
+      "Watch Heater W in Power tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_battery_warmer",
+    "title": "Automatic 12V/HV Battery Warmer Threshold",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": [
+      "avgF<10"
+    ],
+    "keywords": [
+      "warmer",
+      "freezing",
+      "-17c",
+      "1f",
+      "cold weather"
+    ],
+    "gist": "Cold-weather Leafs activate the 300 W pack warmer near 1 F (-17 C) to prevent electrolyte freezing.",
+    "facts": [
+      "Warmer turns on around -17 C (1 F) and shuts off near -10 C (14 F).",
+      "Operates automatically when SOC > 30% or whenever plugged into EVSE.",
+      "Draws ~300 W and does not heat the pack to 60 F for range."
+    ],
+    "actions": [
+      "Keep car plugged in overnight when temps drop below 0 F.",
+      "Keep SOC above 35% if parked unplugged in sub-zero cold."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_ac_draw",
+    "title": "Summer A/C Compressor Power Profile",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": [
+      "acW>500"
+    ],
+    "keywords": [
+      "ac",
+      "air conditioning",
+      "compressor",
+      "summer"
+    ],
+    "gist": "Leaf electric A/C compressor surges to 1.5-1.8 kW on cooldown, then settles to 0.5-0.8 kW steady.",
+    "facts": [
+      "0x54F byte 1 reports A/C power in 50 W increments.",
+      "Using Recirculate cuts steady compressor draw by 30-40%.",
+      "A/C impacts range far less than winter PTC heating (pack F)."
+    ],
+    "actions": [
+      "Enable Recirculate once hot cabin air is vented.",
+      "Check A/C W in Power tab."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_pack_temp_sensors",
+    "title": "LBC 2104 Pack Temperature Sensors",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "protocol_spec",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": [],
+    "keywords": [
+      "2104",
+      "temp",
+      "sensors",
+      "0xff",
+      "thermistor"
+    ],
+    "gist": "LBC 2104 reports up to 4 pack thermistors (3 on 2013+ Leafs, where slot 3 is 0xFF/unpopulated).",
+    "facts": [
+      "Signed int8 Celsius bytes sit at d[2], d[5], d[8], and d[11].",
+      "0xFF and 0x7F indicate missing sensors and are skipped cleanly.",
+      "If zero sensors reply, avgF stays null rather than fabricating 0 F."
+    ],
+    "actions": [
+      "Check Thermal card in Power tab for live pack temp.",
+      "Investigate >15 F delta between sensors as thermistor fault P33E6."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_defrost_power",
+    "title": "Windshield Defrost Dual-Load Surge",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "defrost",
+      "power"
+    ],
+    "gist": "Defrost runs both A/C dehumidifier and PTC heater simultaneously, drawing 3.0-5.0 kW.",
+    "facts": [
+      "Combined A/C + PTC can exceed 4.5 kW on ZE0/AZE0 S trims.",
+      "Switching to floor+defrost at fan speed 2 cuts draw by ~40%.",
+      "Anti-fog interior glass treatment reduces defrost runtime (pack F)."
+    ],
+    "actions": [
+      "Use short defrost bursts instead of continuous Max Defrost.",
+      "Keep cabin air filter clean for strong airflow."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_hot_climate_fade",
+    "title": "Hot Climate Calendar Aging (>95 F)",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "hot",
+      "climate",
+      "fade"
+    ],
+    "gist": "Sustained pack temps above 95 F accelerate SEI layer growth and add ~0.4%/yr extra SOH fade.",
+    "facts": [
+      "Phoenix/Texas Leafs lose 2x faster than Pacific Northwest Leafs.",
+      "High SOC (>85%) + high heat (>95 F) compounds Arrhenius aging.",
+      "Passive packs retain afternoon heat past midnight (pack F)."
+    ],
+    "actions": [
+      "Delay L2 charging until 2-5 AM coolest ambient hours.",
+      "Avoid leaving pack at 100% in 100 F sun."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_charging_self_heat",
+    "title": "L2 vs DCFC Pack Self-Heating",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "charging",
+      "self",
+      "heat"
+    ],
+    "gist": "L2 charging warms the pack only 2-5 F, whereas 45 kW CHAdeMO adds 15-25 F per session.",
+    "facts": [
+      "I^2*R heat scales with current squared: 120 A DCFC generates 36x the heat of 20 A L2.",
+      "In winter, finishing L2 charging right before departure warms cells 3-6 F.",
+      "In summer, avoid DCFC when pack starts above 105 F."
+    ],
+    "actions": [
+      "Time winter L2 charging to finish 15 min before departure.",
+      "Monitor pack temp before plugging into CHAdeMO."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_rapidgate_115f",
+    "title": "40 kWh Rapidgate Thermal Throttling",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "rapidgate",
+      "115f"
+    ],
+    "gist": "Above 115-122 F pack temp, 40 kWh ZE1 throttles CHAdeMO from 46 kW down to 18-22 kW.",
+    "facts": [
+      "First DCFC from 70 F pack runs full ~44-46 kW to 60% SOC.",
+      "Second consecutive DCFC pushes pack past 118 F, triggering ~20 kW cap.",
+      "62 kWh Plus has 50% more thermal mass and resists Rapidgate longer."
+    ],
+    "actions": [
+      "Limit road trips to 1-2 DCFCs per day in summer on 40 kWh.",
+      "Drive 55-60 mph between DCFCs to slow pack heating."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_cabin_sensor_54f",
+    "title": "CAR-CAN 0x54F Cabin & Heater Telemetry",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "cabin",
+      "sensor",
+      "54f"
+    ],
+    "gist": "CAR-CAN 0x54F carries cabin temperature, A/C compressor watts, and PTC heater watts.",
+    "facts": [
+      "b[0]: cabin temp = (b[0]*0.5) - 14 C.",
+      "b[1]: A/C power = b[1] * 50 W.",
+      "b[5] low 6 bits: PTC heater power = (b[5] & 0x3F) * 300 W."
+    ],
+    "actions": [
+      "Verify CAR-CAN Live badge in Power tab.",
+      "Use 0x54F heaterW to spot stuck PTC relays."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_ambient_sensor_54c",
+    "title": "CAR-CAN 0x54C Ambient Temperature",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "ambient",
+      "sensor",
+      "54c"
+    ],
+    "gist": "CAR-CAN 0x54C byte 6 reports exterior bumper sensor temperature at (b[6]*0.5) - 40 C.",
+    "facts": [
+      "Matches dash exterior temperature readout within 1 F.",
+      "When 0x54C is absent (EV-CAN-only ZE0), LeafPulse fetches Open-Meteo silently.",
+      "Bumper sensor reads 3-6 F high while parked over hot asphalt."
+    ],
+    "actions": [
+      "Verify Ambient Temp in Power tab matches dash.",
+      "Allow GPS for Open-Meteo fallback on EV-CAN adapters."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_thermal_runaway_margin",
+    "title": "Pack Over-Temp Warning Thresholds",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "thermal",
+      "runaway",
+      "margin"
+    ],
+    "gist": "Nissan triggers red temp bar / power limit near 127-135 F (53-57 C) to protect cells.",
+    "facts": [
+      "Normal operating window is 50-100 F (10-38 C).",
+      "Turtle / power reduction engages above ~131 F (55 C).",
+      "Never ignore repeated over-temp warnings during DCFC (pack F)."
+    ],
+    "actions": [
+      "Stop DCFC immediately if pack exceeds 125 F.",
+      "Let pack cool in shade before highway driving."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_winter_tire_swap",
+    "title": "Winter Tire Cold Grip vs Efficiency",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "winter",
+      "tire",
+      "swap"
+    ],
+    "gist": "Dedicated winter tires improve snow braking 30%+ at a 8-12% rolling resistance cost.",
+    "facts": [
+      "Soft winter rubber compounds increase Crr above 40 F.",
+      "Inflate winter tires to 36-38 PSI cold to minimize range loss.",
+      "Swap back to LRR summer/all-season tires once temps exceed 45 F."
+    ],
+    "actions": [
+      "Check TPMS weekly as temperatures plunge.",
+      "Let Trip AI re-learn winter tire Wh/mi automatically."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_rear_stack_hotspot",
+    "title": "Rear Stack Thermal Gradient",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "rear",
+      "stack",
+      "hotspot"
+    ],
+    "gist": "The double-stacked rear 48-cell bank typically runs 3-7 F warmer than front 24L/24R banks.",
+    "facts": [
+      "Limited airflow under rear seat traps heat after DCFC (pack F).",
+      "Long-term calendar fade is slightly higher in rear modules (pack F).",
+      "Cell spread often widens first in cells 49-96."
+    ],
+    "actions": [
+      "Inspect Rear bank in Cells heatmap after fast charging.",
+      "Note weakest cell index in Buyer's Report."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_garage_soak",
+    "title": "Insulated Garage Cold-Soak Benefit",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "garage",
+      "soak"
+    ],
+    "gist": "Parking in a 45 F garage instead of 15 F outdoors preserves ~8-12% morning range.",
+    "facts": [
+      "Large 650 lb pack retains garage warmth for 2-3 hours of driving.",
+      "Higher starting pack temp enables full regen immediately (pack F).",
+      "Reduces initial cabin PTC surge by ~0.8 kWh."
+    ],
+    "actions": [
+      "Garage-park in winter whenever possible.",
+      "Finish L2 charging just before leaving."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_solar_cabin_load",
+    "title": "Sunscreen & Window Tint A/C Savings",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "solar",
+      "cabin",
+      "load"
+    ],
+    "gist": "Windshield sunshades cut parked cabin temp by 25-35 F and save 0.3-0.5 kWh cooldown.",
+    "facts": [
+      "Ceramic window tint rejects 50-60% infrared heat load.",
+      "Lower cabin heat keeps A/C compressor near 500 W instead of 1,500 W.",
+      "Protects dashboard plastics and interior trim (pack F)."
+    ],
+    "actions": [
+      "Use reflective windshield shade when parked in summer.",
+      "Vent windows 60 seconds before enabling A/C."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_hvac_off_test",
+    "title": "HVAC-Off Baseline Test",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "hvac",
+      "off",
+      "test"
+    ],
+    "gist": "Toggling climate OFF for 2 minutes isolates true drivetrain draw from HVAC overhead.",
+    "facts": [
+      "Idle READY draw with HVAC OFF should sit near 0.2-0.4 kW (0.5-1.1 A).",
+      "Draw > 1.0 kW with HVAC OFF indicates stuck PTC heater or 12V DC-DC surge.",
+      "Useful quick check during used-car test drives (pack F)."
+    ],
+    "actions": [
+      "Check Power tab with HVAC OFF at idle.",
+      "Verify Motor W drops to 0 W when stopped."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_cold_voltage_sag",
+    "title": "Cold-Pack Voltage Sag Under Acceleration",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "cold",
+      "voltage",
+      "sag"
+    ],
+    "gist": "At 25 F, pack voltage sags 15-25 V deeper under 40 kW load than at 70 F.",
+    "facts": [
+      "Higher electrolyte resistance amplifies I*R drop on every cell (pack F).",
+      "Weak cells drop disproportionately faster in cold weather (pack F).",
+      "Can trigger premature Turtle at 25% SOC on aged 24 kWh packs."
+    ],
+    "actions": [
+      "Keep acceleration under 30 kW when pack < 35 F and SOC < 30%.",
+      "Watch Peak Load Sag tile in winter."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_coolant_loop_service",
+    "title": "Inverter & OBC Blue Coolant Loop",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "coolant",
+      "loop",
+      "service"
+    ],
+    "gist": "Leaf inverter, motor, and OBC share a long-life blue coolant loop (first change 125k mi / 15 yr).",
+    "facts": [
+      "Low coolant or failed electric water pump triggers P3171 / inverter over-temp.",
+      "Reservoir sits under the hood on the driver side (pack F).",
+      "Never mix green ethylene glycol with Nissan Blue L255N."
+    ],
+    "actions": [
+      "Inspect blue coolant level annually.",
+      "Listen for gentle pump hum in IGN ON."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_battery_blanket_myth",
+    "title": "Aftermarket Pack Insulators Warning",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "battery",
+      "blanket",
+      "myth"
+    ],
+    "gist": "Adding aftermarket underside insulation can trap summer heat and worsen Rapidgate.",
+    "facts": [
+      "Factory belly pan already shields pack from direct snow splash (pack F).",
+      "Pack cooling depends on passive bottom-plate convection (pack F).",
+      "Only cold-arctic fleets (< -20 F) benefit from removable winter shields."
+    ],
+    "actions": [
+      "Keep factory underbody aero tray intact.",
+      "Do not seal pack underside in temperate climates."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_heatpump_valve_noise",
+    "title": "Heat Pump Expansion Valve Acoustics",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "heatpump",
+      "valve",
+      "noise"
+    ],
+    "gist": "A brief hiss or hum during winter startup is normal heat-pump refrigerant reversing.",
+    "facts": [
+      "Normal heat pump compressor draws 800-1,400 W smoothly.",
+      "Loud metallic clatter or 0 W A/C draw indicates compressor fault.",
+      "Scan HVAC/VCM if cabin blows cold in winter (pack F)."
+    ],
+    "actions": [
+      "Verify Heater W and A/C W respond in Power tab.",
+      "Check cabin air filter if airflow is weak."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_ambient_vs_pack_lag",
+    "title": "Pack Thermal Inertia (4-8 Hour Lag)",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "ambient",
+      "vs",
+      "pack",
+      "lag"
+    ],
+    "gist": "Because the pack weighs ~650 lb, pack temp lags ambient air swings by 4-8 hours.",
+    "facts": [
+      "A 30 F dawn after a 65 F day still has a ~50 F pack.",
+      "Conversely, a 60 F morning after a 15 F night has a ~25 F pack.",
+      "Both pack temp (impedance) and ambient temp (aero/HVAC) affect range (pack F)."
+    ],
+    "actions": [
+      "Check both Pack Temp and Ambient Temp in Power tab.",
+      "Let Trip AI track ambient temp band automatically."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_chademo_winter_slow",
+    "title": "Cold-Pack CHAdeMO Speed Throttling",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "chademo",
+      "winter",
+      "slow"
+    ],
+    "gist": "Below 40 F pack temp, CHAdeMO starts at 15-25 kW instead of 45 kW to prevent lithium plating.",
+    "facts": [
+      "As pack warms during charging, kW ramps up gradually (pack F).",
+      "Driving 30 min at 60 mph before DCFC warms pack 8-12 F.",
+      "Plan 10-15 extra minutes at winter fast chargers."
+    ],
+    "actions": [
+      "DCFC at the end of a highway leg when pack is warmest.",
+      "Monitor kW and Pack Temp during DCFC."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_seat_heater_eff",
+    "title": "Heated Seats Efficiency Advantage",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "seat",
+      "heater",
+      "eff"
+    ],
+    "gist": "Heated seats + steering wheel use ~120 W vs 2,500 W for cabin air heating (20x more efficient).",
+    "facts": [
+      "Running cabin at 62 F + seat heater saves ~1.5 kW continuous.",
+      "Extends winter range 10-18% on 24 kWh ZE0/AZE0 packs.",
+      "Provides instant warmth in 60 seconds vs 3-4 min for air."
+    ],
+    "actions": [
+      "Use seat and wheel heaters as primary warmth on short trips.",
+      "Lower cabin thermostat 4-6 F in winter."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "thm_thermal_sensor_drift",
+    "title": "Identifying a Failed Pack Thermistor",
+    "category": "thermal",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "oem_spec",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": [],
+    "keywords": [
+      "thm",
+      "thermal",
+      "sensor",
+      "drift"
+    ],
+    "gist": "A single pack temp sensor stuck at -40 F or +185 F triggers P33E6 and power limiting.",
+    "facts": [
+      "Healthy sensors track within 3-8 F of each other.",
+      "LBC 2104 drops 0xFF/0x7F unpopulated slots automatically.",
+      "Corroded pack thermistor harness can cause intermittent readings (pack F)."
+    ],
+    "actions": [
+      "Scan LBC 79B for P33E6 if pack temp reads implausible.",
+      "Inspect pack connector for moisture."
+    ],
+    "relatedIds": []
+  }
+]
