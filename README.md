@@ -7,8 +7,9 @@ A Tesla-clean, LeafSpy-depth battery diagnostics, BMS tamper audit, and live tel
 ## Download & Install (Free — Zero Store Fees)
 
 ### 1. Android Native App (Direct APK — Recommended, Zero Chrome Flags)
-Download the latest compiled native Android APK directly from GitHub Releases:
-- **Direct Download:** https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/releases/latest
+Download the compiled native Android APK directly (6.4 MB, signed, ready to install):
+- **Direct 1-Tap Download (GitHub Pages):** https://jaqualerice26-netizen.github.io/Leaf-Pulse-OBD/downloads/LeafPulse-v8.1-android.apk
+- **Mirror (GitHub Raw):** https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/raw/main/downloads/LeafPulse-v8.1-android.apk
 - Uses native `@capacitor-community/bluetooth-le` + `CapacitorHttp` (no Chrome Web Bluetooth flags, no ABRP CORS issues).
 - Simply download `LeafPulse-v8.1-android.apk` on your Android phone and tap to install.
 
