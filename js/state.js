@@ -454,12 +454,30 @@ export function haptic(input = 'light') {
       window.Capacitor &&
       typeof window.Capacitor.isNativePlatform === 'function' &&
       window.Capacitor.isNativePlatform() &&
-      window.Capacitor.Plugins &&
-      window.Capacitor.Plugins.LeafNativeTransport &&
-      typeof window.Capacitor.Plugins.LeafNativeTransport.haptic === 'function'
+      window.Capacitor.Plugins
     ) {
-      window.Capacitor.Plugins.LeafNativeTransport.haptic({ style }).catch(() => {});
-      return;
+      if (
+        window.Capacitor.Plugins.LeafNativeTransport &&
+        typeof window.Capacitor.Plugins.LeafNativeTransport.haptic === 'function'
+      ) {
+        window.Capacitor.Plugins.LeafNativeTransport.haptic({ style }).catch(() => {});
+        return;
+      }
+      const capHaptics = window.Capacitor.Plugins.Haptics;
+      if (capHaptics) {
+        if (style === 'tick' && typeof capHaptics.selectionChanged === 'function') {
+          capHaptics.selectionChanged().catch(() => {});
+          return;
+        }
+        if ((style === 'success' || style === 'warn') && typeof capHaptics.notification === 'function') {
+          capHaptics.notification({ type: style === 'success' ? 'SUCCESS' : 'WARNING' }).catch(() => {});
+          return;
+        }
+        if (typeof capHaptics.impact === 'function') {
+          capHaptics.impact({ style: style === 'heavy' ? 'HEAVY' : (style === 'select' ? 'MEDIUM' : 'LIGHT') }).catch(() => {});
+          return;
+        }
+      }
     }
   } catch (e) {}
 

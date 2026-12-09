@@ -13,11 +13,11 @@ const state = {
   vocab: null,
   scales: null,
   shards: [], // Array<Int8Array>
-  rowsPerShard: 15773,
-  vocabSize: 63091,
-  dim: 512,
-  kbVecs: null, // Int8Array (cardCount * 512)
-  intentVecs: null // Int8Array (protoCount * 512)
+  rowsPerShard: 30000,
+  vocabSize: 30000,
+  dim: 256,
+  kbVecs: null, // Int8Array (cardCount * dim)
+  intentVecs: null // Int8Array (protoCount * dim)
 };
 
 export function normalizeVoiceQuery(raw) {
@@ -61,8 +61,8 @@ export function getEmbedderStatus() {
     ready: state.ready,
     vectorReady: isVectorEmbedderReady(),
     lowMemoryMode: state.lowMemoryMode,
-    modelRepo: state.manifest?.modelRepo || 'minishlab/potion-retrieval-32M',
-    modelRevision: state.manifest?.modelRevision?.slice(0, 12) || '6fc8051fab2a',
+    modelRepo: state.manifest?.modelRepo || 'minishlab/blink-8M',
+    modelRevision: state.manifest?.modelRevision?.slice(0, 12) || 'main',
     dim: state.dim,
     vocabSize: state.vocabSize,
     shardCount: state.shards.length,
@@ -95,9 +95,9 @@ export async function initEmbedder(basePath = './ai/models', opts = {}) {
 
       if (manifestRes.ok) {
         state.manifest = await manifestRes.json();
-        state.dim = state.manifest.dim || 512;
-        state.vocabSize = state.manifest.vocabSize || 63091;
-        state.rowsPerShard = state.manifest.rowsPerShard || Math.ceil(state.vocabSize / 4);
+        state.dim = state.manifest.dim || 256;
+        state.vocabSize = state.manifest.vocabSize || 30000;
+        state.rowsPerShard = state.manifest.rowsPerShard || state.vocabSize;
       }
       if (bundleRes.ok) state.bundle = await bundleRes.json();
       if (kbVecRes.ok) state.kbVecs = new Int8Array(await kbVecRes.arrayBuffer());
@@ -111,13 +111,14 @@ export async function initEmbedder(basePath = './ai/models', opts = {}) {
         return state.ready;
       }
 
-      const shardFiles = state.manifest?.shards?.map(s => s.file) || [
-        'emb_00.int8.bin', 'emb_01.int8.bin', 'emb_02.int8.bin', 'emb_03.int8.bin'
-      ];
+      const shardFiles = state.manifest?.shards?.map(s => s.file) || ['blink8m.int8.bin'];
+      const scaleFile = state.manifest?.files?.['blink8m_scales.f32.bin']
+        ? 'blink8m_scales.f32.bin'
+        : (state.manifest?.files?.['emb_scales.f32.bin'] ? 'emb_scales.f32.bin' : 'blink8m_scales.f32.bin');
 
       const [vocabRes, scaleRes, ...shardResponses] = await Promise.all([
         fetch(`${basePath}/vocab.json`),
-        fetch(`${basePath}/emb_scales.f32.bin`),
+        fetch(`${basePath}/${scaleFile}`),
         ...shardFiles.map(fn => fetch(`${basePath}/${fn}`))
       ]);
 

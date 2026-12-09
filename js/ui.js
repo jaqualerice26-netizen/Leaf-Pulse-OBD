@@ -2995,19 +2995,34 @@ function getCopilotLiveContext() {
 
 
 let copilotWeather = null;
+async function ensureCopilotReadyNonBlocking(timeoutMs = 2000) {
+  try {
+    await Promise.race([
+      initCopilotEngine('./ai/models'),
+      new Promise(res => setTimeout(res, timeoutMs))
+    ]);
+  } catch (e) {}
+}
+
 async function getCopilotContextFor(q) {
   const ctx = getCopilotLiveContext();
   if (/(today|weather|rain|snow|wind|outside|right now|conditions)/i.test(q)) {
-    if (!copilotWeather || Date.now() - copilotWeather.ts > 15 * 60 * 1000) {
-      let c = state.latestCoords;
-      if (!c && navigator.geolocation) {
-        c = await new Promise(res => navigator.geolocation.getCurrentPosition(
-          p => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(null),
-          { timeout: 2500, maximumAge: 600000 }));
+    try {
+      if (!copilotWeather || Date.now() - copilotWeather.ts > 15 * 60 * 1000) {
+        let c = state.latestCoords;
+        if (!c && typeof navigator !== 'undefined' && navigator.geolocation) {
+          c = await Promise.race([
+            new Promise(res => navigator.geolocation.getCurrentPosition(
+              p => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(null),
+              { timeout: 1200, maximumAge: 600000 }
+            )),
+            new Promise(res => setTimeout(() => res(null), 1300))
+          ]);
+        }
+        if (c) copilotWeather = await fetchLocalWeather(c.lat, c.lon, 1800);
       }
-      if (c) copilotWeather = await fetchLocalWeather(c.lat, c.lon);
-    }
-    if (copilotWeather) ctx.weather = copilotWeather;
+      if (copilotWeather) ctx.weather = copilotWeather;
+    } catch (e) {}
   }
   if (state.canPower && Number.isFinite(state.canPower.outTempF)) ctx.ambientF = state.canPower.outTempF;
   return ctx;
@@ -3017,7 +3032,7 @@ export function renderTripCopilotChips() {
   const chipsEl = document.getElementById('tripCpChips');
   const pillEl = document.getElementById('tripCpEnginePill');
   if (pillEl) {
-    pillEl.textContent = isCopilotVectorReady() ? '32M 512d · <3ms' : 'Max Core · Ready';
+    pillEl.textContent = isCopilotVectorReady() ? 'blink-8M 256d · <3ms' : 'Max Core · Ready';
   }
   if (!chipsEl) return;
   const ctx = getCopilotLiveContext();
@@ -3035,7 +3050,7 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? '32M 512-dim v11.0.9' : 'Max Core KB v11.0.9';
+    const modeTag = isCopilotVectorReady() ? 'blink-8M 256-dim v11.0' : 'Max Core KB v11.0';
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
@@ -3101,7 +3116,7 @@ export async function sendTripCopilotPrompt(presetText = null) {
   haptic('light');
 
   if (!isCopilotVectorReady()) {
-    await initCopilotEngine('./ai/models');
+    await ensureCopilotReadyNonBlocking(2000);
     updateCopilotChrome();
   }
   const ans = askLeafMind(q, await getCopilotContextFor(q));
@@ -3114,14 +3129,14 @@ export async function sendTripCopilotPrompt(presetText = null) {
 export async function openLeafMindInspector(initialQuery = '') {
   haptic('select');
   if (!isCopilotVectorReady()) {
-    await initCopilotEngine('./ai/models');
+    await ensureCopilotReadyNonBlocking(2000);
     updateCopilotChrome();
   }
   const stats = getLeafMindInspectorStats(state.vehicleVin, state.latestSnap);
   const encEl = document.getElementById('lmInspEncoder');
   if (encEl) {
     encEl.textContent = stats.engine.vectorReady
-      ? `32M ${stats.engine.dim}d int8 (${stats.engine.shardCount} shards)`
+      ? `blink-8M ${stats.engine.dim}d int8 (1 file)`
       : 'BM25 + Triggers (Low-Mem)';
   }
   const mlpEl = document.getElementById('lmInspMlp');
@@ -3181,11 +3196,11 @@ export function renderVaultSearchResults(rawQuery = '') {
 export function openCopilotModal() {
   haptic('select');
   document.body.classList.add('copilot-open');
-  initCopilotEngine('./ai/models').then(() => updateCopilotChrome());
+  initCopilotEngine('./ai/models').then(() => updateCopilotChrome()).catch(() => {});
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core Ready</div><div>Zero-fluff 32M neuro-symbolic engine — correlates live 96 cells, 45/55/65 mph range physics, 6-ECU DTCs, recalls, 321 source cards, plus calculator, electrochem, degradation & live-weather tools.</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core Ready</div><div>Zero-fluff blink-8M neuro-symbolic engine — correlates live 96 cells, 45/55/65 mph range physics, 6-ECU DTCs, recalls, 321 source cards, plus calculator, electrochem, degradation & live-weather tools.</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -3306,7 +3321,7 @@ export async function sendCopilotPrompt(presetText = null) {
   }
 
   if (!isCopilotVectorReady()) {
-    await initCopilotEngine('./ai/models');
+    await ensureCopilotReadyNonBlocking(2000);
     updateCopilotChrome();
   }
 

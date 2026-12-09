@@ -23,10 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 KB_DIR = ROOT / "ai" / "kb"
 MODELS_DIR = ROOT / "ai" / "models"
 
-PRIMARY_REPO = "minishlab/potion-retrieval-32M"
-PINNED_SHA = "6fc8051fab2a1e0ee76689cf08c853792ac285e7"
+PRIMARY_REPO = "minishlab/blink-8M"
+PINNED_SHA = "main"
 FALLBACK_REPO = "minishlab/potion-base-8M"
-NUM_SHARDS = 4
+NUM_SHARDS = 1
 
 BANNED_FLUFF_RE = re.compile(
     r"\b(it is important to note|generally speaking|in conclusion|remember that|many owners find|many owners|as you can see|overall,|simply put|keep in mind|please note)\b",
@@ -423,11 +423,9 @@ def lint_kb(cards: list[dict], sources: dict, card_vecs: np.ndarray):
 
 def main():
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    # Clean legacy blink-8M artifacts if present
-    for old_file in ("blink8m.int8.bin", "blink8m_scales.f32.bin"):
-        old_p = MODELS_DIR / old_file
-        if old_p.exists():
-            old_p.unlink()
+    # Clean legacy 32M shards if present
+    for old_p in MODELS_DIR.glob("emb_*.bin"):
+        old_p.unlink()
 
     with open(KB_DIR / "sources.json", "r", encoding="utf-8") as f:
         sources = json.load(f)
@@ -438,11 +436,11 @@ def main():
             cards.extend(json.load(f))
 
     print(f"Loaded {len(cards)} KB cards from {KB_DIR}")
-    if len(cards) < 250:
-        print(f"ERROR: Need >= 250 cards, got {len(cards)}", file=sys.stderr)
+    if len(cards) < 300:
+        print(f"ERROR: Need >= 300 cards, got {len(cards)}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Pulling {PRIMARY_REPO} (pinned {PINNED_SHA[:12]})...")
+    print(f"Pulling {PRIMARY_REPO}...")
     repo_used, rev_sha, vocab, emb_f32 = load_model2vec()
     vocab_size, dim = emb_f32.shape
     print(f"Loaded {repo_used} rev={rev_sha[:12]} shape=({vocab_size}, {dim})")
@@ -452,7 +450,7 @@ def main():
     scales = np.where(max_abs > 1e-12, max_abs / 127.0, 1.0).astype(np.float32)
     emb_i8 = np.clip(np.round(emb_f32 / scales[:, None]), -127, 127).astype(np.int8)
 
-    # Verify >= 0.990 cosine parity vs fp32 across 50 domain sentences
+    # Verify >= 0.992 cosine parity vs fp32 across 50 domain sentences
     sample_queries = [f"{c['title']}: {c['gist']}" for c in cards[:50]]
     parities = []
     for q in sample_queries:
@@ -462,11 +460,11 @@ def main():
     min_parity = min(parities)
     avg_parity = sum(parities) / len(parities)
     print(f"Int8 vs FP32 cosine parity (50 Leaf domain sentences): avg={avg_parity:.5f}, min={min_parity:.5f}")
-    if avg_parity < 0.990:
-        print(f"ERROR: Cosine parity {avg_parity:.5f} < 0.990", file=sys.stderr)
+    if avg_parity < 0.992:
+        print(f"ERROR: Cosine parity {avg_parity:.5f} < 0.992", file=sys.stderr)
         sys.exit(1)
 
-    # Pre-embed all KB cards in 512-dim space (field-weighted so numeric dense facts don't drown semantic gist)
+    # Pre-embed all KB cards in 256-dim space (field-weighted so numeric dense facts don't drown semantic gist)
     card_vecs = np.zeros((len(cards), dim), dtype=np.float32)
     for idx, c in enumerate(cards):
         v_head = encode_int8(f"{c['title']} {' '.join(c['keywords'])}", vocab, emb_i8, scales)
@@ -488,19 +486,10 @@ def main():
         f"0 fluff, 0 dups >=0.88 (max pairwise cosine={max_sim:.4f})"
     )
 
-    # Shard embedding matrix into 4 files (<= 10 MB each, git-safe without LFS)
-    rows_per_shard = math.ceil(vocab_size / NUM_SHARDS)
-    shard_meta = []
-    shard_files = []
-    for s_idx in range(NUM_SHARDS):
-        r0 = s_idx * rows_per_shard
-        r1 = min(vocab_size, (s_idx + 1) * rows_per_shard)
-        fn = f"emb_{s_idx:02d}.int8.bin"
-        (MODELS_DIR / fn).write_bytes(emb_i8[r0:r1].tobytes())
-        shard_meta.append({"file": fn, "rowStart": r0, "rowEnd": r1, "rows": r1 - r0})
-        shard_files.append(fn)
-
-    (MODELS_DIR / "emb_scales.f32.bin").write_bytes(scales.tobytes())
+    # Write single blink8m.int8.bin + blink8m_scales.f32.bin (<= 10 MB per file, <= 16 MB total)
+    (MODELS_DIR / "blink8m.int8.bin").write_bytes(emb_i8.tobytes())
+    (MODELS_DIR / "blink8m_scales.f32.bin").write_bytes(scales.tobytes())
+    shard_meta = [{"file": "blink8m.int8.bin", "rowStart": 0, "rowEnd": int(vocab_size), "rows": int(vocab_size)}]
 
     # Quantize KB vectors & 160 intent prototypes to int8 (unit-norm -> scale 1/127)
     kb_vecs_i8 = np.clip(np.round(card_vecs * 127.0), -127, 127).astype(np.int8)
@@ -519,7 +508,7 @@ def main():
     with open(MODELS_DIR / "kb-bundle.json", "w", encoding="utf-8") as f:
         json.dump(
             {
-                "version": "10.2.0-max",
+                "version": "11.0.0",
                 "sources": sources,
                 "intentPrototypes": [{"intent": k, "phrase": p} for k, p in protos],
                 "cards": cards,
@@ -530,8 +519,8 @@ def main():
 
     all_files = [
         "vocab.json",
-        *shard_files,
-        "emb_scales.f32.bin",
+        "blink8m.int8.bin",
+        "blink8m_scales.f32.bin",
         "kb-vectors.int8.bin",
         "intent-prototypes.int8.bin",
         "kb-bundle.json",
@@ -543,23 +532,23 @@ def main():
         p = MODELS_DIR / fn
         sz = p.stat().st_size
         total_bytes += sz
-        if sz > 12 * 1024 * 1024:
-            print(f"ERROR: Single file {fn} exceeds 12 MB ({sz} bytes)", file=sys.stderr)
+        if sz > 10 * 1024 * 1024:
+            print(f"ERROR: Single file {fn} exceeds 10 MB ({sz} bytes)", file=sys.stderr)
             sys.exit(1)
         checksums[fn] = {"bytes": sz, "sha256": sha256_file(p)}
 
-    if total_bytes > 45 * 1024 * 1024:
-        print(f"ERROR: Total ai/models/ size {total_bytes} exceeds 45 MB", file=sys.stderr)
+    if total_bytes > 16 * 1024 * 1024:
+        print(f"ERROR: Total ai/models/ size {total_bytes} exceeds 16 MB", file=sys.stderr)
         sys.exit(1)
 
     manifest = {
-        "kbVersion": "10.2.0-max",
+        "kbVersion": "11.0.0",
         "modelRepo": repo_used,
         "modelRevision": rev_sha,
         "vocabSize": int(vocab_size),
         "dim": int(dim),
-        "numShards": NUM_SHARDS,
-        "rowsPerShard": rows_per_shard,
+        "numShards": 1,
+        "rowsPerShard": int(vocab_size),
         "shards": shard_meta,
         "cardCount": len(cards),
         "intentPrototypeCount": len(protos),
@@ -574,7 +563,7 @@ def main():
         json.dump(manifest, f, indent=2)
 
     print(
-        f"Compiled LeafMind Max Core ({repo_used} {dim}-dim, {NUM_SHARDS} shards, "
+        f"Compiled LeafMind Core ({repo_used} {dim}-dim, single blink8m.int8.bin, "
         f"{len(protos)} intent prototypes) -> {MODELS_DIR} ({total_bytes / (1024*1024):.2f} MB total)"
     )
 

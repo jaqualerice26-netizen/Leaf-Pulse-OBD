@@ -13,19 +13,10 @@
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 12 Unique View-Transition Anchors */
-#heroPrimary    { view-transition-name: vt-hero-primary; font-variant-numeric: tabular-nums; }
-#heroSecondary  { view-transition-name: vt-hero-unit; font-variant-numeric: tabular-nums; }
-#instKwh        { view-transition-name: vt-kwh; }
-#instAmps       { view-transition-name: vt-power-bar; }
-#instVolt       { view-transition-name: vt-spread; }
-#heroTag        { view-transition-name: vt-soh; }
-#v12HdrPill     { view-transition-name: vt-v12; }
-#cellsChartCanvas { view-transition-name: vt-cells-chart; }
-#socBarFill     { view-transition-name: vt-horizon-bar; }
-#readyPill      { view-transition-name: vt-ready-pill; }
-#heroOpinion    { view-transition-name: vt-arrival-chip; }
-#heroCarImg     { view-transition-name: vt-vehicle-stage; will-change: transform, filter; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.45s ease; }
+/* 12 View-Transition Anchor Styles (names assigned dynamically per active view) */
+#heroPrimary    { font-variant-numeric: tabular-nums; }
+#heroSecondary  { font-variant-numeric: tabular-nums; }
+#heroCarImg     { will-change: transform, filter; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.45s ease; }
 
 /* Apple-Like Face Switcher Row */
 .face-switcher-row {

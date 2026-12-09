@@ -8,6 +8,46 @@ export const VT_ANCHORS = [
   'vt-horizon-bar', 'vt-ready-pill', 'vt-arrival-chip', 'vt-vehicle-stage'
 ];
 
+const VT_ANCHOR_SELECTORS = [
+  ['#heroPrimary', 'vt-hero-primary'],
+  ['#heroSecondary', 'vt-hero-unit'],
+  ['#instKwh', 'vt-kwh'],
+  ['#instAmps', 'vt-power-bar'],
+  ['#instVolt', 'vt-spread'],
+  ['#heroTag', 'vt-soh'],
+  ['#v12HdrPill', 'vt-v12'],
+  ['#cellsChartCanvas', 'vt-cells-chart'],
+  ['#socBarFill', 'vt-horizon-bar'],
+  ['#readyPill', 'vt-ready-pill'],
+  ['#heroOpinion', 'vt-arrival-chip'],
+  ['#heroCarImg', 'vt-vehicle-stage']
+];
+
+export function assignActiveVtNames() {
+  if (typeof document === 'undefined') return;
+  const seen = new Set();
+  for (const [sel, name] of VT_ANCHOR_SELECTORS) {
+    const el = document.querySelector(sel);
+    if (!el || seen.has(name)) continue;
+    const style = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+    const hidden = style && (style.display === 'none' || style.visibility === 'hidden');
+    if (!hidden) {
+      el.style.viewTransitionName = name;
+      seen.add(name);
+    } else {
+      el.style.viewTransitionName = 'none';
+    }
+  }
+}
+
+export function clearAllVtNames() {
+  if (typeof document === 'undefined') return;
+  for (const [sel] of VT_ANCHOR_SELECTORS) {
+    const el = document.querySelector(sel);
+    if (el) el.style.viewTransitionName = '';
+  }
+}
+
 export function createMotionState() {
   return {
     activeFace: 'studio',
@@ -32,9 +72,22 @@ export function switchCockpitFace(mState, nextFace, applyDomFn = () => {}) {
   };
 
   if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function' && !mState.reducedMotion) {
-    document.documentElement.classList.add(dirClass);
-    const vt = document.startViewTransition(() => finish());
-    vt.finished.finally(() => document.documentElement.classList.remove(dirClass));
+    try {
+      document.documentElement.classList.add(dirClass);
+      assignActiveVtNames();
+      const vt = document.startViewTransition(() => {
+        finish();
+        assignActiveVtNames();
+      });
+      vt.finished.finally(() => {
+        clearAllVtNames();
+        document.documentElement.classList.remove(dirClass);
+      });
+    } catch (e) {
+      clearAllVtNames();
+      document.documentElement.classList.remove(dirClass);
+      finish();
+    }
   } else {
     finish();
   }

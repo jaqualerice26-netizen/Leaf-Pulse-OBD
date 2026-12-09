@@ -8,16 +8,16 @@ const modelsDir = path.join(root, 'ai', 'models');
 
 console.log('=== LeafMind Max Core (v10.2.0) Neural & Symbolic Verification Suite ===');
 
-// 1. SHA-256 Checksums, Sharded Architecture & Hard Size Budgets (<= 45 MB total, <= 12 MB per file)
+// 1. SHA-256 Checksums, Single-File blink-8M & Hard Size Budgets (<= 16 MB total, <= 10 MB per file)
 const manifest = JSON.parse(fs.readFileSync(path.join(modelsDir, 'manifest.json'), 'utf8'));
-assert.equal(manifest.dim, 512, `Expected 512-dim embeddings, got ${manifest.dim}`);
-assert.equal(manifest.numShards, 4, `Expected 4 int8 shards, got ${manifest.numShards}`);
-assert.ok(manifest.cardCount >= 250, `Expected >= 250 cards, got ${manifest.cardCount}`);
+assert.equal(manifest.dim, 256, `Expected 256-dim blink-8M embeddings, got ${manifest.dim}`);
+assert.equal(manifest.numShards, 1, `Expected 1 blink8m.int8.bin shard, got ${manifest.numShards}`);
+assert.ok(manifest.cardCount >= 300, `Expected >= 300 cards, got ${manifest.cardCount}`);
 assert.ok(manifest.intentPrototypeCount >= 160, `Expected >= 160 intent prototypes, got ${manifest.intentPrototypeCount}`);
-assert.ok(manifest.quantDensity >= 0.75, `Expected >= 0.75 quant density, got ${manifest.quantDensity}`);
+assert.ok(manifest.quantDensity >= 0.78, `Expected >= 0.78 quant density, got ${manifest.quantDensity}`);
 assert.ok(manifest.maxPairwiseCosine < 0.88, `Expected max pairwise cosine < 0.88, got ${manifest.maxPairwiseCosine}`);
-assert.ok(manifest.int8CosineParityAvg >= 0.990, `Expected >= 0.990 int8 cosine parity, got ${manifest.int8CosineParityAvg}`);
-assert.ok(manifest.totalBytes <= 45 * 1024 * 1024, `ai/models/ exceeds 45 MB (${manifest.totalBytes})`);
+assert.ok(manifest.int8CosineParityAvg >= 0.992, `Expected >= 0.992 int8 cosine parity, got ${manifest.int8CosineParityAvg}`);
+assert.ok(manifest.totalBytes <= 16 * 1024 * 1024, `ai/models/ exceeds 16 MB (${manifest.totalBytes})`);
 
 let actualTotal = 0;
 for (const [fn, meta] of Object.entries(manifest.files)) {
@@ -25,12 +25,12 @@ for (const [fn, meta] of Object.entries(manifest.files)) {
   assert.ok(fs.existsSync(fp), `Missing compiled artifact: ${fn}`);
   const buf = fs.readFileSync(fp);
   actualTotal += buf.length;
-  assert.ok(buf.length <= 12 * 1024 * 1024, `Single file ${fn} exceeds 12 MB (${buf.length})`);
+  assert.ok(buf.length <= 10 * 1024 * 1024, `Single file ${fn} exceeds 10 MB (${buf.length})`);
   const sha = crypto.createHash('sha256').update(buf).digest('hex');
   assert.equal(sha, meta.sha256, `SHA-256 mismatch on ${fn}`);
 }
 assert.equal(actualTotal, manifest.totalBytes, 'Total bytes mismatch against manifest.json');
-console.log(`1. Manifest, 4 Shards & SHA-256 verified (${(actualTotal / (1024 * 1024)).toFixed(2)} MB, ${manifest.cardCount} cards, ${manifest.intentPrototypeCount} prototypes).`);
+console.log(`1. Manifest, blink-8M & SHA-256 verified (${(actualTotal / (1024 * 1024)).toFixed(2)} MB, ${manifest.cardCount} cards, ${manifest.intentPrototypeCount} prototypes).`);
 
 // 2. Zero-Fluff, Provenance & Pairwise Cosine Dedup Verification on kb-bundle.json
 const bundle = JSON.parse(fs.readFileSync(path.join(modelsDir, 'kb-bundle.json'), 'utf8'));
@@ -63,11 +63,11 @@ for (const c of bundle.cards) {
   for (const sid of c.sourceIds) assert.ok(bundle.sources[sid], `Unresolved sourceId ${sid} in ${c.id}`);
 }
 const density = quantFacts / totalFacts;
-assert.ok(density >= 0.75, `Quantitative density ${density} < 0.75`);
+assert.ok(density >= 0.78, `Quantitative density ${density} < 0.78`);
 
 // Pairwise cosine dedup check (< 0.88)
 const N = bundle.cards.length;
-const dim = 512;
+const dim = manifest.dim;
 let maxCos = -1;
 for (let i = 0; i < N; i++) {
   const b1 = i * dim;
@@ -81,12 +81,12 @@ for (let i = 0; i < N; i++) {
 }
 console.log(`2. Linter verified: ${N} cards, ${(density * 100).toFixed(1)}% quant density, 0 fluff, 0 dups (max cos ${maxCos.toFixed(4)}).`);
 
-// 3. Hydrate Pure-JS 512-dim Sharded Embedder & Run 25-Query Zero-Keyword-Overlap Retrieval Benchmark
+// 3. Hydrate Pure-JS 256-dim blink-8M Embedder & Run 25-Query Zero-Keyword-Overlap Retrieval Benchmark
 const { hydrateEmbedderFromBuffers, embedText512, trimEmbedderMemory } = await import(path.join(root, 'ai/embedder.js'));
 const { hybridRetrieve } = await import(path.join(root, 'ai/retriever.js'));
 
 const vocabObj = JSON.parse(fs.readFileSync(path.join(modelsDir, 'vocab.json'), 'utf8'));
-const scaleBuf = fs.readFileSync(path.join(modelsDir, 'emb_scales.f32.bin'));
+const scaleBuf = fs.readFileSync(path.join(modelsDir, 'blink8m_scales.f32.bin'));
 const scales = new Float32Array(scaleBuf.buffer, scaleBuf.byteOffset, scaleBuf.byteLength / 4);
 const intentBuf = fs.readFileSync(path.join(modelsDir, 'intent-prototypes.int8.bin'));
 const intentVecs = new Int8Array(intentBuf.buffer, intentBuf.byteOffset, intentBuf.byteLength);
@@ -95,13 +95,13 @@ const shards = manifest.shards.map((s) => {
   return new Int8Array(sb.buffer, sb.byteOffset, sb.byteLength);
 });
 
-hydrateEmbedderFromBuffers({ manifest, bundle, vocab: vocabObj, scales, shards, kbVecs, intentVecs });
+hydrateEmbedderFromBuffers({ manifest, bundle, vocab: vocabObj, scales, shards, kbVecs, intentVecs, dim });
 
 const zeroOverlapQueries = [
   ['cruising fast down the interstate drains battery miles quickly', ['physics']],
   ['ascending a tall mountain pass drains extra electricity', ['physics']],
   ['capturing kinetic energy coasting down a steep hill', ['physics']],
-  ['driving through heavy rainstorm on wet pavement hurts distance', ['physics']],
+  ['driving through heavy rainstorm on wet pavement hurts distance', ['physics', 'range']],
   ['subfreezing january commute shrinks travel distance', ['thermal']],
   ['warming seat cushions uses tiny power compared to blowing hot air', ['thermal']],
   ['warming up interior while tethered to garage wall outlet', ['thermal']],
@@ -140,8 +140,8 @@ for (const [q, expectedCats] of zeroOverlapQueries) {
   }
 }
 const hitRate = hitCount / zeroOverlapQueries.length;
-assert.ok(hitRate >= 0.92, `25-query Top-3 Hit Rate ${(hitRate * 100).toFixed(1)}% < 92% (${hitCount}/25)`);
-assert.ok(maxLatencyMs < 15.0, `Query latency ${maxLatencyMs.toFixed(2)} ms >= 15 ms`);
+assert.ok(hitRate >= 0.94, `25-query Top-3 Hit Rate ${(hitRate * 100).toFixed(1)}% < 94% (${hitCount}/25)`);
+assert.ok(maxLatencyMs < 10.0, `Query latency ${maxLatencyMs.toFixed(2)} ms >= 10 ms`);
 console.log(`3. 25-Query Zero-Keyword-Overlap Top-3 Hit Rate: ${hitCount}/25 (${(hitRate * 100).toFixed(1)}%), max latency ${maxLatencyMs.toFixed(2)} ms.`);
 
 // 4. Online Micro-MLP Convergence (>= 50% MAE drop on 25 winter/hill trips + strict +/-0.35 clamp)

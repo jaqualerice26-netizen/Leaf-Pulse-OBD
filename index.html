@@ -31,6 +31,12 @@
           }).catch(function () {});
         }
       } else if ('serviceWorker' in navigator) {
+        var refreshingSw = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (refreshingSw) return;
+          refreshingSw = true;
+          window.location.reload();
+        });
         navigator.serviceWorker.getRegistrations().then(function (regs) {
           regs.forEach(function (r) { r.update(); });
         }).catch(function () {});
@@ -829,13 +835,13 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Max Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">potion-retrieval-32M · 512-dim int8 · Zero-Cloud</div>
+          <div class="cp-ctx-strip" id="lmInspSub">blink-8M · 256-dim int8 · Zero-Cloud</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close">✕</button>
       </div>
 
       <div class="svc-grid" id="lmInspGrid">
-        <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">32M 512-dim int8</div></div>
+        <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">blink-8M 256-dim int8</div></div>
         <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
         <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
         <div class="svc-chip"><div class="k">96-Cell Drift (&gt;2.8σ)</div><div class="v" id="lmInspCells">0 recurring outliers</div></div>

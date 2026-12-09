@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v119';
+const CACHE = 'leafpulse-v120';
 
 const PRECACHE_URLS = [
   './',
@@ -48,13 +48,15 @@ const PRECACHE_URLS = [
   './ai/models/intent-prototypes.int8.bin'
 ];
 
-// Heavy immutable 32M neural shards & WordPiece vocab: cache-first lazy caching on first fetch
-const LAZY_IMMUTABLE_MODEL_RE = /\/ai\/models\/(vocab\.json|emb_scales\.f32\.bin|emb_0[0-3]\.int8\.bin)$/;
+// Heavy immutable neural weights & vocab: cache-first lazy caching on first fetch
+const LAZY_IMMUTABLE_MODEL_RE = /\/ai\/models\/(vocab\.json|blink8m_scales\.f32\.bin|blink8m\.int8\.bin|emb_scales\.f32\.bin|emb_0[0-3]\.int8\.bin)$/;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(PRECACHE_URLS)).catch(() => {})
+    caches.open(CACHE).then((c) =>
+      Promise.allSettled(PRECACHE_URLS.map((u) => c.add(u)))
+    ).catch(() => {})
   );
 });
 

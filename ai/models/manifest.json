@@ -1,80 +1,50 @@
 {
-  "kbVersion": "10.2.0-max",
-  "modelRepo": "minishlab/potion-retrieval-32M",
-  "modelRevision": "6fc8051fab2a1e0ee76689cf08c853792ac285e7",
-  "vocabSize": 63091,
-  "dim": 512,
-  "numShards": 4,
-  "rowsPerShard": 15773,
+  "kbVersion": "11.0.0",
+  "modelRepo": "minishlab/blink-8M",
+  "modelRevision": "main",
+  "vocabSize": 30000,
+  "dim": 256,
+  "numShards": 1,
+  "rowsPerShard": 30000,
   "shards": [
     {
-      "file": "emb_00.int8.bin",
+      "file": "blink8m.int8.bin",
       "rowStart": 0,
-      "rowEnd": 15773,
-      "rows": 15773
-    },
-    {
-      "file": "emb_01.int8.bin",
-      "rowStart": 15773,
-      "rowEnd": 31546,
-      "rows": 15773
-    },
-    {
-      "file": "emb_02.int8.bin",
-      "rowStart": 31546,
-      "rowEnd": 47319,
-      "rows": 15773
-    },
-    {
-      "file": "emb_03.int8.bin",
-      "rowStart": 47319,
-      "rowEnd": 63091,
-      "rows": 15772
+      "rowEnd": 30000,
+      "rows": 30000
     }
   ],
   "cardCount": 321,
   "intentPrototypeCount": 162,
   "quantDensity": 0.9149,
-  "maxPairwiseCosine": 0.8541,
-  "int8CosineParityAvg": 0.99997,
-  "int8CosineParityMin": 0.99995,
-  "totalBytes": 34068161,
+  "maxPairwiseCosine": 0.8775,
+  "int8CosineParityAvg": 0.99998,
+  "int8CosineParityMin": 0.99997,
+  "totalBytes": 8649453,
   "files": {
     "vocab.json": {
-      "bytes": 992969,
-      "sha256": "55dbae051039e83a45581efa879e4f23c6f4c26b18041ea4c590fdd5e6213f07"
+      "bytes": 452869,
+      "sha256": "81c8cc59d57a1cad57ef53dcf6452fe0e42ef75635baf328ee3b58400c51a433"
     },
-    "emb_00.int8.bin": {
-      "bytes": 8075776,
-      "sha256": "1d4ad78e29b98eb292edf34178b3da98d30ff001c29705453ac4e0fc90f83d4c"
+    "blink8m.int8.bin": {
+      "bytes": 7680000,
+      "sha256": "4af95a98851e7db6698cc9e317a01b367ecca2fd0cd50b499a6851e21027ecdb"
     },
-    "emb_01.int8.bin": {
-      "bytes": 8075776,
-      "sha256": "37e2688cbb99dda82742316b099619f5acf35f51571f59c8f8b24916a050d1ff"
-    },
-    "emb_02.int8.bin": {
-      "bytes": 8075776,
-      "sha256": "1a4e13b4e91755a4a107a2949eb9e9426f92e6ab2cd8c390562b5caa36675519"
-    },
-    "emb_03.int8.bin": {
-      "bytes": 8075264,
-      "sha256": "7b7b2606871c941dd672670966bf1e76945bc023271d0471486d43dc71be3043"
-    },
-    "emb_scales.f32.bin": {
-      "bytes": 252364,
-      "sha256": "fcfd2beba215eb03f775689daa8740029936d2127e5cb970be304bc4f0325414"
+    "blink8m_scales.f32.bin": {
+      "bytes": 120000,
+      "sha256": "542760d3ce063b37358e0a4a8a10cacc895a505bff3e1331e67b4101b8b74f1d"
     },
     "kb-vectors.int8.bin": {
-      "bytes": 164352,
-      "sha256": "f0946eff229bfeeae0aa25996d001300a2eace105293515f7a03cce6f2add60e"
+      "bytes": 82176,
+      "sha256": "c783192d600ecd9d417ca4512cb942cffdd95a35638a5a04cb3dfc50ab871428"
     },
     "intent-prototypes.int8.bin": {
-      "bytes": 82944,
-      "sha256": "2a2ab38cd276aa04cb96ea9af506bf02b1e07b4e76439c5f2b7fe18a380dfd7d"
+      "bytes": 41472,
+      "sha256": "53e7c56f9257298d54c34953c0b8638a560349c70f2c62ea2a5d8bb857190a76"
     },
     "kb-bundle.json": {
-      "bytes": 272940,
-      "sha256": "a7d19125a4440f7e28e5605475227c5cef6ff561bcbee3f012184df5ec9bafcc"
+      "bytes": 272936,
+      "sha256": "dd72ad878d029da3f9483c47b350c704b5c8942fecc9506b9361812127adc2fe"
     }
   }
 }
