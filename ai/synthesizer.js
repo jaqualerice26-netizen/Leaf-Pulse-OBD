@@ -320,11 +320,13 @@ export function composeZeroFluffResponse({
     actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
     actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
   }
-  // Branch E: DTCs / 12V / Service Fault Trees
+  // Branch E: DTCs / 12V / Service Fault Trees (never hijack "HV or 12v" accessory power questions)
   else if (
-    intentResult.primaryIntent === 'dtc_lbc_hv' ||
-    intentResult.primaryIntent === 'dtc_vcm_12v' ||
-    /\b(dtc|fault|code|check engine|warning|u1000|p3|b28|c11|12v)\b/.test(ql)
+    !/\b(from .*12v|12v or (?:the )?(?:hv|high)|(?:hv|high[\s-]?volt\w*) or (?:the )?12v)\b/.test(ql) && (
+      intentResult.primaryIntent === 'dtc_lbc_hv' ||
+      intentResult.primaryIntent === 'dtc_vcm_12v' ||
+      /\b(dtc|fault|code|check engine|warning|u1000|p3|b28|c11|12v\s*(?:low|dead|bad|health|voltage|replace|drain|test|check|status)|check\s+12v|aux(?:iliary)?\s+battery|low\s+12v|group\s*51r)\b/.test(ql)
+    )
   ) {
     if (dtcs.length > 0) {
       const top = dtcs[0];
@@ -411,11 +413,14 @@ export function composeZeroFluffResponse({
     headline = 'Specify Leaf year/SOH, trip distance/mph, DTC code, recall, cell spread, or charging question.';
   }
 
-  // Append high-confidence distilled KB facts when slots remain open
-  if (!skipKbAppend) {
-    for (const h of hits) {
+  // Append high-confidence distilled KB facts when slots remain open (never inject unrelated telemetry-boosted cards)
+  if (!skipKbAppend && hits.length > 0) {
+    const topCategory = hits[0]?.card?.category;
+    for (let hi = 0; hi < hits.length; hi++) {
       if (bullets.length >= 3) break;
-      if (h.score >= 0.22 && h.card.facts?.[0] && !bullets.includes(h.card.facts[0])) {
+      const h = hits[hi];
+      const lexicallyRelevant = hi === 0 || (h.bm25 >= 0.14 && (h.card.category === topCategory || h.score >= 0.35));
+      if (lexicallyRelevant && h.score >= 0.22 && h.card.facts?.[0] && !bullets.includes(h.card.facts[0])) {
         bullets.push(h.card.facts[0]);
       }
     }

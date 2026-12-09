@@ -888,6 +888,14 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
     cells: ze0Cells, volts: 355.6, amps: 1.8, r0Mohm: 85, vPolTotal: 0, specMaxKw: 80, sohPct: 37.63
   });
   assert.ok(ze0Sag.safeMaxKw > 5 && ze0Sag.safeMaxKw <= 80, `ZE0 37.6% SOH safeMaxKw must be <= 80 kW, got ${ze0Sag.safeMaxKw}`);
+
+  // 16. v11.0.14 Non-Blocking Auto-Connect, Visible Online Brain Pills & Reasoner Sync
+  console.log('16. Testing v11.0.14 Silent Startup Connect & Online Brain UI Sync...');
+  const autoFnMatch = uiSrc.match(/export async function autoConnectOnLoad\(\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(autoFnMatch && !autoFnMatch[0].includes('openConnectHub'), 'autoConnectOnLoad must NOT pop up autoConnectModal on startup');
+  assert.ok(html.includes('id="cpNetPill"') && html.includes('id="tripCpNetPill"') && html.includes('v11.0.14'), 'index.html must include Online Brain pills and v11.0.14 tag');
+  cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
+  assert.ok(fs.existsSync(path.join(root, 'www/ai/reasoner.js')), 'www/ai/reasoner.js must be synced for Capacitor');
 }
 
-console.log('ALL LEAFPULSE v11.0-p0..v11.0.13 TESTS PASSED!');
+console.log('ALL LEAFPULSE v11.0-p0..v11.0.14 TESTS PASSED!');

@@ -897,3 +897,26 @@ body.copilot-open .cp-fab { opacity: 0; pointer-events: none; transform: scale(0
 }
 .lm-vault-gist { color: #d5e4f3; margin-bottom: 5px; }
 .lm-vault-facts { margin: 0 0 4px 14px; padding: 0; font-size: 11px; color: #9fb7ce; }
+.net-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+  padding: 4px 9px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(255,255,255,0.06); color: #9db4cb;
+  cursor: pointer; white-space: nowrap; transition: border-color .2s, background .2s, color .2s;
+}
+.net-pill.online {
+  border-color: rgba(31, 232, 134, 0.42);
+  background: rgba(31, 232, 134, 0.12);
+  color: #5cf2a9;
+}
+.net-pill.checking {
+  border-color: rgba(255, 184, 77, 0.42);
+  background: rgba(255, 184, 77, 0.12);
+  color: #ffc56d;
+}
+.net-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0;
+}
+.net-pill.checking .net-dot { animation: pulseNet 0.9s ease-in-out infinite; }
+@keyframes pulseNet { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }

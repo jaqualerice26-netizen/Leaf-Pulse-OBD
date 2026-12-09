@@ -31,10 +31,21 @@ import {
 } from './memory-store.js';
 import { composeZeroFluffResponse } from './synthesizer.js';
 import { runLeafMindTools } from './tools.js';
-import { lookupWebKnowledge } from './web-grounder.js';
+import { evaluateReasoningCortex } from './reasoner.js';
+import {
+  lookupWebKnowledge,
+  probeOnlineSources,
+  getOnlineBrainState,
+  subscribeOnlineState,
+  initOnlineAutoConnect,
+  getLearnedCacheStats
+} from './web-grounder.js';
 
 const convMemory = {
-  lastHyp: null
+  lastHyp: null,
+  lastAnswer: null,
+  lastSubsystem: null,
+  lastTopicQuery: ''
 };
 
 export async function initLeafMind(basePath = './ai/models', opts = {}) {
@@ -280,6 +291,19 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     return out;
   }
 
+  // 1.5) Multi-turn Reasoning Cortex (subsystem power-rail resolution & pack-aware chemistry)
+  const reasoned = evaluateReasoningCortex({
+    query,
+    ql,
+    liveCtx,
+    slots,
+    convState: convMemory
+  });
+  if (reasoned.detectedSubsystem) {
+    convMemory.lastSubsystem = reasoned.detectedSubsystem;
+    convMemory.lastTopicQuery = query;
+  }
+
   // 2) Specialist tool belt (calculator, electrochem, degradation, weather, units)
   const toolCtx = {
     ...liveCtx,
@@ -288,9 +312,24 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   };
   if (toolCtx.capKwh === null) delete toolCtx.capKwh;
   if (toolCtx.learnedEff === null) delete toolCtx.learnedEff;
-  const tool = runLeafMindTools(query, slots, toolCtx);
+  const tool = reasoned.handled ? null : runLeafMindTools(query, slots, toolCtx);
+
   let ans = base;
-  if (tool) {
+  if (reasoned.handled && reasoned.answer) {
+    const rAns = reasoned.answer;
+    ans = {
+      ...base,
+      headline: rAns.headline,
+      bullets: (rAns.bullets || []).slice(0, 3),
+      actions: (rAns.actions || base.actions).slice(0, 3),
+      citations: cite([...(rAns.sourceIds || []), ...(base.citations || []).map(c => c.id)]).slice(0, 4),
+      sources: base.sources,
+      tool: rAns.tool || 'Reasoning Cortex',
+      lowConfidence: false,
+      needsWebGrounding: false,
+      proof: { ...base.proof, tool: rAns.tool || 'Reasoning Cortex', subsystem: reasoned.detectedSubsystem }
+    };
+  } else if (tool) {
     ans = {
       ...base,
       headline: tool.headline,
@@ -300,10 +339,15 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
       citations: tool.sourceIds.length ? cite([...tool.sourceIds, ...(base.citations || []).map(c => c.id)]).slice(0, 4) : base.citations,
       tool: tool.tool,
       nextSteps: tool.nextSteps || null,
+      lowConfidence: false,
+      needsWebGrounding: false,
       proof: { ...base.proof, tool: tool.tool }
     };
   }
   convMemory.lastAnswer = ans;
+  if (!reasoned.detectedSubsystem && !isBareFollowUp && ans.lowConfidence) {
+    convMemory.lastTopicQuery = query;
+  }
   return ans;
 }
 
@@ -311,26 +355,33 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   const ans = askLeafMind(rawQuery, liveCtx);
   if (!ans.needsWebGrounding || ans.tool) return ans;
   try {
-    const web = await lookupWebKnowledge(rawQuery, opts);
+    let lookupQuery = String(rawQuery || '').trim();
+    if (convMemory.lastSubsystem && lookupQuery.split(/\s+/).length <= 7 && !/\b(leaf|nissan|battery)\b/i.test(lookupQuery)) {
+      lookupQuery = `Nissan Leaf ${convMemory.lastSubsystem.replace(/_/g, ' ')} ${lookupQuery}`;
+    }
+    const web = await lookupWebKnowledge(lookupQuery, {
+      ...opts,
+      vehicleYear: liveCtx.vehicleYear || null
+    });
     if (web && web.headline) {
       const upgraded = {
         ...ans,
         headline: web.headline,
         bullets: (web.bullets && web.bullets.length ? web.bullets : [web.sourceLabel]).slice(0, 3),
-        evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), 'Web Grounded'].slice(0, 5),
+        evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), web.fromCache ? 'Cached Web KB' : 'Web Grounded'].slice(0, 5),
         citations: [
           ...(ans.citations || []),
           {
             id: 'web_grounder',
-            org: 'Public Reference',
+            org: web.fromCache ? 'Cached Reference' : 'Live Online Reference',
             title: web.sourceLabel,
             year: new Date().getFullYear(),
-            docRef: web.sourceUrl || 'DuckDuckGo / Wikipedia API',
+            docRef: web.sourceUrl || 'DDG / Wiki / NHTSA API',
             url: web.sourceUrl || null,
             type: 'web_reference'
           }
         ].slice(0, 4),
-        tool: 'Web Knowledge',
+        tool: web.fromCache ? 'Learned Knowledge Cache' : 'Live Web Knowledge',
         lowConfidence: false,
         needsWebGrounding: false
       };
@@ -340,6 +391,14 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   } catch (e) {}
   return ans;
 }
+
+export {
+  probeOnlineSources,
+  getOnlineBrainState,
+  subscribeOnlineState,
+  initOnlineAutoConnect,
+  getLearnedCacheStats
+};
 
 export function searchKnowledgeVault(rawQuery, topK = 8) {
   const q = String(rawQuery || '').trim();

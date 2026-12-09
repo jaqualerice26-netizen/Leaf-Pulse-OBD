@@ -14,7 +14,12 @@ import {
   analyzeLiveState,
   recordCompletedTrip,
   getLeafMindInspectorStats,
-  searchKnowledgeVault
+  searchKnowledgeVault,
+  probeOnlineSources,
+  getOnlineBrainState,
+  subscribeOnlineState,
+  initOnlineAutoConnect,
+  getLearnedCacheStats
 } from './brain.js';
 
 export function isCopilotVectorReady() {
@@ -77,5 +82,10 @@ export {
   analyzeLiveState,
   recordCompletedTrip,
   getLeafMindInspectorStats,
-  searchKnowledgeVault
+  searchKnowledgeVault,
+  probeOnlineSources,
+  getOnlineBrainState,
+  subscribeOnlineState,
+  initOnlineAutoConnect,
+  getLearnedCacheStats
 };

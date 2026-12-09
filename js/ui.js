@@ -10,7 +10,12 @@ import {
   analyzeLiveState,
   recordCompletedTrip,
   getLeafMindInspectorStats,
-  searchKnowledgeVault
+  searchKnowledgeVault,
+  probeOnlineSources,
+  getOnlineBrainState,
+  subscribeOnlineState,
+  initOnlineAutoConnect,
+  getLearnedCacheStats
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
 import { resolveHardwareTier, normalizeNativeHardwareProfile } from '../ai/models-registry.js';
@@ -3005,8 +3010,7 @@ export async function attemptSmartAutoConnect(forcePicker) {
           await wakeAndConnectPermitted(permittedDev);
           return;
         } catch (directErr) {
-          logNote(`Direct link waiting (${directErr.message}) — opening adapter hub...`);
-          openConnectHub();
+          logNote(`Saved adapter sleeping (${directErr.message}) — tap Connect when car is ON.`);
           return;
         }
       }
@@ -3028,10 +3032,9 @@ export async function autoConnectOnLoad() {
       await wakeAndConnectPermitted(permittedDev, 3500);
       return;
     } catch (e) {
-      logNote(`Auto-reconnect waiting for car/adapter (${e.message})`);
+      logNote(`Auto-reconnect waiting silently for car/adapter (${e.message})`);
     }
   }
-  openConnectHub();
 }
 
 export async function handleConnectBtn() {
@@ -3351,6 +3354,7 @@ Object.assign(window, {
   purgeLocalLlmRam,
   runInspectorSleepConsolidation,
   renderVaultSearchResults,
+  reconnectOnlineBrain,
   setCockpitFace,
   toggleAutoDriveMorph,
   openFacePicker,
@@ -3443,17 +3447,63 @@ export function renderTripCopilotChips() {
   ).join('');
 }
 
+export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
+  const pills = ['cpNetPill', 'tripCpNetPill']
+    .map(id => document.getElementById(id))
+    .filter(Boolean);
+  const activeNames = [
+    net.providers?.wiki ? 'Wiki' : null,
+    net.providers?.ddg ? 'DDG' : null,
+    net.providers?.nhtsa ? 'NHTSA' : null
+  ].filter(Boolean);
+  for (const el of pills) {
+    el.classList.remove('online', 'checking');
+    const txtSpan = el.querySelector('span:last-child');
+    if (net.status === 'online') {
+      el.classList.add('online');
+      if (txtSpan) txtSpan.textContent = `ONLINE · ${activeNames.slice(0, 2).join('+') || 'Web'}`;
+      el.title = `Online Brain Connected (${activeNames.join(', ') || 'HTTPS'}${net.latencyMs ? `, ${net.latencyMs}ms` : ''})`;
+    } else if (net.status === 'checking') {
+      el.classList.add('checking');
+      if (txtSpan) txtSpan.textContent = 'SYNCING...';
+      el.title = 'Testing connection to Wikipedia, DuckDuckGo & NHTSA...';
+    } else {
+      if (txtSpan) txtSpan.textContent = 'OFFLINE · Auto';
+      el.title = 'Offline — auto-connects when internet returns (tap to retry)';
+    }
+  }
+}
+
+export async function reconnectOnlineBrain() {
+  haptic('select');
+  renderOnlineBrainStatus({ status: 'checking', providers: {} });
+  const st = await probeOnlineSources({ force: true });
+  renderOnlineBrainStatus(st);
+  await refreshInspectorRuntime().catch(() => {});
+  if (st.status === 'online') {
+    toast(`Online Brain connected (${st.latencyMs || '--'} ms)`);
+  } else {
+    toast('Offline — will auto-connect when internet returns');
+  }
+}
+
 function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
+  const tripEngPill = document.getElementById('tripCpEnginePill');
+  const ver = 'v11.0.14';
+  if (tripEngPill) {
+    tripEngPill.textContent = isCopilotVectorReady() ? `blink-8M ${ver}` : `Core KB ${ver}`;
+  }
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? 'blink-8M 256-dim v11.0' : 'Max Core KB v11.0';
+    const modeTag = isCopilotVectorReady() ? `blink-8M 256-dim ${ver}` : `Max Core KB ${ver}`;
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · 321-Card Vault + 5 Tools`;
+      strip.textContent = `${modeTag} · 321-Card Vault + Reasoning`;
     }
   }
+  renderOnlineBrainStatus(getOnlineBrainState());
   const chipsEl = document.getElementById('cpQuickChips');
   if (chipsEl) {
     const prompts = getSuggestedPrompts(ctx);
@@ -3578,11 +3628,18 @@ export async function refreshInspectorRuntime() {
     tierEl.textContent = `${label} (${specId})`;
   }
   if (guardEl) {
+    const net = getOnlineBrainState();
+    const netTxt = net.status === 'online'
+      ? `Online (${net.latencyMs ?? '--'}ms)`
+      : (net.status === 'checking' ? 'Checking Net...' : 'Offline · Auto');
     const resMb = llmStat.residentMb ? `${llmStat.residentMb} MB` : '0 MB';
-    const jniTxt = llmStat.jniAvailable ? 'JNI ready' : (hw.isNative ? 'Neuro-Only Safe Mode' : 'Browser JS');
-    guardEl.textContent = `${llmStat.thermalStatus || hw.thermalStatus || 'NONE'} · ${resMb} · ${jniTxt}`;
+    guardEl.textContent = `${netTxt} · ${resMb} · ${llmStat.thermalStatus || hw.thermalStatus || 'NONE'}`;
   }
 
+  const webCache = getLearnedCacheStats();
+  if (vaultEl) {
+    vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(1)} MB Web (${webCache.entryCount} cached)`;
+  }
   const statsFn = vault && (vault.stats || vault.getStats);
   if (typeof statsFn === 'function' && vaultEl) {
     try {
@@ -3590,7 +3647,7 @@ export async function refreshInspectorRuntime() {
       if (vs) {
         const totalBytes = (vs.backlogBytes || 0) + (vs.reflectionsBytes || 0) + (vs.stateBytes || 0) + (vs.historyBytes || 0);
         const totalMb = Number.isFinite(vs.totalMb) ? vs.totalMb : (totalBytes / (1024 * 1024));
-        vaultEl.textContent = `${totalMb.toFixed(2)} MB / 24.0 MB`;
+        vaultEl.textContent = `${webCache.mb.toFixed(2)} / 10 MB Web · ${totalMb.toFixed(2)} / 24 MB Vault`;
       }
     } catch (e) {}
   }
@@ -3723,10 +3780,14 @@ export function openCopilotModal() {
   haptic('select');
   document.body.classList.add('copilot-open');
   initCopilotEngine('./ai/models').then(() => updateCopilotChrome()).catch(() => {});
+  const net = getOnlineBrainState();
+  if (net.status !== 'online' || (Date.now() - (net.lastCheckedMs || 0)) > 60000) {
+    probeOnlineSources({ force: net.status !== 'online' }).catch(() => {});
+  }
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core Ready</div><div>Zero-fluff blink-8M neuro-symbolic engine — correlates live 96 cells, 45/55/65 mph range physics, 6-ECU DTCs, recalls, 321 source cards, plus calculator, electrochem, degradation & live-weather tools.</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core v11.0.14 Ready</div><div>Multi-turn Reasoning Cortex + blink-8M + live 96-cell &amp; rail awareness, plus auto-connected Wikipedia, DuckDuckGo &amp; NHTSA recall grounding when online.</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -3942,6 +4003,8 @@ window.addEventListener('load', () => {
 
   attachStageCanvas(stageFx, document.getElementById('studioFxCanvas'));
   ensureNativeSensorFusion();
+  subscribeOnlineState(renderOnlineBrainStatus);
+  initOnlineAutoConnect();
 
   syncControls();
   const savedFace = storageGet('lp_cockpit_face');

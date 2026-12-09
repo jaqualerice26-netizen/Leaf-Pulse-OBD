@@ -287,9 +287,12 @@
       <div class="card-hdr">
         <div class="acc-left">
           <div class="card-title">LeafMind Trip Co-Pilot</div>
-          <button class="learn-btn" onclick="openLeafMindInspector()" title="Open LeafMind 32M Max Core Inspector &amp; Knowledge Vault">?</button>
+          <button class="learn-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Knowledge Vault">?</button>
         </div>
-        <span class="trip-conf-pill" id="tripCpEnginePill">32M 512d · &lt;3ms</span>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
+          <span class="trip-conf-pill" id="tripCpEnginePill">blink-8M v11.0.14</span>
+        </div>
       </div>
       <div class="cp-chips" id="tripCpChips" style="margin-bottom:8px;"></div>
       <div class="cp-input-row">
@@ -870,9 +873,10 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Co-Pilot</div>
-          <div class="cp-ctx-strip" id="cpContextStrip">32M 512-dim · 321-Card Vault + Tools</div>
+          <div class="cp-ctx-strip" id="cpContextStrip">blink-8M 256-dim v11.0.14 · 321-Card Vault + Reasoning</div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">
+        <div style="display:flex;gap:5px;align-items:center;">
+          <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to test or reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
           <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Vault">?</button>
           <button class="cp-icon-btn" id="cpSpeakBtn" onclick="toggleCopilotSpeak()" title="Toggle voice read-aloud">🔇</button>
           <button class="cp-icon-btn" onclick="closeCopilotModal()" title="Close">✕</button>
@@ -897,7 +901,7 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Max Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">blink-8M · 256-dim int8 · Zero-Cloud</div>
+          <div class="cp-ctx-strip" id="lmInspSub">blink-8M v11.0.14 · Local Core + Auto-Web Cache</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close">✕</button>
       </div>
@@ -914,13 +918,14 @@
           <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">blink-8M 256-dim int8</div></div>
           <div class="svc-chip"><div class="k">Device Silicon</div><div class="v" id="lmInspSilicon">Probing SoC &amp; RAM...</div></div>
           <div class="svc-chip"><div class="k">LLM Runtime Tier</div><div class="v" id="lmInspLlmTier">Tier 1 · Deterministic</div></div>
-          <div class="svc-chip"><div class="k">Thermal &amp; Memory Guard</div><div class="v" id="lmInspGuard">Nominal · 0 MB LLM resident</div></div>
+          <div class="svc-chip"><div class="k">Online Sources &amp; Guard</div><div class="v" id="lmInspGuard">Checking online sources...</div></div>
         </div>
         <div class="insp-action-row">
-          <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon Telemetry</button>
-          <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload Resident LLM</button>
+          <button class="pill-btn" onclick="reconnectOnlineBrain()">Reconnect Online Brain</button>
+          <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
+          <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload LLM RAM</button>
         </div>
-        <div class="safe-note" id="lmInspEngineNote">On-device System 1 (1 Hz physics &lt;1.5 ms) + System 2 (blink-8M 8.25 MB semantic retrieval &lt;10 ms) always run 100% locally with zero cloud calls.</div>
+        <div class="safe-note" id="lmInspEngineNote">Local System 1 (&lt;1.5 ms) + Reasoning Cortex + blink-8M run offline anytime; when internet is available, Wiki + DuckDuckGo + NHTSA Recalls auto-connect &amp; cache up to 10 MB locally.</div>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">
@@ -928,7 +933,7 @@
           <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
           <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
           <div class="svc-chip"><div class="k">EWC / Holdout Gate</div><div class="v" id="lmInspSleep">Idle · 0% daytime drain</div></div>
-          <div class="svc-chip"><div class="k">Bounded Vault Storage</div><div class="v" id="lmInspVaultUsage">2/2/5/15 MB compartments</div></div>
+          <div class="svc-chip"><div class="k">Learned Cache &amp; Vault</div><div class="v" id="lmInspVaultUsage">0.00 / 10.0 MB Web KB</div></div>
         </div>
         <div class="insp-action-row">
           <button class="pill-btn success" onclick="runInspectorSleepConsolidation()">Run Sleep Consolidation Check</button>

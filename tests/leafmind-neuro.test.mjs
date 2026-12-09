@@ -388,5 +388,56 @@ console.log('11. Testing Pack Opinion Reasoner, Metacognitive Gate & Silent Web 
   assert.ok(grounded.evidence.includes('Web Grounded'));
 }
 
+// === Section 12: Multi-Turn Reasoning Cortex, ZE0 Chemistry, Online Probe & 10 MB Cache ===
+console.log('12. Testing Multi-Turn Reasoning Cortex, Online Probe & 10 MB Cache...');
+{
+  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
+  const wgMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/web-grounder.js');
+  const { askLeafMind, probeOnlineSources, getOnlineBrainState, getLearnedCacheStats } = cpMod;
+
+  const liveZe0Ctx = {
+    snap: { spec: { id: 'ze0_24' }, packLabel: 'ZE0 24 kWh', soh: 37.63, hx: 36.93, spread: 14, soc: 30.3 },
+    volt12V: 11.6,
+    vehicleYear: 2012
+  };
+
+  // Screenshot 161417 regression: Chemistry must match connected ZE0 (LMO/NCA) with zero unrelated 12V bullets
+  const chemAns = askLeafMind('What chemistry is my battery made of', liveZe0Ctx);
+  assert.ok(chemAns.headline.includes('LMO/NCA') && chemAns.headline.includes('ZE0'), `Expected ZE0 LMO/NCA chemistry answer, got: ${chemAns.headline}`);
+  assert.ok(!chemAns.bullets.some(b => b.includes('12.6-12.8 V')), 'Chemistry answer must NOT include unrelated 12V resting voltage bullet');
+
+  // Screenshots 161521 + 161528 regression: "From high voltage battery or 12v" after seat heaters must stay on seat heaters!
+  const seatAns = askLeafMind('How much energy does Nissan leaf seat heaters take', liveZe0Ctx);
+  assert.ok(seatAns.headline.includes('120 W') || seatAns.headline.toLowerCase().includes('seat'), `Expected seat heater wattage answer, got: ${seatAns.headline}`);
+
+  const railFollowUp = askLeafMind('From high voltage battery or 12v', liveZe0Ctx);
+  assert.ok(railFollowUp.headline.includes('Heated Seats') && railFollowUp.headline.includes('12V') && railFollowUp.headline.includes('DC-DC'),
+    `Follow-up must resolve Heated Seats power rail cleanly without 12V brownout hijack, got: ${railFollowUp.headline}`);
+  assert.ok(!railFollowUp.headline.includes('high risk of U1000'), 'Must NOT hijack HV-vs-12V follow-up into U1000 brownout tree');
+
+  // Standalone "Does A/C run from high voltage battery or 12v"
+  const acRail = askLeafMind('Does air conditioning run from high voltage battery or 12v', liveZe0Ctx);
+  assert.ok(acRail.headline.includes('A/C') && acRail.headline.includes('High-Voltage'), `Expected HV A/C compressor answer, got: ${acRail.headline}`);
+
+  // Online Brain probe + 10 MB cache verification
+  assert.equal(wgMod.MAX_LEARNED_CACHE_BYTES, 10 * 1024 * 1024, 'Dedicated web knowledge cache must allow up to 10 MB');
+  const onlineProbe = await probeOnlineSources({
+    force: true,
+    fetcher: async (url) => ({
+      ok: true,
+      json: async () => url.includes('wikipedia') ? { query: { search: [{ title: 'Nissan Leaf' }] } } : { Heading: 'Nissan Leaf' }
+    })
+  });
+  assert.equal(onlineProbe.status, 'online');
+  assert.equal(getOnlineBrainState().providers.wiki, true);
+  assert.equal(getOnlineBrainState().providers.ddg, true);
+  assert.equal(getLearnedCacheStats().maxMb, 10.0);
+
+  const nhtsa = wgMod.extractFromNhtsaRecalls({
+    results: [{ NHTSACampaignNumber: '25V655000', Component: 'ELECTRICAL SYSTEM:PROPULSION', Summary: 'Quick charging thermal deposit risk.', Remedy: 'Software update and free pack replacement if triggered.' }]
+  }, 2021);
+  assert.ok(nhtsa && nhtsa.headline.includes('25V655000'));
+}
+
 console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 + CO-PILOT TESTS PASSED!');
 
