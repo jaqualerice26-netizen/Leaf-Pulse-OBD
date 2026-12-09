@@ -16,7 +16,9 @@ import {
   subscribeOnlineState,
   initOnlineAutoConnect,
   getLearnedCacheStats,
-  getEnvelopeAllocation
+  getEnvelopeAllocation,
+  runRepetitiveReplay,
+  getHallucinationEngineStats
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
 import { resolveHardwareTier, normalizeNativeHardwareProfile } from '../ai/models-registry.js';
@@ -3557,12 +3559,15 @@ function renderLeafMindBotInnerHtml(ans) {
   const webCiteLine = ans.citations?.filter(c => c.type === 'web_reference').length
     ? ans.citations.filter(c => c.type === 'web_reference').map(c => `<div style="margin-top:3px;"><b>[${escHtml(c.org || 'Web')}]</b> ${escHtml(c.title || c.docRef)}</div>`).join('')
     : '';
-  const proofCount = (ans.sources?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.citations?.length || 0);
+  const bridgesLine = ans.proof?.hallucinationBridges?.length
+    ? ans.proof.hallucinationBridges.map(b => `<div style="margin-top:3px;"><b>[Link ${escHtml(b.role)} · ${b.energy}]</b> ${escHtml(b.text)}</div>`).join('')
+    : '';
+  const proofCount = (ans.sources?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.citations?.length || 0) + (ans.proof?.hallucinationBridges?.length || 0);
   const srcCountTxt = ans.sources?.length
     ? `${ans.sources.length} cards`
-    : `${(ans.citations?.length || 0) + (ans.proof?.hypotheses?.length || 0)} sources`;
+    : `${(ans.citations?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.proof?.hallucinationBridges?.length || 0)} sources`;
   const srcHtml = (proofCount > 0 || pmLine)
-    ? `<details class="cp-proof"><summary>Proof &amp; Sources (${srcCountTxt} · ${ans.latencyMs} ms)</summary>${pmLine}${hypLine}${cardsLine}${webCiteLine}</details>`
+    ? `<details class="cp-proof"><summary>Proof &amp; Sources (${srcCountTxt} · ${ans.latencyMs} ms)</summary>${pmLine}${hypLine}${bridgesLine}${cardsLine}${webCiteLine}</details>`
     : '';
 
   const toolHtml = ans.tool ? `<div class="cp-tool-pill">⚙ ${escHtml(ans.tool)}</div>` : '';
@@ -3655,6 +3660,13 @@ export async function refreshInspectorRuntime() {
   if (vaultEl) {
     vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Web · ${envAlloc.usedMb.toFixed(1)} / 200 MB`;
   }
+  const replayEl = document.getElementById('lmInspReplay');
+  if (replayEl) {
+    try {
+      const hs = getHallucinationEngineStats();
+      replayEl.textContent = `${hs.nodeCount} quotes · ${hs.edgeCount} bridges · ${hs.replayCycles}x replay`;
+    } catch (e) {}
+  }
   const statsFn = vault && (vault.stats || vault.getStats);
   if (typeof statsFn === 'function' && vaultEl) {
     try {
@@ -3684,6 +3696,7 @@ export async function runInspectorSleepConsolidation() {
   haptic('select');
   const sleepEl = document.getElementById('lmInspSleep');
   const noteEl = document.getElementById('lmInspSleepNote');
+  const replayEl = document.getElementById('lmInspReplay');
   const ledger = getVinLedgerSync(state.vehicleVin);
   const wArr = Array.isArray(ledger?.mlpWeights) && ledger.mlpWeights.length ? ledger.mlpWeights : new Array(14).fill(0);
   const samples = Array.isArray(ledger?.samples) ? ledger.samples : [];
@@ -3692,6 +3705,13 @@ export async function runInspectorSleepConsolidation() {
     reservoir: samples,
     holdoutSet: samples.slice(0, Math.max(0, Math.floor(samples.length * 0.2)))
   });
+  let replayRes = null;
+  try {
+    replayRes = runRepetitiveReplay(48, { persist: true });
+    if (replayEl && replayRes) {
+      replayEl.textContent = `${replayRes.nodeCount} quotes · ${replayRes.edgeCount} bridges · ${replayRes.replayCycles}x replay`;
+    }
+  } catch (e) {}
   if (sleepEl) {
     sleepEl.textContent = res.accepted
       ? `Committed · MAE ${res.newMae ?? '--'}`
@@ -3702,7 +3722,8 @@ export async function runInspectorSleepConsolidation() {
     vault.scheduleSleepConsolidation({ cadence: 'manual' }).catch(() => {});
   }
   if (noteEl) {
-    noteEl.textContent = `Holdout Gate evaluated ${samples.length} reservoir trips (${res.accepted ? 'weights updated' : 'baseline preserved'}).`;
+    const rTxt = replayRes ? ` · Replay connected ${replayRes.bridgesFormed} bridges (${replayRes.edgeCount} total)` : '';
+    noteEl.textContent = `Holdout Gate evaluated ${samples.length} reservoir trips (${res.accepted ? 'weights updated' : 'baseline preserved'})${rTxt}.`;
   }
 }
 

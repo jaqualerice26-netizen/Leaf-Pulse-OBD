@@ -23,7 +23,10 @@ import {
   getEnvelopeAllocation,
   LOCAL_VOICE_MODELS,
   downloadLocalVoiceModel,
-  buildGgfSystemPrompt
+  buildGgfSystemPrompt,
+  runRepetitiveReplay,
+  getHallucinationEngineStats,
+  ingestQuote
 } from './brain.js';
 
 export function isCopilotVectorReady() {
@@ -95,5 +98,8 @@ export {
   getEnvelopeAllocation,
   LOCAL_VOICE_MODELS,
   downloadLocalVoiceModel,
-  buildGgfSystemPrompt
+  buildGgfSystemPrompt,
+  runRepetitiveReplay,
+  getHallucinationEngineStats,
+  ingestQuote
 };

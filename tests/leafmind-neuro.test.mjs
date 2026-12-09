@@ -590,7 +590,26 @@ console.log('14. Testing v13.0 Moral Compass, Bio-Psych, Multi-Source Grounding 
     AbstractText: 'Lithium refining grew in U.S.-based facilities in 2024. Domestic supply rose cleanly.'
   });
   assert.ok(usDdg && usDdg.headline.includes('U.S.-based facilities'), `U.S.-based must not split on U., got: ${usDdg?.headline}`);
+
+  // 5) v14.0 Deep Hallucination & Repetitive Replay Synthesis Engine (zero per-question regex!):
+  const { ingestQuote, runRepetitiveReplay, getHallucinationEngineStats } = cpMod;
+  const q1 = ingestQuote('Silica-coated separators slow metallic dendrite puncture during rapid extreme cold DC charging.', {
+    role: 'web', domain: 'electrochem_test', sourceId: 'pubmed_dendrite', title: 'Silica Separator Study'
+  });
+  const q2 = ingestQuote('Warming a cold pack by 10 degrees in a sheltered garage prevents rapid DC charging lithium plating.', {
+    role: 'experience', domain: 'garage_test', sourceId: 'field_log', title: 'Garage Warming'
+  });
+  assert.ok(q1 && q2);
+  const replayRes = runRepetitiveReplay(36, { focusNodes: [q1, q2], persist: false });
+  assert.ok(replayRes.cyclesRun === 36 && replayRes.edgeCount > 0 && replayRes.bridgesFormed > 0, `Expected repetitive replay bridges, got: ${JSON.stringify(replayRes)}`);
+
+  const statsAfter = getHallucinationEngineStats();
+  assert.ok(statsAfter.nodeCount >= 800 && statsAfter.replayCycles >= 36, `Expected full vaulted + learned quote graph, got: ${JSON.stringify(statsAfter)}`);
+
+  const synthAns = askLeafMind('How do silica separators connect with cold DC charging plating?', liveZe0Ctx);
+  assert.equal(synthAns.tool, 'Associative Replay Synthesis', `Expected deep associative synthesis, got: ${synthAns.tool} (${synthAns.headline})`);
+  assert.ok(synthAns.headline.includes('Silica-coated separators') || synthAns.bullets.some(b => b.includes('Silica-coated') || b.includes('plating')), `Expected synthesized connection across remembered quotes, got: ${JSON.stringify(synthAns)}`);
 }
 
-console.log('ALL LEAFMIND v13.1 TRUE INTELLIGENCE + NEURO-SYMBOLIC TESTS PASSED!');
+console.log('ALL LEAFMIND v14.0 HALLUCINATION REPLAY + NEURO-SYMBOLIC TESTS PASSED!');
 

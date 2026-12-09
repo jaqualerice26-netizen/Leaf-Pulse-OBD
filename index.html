@@ -933,10 +933,11 @@
           <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
           <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
           <div class="svc-chip"><div class="k">EWC / Holdout Gate</div><div class="v" id="lmInspSleep">Idle · 0% daytime drain</div></div>
+          <div class="svc-chip"><div class="k">Associative Replay Graph</div><div class="v" id="lmInspReplay">0 quotes · 0 bridges</div></div>
           <div class="svc-chip"><div class="k">200 MB AI Envelope</div><div class="v" id="lmInspVaultUsage">0.00 / 15 MB Web · 8.3 / 200 MB</div></div>
         </div>
         <div class="insp-action-row">
-          <button class="pill-btn success" onclick="runInspectorSleepConsolidation()">Run Sleep Consolidation Check</button>
+          <button class="pill-btn success" onclick="runInspectorSleepConsolidation()">Run Sleep Consolidation &amp; Replay</button>
         </div>
         <div class="safe-note" id="lmInspSleepNote">Android JobScheduler wakes only while plugged in &amp; idle to consolidate EWC replay with a strict 20% Holdout Verification Gate.</div>
       </div>

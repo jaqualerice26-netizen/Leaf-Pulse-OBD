@@ -898,7 +898,7 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   for (const modName of [
     'www/ai/reasoner.js', 'www/ai/consciousness.js', 'www/ai/decision-cortex.js',
     'www/ai/moral-compass.js', 'www/ai/bio-psych.js', 'www/ai/experiential-learner.js',
-    'www/ai/humanizer.js', 'www/ai/local-llm-wasm.js'
+    'www/ai/hallucination-engine.js', 'www/ai/humanizer.js', 'www/ai/local-llm-wasm.js'
   ]) {
     assert.ok(fs.existsSync(path.join(root, modName)), `${modName} must be synced for Capacitor`);
   }

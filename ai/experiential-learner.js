@@ -1,6 +1,8 @@
 // LeafPulse v13.0 — Experiential Perception, User Teaching & Entity Memory ("Seeing & Learning")
 // Stores real lived vehicle observations + facts taught directly by the driver within the 200 MB envelope.
 
+import { ingestQuote, runRepetitiveReplay } from './hallucination-engine.js';
+
 const EXP_STORAGE_KEY = 'lp_experiential_memory_v13';
 const MAX_OBSERVATIONS = 40;
 
@@ -75,6 +77,10 @@ export function observeLiveExperience(liveCtx = {}) {
     store.observations.unshift(recorded);
     if (store.observations.length > MAX_OBSERVATIONS) store.observations.length = MAX_OBSERVATIONS;
     writeMemoryStore(store);
+    try {
+      const n = ingestQuote(recorded.text, { role: 'experience', domain: 'live_car', sourceId: recorded.kind, title: 'Live Car Observation' });
+      if (n) runRepetitiveReplay(8, { focusNodes: [n], persist: true });
+    } catch (e) {}
   }
   return recorded;
 }
@@ -102,6 +108,10 @@ export function tryLearnFromUserStatement(rawQuery = '') {
     if (store.facts.length > 30) store.facts.length = 30;
     writeMemoryStore(store);
   }
+  try {
+    const n = ingestQuote(factText, { role: 'user_fact', domain: 'user_taught', sourceId: 'user_teaching', title: 'Driver Note' });
+    if (n) runRepetitiveReplay(10, { focusNodes: [n], persist: true });
+  } catch (e) {}
 
   return {
     headline: `Got it — I’ll remember that: "${factText}".`,

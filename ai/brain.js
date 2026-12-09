@@ -59,6 +59,15 @@ import {
   initOnlineAutoConnect,
   getLearnedCacheStats
 } from './web-grounder.js';
+import {
+  ensureVaultSeeded,
+  ingestQuote,
+  ingestWebKnowledgePacket,
+  runRepetitiveReplay,
+  synthesizeFromHallucinationEngine,
+  getHallucinationEngineStats,
+  scheduleBackgroundReplay
+} from './hallucination-engine.js';
 
 const convMemory = {
   lastHyp: null,
@@ -538,9 +547,37 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
       proof: { ...base.proof, tool: tool.tool }
     };
   } else {
-    ans = { ...base, conscious, decision: null };
+    const isFreshExternalLookup = /^(define|definition|meaning of|who (?:invented|discovered)|what is solid[\s-]?state)\b/i.test(query.trim());
+    const asksConnection = /\b(connect|relate|relationship|between|together|link|tie .* together)\b/i.test(query);
+    const assocCand = !isFreshExternalLookup
+      ? synthesizeFromHallucinationEngine(query, liveCtx, { minConfidence: asksConnection ? 0.34 : 0.42 })
+      : null;
+    const hasLearnedMatch = assocCand && assocCand.selectedNodes.some(s => !s.node.role.startsWith('vault_'));
+    const useAssoc = assocCand && (base.lowConfidence || asksConnection || (hasLearnedMatch && assocCand.peakScore >= 0.48));
+    if (useAssoc) {
+      ans = {
+        ...base,
+        headline: assocCand.headline,
+        bullets: assocCand.bullets,
+        evidence: [...base.evidence.filter(e => e !== 'OBD Offline'), `Hebbian ${assocCand.peakScore}`].slice(0, 5),
+        citations: assocCand.sourceIds.length ? cite([...assocCand.sourceIds, ...(base.citations || []).map(c => c.id)]).slice(0, 4) : base.citations,
+        tool: assocCand.tool,
+        lowConfidence: false,
+        needsWebGrounding: false,
+        conscious,
+        decision: null,
+        proof: {
+          ...base.proof,
+          tool: assocCand.tool,
+          hallucinationBridges: assocCand.selectedNodes.map(s => ({ role: s.node.role, energy: Math.round(s.energy * 100) / 100, text: s.node.text }))
+        }
+      };
+    } else {
+      ans = { ...base, conscious, decision: null };
+    }
   }
 
+  scheduleBackgroundReplay();
   convMemory.lastAnswer = ans;
   convMemory.history.push({ q: query, mood: conscious.affect.mood, subsystem: reasoned.detectedSubsystem || null, ts: Date.now() });
   if (convMemory.history.length > 8) convMemory.history.shift();
@@ -568,6 +605,9 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
       vehicleYear: liveCtx.vehicleYear || null
     });
     if (web && web.headline) {
+      // Continuously ingest new web quotes into the Hallucination Replay Cortex & run cross-quote consolidation
+      try { ingestWebKnowledgePacket(rawQuery, web); } catch (e) {}
+
       const tagMap = {
         grok: 'Grokipedia',
         dict: 'Dictionary Definition',
@@ -615,7 +655,10 @@ export {
   getEnvelopeAllocation,
   LOCAL_VOICE_MODELS,
   downloadLocalVoiceModel,
-  buildGgfSystemPrompt
+  buildGgfSystemPrompt,
+  runRepetitiveReplay,
+  getHallucinationEngineStats,
+  ingestQuote
 };
 
 export function searchKnowledgeVault(rawQuery, topK = 8) {
