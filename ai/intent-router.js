@@ -43,6 +43,11 @@ export function parseQuerySlots(rawText) {
 
   let sohPct = sohMatch ? Math.min(105, Math.max(5, parseFloat(sohMatch[1] || sohMatch[2]))) : null;
   if (sohPct === null && bars !== null) sohPct = barsToApproxSoh(bars);
+  // Bare "2012 37%" (year + percent, no SOC words) means SOH
+  if (sohPct === null && year && !/(soc|state of charge|charged|charge to|grade|hill|incline)/i.test(ql)) {
+    const bareMatch = ql.match(/\b(\d{1,3}(?:\.\d+)?)\s*%/);
+    if (bareMatch) sohPct = Math.min(105, Math.max(5, parseFloat(bareMatch[1])));
+  }
 
   const socMatch = ql.match(
     /(?:(\d{1,3}(?:\.\d+)?)\s*%?\s*(?:soc|state of charge|charged))|(?:(?:soc|charged to|at)\s*(\d{1,3}(?:\.\d+)?)\s*%\s*(?:charge|battery)?)/i

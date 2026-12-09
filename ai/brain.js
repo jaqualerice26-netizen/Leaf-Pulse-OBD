@@ -30,6 +30,7 @@ import {
   recordSessionSnapshotToLedger
 } from './memory-store.js';
 import { composeZeroFluffResponse } from './synthesizer.js';
+import { runLeafMindTools } from './tools.js';
 
 const convMemory = {
   lastHyp: null
@@ -237,7 +238,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     ? 'potion32m_int8'
     : (isKnowledgeBundleReady() ? 'bm25_lowmem' : 'offline_rules');
 
-  return composeZeroFluffResponse({
+  const base = composeZeroFluffResponse({
     query,
     intentResult,
     slots,
@@ -254,6 +255,55 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     latencyMs,
     mode
   });
+
+  const sourcesMap = bundle?.sources || {};
+  const cite = (ids) => [...new Set(ids)].filter(id => sourcesMap[id]).map(id => ({
+    id, org: sourcesMap[id].org, title: sourcesMap[id].title, year: sourcesMap[id].year,
+    docRef: sourcesMap[id].doc_ref || id, url: sourcesMap[id].url || null, type: sourcesMap[id].type || 'reference'
+  }));
+
+  // 1) Bare follow-ups ("what to do", "how do I fix it") → next steps for the previous topic
+  const ql = slots.normalizedQuery || query.toLowerCase();
+  const isBareFollowUp = /^(so\s+)?(what (to do|should i do|now|do i do|next)|now what|how (do i|to) fix( (it|that|this))?|fix it|what can i do|any fix(es)?|and\??|why\??|explain( more)?|more|then\??)\s*\??$/.test(ql.trim());
+  if (isBareFollowUp && convMemory.lastAnswer) {
+    const prev = convMemory.lastAnswer;
+    const steps = [...(prev.nextSteps || [])];
+    for (const s of (prev.sources || [])) for (const a of (s.actions || [])) if (!steps.includes(a)) steps.push(a);
+    const out = {
+      ...prev,
+      headline: `Next steps — ${prev.headline.replace(/[.:]$/, '')}:`,
+      bullets: (steps.length ? steps : prev.bullets).slice(0, 4),
+      speedTable: null,
+      latencyMs
+    };
+    return out;
+  }
+
+  // 2) Specialist tool belt (calculator, electrochem, degradation, weather, units)
+  const toolCtx = {
+    ...liveCtx,
+    capKwh: snap?.healthCapKwh ?? (activeHyp ? Math.round(activeHyp.spec.kwhUsable * (activeHyp.sohPct / 100) * 10) / 10 : null) ?? null,
+    learnedEff: liveCtx.smartRange?.predictedEff ?? snap?.activeEff ?? null
+  };
+  if (toolCtx.capKwh === null) delete toolCtx.capKwh;
+  if (toolCtx.learnedEff === null) delete toolCtx.learnedEff;
+  const tool = runLeafMindTools(query, slots, toolCtx);
+  let ans = base;
+  if (tool) {
+    ans = {
+      ...base,
+      headline: tool.headline,
+      bullets: tool.bullets.slice(0, 4),
+      evidence: [...tool.evidence, ...base.evidence.filter(e => !/SOH 100%|12\/12 Bars|kWh Usable/.test(e) || !tool.hypOverride)].slice(0, 5),
+      speedTable: tool.tool === 'Weather Range' || tool.tool === 'Degradation Model' || tool.tool === 'Calculator' || tool.tool === 'Unit Converter' ? null : base.speedTable,
+      citations: tool.sourceIds.length ? cite([...tool.sourceIds, ...(base.citations || []).map(c => c.id)]).slice(0, 4) : base.citations,
+      tool: tool.tool,
+      nextSteps: tool.nextSteps || null,
+      proof: { ...base.proof, tool: tool.tool }
+    };
+  }
+  convMemory.lastAnswer = ans;
+  return ans;
 }
 
 export function searchKnowledgeVault(rawQuery, topK = 8) {

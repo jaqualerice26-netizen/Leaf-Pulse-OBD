@@ -1,0 +1,352 @@
+[
+  {
+    "id": "web_deg_rate_by_gen",
+    "title": "Degradation Rate by Pack Generation",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "nz_flux_283_leafs",
+      "recurrent_leaf_guide",
+      "pushevs_24v30"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "degrade",
+      "rate",
+      "per year",
+      "generation",
+      "lizard",
+      "ze0"
+    ],
+    "gist": "Annual SOH loss differs sharply by pack: ZE0 2011-12 ~3-5%/yr, 2013-14 ~3%/yr, 2015-16 Lizard ~2%/yr, early 30 kWh up to 9.9%/yr.",
+    "facts": [
+      "NZ study of 283 Leafs (1,382 readings): 24 kWh averaged 3.1%/yr SOH loss.",
+      "30 kWh packs lost 9.9% SOH at 2 years, about 3x the 24 kWh rate.",
+      "2015-2016 Lizard 24 kWh packs degrade at roughly 1.5-2.5%/yr in mild climates.",
+      "40/62 kWh ZE1 packs average 1.8-2.3%/yr in fleet data."
+    ],
+    "actions": [
+      "Divide SOH lost by pack age to get your observed %/yr.",
+      "Compare against your generation band before buying."
+    ]
+  },
+  {
+    "id": "web_lizard_chem",
+    "title": "Lizard Pack Heat-Tolerant Chemistry (2015+)",
+    "category": "chemistry",
+    "appliesTo": [
+      "aze0_24",
+      "ze0_24"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "recurrent_leaf_guide",
+      "pushevs_24v30"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "lizard",
+      "2015",
+      "heat",
+      "chemistry",
+      "electrolyte"
+    ],
+    "gist": "The 2015+ Lizard 24 kWh pack uses revised electrolyte additives that roughly halve heat-driven capacity fade versus 2011-2014 cells.",
+    "facts": [
+      "Lizard cells were fitted to MY2015-2016 24 kWh cars and as ZE0 warranty replacements after 2014.",
+      "Lizard packs commonly retain 75-85% SOH at 8-10 years in mild climates.",
+      "Hot-climate Lizard packs fade about 2.5-3%/yr versus 5-7%/yr for 2011 cells."
+    ],
+    "actions": [
+      "A ZE0 reading over 55 Ah at age 10 likely has a Lizard pack swap."
+    ]
+  },
+  {
+    "id": "web_ze0_hot_climate",
+    "title": "2011-2012 ZE0 Hot-Climate Bar Loss",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "plugin_america_2012",
+      "nz_flux_283_leafs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": 60,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2011",
+      "2012",
+      "phoenix",
+      "hot",
+      "bars",
+      "arizona"
+    ],
+    "gist": "Arizona 2011 Leafs lost the first capacity bar at 13,600-17,000 mi; cool-climate cars reached 60,000 mi before bar one.",
+    "facts": [
+      "Plug In America 2012 survey of 240 Leafs: over 90% had lost zero bars; losses clustered in hot climates.",
+      "Miles and charge habits mattered far less than average pack temperature.",
+      "A 2012 ZE0 at 37% SOH is about 8.9 kWh usable, roughly 25-35 mi real range."
+    ],
+    "actions": [
+      "Below 50% SOH on ZE0, price as a pack-replacement candidate.",
+      "Keep pack below 95 F: shade parking, avoid back-to-back DCFC."
+    ]
+  },
+  {
+    "id": "web_30kwh_ir",
+    "title": "30 kWh Pack Internal Resistance Climb",
+    "category": "degradation",
+    "appliesTo": [
+      "aze0_30"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "evsenhanced_30kwh",
+      "nz_flux_283_leafs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "30 kwh",
+      "resistance",
+      "hx",
+      "2016",
+      "2017",
+      "gom"
+    ],
+    "gist": "Early 30 kWh packs develop rising cell internal resistance; LBC Hx falls and GOM drops abruptly near low SOC under load.",
+    "facts": [
+      "Nissan NTB18-039 BMS reflash recalibrated 30 kWh SOH readouts after accelerated reported loss.",
+      "Healthy Gen1 cell pair internal resistance is about 1 mOhm at 66.2 Ah.",
+      "Hx below 60% on a 30 kWh pack predicts sag-induced early turtle below 15% SOC."
+    ],
+    "actions": [
+      "Request NTB18-039 reflash if not applied.",
+      "Load-test at 25-30 A and log min cell mV."
+    ]
+  },
+  {
+    "id": "web_rain_penalty",
+    "title": "Wet Road Rain Efficiency Penalty",
+    "category": "range",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "leaf_owner_field_logs",
+      "recurrent_leaf_guide"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "rain",
+      "wet",
+      "water",
+      "weather",
+      "spray",
+      "defog"
+    ],
+    "gist": "Standing water raises rolling resistance; Leaf owners log 15-35% worse mi/kWh in heavy rain at equal speed, plus defog HVAC load.",
+    "facts": [
+      "Owner logs: about 2.5 mi/kWh in rain versus 3.0 dry at highway speed (~17% loss).",
+      "Heavy splashing rain: one 2015 Leaf used 58 rated miles to cover 37 mi (57% overrun).",
+      "Defog/AC compressor adds 0.5-1.0 kW continuous."
+    ],
+    "actions": [
+      "Budget 20% extra energy in rain, 35% in heavy standing water.",
+      "Drop 5-10 mph to offset wet rolling losses."
+    ]
+  },
+  {
+    "id": "web_heat_range",
+    "title": "Hot Weather Range Impact",
+    "category": "range",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "recurrent_leaf_guide"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "heat",
+      "hot",
+      "summer",
+      "90f",
+      "ac",
+      "air conditioning"
+    ],
+    "gist": "EVs keep about 95% of range at or below 90 F; above 95 F, AC load and pack heat cut range 17-25%.",
+    "facts": [
+      "Recurrent: Leaf retains about 78% of range at 32 F and 95% at 90 F.",
+      "85-95 F heavy AC days cost about 10-17% range.",
+      "Passively cooled Leaf packs above 104 F accelerate calendar fade."
+    ],
+    "actions": [
+      "Precool cabin while plugged in.",
+      "Park in shade to keep pack temp bars below 7."
+    ]
+  },
+  {
+    "id": "web_cold_range",
+    "title": "Cold Weather Range Retention",
+    "category": "winter",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "recurrent_leaf_guide",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "cold",
+      "winter",
+      "32f",
+      "freezing",
+      "heater",
+      "snow"
+    ],
+    "gist": "At 32 F the Leaf keeps about 78% of mild-weather range; resistive heat at 1-5 kW plus cold-cell resistance can halve range at 10 F.",
+    "facts": [
+      "Owner logs: full resistive heat draws about 1 kW steady after warm-up.",
+      "Roughly 2/3 of deep-winter loss is cabin heat; 1/3 is cold pack resistance.",
+      "Heat-pump cars lose about 20% at 23 F versus 30-40% for PTC-only."
+    ],
+    "actions": [
+      "Preheat on the plug; use seat and wheel heaters.",
+      "Plan 50% range at 10 F with heater on."
+    ]
+  },
+  {
+    "id": "web_40_62_failures",
+    "title": "40/62 kWh Pack Failure Patterns",
+    "category": "degradation",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "leaf_owner_field_logs",
+      "evpros_40kwh"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "40 kwh",
+      "62 kwh",
+      "ze1",
+      "failure",
+      "module",
+      "plus"
+    ],
+    "gist": "ZE1 40/62 kWh packs mostly fail via single weak modules showing as sudden SOC drops and LBW under load in cold, not uniform fade.",
+    "facts": [
+      "Fleet data: 40 kWh packs average about 1.8-2%/yr capacity loss.",
+      "Some owners received free 40 kWh replacements just under 8 yr warranty.",
+      "Cold-weather SOC plunges of 10-20% under acceleration indicate a high-resistance module."
+    ],
+    "actions": [
+      "Log cell spread under 30 A load; above 80 mV, document for warranty."
+    ]
+  },
+  {
+    "id": "web_soh_projection",
+    "title": "SOH Projection & Warranty Math",
+    "category": "degradation",
+    "appliesTo": [
+      "all"
+    ],
+    "evidenceType": "field_study",
+    "sourceIds": [
+      "nz_flux_283_leafs",
+      "recurrent_leaf_guide"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "projection",
+      "forecast",
+      "future",
+      "how long",
+      "years left",
+      "warranty"
+    ],
+    "gist": "Project SOH linearly: SOH_future = SOH_now - rate x years; fade slows about 20-30% after year 8 as calendar aging flattens.",
+    "facts": [
+      "A 2012 pack at 37% SOH after 14 years averaged 4.5%/yr loss.",
+      "Usable kWh = nominal usable kWh x SOH; 21.3 x 0.37 = 7.9 kWh.",
+      "Below 30% SOH the LBC often triggers persistent LBW and 1-2 bars."
+    ],
+    "actions": [
+      "Use the LeafMind degradation tool with year and SOH for a 5-year forecast."
+    ]
+  }
+]

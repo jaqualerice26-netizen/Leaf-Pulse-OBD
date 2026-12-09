@@ -11,6 +11,7 @@ import {
   getLeafMindInspectorStats,
   searchKnowledgeVault
 } from '../ai/copilot-engine.js';
+import { fetchLocalWeather } from '../ai/tools.js';
 
 import {
   FACES,
@@ -217,6 +218,8 @@ function bindSheetDrag(modalId, closeFn) {
   sheet.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) return;
     if (sheet.scrollTop > 2) return;
+    // Let inner scroll areas (chat thread, vault list, chips, inputs) scroll natively
+    if (e.target.closest && e.target.closest('.cp-thread, .lm-vault-list, .cp-chips, .cp-input-row, input, textarea, select')) return;
     startY = e.touches[0].clientY;
     curDy = 0;
     dragging = true;
@@ -2990,6 +2993,26 @@ function getCopilotLiveContext() {
   };
 }
 
+
+let copilotWeather = null;
+async function getCopilotContextFor(q) {
+  const ctx = getCopilotLiveContext();
+  if (/(today|weather|rain|snow|wind|outside|right now|conditions)/i.test(q)) {
+    if (!copilotWeather || Date.now() - copilotWeather.ts > 15 * 60 * 1000) {
+      let c = state.latestCoords;
+      if (!c && navigator.geolocation) {
+        c = await new Promise(res => navigator.geolocation.getCurrentPosition(
+          p => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(null),
+          { timeout: 2500, maximumAge: 600000 }));
+      }
+      if (c) copilotWeather = await fetchLocalWeather(c.lat, c.lon);
+    }
+    if (copilotWeather) ctx.weather = copilotWeather;
+  }
+  if (state.canPower && Number.isFinite(state.canPower.outTempF)) ctx.ambientF = state.canPower.outTempF;
+  return ctx;
+}
+
 export function renderTripCopilotChips() {
   const chipsEl = document.getElementById('tripCpChips');
   const pillEl = document.getElementById('tripCpEnginePill');
@@ -3012,11 +3035,11 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? '32M 512-dim v11.0.8' : 'Max Core KB v11.0.8';
+    const modeTag = isCopilotVectorReady() ? '32M 512-dim v11.0.9' : 'Max Core KB v11.0.9';
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · 312-Card LeafMind Vault (Offline Ready)`;
+      strip.textContent = `${modeTag} · 321-Card Vault + 5 Tools`;
     }
   }
   const chipsEl = document.getElementById('cpQuickChips');
@@ -3066,7 +3089,8 @@ function renderLeafMindBotInnerHtml(ans) {
     ? `<details class="cp-proof"><summary>Proof &amp; Sources (${ans.sources?.length || 0} cards · ${ans.latencyMs} ms)</summary>${pmLine}${hypLine}${cardsLine}</details>`
     : '';
 
-  return `<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${evHtml}${actHtml}${citeHtml}${srcHtml}`;
+  const toolHtml = ans.tool ? `<div class="cp-tool-pill">⚙ ${escHtml(ans.tool)}</div>` : '';
+  return `${toolHtml}<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${evHtml}${actHtml}${citeHtml}${srcHtml}`;
 }
 
 export async function sendTripCopilotPrompt(presetText = null) {
@@ -3080,7 +3104,7 @@ export async function sendTripCopilotPrompt(presetText = null) {
     await initCopilotEngine('./ai/models');
     updateCopilotChrome();
   }
-  const ans = askLeafMind(q, getCopilotLiveContext());
+  const ans = askLeafMind(q, await getCopilotContextFor(q));
   const outEl = document.getElementById('tripCpOut');
   if (outEl) {
     outEl.innerHTML = `<div class="cp-msg bot">${renderLeafMindBotInnerHtml(ans)}</div>`;
@@ -3161,7 +3185,7 @@ export function openCopilotModal() {
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core Ready</div><div>Zero-fluff 32M neuro-symbolic engine — correlates live 96 cells, 45/55/65 mph range physics, 6-ECU DTCs, recalls, and 312 verified primary-source cards offline.</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Max Core Ready</div><div>Zero-fluff 32M neuro-symbolic engine — correlates live 96 cells, 45/55/65 mph range physics, 6-ECU DTCs, recalls, 321 source cards, plus calculator, electrochem, degradation & live-weather tools.</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -3286,13 +3310,14 @@ export async function sendCopilotPrompt(presetText = null) {
     updateCopilotChrome();
   }
 
-  const ans = askLeafMind(q, getCopilotLiveContext());
+  const ans = askLeafMind(q, await getCopilotContextFor(q));
   if (thread) {
     const bDiv = document.createElement('div');
     bDiv.className = 'cp-msg bot';
     bDiv.innerHTML = renderLeafMindBotInnerHtml(ans);
     thread.appendChild(bDiv);
-    thread.scrollTop = thread.scrollHeight;
+    const uPrev = bDiv.previousElementSibling;
+    thread.scrollTo({ top: Math.max(0, (uPrev ? uPrev.offsetTop : bDiv.offsetTop) - thread.offsetTop - 6), behavior: 'smooth' });
   }
 
   if (copilotSpeakEnabled) {

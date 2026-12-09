@@ -102,5 +102,61 @@
     "doc_ref": "JPS-IC-2023",
     "url": "https://www.sciencedirect.com/journal/journal-of-power-sources",
     "type": "peer_reviewed"
+  },
+  "recurrent_leaf_guide": {
+    "org": "Recurrent Auto",
+    "title": "Used Nissan Leaf Range & Battery Health (Real-world Data)",
+    "year": 2026,
+    "doc_ref": "RECURRENT-LEAF-2026",
+    "url": "https://www.recurrentauto.com/guides/nissan-leaf",
+    "type": "fleet_study"
+  },
+  "nz_flux_283_leafs": {
+    "org": "Flux Energy / Green Car Reports",
+    "title": "Study of 283 NZ Leaf packs (1,382 SOH readings): 30 kWh vs 24 kWh decline",
+    "year": 2018,
+    "doc_ref": "NZ-283-LEAF-2018",
+    "url": "https://www.greencarreports.com/news/1116020_nissan-leaf-30-kwh-battery-decline-3-times-that-of-earlier-electric-cars-study",
+    "type": "fleet_study"
+  },
+  "plugin_america_2012": {
+    "org": "Plug In America",
+    "title": "Nissan LEAF Battery Survey (240 cars) & Capacity Warranty",
+    "year": 2012,
+    "doc_ref": "PIA-LEAF-2012",
+    "url": "https://pluginamerica.org/nissan-leaf-battery-study-and-new-battery-capacity-warranty/",
+    "type": "fleet_study"
+  },
+  "pushevs_24v30": {
+    "org": "PushEVs",
+    "title": "Nissan Leaf battery degradation data: 24 vs 30 kWh",
+    "year": 2018,
+    "doc_ref": "PUSHEVS-2018",
+    "url": "https://pushevs.com/2018/03/20/nissan-leaf-battery-degradation-data-24-vs-30-kwh-batteries/",
+    "type": "fleet_study"
+  },
+  "evpros_40kwh": {
+    "org": "The EV Pros",
+    "title": "Nissan Leaf 40 kWh Battery Degradation",
+    "year": 2026,
+    "doc_ref": "EVPROS-40KWH",
+    "url": "https://theevpros.com/guides/nissan-leaf-40-battery-degradation",
+    "type": "field_guide"
+  },
+  "evsenhanced_30kwh": {
+    "org": "EVs Enhanced",
+    "title": "30 kWh LEAF cells developing high internal resistance",
+    "year": 2018,
+    "doc_ref": "EVSE-30KWH-IR",
+    "url": "https://evsenhanced.com/services/30kwh-leaf-cell-imbalance-and-complete-cell-failure/",
+    "type": "repair_shop"
+  },
+  "leaf_owner_field_logs": {
+    "org": "r/leaf & MyNissanLeaf owner logs",
+    "title": "Aggregated owner field logs (rain, winter, 40/62 kWh failures)",
+    "year": 2025,
+    "doc_ref": "OWNER-FIELD-LOGS",
+    "url": "https://www.reddit.com/r/leaf/",
+    "type": "field_log"
   }
 }
