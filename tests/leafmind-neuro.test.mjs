@@ -287,6 +287,12 @@ console.log('=== LeafMind Co-Pilot Chat/Voice Live Correlation Gate ===');
   const winterFollowUp = askLeafMind('what about in winter?', {});
   assert.ok(winterFollowUp.headline.includes('2012 ZE0 24 kWh') && winterFollowUp.headline.includes('winter'), `Expected follow-up memory for winter, got: ${winterFollowUp.headline}`);
 
+  const degIssues = askLeafMind('what common issues happen from pack degradation and easy fixes?', {});
+  assert.ok(degIssues.headline.includes('Degraded-Pack Issues') && degIssues.bullets.length === 3, `Expected degradation playbook, got: ${degIssues.headline}`);
+
+  const turtleFix = askLeafMind('why did my car hit turtle mode and sudden SOC drop on a hill?', {});
+  assert.ok(turtleFix.headline.includes('Turtle Mode') && turtleFix.bullets.some(b => b.includes('ECO')), `Expected Turtle easy fix, got: ${turtleFix.headline}`);
+
   const prompts = getSuggestedPrompts({
     snap: { spread: 60, weakIdx: 12 },
     activeDtcs: [{ code: 'U1000' }],

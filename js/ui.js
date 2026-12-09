@@ -2965,7 +2965,7 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? 'blink-8M v11.0.6' : 'Local KB v11.0.6';
+    const modeTag = isCopilotVectorReady() ? 'blink-8M v11.0.7' : 'Local KB v11.0.7';
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {

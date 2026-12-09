@@ -94,6 +94,82 @@ const engine = {
   lastTopic: null
 };
 
+const DEGRADATION_PLAYBOOK = [
+  {
+    id: 'soc_drop_turtle',
+    re: /\b(turtle|sudden drop|soc drop|hill|climb|highway|cut out|power limit|accel|sag)\b/,
+    title: 'Sudden SOC Drop & Early Turtle Mode',
+    cause: 'High internal resistance (low Hx) makes weak cells sag below ~3.05 V under heavy amps even at 20–30% dash SOC.',
+    fixes: [
+      'Switch to ECO mode to smooth throttle amp spikes and keep highway speed at 55–60 mph.',
+      'Keep a 10–15% SOC buffer before steep climbs; gentle acceleration prevents premature Turtle mode.'
+    ]
+  },
+  {
+    id: 'cold_regen_loss',
+    re: /\b(cold|winter|freeze|regen|bubble|heater|ptc|snow)\b/,
+    title: 'Cold-Weather Sag & Missing Regen Bubbles',
+    cause: 'Below 45°F (7°C), aged cells double in resistance and the BMS caps regen + power to protect lithium plating.',
+    fixes: [
+      'Pre-heat the cabin while still plugged into L1/L2, and finish charging right before driving so the pack stays warm.',
+      'Use seat & steering-wheel heaters instead of the 4–5 kW PTC cabin heater to recover ~15–20% winter range.'
+    ]
+  },
+  {
+    id: 'cell_imbalance_shunt',
+    re: /\b(balance|imbalance|spread|shunt|weak cell|uneven|won\'t reach 100|stops early)\b/,
+    title: 'Cell Imbalance & Early Charge Cutoff',
+    cause: 'One weak cell pair hits full voltage (~4.18 V) or empty (~3.05 V) early while other cells lag behind.',
+    fixes: [
+      'Run a full 100% L1/L2 charge and leave the car plugged in 1–2 hours after 100% so passive shunts (2106) balance the pack.',
+      'Repeat 2–3 full L2 top-off cycles if spread is >40 mV; avoid back-to-back DC fast charges.'
+    ]
+  },
+  {
+    id: 'rapidgate_heat',
+    re: /\b(rapidgate|overheat|hot|temp bar|slow fast charge|chademo slow|heat)\b/,
+    title: 'Rapidgate & Fast-Charge Thermal Throttling',
+    cause: 'Aged high-resistance cells generate extra I²R heat during 50 kW CHAdeMO, triggering BMS charge-rate throttling above ~115°F.',
+    fixes: [
+      'Unplug CHAdeMO around 75–80% SOC (the final 20% creates the most heat) and avoid consecutive DC fast charges in hot weather.',
+      'Park in shade or run L2 overnight so pack temperature drops below 95°F before the next trip.'
+    ]
+  },
+  {
+    id: 'bms_reset_gom',
+    re: /\b(gom|guess|false bar|fake bar|reset|tamper|inflated|wrong miles)\b/,
+    title: 'Inflated GOM / Fake Capacity Bars (BMS Reset)',
+    cause: 'Clearing LBC history temporarily inflates dash bars and GOM miles while true Hx and cell resistance stay degraded.',
+    fixes: [
+      'Run LeafPulse BMS Tamper Audit: SOH > 85% with Hx < 65% or >60 mV load sag exposes a reset.',
+      'Perform a 25 A+ acceleration pull in LeafPulse to reveal true Peak Load Sag before buying.'
+    ]
+  },
+  {
+    id: '30kwh_firmware',
+    re: /\b(30\s*kwh|2016|2017|firmware|update|ntb18|recall|underreport)\b/,
+    title: '2016–17 30 kWh False Degradation Bug (NTB18-039)',
+    cause: 'Un-updated 30 kWh LBC firmware miscalculates capacity loss and drops 2–3 dash bars prematurely.',
+    fixes: [
+      'Check LBC firmware in LeafPulse Tools -> Service Backup; if un-updated, Nissan TSB NTB18-039 reprogram restores true SOH & bars.'
+    ]
+  },
+  {
+    id: '12v_brownout',
+    re: /\b(12v|12 volt|u1000|c1109|won\'t start|ready light|brownout|ghost code|click)\b/,
+    title: '12V Auxiliary Brownout & Ghost Fault Cascades',
+    cause: 'Short degraded-pack trips starve the small Group 51R 12V battery (<12.1 V), causing U1000/C1109 CAN errors and no-READY lockouts.',
+    fixes: [
+      'Leave the Leaf in READY (not ACC) for 20 min to recharge 12V at ~14.4 V, or put it on a smart 12V maintainer.',
+      'Upgrade an aging 12V battery to a fresh Group 51R AGM and clear stored U1000 codes in LeafPulse Tools.'
+    ]
+  }
+];
+
+function matchDegradationPlaybook(ql) {
+  return DEGRADATION_PLAYBOOK.filter(item => item.re.test(ql));
+}
+
 export function isCopilotVectorReady() {
   return Boolean(engine.ready && engine.bundle && engine.embI8 && engine.kbVecs);
 }
@@ -317,15 +393,33 @@ export function askLeafMind(rawQuery, ctx = {}) {
       headline = `${modelName} at ${hyp.soh}% SOH (${hyp.soc}% SOC): expect ~${miDrive}–${miEco} miles in mild city driving (~${miHwyWinter} mi highway/winter).`;
       bullets.push(`Usable Pack: ${totalKwh} kWh total (${Math.round(drivableKwh * 10) / 10} kWh drivable above ${hyp.spec.reserveKwh} kWh reserve) · ~${bars} dash capacity bars.`);
       if (hyp.soh < 50) {
-        bullets.push('Severe degradation (<50% SOH): expect higher internal resistance, faster hill voltage sag, and short-commuter-only range.');
+        bullets.push('Degradation Watch: expect hill/highway voltage sag & early Turtle below 20% SOC — easy fix: drive in ECO at 55–60 mph and do a 100% L2 balance charge.');
       } else if (hyp.soh < 72) {
-        bullets.push('Moderate degradation: keep highway speed ~55–60 mph and avoid deep <20% SOC climbs to prevent early Turtle mode.');
+        bullets.push('Degradation Tip: avoid sustained 65+ mph climbs below 20% SOC, pre-heat on plug in winter, and top-off to 100% monthly to balance cells.');
       } else {
         bullets.push(`Efficiency model: ${hyp.spec.drvEff} mi/kWh Drive / ${hyp.spec.ecoEff} mi/kWh Eco (pre-reserve).`);
       }
     }
     skipFillerCards = true;
     actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
+  }
+  // 0b. Pack Degradation Symptoms & Easy-Fix Playbook
+  else if (/degrad|symptom|issue|problem|fix|turtle|sudden drop|cold|winter|regen|balance|rapidgate|gom|30\s*kwh|ntb18/.test(ql) && !matchedPin && !/dtc|fault|code/.test(ql)) {
+    const matched = matchDegradationPlaybook(ql);
+    if (matched.length > 0) {
+      const top = matched[0];
+      headline = `${top.title}: ${top.cause}`;
+      bullets.push(...top.fixes);
+      if (matched[1]) bullets.push(`${matched[1].title}: ${matched[1].fixes[0]}`);
+    } else {
+      headline = 'Common Degraded-Pack Issues & Easy Fixes:';
+      bullets.push('Early Turtle / SOC Drop: drive in ECO at 55–60 mph and keep a 15% hill buffer.');
+      bullets.push('Cell Imbalance (>40 mV): run a 100% L2 charge + 2 hr plug-in rest so shunts balance.');
+      bullets.push('Cold Sag / Low Regen & 12V Ghosts: pre-heat on plug, use seat heaters, and keep 12V >12.4 V.');
+    }
+    skipFillerCards = true;
+    actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
+    actions.push({ label: 'Open Tools', cmd: 'tab:tools' });
   }
   // 1. Live Intent Correlation: Destination / Range / Arrival SOC
   else if (matchedPin || /make it|reach|range|miles|how far|home|work|trip/.test(ql)) {
