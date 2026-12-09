@@ -1,0 +1,396 @@
+// LeafPulse v10.2.0 — LeafMind Max Core: Zero-Fluff Telegraphic Response & Proof Synthesizer
+// Surface: 1-2 sentence verdict + exact numeric deltas + imperative actions (zero greetings/filler/echoed questions).
+// Proof: physics/MLP math delta, causal log-odds/confidence, hybrid retrieval scores, KB facts & primary citations.
+
+import { estimateLeafCapacityBars } from './intent-router.js';
+
+const DEGRADATION_PLAYBOOK = [
+  {
+    id: 'soc_drop_turtle',
+    re: /\b(turtle|sudden drop|soc drop|hill|climb|highway|cut out|power limit|accel|sag)\b/,
+    title: 'Sudden SOC Drop & Early Turtle Mode',
+    cause: 'High internal resistance (low Hx) sags weak cells below ~3.05 V under load even at 20–30% dash SOC.',
+    fixes: [
+      'Engage ECO mode to smooth throttle amp spikes and cruise at 55–60 mph.',
+      'Hold a 10–15% SOC buffer before steep climbs to avoid premature 3.05 V Turtle cutoff.'
+    ],
+    sourceIds: ['nissan_ze0_fsm', 'leafspy_pro_can']
+  },
+  {
+    id: 'cold_regen_loss',
+    re: /\b(cold|winter|freeze|regen|bubble|heater|ptc|snow)\b/,
+    title: 'Cold-Weather Sag & Missing Regen Bubbles',
+    cause: 'Below 45°F (7°C), aged cell impedance doubles and LBC clamps regen kW to prevent anode lithium plating.',
+    fixes: [
+      'Preheat cabin 15–20 min while plugged into L1/L2 and time charge completion near departure.',
+      'Use seat + steering-wheel heaters (80–150 W) instead of 2–5 kW PTC cabin heat to save 15–20% range.'
+    ],
+    sourceIds: ['nissan_aze0_fsm', 'recurrent_winter_ev']
+  },
+  {
+    id: 'cell_imbalance_shunt',
+    re: /\b(balance|imbalance|spread|shunt|weak cell|uneven|won\'t reach 100|stops early)\b/,
+    title: 'Cell Imbalance & Early Charge Cutoff',
+    cause: 'Weakest cell pair hits ~4.18 V top or ~3.05 V bottom early while stronger cells still hold capacity.',
+    fixes: [
+      'Charge to 100% on L1/L2 and leave plugged in 1–2 hr past completion so 2106 passive shunts (~15 mA) bleed high cells.',
+      'Repeat 2–3 full L2 top-balance cycles when spread exceeds 40 mV.'
+    ],
+    sourceIds: ['nissan_aze0_fsm', 'leafspy_pro_can']
+  },
+  {
+    id: 'rapidgate_heat',
+    re: /\b(rapidgate|overheat|hot|temp bar|slow fast charge|chademo slow|heat)\b/,
+    title: 'Rapidgate & Fast-Charge Thermal Throttling',
+    cause: 'Passive air-cooled pack retains I²R fast-charge heat (1.2–1.8°F/hr cooldown), throttling CHAdeMO to ~18–22 kW above 115°F.',
+    fixes: [
+      'Unplug CHAdeMO at 75–80% SOC and cruise 55–60 mph between summer fast-charge stops.',
+      'Park in shade over concrete and cool overnight on L2.'
+    ],
+    sourceIds: ['sae_j1772_chademo', 'nissan_ze1_fsm']
+  },
+  {
+    id: 'bms_reset_gom',
+    re: /\b(gom|guess|false bar|fake bar|reset|tamper|inflated|wrong miles)\b/,
+    title: 'Inflated GOM / Fake Capacity Bars (BMS Reset)',
+    cause: 'Cleared LBC memory temporarily displays 12 bars and high SOH while true Hx conductance and load sag stay degraded.',
+    fixes: [
+      'Run LeafPulse BMS Tamper Audit: SOH >85% with Hx <65% exposes a reset.',
+      'Perform a 25–30 A acceleration pull to check for >=80 mV Peak Load Sag before buying.'
+    ],
+    sourceIds: ['leafspy_pro_can', 'geotab_2026_ev']
+  },
+  {
+    id: '30kwh_firmware',
+    re: /\b(30\s*kwh|2016|2017|firmware|update|ntb18|underreport)\b/,
+    title: '2016–17 30 kWh False Degradation Bug (NTB18-039)',
+    cause: 'Unpatched 30 kWh LBC firmware (pre-4NP4C) miscalculates capacity fade and drops 2–3 dash bars prematurely.',
+    fixes: [
+      'Check LBC firmware ID in LeafPulse Tools -> Service Backup; apply dealer TSB NTB18-039 to restore true SOH.'
+    ],
+    sourceIds: ['nissan_ntb18_039']
+  },
+  {
+    id: '12v_brownout',
+    re: /\b(12v|12 volt|u1000|c1109|won\'t start|ready light|brownout|ghost code|click)\b/,
+    title: '12V Auxiliary Brownout & Ghost Fault Cascades',
+    cause: 'Short degraded-pack trips starve the Group 51R 12V battery (<12.1 V), triggering U1000/C1109 CAN boot cascades.',
+    fixes: [
+      'Hold Leaf in READY (not ACC) for 20 min to charge 12V at ~14.4 V, or upgrade to Group 51R AGM and clear 6 ECUs.'
+    ],
+    sourceIds: ['nissan_aze0_fsm', 'leafspy_pro_can']
+  }
+];
+
+function resolveCitations(sourceIds = [], sourcesMap = {}) {
+  const out = [];
+  const seen = new Set();
+  for (const sid of sourceIds) {
+    if (!sid || seen.has(sid) || !sourcesMap[sid]) continue;
+    seen.add(sid);
+    const meta = sourcesMap[sid];
+    out.push({
+      id: sid,
+      org: meta.org,
+      title: meta.title,
+      year: meta.year,
+      docRef: meta.doc_ref || sid,
+      url: meta.url || null,
+      type: meta.type || 'reference'
+    });
+  }
+  return out;
+}
+
+export function composeZeroFluffResponse({
+  query,
+  intentResult,
+  slots,
+  hyp,
+  isFollowUp = false,
+  hits = [],
+  hypotheses = [],
+  cellAnom = null,
+  speedTable = null,
+  physicsMath = null,
+  sohSlope = null,
+  liveCtx = {},
+  sourcesMap = {},
+  latencyMs = 0,
+  mode = 'potion32m_int8'
+}) {
+  const ql = slots.normalizedQuery;
+  const snap = liveCtx.snap || null;
+  const s1 = liveCtx.system1 || snap?.system1 || null;
+  const smart = liveCtx.smartRange || snap?.smartRange || null;
+  const stats = liveCtx.vehicleStats || {};
+  const dtcs = liveCtx.activeDtcs || [];
+  const v12 = liveCtx.volt12V ?? null;
+  const matchedPin = slots.matchedPin || null;
+
+  // Build authentic numeric delta / evidence pills (never fabricate missing live values)
+  const evidence = [];
+  if (snap) {
+    evidence.push(snap.soc !== null && snap.soc !== undefined ? `SOC ${snap.soc}%` : 'SOC N/A');
+    evidence.push(snap.soh !== null && snap.soh !== undefined ? `SOH ${snap.soh}%` : 'SOH N/A');
+    if (snap.hx !== null && snap.hx !== undefined) evidence.push(`Hx ${snap.hx}%`);
+    if (snap.spread !== null && snap.spread !== undefined) evidence.push(`Δ ${snap.spread} mV`);
+  } else if (hyp) {
+    evidence.push(`${hyp.spec.kwhUsable} kWh Usable`);
+    evidence.push(`SOH ${hyp.sohPct}%`);
+    evidence.push(`${estimateLeafCapacityBars(hyp.sohPct)} Bars`);
+  } else {
+    evidence.push('OBD Offline');
+  }
+  if (s1?.ecm?.r0Mohm !== undefined && Number.isFinite(s1.ecm.r0Mohm)) {
+    evidence.push(`R0 ${Math.round(s1.ecm.r0Mohm)} mΩ`);
+  }
+  if (s1?.sag?.safeMaxKw !== undefined && Number.isFinite(s1.sag.safeMaxKw)) {
+    evidence.push(`Safe ${Math.round(s1.sag.safeMaxKw)} kW`);
+  }
+  if (v12 !== null && Number.isFinite(v12)) evidence.push(`12V ${v12.toFixed(1)}V`);
+  if (dtcs.length > 0) evidence.push(`${dtcs.length} DTCs`);
+  if (sohSlope && sohSlope.lossPctPerYr !== null) {
+    evidence.push(`Fade -${sohSlope.lossPctPerYr}%/yr`);
+  }
+
+  let headline = '';
+  const bullets = [];
+  const actions = [];
+  let skipKbAppend = false;
+  const extraSourceIds = [];
+
+  // Branch A: Specific / Hypothetical Model + SOH Math (or follow-up memory)
+  if (
+    hyp &&
+    (hyp.hasExplicitSoh || hyp.year || hyp.packKwh || isFollowUp) &&
+    !matchedPin &&
+    /\b(range|miles|how far|expect|soh|state of health|health|bars|worth|buy|winter|cold|highway|freeway)\b/.test(ql)
+  ) {
+    const soh = hyp.sohPct ?? 100;
+    const soc = hyp.socPct ?? 100;
+    const totalKwh = Math.round(hyp.spec.kwhUsable * (soh / 100) * 100) / 100;
+    const availKwh = Math.round(totalKwh * (soc / 100) * 100) / 100;
+    const drivableKwh = Math.max(0, availKwh - hyp.spec.reserveKwh);
+    const miEco = Math.max(1, Math.round(drivableKwh * hyp.spec.ecoEff));
+    const miDrive = Math.max(1, Math.round(drivableKwh * hyp.spec.drvEff));
+    const miHwyWinter = Math.max(1, Math.round(drivableKwh * (hyp.spec.drvEff * 0.68)));
+    const bars = estimateLeafCapacityBars(soh);
+    const modelName = hyp.year ? `${hyp.year} ${hyp.spec.label.replace(/^\d{4}(?:-\d{2}|\+)?\s+/, '')}` : hyp.spec.label;
+
+    if (/\b(worth|buy|price|cost|sell)\b/.test(ql) && !/\b(miles|range|how far|expect)\b/.test(ql)) {
+      headline = `${modelName} at ${soh}% SOH (~${bars} bars) delivers ~${miDrive}–${miEco} city miles (${miHwyWinter} mi winter/hwy).`;
+      bullets.push(soh < 50
+        ? 'Buy only for short local errands at commuter pricing — pack replacement exceeds vehicle value.'
+        : 'Connect LeafPulse before purchase to verify Hx conductance, <40 mV load spread, and zero BMS-reset spoofing.');
+      actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
+    } else if (/\b(winter|cold|freeze|snow)\b/.test(ql) && !/\b(miles|range|how far|expect)\b/.test(ql)) {
+      headline = `In subfreezing winter conditions, that ${modelName} (${soh}% SOH) yields ~${miHwyWinter}–${Math.round(miHwyWinter * 1.15)} miles.`;
+      bullets.push('2–5 kW PTC cabin heating + cold cell impedance cut usable winter distance 30–35%.');
+      bullets.push('Preheat on 240V L2 and use seat/wheel heaters (80–150 W) to recover ~15% range.');
+      extraSourceIds.push('recurrent_winter_ev');
+    } else {
+      headline = `${modelName} at ${soh}% SOH (${soc}% SOC): expect ~${miDrive}–${miEco} miles in mild city driving (~${miHwyWinter} mi highway/winter).`;
+      bullets.push(`Usable Pack: ${totalKwh} kWh total (${Math.round(drivableKwh * 10) / 10} kWh drivable above ${hyp.spec.reserveKwh} kWh reserve) · ~${bars} dash capacity bars.`);
+      if (soh < 50) {
+        bullets.push('Degradation Watch: expect hill/highway voltage sag & early Turtle below 20% SOC — easy fix: drive in ECO at 55–60 mph and run a 100% L2 balance soak.');
+      } else if (soh < 72) {
+        bullets.push('Degradation Tip: hold 55–60 mph on highway climbs below 20% SOC, preheat on plug in winter, and top-balance to 100% monthly.');
+      } else {
+        bullets.push(`Baseline rate: ${hyp.spec.drvEff} mi/kWh Drive / ${hyp.spec.ecoEff} mi/kWh Eco.`);
+      }
+    }
+    extraSourceIds.push('geotab_2026_ev', 'leafspy_pro_can');
+    skipKbAppend = true;
+    actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
+  }
+  // Branch B: Pack Degradation Symptoms & Easy-Fix Playbook
+  else if (
+    /\b(degrad\w*|symptoms?|issues?|problems?|easy fix|fixes?|fix|turtle|sudden drop|cold|winter|regen|balanc\w*|rapidgate|gom|30\s*kwh|ntb18)\b/.test(ql) &&
+    !matchedPin &&
+    !/\b(dtc|faults?|codes?|audit|tamper|fraud)\b/.test(ql) &&
+    !(snap && /\b(cells?|sags?|sagging|spread)\b/.test(ql))
+  ) {
+    const matched = DEGRADATION_PLAYBOOK.filter(item => item.re.test(ql));
+    if (matched.length > 0 && !/\b(common|every|all)\s+(issue|problem|symptom)/.test(ql)) {
+      const top = matched[0];
+      headline = `${top.title}: ${top.cause}`;
+      bullets.push(...top.fixes);
+      if (matched[1]) bullets.push(`${matched[1].title}: ${matched[1].fixes[0]}`);
+      extraSourceIds.push(...top.sourceIds);
+    } else {
+      headline = 'Common Degraded-Pack Issues & Easy Fixes:';
+      bullets.push('Early Turtle / SOC Drop: drive in ECO at 55–60 mph and keep a 15% hill buffer.');
+      bullets.push('Cell Imbalance (>40 mV): run a 100% L2 charge + 2 hr plug-in rest so 2106 shunts balance.');
+      bullets.push('Cold Sag / Low Regen & 12V Ghosts: preheat on plug, use seat heaters, and keep 12V >12.4 V.');
+      extraSourceIds.push('geotab_2026_ev', 'nissan_aze0_fsm');
+    }
+    skipKbAppend = true;
+    actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
+    actions.push({ label: 'Open Tools', cmd: 'tab:tools' });
+  }
+  // Branch C: Destination / Range / 45-55-65 mph Trip Forecast
+  else if (matchedPin || intentResult.primaryIntent === 'range_trip' || /\b(make it|reach|range|miles|how far|home|work|trip)\b/.test(ql)) {
+    const pf = smart && Array.isArray(smart.pinForecasts)
+      ? (matchedPin ? smart.pinForecasts.find(f => f.pin.id === matchedPin.id) : smart.pinForecasts[0])
+      : null;
+    if (pf && pf.arrivalSocPct !== null) {
+      headline = pf.isHere
+        ? `At ${pf.pin.name} (${snap ? snap.soc + '% SOC' : 'live'}).`
+        : `${pf.pin.name} (${pf.roadMiles} mi): ~${pf.arrivalSocPct}% arrival SOC (~${pf.estKwh} kWh burn).`;
+      if (pf.arrivalSocPct < 15) bullets.push('Low arrival buffer (<15%): dropping 65 -> 55 mph cuts aero drag ~28% and recovers ~18–22% range.');
+      if (smart) bullets.push(`Calibrated rate: ${smart.predictedEff} mi/kWh (${smart.whPerMi} Wh/mi) · ${smart.weatherTag}.`);
+    } else if (snap && snap.milesSelected !== null) {
+      headline = `True usable range: ~${snap.milesSelected} mi (${snap.remainKwh} kWh above reserve at ${snap.activeEff} mi/kWh).`;
+      if (speedTable && speedTable.length === 3) {
+        bullets.push(`Speed step (${speedTable[0].tripKwh ? Math.round((speedTable[0].tripKwh * 1000) / speedTable[0].whPerMi) : 25} mi): 45 mph -> ${speedTable[0].arrivalSocPct}% SOC · 55 mph -> ${speedTable[1].arrivalSocPct}% · 65 mph -> ${speedTable[2].arrivalSocPct}%.`);
+      }
+    } else {
+      headline = 'OBD telemetry offline — connect scanner for live Geo-Pin arrival SOC, or specify year & SOH (e.g. "2015 Leaf 68% SOH range").';
+    }
+    if (s1?.conformal?.arrivalSocBand) {
+      bullets.push(`90% Arrival Band: ${s1.conformal.arrivalSocBand[0]}–${s1.conformal.arrivalSocBand[1]}% SOC (worst-5% CVaR floor ${s1.conformal.cvarTailSoc}%).`);
+    }
+    skipKbAppend = true;
+    actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
+    actions.push({ label: 'Use SMART Range', cmd: 'act:smart_eff' });
+  }
+  // Branch D: BMS Tamper & Used-Car Fraud Audit
+  else if (intentResult.primaryIntent === 'bms_tamper_buyer' || /\b(tamper|fraud|reset|audit|buy|used|inspect|report)\b/.test(ql)) {
+    const tamper = hypotheses.find(h => h.id === 'bms_reset_tamper' || h.id === 'bms_reset_load_sag');
+    if (tamper) {
+      headline = `WARNING: ${tamper.title} (${tamper.confidencePct}% conf) — ${tamper.gist}`;
+      bullets.push(...tamper.actions);
+    } else if (snap) {
+      headline = `Pack Integrity Pass: SOH ${snap.soh ?? 'N/A'}%, Hx ${snap.hx ?? 'N/A'}%, Spread ${snap.spread} mV, Peak Load Sag ${stats.peakSpread || 0} mV.`;
+      bullets.push(snap.spread <= 30
+        ? 'Resting balance clean (<=30 mV); execute a 25–30 A throttle pull to verify dynamic sag <80 mV.'
+        : `Spread elevated (${snap.spread} mV, lowest Cell #${snap.weakIdx}) — load-test before purchase.`);
+      if (cellAnom?.persistentWeakCells?.length > 0) {
+        const pw = cellAnom.persistentWeakCells[0];
+        bullets.push(`Longitudinal Alert: Cell #${pw.cell} flagged weak (>2.8σ) across ${pw.sessionsFlagged} sessions.`);
+      }
+    } else {
+      headline = 'OBD offline — connect live or restore last cached session to run BMS Tamper & VIN Recall Audit.';
+    }
+    actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
+    actions.push({ label: 'Scan 6 ECUs', cmd: 'act:scan_dtcs' });
+  }
+  // Branch E: DTCs / 12V / Service Fault Trees
+  else if (
+    intentResult.primaryIntent === 'dtc_lbc_hv' ||
+    intentResult.primaryIntent === 'dtc_vcm_12v' ||
+    /\b(dtc|fault|code|check engine|warning|u1000|p3|b28|c11|12v)\b/.test(ql)
+  ) {
+    if (dtcs.length > 0) {
+      const top = dtcs[0];
+      headline = `[${top.ecu}] ${top.code}: ${top.desc} (${top.status}).`;
+      if (v12 !== null && v12 < 12.1) bullets.push(`12V bus at ${v12.toFixed(1)} V (<12.1 V) — install Group 51R AGM before clearing U1000 cascades.`);
+      bullets.push('Safe erase: unplug EVSE, press Start 2x brake-off (IGN ON), then tap Clear Faults.');
+    } else if (v12 !== null && v12 < 12.1) {
+      headline = `12V auxiliary bus low at ${v12.toFixed(1)} V — high risk of U1000/C1109 brownout faults.`;
+      bullets.push('Load-test or replace Group 51R 12V battery before diagnosing HV/ABS modules.');
+    } else if (slots.dtcCodes.length > 0 && hits.length > 0) {
+      headline = hits[0].card.gist;
+    } else {
+      headline = '0 active DTCs cached. Run 6-ECU scan (LBC, VCM, CHG, INV, ABS, BCM) to confirm clean bus.';
+    }
+    actions.push({ label: 'Scan 6 ECUs', cmd: 'act:scan_dtcs' });
+    actions.push({ label: 'Open Tools', cmd: 'tab:tools' });
+  }
+  // Branch F: 96-Cell Sag / Z-Score Outliers / Shunts
+  else if (intentResult.primaryIntent === 'cell_sag_turtle' || /\b(cells?|sags?|sagging|spread|weak|turtle|balanc\w*|shunts?)\b/.test(ql)) {
+    if (snap) {
+      headline = `96-Cell Pack: ${snap.spread} mV spread (Weakest #${snap.weakIdx} @ ${snap.vMin} mV, Mean ${snap.vAvg} mV).`;
+      if (stats.peakSpread > 0) bullets.push(`Peak Load Sag: ${stats.peakSpread} mV @ ${stats.peakSpreadAmps} A (Cell #${stats.peakWeakIdx}).`);
+      if (s1?.sag && s1?.ecm) {
+        bullets.push(`System 1 ECM: R0 ~${Math.round(s1.ecm.r0Mohm)} mΩ · Safe power ceiling ${Math.round(s1.sag.safeMaxKw)} kW before 3.05 V cell cutoff.`);
+      }
+      if (cellAnom?.outliers?.length > 0) {
+        const o0 = cellAnom.outliers[0];
+        bullets.push(`Z-Score Outlier: Cell #${o0.cell} at ${o0.zScore}σ (${o0.deltaMv} mV vs mean).`);
+      }
+    } else {
+      headline = hits[0] ? hits[0].card.gist : 'OBD offline — connect scanner to inspect 96 cell voltages, Z-score outliers, and 2106 shunts.';
+    }
+    actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
+  }
+  // Branch G: Charging / CHAdeMO / Rapidgate
+  else if (
+    intentResult.primaryIntent === 'charging_l1_l2' ||
+    intentResult.primaryIntent === 'chademo_rapidgate' ||
+    /\b(charg|l1|l2|chademo|rapidgate|80%|plug|how long)\b/.test(ql)
+  ) {
+    if (snap && snap.pwr && snap.pwr.isCharging) {
+      headline = `Charging +${snap.kw} kW (${snap.chg.charge_type}): ~${snap.chg.curve_label} to 100%, +${snap.chargeAddedKwh || 0} kWh added.`;
+      if (snap.avgF !== null) bullets.push(`Pack Temp: ${snap.avgF}°F${snap.avgF >= 115 ? ' (Rapidgate throttling active >=115°F)' : ' (nominal thermal band)'}.`);
+    } else {
+      headline = hits[0] ? hits[0].card.gist : 'Not actively charging. Plug into L1/L2 or CHAdeMO for live +kWh and taper ETA.';
+    }
+    if (s1?.electrochem?.peakMv) {
+      bullets.push(`Passive AC dQ/dV phase peak: ${s1.electrochem.peakMv} mV.`);
+    }
+    actions.push({ label: 'Open Power Flow', cmd: 'tab:power' });
+  }
+  // Branch H: Direct Distilled Knowledge Vault Answer
+  else if (hits.length > 0) {
+    headline = hits[0].card.gist;
+  } else {
+    headline = 'Specify Leaf year/SOH, trip distance/mph, DTC code, recall, cell spread, or charging question.';
+  }
+
+  // Append high-confidence distilled KB facts when slots remain open
+  if (!skipKbAppend) {
+    for (const h of hits) {
+      if (bullets.length >= 3) break;
+      if (h.score >= 0.22 && h.card.facts?.[0] && !bullets.includes(h.card.facts[0])) {
+        bullets.push(h.card.facts[0]);
+      }
+    }
+  }
+  if (hypotheses.length > 0 && bullets.length < 3 && !headline.includes(hypotheses[0].title)) {
+    bullets.push(`${hypotheses[0].title} (${hypotheses[0].confidencePct}%): ${hypotheses[0].evidence[0] || hypotheses[0].gist}`);
+  }
+
+  // Collect primary citations from retrieved cards + active causal hypotheses
+  const allSourceIds = [...extraSourceIds];
+  for (const h of hits) {
+    for (const sid of (h.card.sourceIds || [])) allSourceIds.push(sid);
+  }
+  const citations = resolveCitations(allSourceIds, sourcesMap);
+
+  const sources = hits.map(h => ({
+    id: h.card.id,
+    title: h.card.title,
+    category: h.card.category,
+    gist: h.card.gist,
+    facts: h.card.facts,
+    actions: h.card.actions,
+    sourceIds: h.card.sourceIds,
+    score: Math.round(h.score * 1000) / 1000,
+    cosine: h.cosine,
+    bm25: h.bm25,
+    triggerBoost: h.triggerBoost
+  }));
+
+  return {
+    headline,
+    bullets: bullets.slice(0, 3),
+    evidence,
+    actions: actions.slice(0, 3),
+    speedTable: speedTable || null,
+    citations,
+    sources,
+    proof: {
+      intent: intentResult.primaryIntent,
+      intentConfidence: intentResult.confidence,
+      physicsMath,
+      hypotheses: hypotheses.slice(0, 3),
+      cellOutliers: cellAnom?.outliers || [],
+      sohSlope,
+      citations
+    },
+    latencyMs,
+    mode
+  };
+}

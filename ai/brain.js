@@ -1,61 +1,315 @@
-// LeafPulse v11.0-p3 — System 2 Causal Diagnostic Graph, Zero-Fluff Synthesizer & Co-Pilot Brain
-// Fuses live CAN, System 1 VehicleLatentState, VIN recalls, and Knowledge Vault into telegraphic grounded packets.
+// LeafPulse v10.2.0 — LeafMind Max Core: Neuro-Symbolic Pipeline Orchestrator (ai/brain.js)
+// Exposes askLeafMind(), analyzeLiveState(), recordCompletedTrip(), getLeafMindInspectorStats(),
+// searchKnowledgeVault(), evaluateCausalGraph(), and exportGroundedContextPacket().
 
-export function evaluateCausalGraph(ctx = {}) {
-  const hyps = [];
-  const add = (id, title, logOdds, evidence, actions) => hyps.push({ id, title, score: Math.round(logOdds * 100) / 100, evidence, actions });
+import {
+  initEmbedder,
+  isVectorEmbedderReady,
+  isKnowledgeBundleReady,
+  getEmbedderStatus,
+  getKnowledgeBundle,
+  embedText512
+} from './embedder.js';
 
-  if (ctx.soh !== null && ctx.soh > 85 && ctx.hx !== null && ctx.hx < 65) {
-    add('bms_reset_tamper', 'BMS Reset Suspected', 4.5,
-      `SOH ${ctx.soh}% vs Hx ${ctx.hx}% divergence (>20 pts).`,
-      ['Run 25 A load pull to verify Peak Load Sag.', 'Do not buy without pack health discount.']);
-  }
-  if (ctx.peakSpread >= 80) {
-    add('weak_cell_sag', 'High-IR Weak Cell Module', 3.8,
-      `Peak load sag ${ctx.peakSpread} mV (Cell #${ctx.peakWeakIdx || '?'}).`,
-      ['Keep throttle below safeMaxKw below 25% SOC.', 'Inspect weak cell # in Cells tab.']);
-  }
-  if (ctx.volt12V !== null && ctx.volt12V < 12.1) {
-    add('12v_brownout', '12V Auxiliary Battery Brownout Risk', 3.5,
-      `12V resting at ${ctx.volt12V} V (<12.1 V threshold).`,
-      ['Load-test Group 51R 12V battery.', 'Replace with 51R AGM before clearing U1000 codes.']);
-  }
-  if (ctx.vehicleYear >= 2019 && ctx.vehicleYear <= 2020) {
-    add('recall_24v700', 'NHTSA Recall 24V-700 (MY 2019-2020 L3)', 3.0,
-      `VIN year ${ctx.vehicleYear} falls in 24V-700 / R24B2 L3 DCFC recall.`,
-      ['Verify R24B2 completion on nhtsa.gov/recalls.', 'Avoid CHAdeMO DCFC until remedied.']);
-  }
-  if (ctx.vehicleYear >= 2021 && ctx.vehicleYear <= 2022) {
-    add('recall_25v655', 'NHTSA Recall 25V-655 (MY 2021-2022 L3)', 3.2,
-      `VIN year ${ctx.vehicleYear} falls in 25V-655 / R25C8 L3 DCFC recall.`,
-      ['Verify R25C8 completion on nhtsa.gov/recalls.', 'Do not clear P4A38/P5A22 before dealer visit.']);
-  }
-  if (ctx.vehicleYear === 2026) {
-    add('recall_26v188', 'NHTSA Recall 26V-188 (MY 2026 Safety)', 4.0,
-      'MY 2026 carries 26V-188 (51 units) park-outside/no-charge recall.',
-      ['Check 17-char VIN on nhtsa.gov/recalls immediately.']);
-  }
-  if (ctx.avgF !== null && ctx.avgF < 35) {
-    add('cold_impedance', 'Cold-Soak Impedance & HVAC Load', 2.4,
-      `Pack at ${ctx.avgF} F (<35 F freezing band).`,
-      ['Expect 20-30% temporary winter range dip.', 'Preheat cabin on 240V L2 before departure.']);
-  }
-  hyps.sort((a, b) => b.score - a.score);
-  return hyps;
+import { classifyIntent } from './intent-router.js';
+import { hybridRetrieve } from './retriever.js';
+import {
+  buildMlpFeatures14,
+  predictPhysicsGuidedWhPerMi,
+  trainPhysicsMlpHuber,
+  simulateSpeedStepTable
+} from './physics-net.js';
+import { evaluateCellAnomalies } from './cell-anomaly-net.js';
+import { evaluateDiagnosticGraph } from './diagnostic-graph.js';
+import {
+  getVinLedgerSync,
+  loadVinLedger,
+  saveVinLedger,
+  getLedgerMlpWeights,
+  computeSohSlopeVsGeotab,
+  recordSessionSnapshotToLedger
+} from './memory-store.js';
+import { composeZeroFluffResponse } from './synthesizer.js';
+
+const convMemory = {
+  lastHyp: null
+};
+
+export async function initLeafMind(basePath = './ai/models', opts = {}) {
+  return initEmbedder(basePath, opts);
 }
 
-export function exportGroundedContextPacket(snap = {}, s1Out = null, extra = {}) {
+// Backward-compatible causal graph wrapper (preserves legacy alias 'weak_cell_sag' alongside 'single_weak_module_sag')
+export function evaluateCausalGraph(ctx = {}) {
+  const hyps = evaluateDiagnosticGraph(ctx);
+  return hyps.map(h => (h.id === 'single_weak_module_sag' && ctx.legacyWeakId !== false
+    ? { ...h, id: 'weak_cell_sag', canonicalId: 'single_weak_module_sag' }
+    : h));
+}
+
+export function analyzeLiveState(liveCtx = {}, { recordToLedger = false } = {}) {
+  const snap = liveCtx.snap || null;
+  const vin = liveCtx.vehicleVin || 'DEFAULT_LEAF';
+  const ledger = getVinLedgerSync(vin);
+  const packId = snap?.spec?.id || liveCtx.packId || ledger.packId || null;
+  const vehicleYear = liveCtx.vehicleYear || ledger.vehicleYear || null;
+
+  const cellAnom = evaluateCellAnomalies(
+    snap?.cells || liveCtx.cells || [],
+    snap?.spread ?? liveCtx.spread ?? 0,
+    ledger.weakCellCounts
+  );
+
+  if (recordToLedger && snap) {
+    recordSessionSnapshotToLedger(vin, {
+      soh: snap.soh ?? null,
+      hx: snap.hx ?? null,
+      ah: snap.ah ?? null,
+      odoKm: liveCtx.odoKm ?? null,
+      outlierCells: cellAnom.outliers,
+      vehicleYear,
+      packId
+    });
+  }
+
+  const sohSlope = computeSohSlopeVsGeotab(
+    ledger.sohHistory,
+    vehicleYear,
+    packId,
+    snap?.soh ?? liveCtx.soh ?? null
+  );
+
+  const hypotheses = evaluateDiagnosticGraph({
+    soh: snap?.soh ?? liveCtx.soh ?? null,
+    hx: snap?.hx ?? liveCtx.hx ?? null,
+    soc: snap?.soc ?? liveCtx.soc ?? null,
+    ah: snap?.ah ?? liveCtx.ah ?? null,
+    spread: snap?.spread ?? liveCtx.spread ?? 0,
+    peakSpread: liveCtx.vehicleStats?.peakSpread ?? liveCtx.peakSpread ?? snap?.spread ?? 0,
+    peakSpreadAmps: liveCtx.vehicleStats?.peakSpreadAmps ?? liveCtx.peakSpreadAmps ?? Math.abs(snap?.amps || 0),
+    peakWeakIdx: liveCtx.vehicleStats?.peakWeakIdx || snap?.weakIdx || cellAnom.weakestCell,
+    vMin: snap?.vMin ?? liveCtx.vMin ?? null,
+    volt12V: liveCtx.volt12V ?? null,
+    vehicleYear,
+    avgF: snap?.avgF ?? liveCtx.avgF ?? null,
+    ambientF: liveCtx.ambientF ?? snap?.avgF ?? null,
+    frameLen: liveCtx.lastFrameLen ?? snap?.rawLen ?? null,
+    odoKm: liveCtx.odoKm ?? null,
+    qc: liveCtx.vehicleStats?.qc ?? liveCtx.qc ?? null,
+    l1l2: liveCtx.vehicleStats?.l1l2 ?? liveCtx.l1l2 ?? null,
+    heaterW: snap?.pwr?.heaterW ?? liveCtx.heaterW ?? 0,
+    speedMph: liveCtx.speedMph ?? 0,
+    gradePct: snap?.system1?.grade?.gradePct ?? liveCtx.gradePct ?? 0,
+    isCharging: Boolean(snap?.pwr?.isCharging ?? liveCtx.isCharging),
+    isReady: Boolean(snap?.vehiclePower?.mode === 'READY' || liveCtx.isReady),
+    adapterName: liveCtx.adapterName || '',
+    tpmsPsi: liveCtx.tpmsPsi || null,
+    activeDtcs: liveCtx.activeDtcs || [],
+    persistentWeakCells: cellAnom.persistentWeakCells,
+    sohSlope,
+    vcmSilent: Boolean(liveCtx.vcmSilent),
+    attemptingClear: Boolean(liveCtx.attemptingClear)
+  });
+
+  return {
+    vin: ledger.vin,
+    cellAnom,
+    sohSlope,
+    hypotheses,
+    ledger
+  };
+}
+
+export async function recordCompletedTrip(trip = {}, vin = 'DEFAULT_LEAF') {
+  const ledger = await loadVinLedger(vin);
+  const miles = Number(trip.miles || 0);
+  const kwh = Number(trip.kwh || trip.netKwh || 0);
+  if (miles < 1.0 || Math.abs(kwh) < 0.25) {
+    return { updated: false, reason: 'trip_below_threshold', ledger };
+  }
+
+  const actualWhPerMi = (kwh * 1000) / miles;
+  const physInputs = {
+    speedMph: Number(trip.avgSpeedMph || 38),
+    gradePct: Number(trip.avgGradePct || 0),
+    hvacKw: Number(trip.avgHvacKw || 0.3),
+    tempF: Number(trip.tempF ?? 65)
+  };
+  const f14 = buildMlpFeatures14({
+    ...physInputs,
+    socPct: Number(trip.startSoc ?? 75),
+    r0Mohm: Number(trip.r0Mohm ?? 85),
+    regenRatio: Number(trip.regenRatio ?? 0.18)
+  });
+
+  const weights = getLedgerMlpWeights(ledger);
+  const beforePred = predictPhysicsGuidedWhPerMi(weights, physInputs, f14);
+  const trainRes = trainPhysicsMlpHuber(weights, physInputs, actualWhPerMi, {
+    features14: f14,
+    miles,
+    kwh
+  });
+
+  if (trainRes.updated) {
+    ledger.mlpWeights = Array.from(weights);
+    const errPct = Math.abs(beforePred.predWhPerMi - actualWhPerMi) / Math.max(100, actualWhPerMi) * 100;
+    const prevMae = ledger.mlpStats.rollingMaePct;
+    ledger.mlpStats.tripsTrained = (ledger.mlpStats.tripsTrained || 0) + 1;
+    ledger.mlpStats.rollingMaePct = Math.round(((prevMae !== null ? (prevMae * 0.75 + errPct * 0.25) : errPct)) * 10) / 10;
+    ledger.mlpStats.lastResidualPct = Math.round(trainRes.residual * 1000) / 10;
+  }
+
+  ledger.recentTrips.unshift({
+    ts: Date.now(),
+    miles: Math.round(miles * 100) / 100,
+    kwh: Math.round(kwh * 1000) / 1000,
+    actualWhPerMi: Math.round(actualWhPerMi),
+    predWhPerMi: beforePred.predWhPerMi,
+    tempF: physInputs.tempF,
+    speedMph: physInputs.speedMph
+  });
+  if (ledger.recentTrips.length > 25) ledger.recentTrips.pop();
+
+  await saveVinLedger(ledger);
+  return { updated: trainRes.updated, trainRes, ledger };
+}
+
+export function askLeafMind(rawQuery, liveCtx = {}) {
+  const t0 = performance.now();
+  const query = String(rawQuery || '').trim();
+  const qVec = embedText512(query);
+  const intentResult = classifyIntent(query, qVec, liveCtx);
+  const { slots } = intentResult;
+
+  // Conversational slot carry-over for natural follow-up questions ("what about in winter?")
+  const explicitHyp = (slots.spec || slots.hasExplicitSoh || slots.year || slots.packKwh)
+    ? {
+        year: slots.year,
+        packKwh: slots.packKwh,
+        sohPct: slots.sohPct ?? 100,
+        hasExplicitSoh: slots.hasExplicitSoh,
+        socPct: slots.socPct ?? 100,
+        spec: slots.spec
+      }
+    : null;
+
+  if (explicitHyp && explicitHyp.spec) {
+    convMemory.lastHyp = explicitHyp;
+  }
+  const isFollowUp = !explicitHyp && !liveCtx.snap && convMemory.lastHyp &&
+    /\b(winter|cold|highway|freeway|worth|buy|price|cost|sell|charg|l1|l2|bars|that|it|same)\b/.test(slots.normalizedQuery);
+  const activeHyp = explicitHyp || (isFollowUp ? convMemory.lastHyp : null);
+
+  const hits = hybridRetrieve(query, liveCtx, { topK: 4, lambda: 0.78, queryVec: qVec });
+  const analysis = analyzeLiveState(liveCtx, { recordToLedger: false });
+  const weights = getLedgerMlpWeights(analysis.ledger);
+
+  const snap = liveCtx.snap || null;
+  const physInputs = {
+    speedMph: slots.speedMph || liveCtx.speedMph || 55,
+    gradePct: slots.gradePct ?? snap?.system1?.grade?.gradePct ?? 0,
+    hvacKw: snap?.pwr ? ((snap.pwr.heaterW + snap.pwr.acW) / 1000) : (slots.tempF !== null && slots.tempF < 42 ? 1.8 : 0.3),
+    tempF: slots.tempF ?? snap?.avgF ?? 65
+  };
+  const physicsMath = predictPhysicsGuidedWhPerMi(weights, physInputs);
+
+  let speedTable = null;
+  if (intentResult.primaryIntent === 'range_trip' || slots.miles || slots.matchedPin) {
+    const dist = slots.matchedPin && liveCtx.smartRange?.pinForecasts
+      ? (liveCtx.smartRange.pinForecasts.find(f => f.pin.id === slots.matchedPin.id)?.roadMiles || slots.miles || 25)
+      : (slots.miles || 25);
+    speedTable = simulateSpeedStepTable({
+      distanceMi: dist,
+      remainKwh: snap?.remainKwh ?? (activeHyp ? activeHyp.spec.kwhUsable * (activeHyp.sohPct / 100) * (activeHyp.socPct / 100) : 16.0),
+      healthCapKwh: snap?.healthCapKwh ?? (activeHyp ? activeHyp.spec.kwhUsable * (activeHyp.sohPct / 100) : 21.3),
+      reserveKwh: snap?.spec?.reserveKwh ?? activeHyp?.spec?.reserveKwh ?? 1.3,
+      socPct: snap?.soc ?? activeHyp?.socPct ?? 75,
+      gradePct: physInputs.gradePct,
+      hvacKw: physInputs.hvacKw,
+      tempF: physInputs.tempF,
+      weights
+    });
+  }
+
+  const bundle = getKnowledgeBundle();
+  const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
+  const mode = isVectorEmbedderReady()
+    ? 'potion32m_int8'
+    : (isKnowledgeBundleReady() ? 'bm25_lowmem' : 'offline_rules');
+
+  return composeZeroFluffResponse({
+    query,
+    intentResult,
+    slots,
+    hyp: activeHyp,
+    isFollowUp,
+    hits,
+    hypotheses: analysis.hypotheses,
+    cellAnom: analysis.cellAnom,
+    speedTable,
+    physicsMath,
+    sohSlope: analysis.sohSlope,
+    liveCtx,
+    sourcesMap: bundle?.sources || {},
+    latencyMs,
+    mode
+  });
+}
+
+export function searchKnowledgeVault(rawQuery, topK = 8) {
+  const q = String(rawQuery || '').trim();
+  const bundle = getKnowledgeBundle();
+  if (!bundle || !Array.isArray(bundle.cards)) return [];
+  if (!q) return bundle.cards.slice(0, topK).map(card => ({ card, score: 1.0 }));
+  return hybridRetrieve(q, {}, { topK, lambda: 0.85 });
+}
+
+export function getLeafMindInspectorStats(vin = 'DEFAULT_LEAF', liveSnap = null) {
+  const emb = getEmbedderStatus();
+  const analysis = analyzeLiveState({ snap: liveSnap, vehicleVin: vin }, { recordToLedger: false });
+  return {
+    engine: emb,
+    vin: analysis.vin,
+    mlpStats: analysis.ledger.mlpStats,
+    sessionCount: analysis.ledger.sessionCount,
+    sohSlope: analysis.sohSlope,
+    persistentWeakCells: analysis.cellAnom.persistentWeakCells,
+    currentOutliers: analysis.cellAnom.outliers,
+    topHypotheses: analysis.hypotheses.slice(0, 4)
+  };
+}
+
+export function exportGroundedContextPacket(snapOrQuery = {}, s1OutOrLive = null, extra = {}) {
+  // Supports both exportGroundedContextPacket(snap, s1Out, extra) (v11.0 signature)
+  // and exportGroundedContextPacket(queryString, liveState) (v10.2 signature)
+  if (typeof snapOrQuery === 'string') {
+    const ans = askLeafMind(snapOrQuery, s1OutOrLive || {});
+    return {
+      version: '10.2.0-max',
+      query: snapOrQuery,
+      headline: ans.headline,
+      evidence: ans.evidence,
+      proof: ans.proof,
+      topHypotheses: ans.proof.hypotheses,
+      sources: ans.sources
+    };
+  }
+
+  const snap = snapOrQuery || {};
+  const s1Out = s1OutOrLive || snap.system1 || null;
   const causal = evaluateCausalGraph({
     soh: snap.soh ?? null,
     hx: snap.hx ?? null,
+    spread: snap.spread ?? 0,
     peakSpread: extra.peakSpread || snap.spread || 0,
     peakWeakIdx: extra.peakWeakIdx || snap.weakIdx || null,
     volt12V: extra.volt12V ?? null,
     vehicleYear: extra.vehicleYear ?? null,
     avgF: snap.avgF ?? null
   });
+
   return {
-    version: '11.0-p3',
+    version: '10.2.0-max',
     telemetry: {
       socPct: snap.soc ?? null,
       sohPct: snap.soh ?? null,

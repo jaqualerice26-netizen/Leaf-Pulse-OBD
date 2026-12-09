@@ -1,0 +1,275 @@
+// LeafPulse v10.2.0 — LeafMind Max Core: Hybrid Ranker (0.55 Cosine + 0.25 BM25 + 0.20 Telemetry Trigger) + MMR
+
+import {
+  normalizeVoiceQuery,
+  getKnowledgeBundle,
+  getPrecomputedKbVectors,
+  embedText512
+} from './embedder.js';
+
+const STOPWORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'if', 'of', 'in', 'on', 'at', 'to', 'for', 'from', 'with',
+  'by', 'about', 'as', 'into', 'how', 'many', 'much', 'what', 'which', 'who', 'when', 'where', 'why',
+  'can', 'could', 'would', 'should', 'will', 'do', 'does', 'did', 'is', 'are', 'was', 'were', 'be',
+  'been', 'have', 'has', 'had', 'i', 'me', 'my', 'you', 'your', 'we', 'our', 'it', 'its', 'this',
+  'that', 'these', 'those', 'expect', 'get', 'got', 'give', 'tell', 'please', 'nissan', 'leaf', 'car', 'ev'
+]);
+
+const bm25Cache = {
+  bundleRef: null,
+  docLens: [],
+  avgDocLen: 1,
+  idf: new Map(),
+  postings: new Map(), // token -> Array<[docIdx, tf]>
+  prefix4: new Map()   // 4-char prefix -> Array<token>
+};
+
+export function extractQueryTokens(text) {
+  const raw = normalizeVoiceQuery(text).match(/[a-z0-9]+/g) || [];
+  const filtered = raw.filter(t => t.length >= 2 && !STOPWORDS.has(t));
+  return filtered.length ? filtered : raw;
+}
+
+export function ensureBm25Index(bundle) {
+  if (!bundle || !Array.isArray(bundle.cards)) return;
+  if (bm25Cache.bundleRef === bundle) return;
+
+  const cards = bundle.cards;
+  const N = cards.length || 1;
+  const df = new Map();
+  const postings = new Map();
+  const prefix4 = new Map();
+  const docLens = new Array(N);
+  let totalLen = 0;
+
+  for (let i = 0; i < N; i++) {
+    const c = cards[i];
+    const head = `${c.title} ${(c.keywords || []).join(' ')} ${c.title}`;
+    const body = `${c.gist} ${(c.facts || []).join(' ')} ${(c.actions || []).join(' ')}`;
+    const toks = (`${head} ${body}`).toLowerCase().match(/[a-z0-9]+/g) || [];
+    const tf = new Map();
+    for (let j = 0; j < toks.length; j++) {
+      const tok = toks[j];
+      if (tok.length < 2 || STOPWORDS.has(tok)) continue;
+      tf.set(tok, (tf.get(tok) || 0) + 1);
+    }
+    for (const [tok, count] of tf.entries()) {
+      df.set(tok, (df.get(tok) || 0) + 1);
+      let plist = postings.get(tok);
+      if (!plist) {
+        plist = [];
+        postings.set(tok, plist);
+        if (tok.length >= 4) {
+          const p4 = tok.slice(0, 4);
+          let arr = prefix4.get(p4);
+          if (!arr) { arr = []; prefix4.set(p4, arr); }
+          arr.push(tok);
+        }
+      }
+      plist.push([i, count]);
+    }
+    docLens[i] = toks.length;
+    totalLen += toks.length;
+  }
+
+  const idf = new Map();
+  for (const [tok, freq] of df.entries()) {
+    idf.set(tok, Math.log(1 + (N - freq + 0.5) / (freq + 0.5)));
+  }
+
+  bm25Cache.bundleRef = bundle;
+  bm25Cache.docLens = docLens;
+  bm25Cache.avgDocLen = Math.max(1, totalLen / N);
+  bm25Cache.idf = idf;
+  bm25Cache.postings = postings;
+  bm25Cache.prefix4 = prefix4;
+}
+
+function computeBm25Scores(qTokens, cardCount) {
+  const raw = new Float32Array(cardCount);
+  if (!qTokens.length) return raw;
+  const k1 = 1.4;
+  const b = 0.72;
+  const avgLen = bm25Cache.avgDocLen;
+  const docLens = bm25Cache.docLens;
+
+  for (let q = 0; q < qTokens.length; q++) {
+    const qt = qTokens[q];
+    const exactList = bm25Cache.postings.get(qt);
+    if (exactList) {
+      const idf = bm25Cache.idf.get(qt) ?? 2.2;
+      for (let p = 0; p < exactList.length; p++) {
+        const docIdx = exactList[p][0];
+        const tf = exactList[p][1];
+        const dl = docLens[docIdx];
+        raw[docIdx] += idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (dl / avgLen))));
+      }
+    } else if (qt.length >= 5) {
+      const candidates = bm25Cache.prefix4.get(qt.slice(0, 4));
+      if (candidates) {
+        for (let c = 0; c < candidates.length; c++) {
+          const candTok = candidates[c];
+          if ((candTok.length >= 5) && (candTok.startsWith(qt) || qt.startsWith(candTok))) {
+            const plist = bm25Cache.postings.get(candTok);
+            const idf = (bm25Cache.idf.get(candTok) ?? 2.0) * 0.45;
+            for (let p = 0; p < plist.length; p++) {
+              const docIdx = plist[p][0];
+              const tf = plist[p][1];
+              const dl = docLens[docIdx];
+              raw[docIdx] += idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (dl / avgLen))));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  let maxScore = 0;
+  for (let i = 0; i < cardCount; i++) {
+    if (raw[i] > maxScore) maxScore = raw[i];
+  }
+  const denom = Math.max(maxScore, qTokens.length * 3.0);
+  if (denom > 0 && maxScore > 0) {
+    const inv = 1.0 / denom;
+    for (let i = 0; i < cardCount; i++) raw[i] *= inv;
+  }
+  return raw;
+}
+
+export function computeTelemetryTriggerBoost(card, liveCtx = {}) {
+  const snap = liveCtx.snap || null;
+  const dtcs = liveCtx.activeDtcs || [];
+  const frameLen = liveCtx.lastFrameLen || snap?.rawLen || null;
+  const activePackId = snap?.spec?.id || liveCtx.packId || null;
+  const ambF = liveCtx.ambientF ?? snap?.avgF ?? null;
+  const soh = snap?.soh ?? null;
+  const spread = Math.max(snap?.spread || 0, liveCtx.vehicleStats?.peakSpread || 0);
+
+  if (!snap && !dtcs.length && ambF === null) return 0;
+
+  let boost = 0;
+  const trig = card.triggers && typeof card.triggers === 'object' && !Array.isArray(card.triggers)
+    ? card.triggers
+    : {};
+
+  if (activePackId && Array.isArray(card.appliesTo)) {
+    if (card.appliesTo.includes(activePackId)) boost += 0.25;
+    else if (!card.appliesTo.includes('all')) boost -= 0.15;
+  }
+  if (trig.frameLen && frameLen && trig.frameLen === frameLen) boost += 0.30;
+  if (trig.maxAmbientF !== null && trig.maxAmbientF !== undefined && ambF !== null && ambF <= trig.maxAmbientF) {
+    boost += 0.45;
+  }
+  if (trig.minAmbientF !== null && trig.minAmbientF !== undefined && ambF !== null && ambF >= trig.minAmbientF) {
+    boost += 0.45;
+  }
+  if (trig.maxSoh !== null && trig.maxSoh !== undefined && soh !== null && soh <= trig.maxSoh) {
+    boost += 0.35;
+  }
+  if (trig.minSpreadMv !== null && trig.minSpreadMv !== undefined && spread >= trig.minSpreadMv) {
+    boost += 0.45;
+  }
+  if (Array.isArray(trig.dtcPrefixes) && trig.dtcPrefixes.length > 0 && dtcs.length > 0) {
+    const activeCodes = dtcs.map(d => String(d.code || '').toUpperCase());
+    if (trig.dtcPrefixes.some(pref => activeCodes.some(ac => ac.startsWith(pref)))) {
+      boost += 0.85;
+    }
+  }
+
+  return Math.max(0, Math.min(1, boost));
+}
+
+function cardPairCosine(i, j, kbVecs, dim) {
+  if (!kbVecs) return 0;
+  const b1 = i * dim;
+  const b2 = j * dim;
+  if (b1 + dim > kbVecs.length || b2 + dim > kbVecs.length) return 0;
+  let dot = 0;
+  for (let d = 0; d < dim; d++) {
+    dot += (kbVecs[b1 + d] / 127.0) * (kbVecs[b2 + d] / 127.0);
+  }
+  return dot;
+}
+
+export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, queryVec = null } = {}) {
+  const bundle = getKnowledgeBundle();
+  if (!bundle || !Array.isArray(bundle.cards) || !bundle.cards.length) return [];
+
+  const cards = bundle.cards;
+  ensureBm25Index(bundle);
+
+  const qTokens = extractQueryTokens(query);
+  const bm25Scores = computeBm25Scores(qTokens, cards.length);
+  const qv = queryVec || embedText512(query);
+  const { kbVecs, dim } = getPrecomputedKbVectors();
+  const hasVec = Boolean(qv && kbVecs && qv.length === dim && kbVecs.length >= cards.length * dim);
+  const hasLive = Boolean(liveCtx.snap || (liveCtx.activeDtcs && liveCtx.activeDtcs.length > 0));
+
+  const candidates = [];
+  for (let i = 0; i < cards.length; i++) {
+    let cos = 0;
+    if (hasVec) {
+      const base = i * dim;
+      for (let d = 0; d < dim; d++) {
+        cos += qv[d] * (kbVecs[base + d] / 127.0);
+      }
+    }
+    const bm25 = bm25Scores[i];
+    const trig = hasLive ? computeTelemetryTriggerBoost(cards[i], liveCtx) : 0;
+
+    let score;
+    if (hasVec && hasLive) {
+      score = 0.55 * Math.max(0, cos) + 0.25 * bm25 + 0.20 * trig;
+    } else if (hasVec) {
+      // Pure query mode without connected telemetry: redistribute 0.20 trigger weight proportionally
+      score = (0.55 / 0.80) * Math.max(0, cos) + (0.25 / 0.80) * bm25;
+    } else if (hasLive) {
+      score = 0.72 * bm25 + 0.28 * trig;
+    } else {
+      score = bm25;
+    }
+
+    candidates.push({
+      idx: i,
+      card: cards[i],
+      score,
+      cosine: Math.round(cos * 1000) / 1000,
+      bm25: Math.round(bm25 * 1000) / 1000,
+      triggerBoost: Math.round(trig * 1000) / 1000
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  const pool = candidates.slice(0, Math.min(20, candidates.length)).filter(c => c.score > (hasVec ? 0.14 : 0.06));
+  if (!pool.length) return [];
+
+  // Maximal Marginal Relevance (MMR, lambda = 0.78) diversification
+  const selected = [];
+  const used = new Set();
+  while (selected.length < topK && selected.length < pool.length) {
+    let bestItem = null;
+    let bestMmr = -Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const cand = pool[i];
+      if (used.has(cand.idx)) continue;
+      let maxSimToSelected = 0;
+      if (selected.length > 0 && hasVec) {
+        for (let s = 0; s < selected.length; s++) {
+          const sim = cardPairCosine(cand.idx, selected[s].idx, kbVecs, dim);
+          if (sim > maxSimToSelected) maxSimToSelected = sim;
+        }
+      }
+      const redun = Math.max(0, (maxSimToSelected - 0.45) / 0.55);
+      const mmrScore = cand.score * (1.0 - (1.0 - lambda) * redun);
+      if (mmrScore > bestMmr) {
+        bestMmr = mmrScore;
+        bestItem = cand;
+      }
+    }
+    if (!bestItem) break;
+    used.add(bestItem.idx);
+    selected.push(bestItem);
+  }
+
+  return selected;
+}
