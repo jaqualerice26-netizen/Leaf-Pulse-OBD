@@ -190,6 +190,7 @@ function defaultCanPower() {
     outTempF: null, cabinTempF: null,
     speedKph: 0, lastSpeedMs: 0,
     isReady11A: false, last11AMs: 0, shifter11A: null,
+    gids5BC: null, last5BCMs: 0,
     hasLiveCan: false
   };
 }

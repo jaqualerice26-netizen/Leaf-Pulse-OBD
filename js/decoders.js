@@ -133,14 +133,15 @@ export function decodeGroup01(p, cells) {
   const rawI = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3];
   const amps = (Math.round((-rawI / 1024.0) * 10) / 10) || 0;
 
-  const validCells = Array.isArray(cells) ? cells.filter(v => v !== null && v !== undefined) : [];
-  const cellSumV = validCells.length >= 90
-    ? (validCells.reduce((a, b) => a + b, 0) / validCells.length) * 0.096
-    : (((d[18] << 8) | d[19]) * 0.01);
-  const volts = Math.round(cellSumV * 10) / 10;
-
   const isZe1Frame = p.length === 53;
   const is30Frame = p.length === 43;
+
+  const validCells = Array.isArray(cells) ? cells.filter(v => v !== null && v !== undefined) : [];
+  const fallbackRawV = isZe1Frame ? ((d[20] << 8) | d[21]) : ((d[18] << 8) | d[19]);
+  const cellSumV = validCells.length >= 90
+    ? (validCells.reduce((a, b) => a + b, 0) / validCells.length) * 0.096
+    : (fallbackRawV * 0.01);
+  const volts = Math.round(cellSumV * 10) / 10;
 
   let hx = null;
   let rawSoc, ah01;
@@ -375,7 +376,8 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     const capRatio = stats.soh !== null ? (stats.soh / 100) : Math.min(1, stats.ah / spec.ahMax);
     healthCapKwh = Math.round(spec.kwhUsable * capRatio * 100) / 100;
     remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
-    gids = Math.round((remainKwh * 1000) / 77.5);
+    const hasFresh5BC = state.canPower.gids5BC !== null && (now - state.canPower.last5BCMs) <= 15000;
+    gids = hasFresh5BC ? state.canPower.gids5BC : Math.round((remainKwh * 1000) / 77.5);
   }
 
   const totalW = Math.round(stats.volts * stats.amps);

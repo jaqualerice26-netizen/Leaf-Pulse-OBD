@@ -136,9 +136,10 @@ export async function pollClimateAndAux(fullClimate = true) {
     if (f284) {
       const b = parseHexBytes(f284);
       if (b.length >= 6) {
-        const kph = (((b[4] & 0x01) << 8) | b[5]) * 0.5;
+        // Nissan Leaf 0x284 bytes 4..5: 16-bit unsigned vehicle speed at 0.01 km/h per bit
+        const kph = ((b[4] << 8) | b[5]) * 0.01;
         if (kph >= 0 && kph < 240) {
-          state.canPower.speedKph = kph;
+          state.canPower.speedKph = Math.round(kph * 10) / 10;
           state.canPower.lastSpeedMs = Date.now();
           state.canPower.hasLiveCan = true;
         }
@@ -152,8 +153,10 @@ export async function pollClimateAndAux(fullClimate = true) {
       if (f54f) {
         const b = parseHexBytes(f54f);
         if (b.length >= 8) {
-          if (b[0] > 0 && b[0] < 0xFE) state.canPower.cabinTempF = cToF((b[0] / 2) - 10);
+          if (b[0] > 0 && b[0] < 0xFE) state.canPower.cabinTempF = cToF((b[0] * 0.5) - 14);
           if (b[1] < 0xFE) state.canPower.acW = b[1] * 50;
+          // Nissan Leaf 0x54F byte 5 low 6 bits: PTC / cabin heater power in 300 W steps
+          if (b[5] < 0xFE) state.canPower.heaterW = Math.min(6000, (b[5] & 0x3F) * 300);
           state.canPower.hasLiveCan = true;
         }
       }
@@ -162,8 +165,22 @@ export async function pollClimateAndAux(fullClimate = true) {
       if (f54c) {
         const b = parseHexBytes(f54c);
         if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) {
-          state.canPower.outTempF = cToF((b[6] / 2) - 41);
+          state.canPower.outTempF = cToF((b[6] * 0.5) - 40);
           state.canPower.hasLiveCan = true;
+        }
+      }
+
+      // Real LBC GIDs (0x5BC): 10-bit unsigned integer at b[0]<<2 | b[1]>>6
+      const f5bc = await sniffCanFrame('5BC', 220);
+      if (f5bc) {
+        const b = parseHexBytes(f5bc);
+        if (b.length >= 2 && b[0] !== 0xFF) {
+          const rawGids = (b[0] << 2) | ((b[1] >> 6) & 0x03);
+          if (rawGids > 0 && rawGids <= 820) {
+            state.canPower.gids5BC = rawGids;
+            state.canPower.last5BCMs = Date.now();
+            state.canPower.hasLiveCan = true;
+          }
         }
       }
 
