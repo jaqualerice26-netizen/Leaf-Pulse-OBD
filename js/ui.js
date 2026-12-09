@@ -130,13 +130,7 @@ for (let i = 0; i < 96; i++) {
   else hmRear.appendChild(cell);
 }
 
-const barsEl = document.getElementById('bars');
-for (let i = 0; i < 96; i++) {
-  const b = document.createElement('div');
-  b.className = 'bar';
-  b.id = 'b' + i;
-  barsEl.appendChild(b);
-}
+const cellsChartEl = document.getElementById('cellsChartCanvas');
 
 const histBarsEl = document.getElementById('histBars');
 for (let i = 0; i < 12; i++) {
@@ -519,7 +513,7 @@ export function renderLiveSagGraph() {
     ctx.fillStyle = 'rgba(127, 147, 168, 0.85)';
     ctx.font = '600 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('Drive & drag here to scrub 120s kW, V & cell sag', cssW / 2, cssH / 2 + 4);
+    ctx.fillText('Hold & drag to scrub 120s kW, V & cell sag', cssW / 2, cssH / 2 + 4);
     ctx.restore();
     return;
   }
@@ -678,6 +672,7 @@ function bindHoldScrub(el, onScrub, onEnd) {
   const finish = () => { el.classList.remove('scrubbing'); reset(); };
   el.addEventListener('touchend', finish);
   el.addEventListener('touchcancel', finish);
+  window.addEventListener('blur', finish);
 }
 
 function clampVal(v, lo, hi) {
@@ -1013,7 +1008,7 @@ async function connectScannedBleDevice(deviceId, name) {
     const dev = await connectNativeBleById(deviceId, name);
     await attachAndStart(dev);
   } catch (err) {
-    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'STANDBY';
     logNote(`BLE: ${err.message}`);
     updateConnButtons(false);
   }
@@ -1054,7 +1049,7 @@ async function connectClassicAdapter(address, name) {
     const dev = createClassicObdDevice(address, name);
     await attachAndStart(dev);
   } catch (err) {
-    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'STANDBY';
     logNote(`BT Classic: ${err.message}`);
     updateConnButtons(false);
   }
@@ -1078,7 +1073,7 @@ export async function connectWifiAdapter() {
     const dev = createWifiObdDevice(host, port);
     await attachAndStart(dev);
   } catch (err) {
-    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'STANDBY';
     logNote(`Wi-Fi TCP: ${err.message}`);
     updateConnButtons(false);
   }
@@ -1412,33 +1407,117 @@ function selectScrubbedCell(idx) {
     document.getElementById('scrubInfo').textContent = (mv === null || mv === undefined)
       ? `#${idx + 1} (${bankLabel}): N/A${shuntTag}`
       : `#${idx + 1} (${bankLabel}): ${mv} mV${deltaTxt}${shuntTag}`;
+    if (state.latestSnap) renderCellsChart(state.latestSnap);
   }
+}
+
+export function renderCellsChart(d) {
+  if (!cellsChartEl) return;
+  const ctx = cellsChartEl.getContext('2d');
+  if (!ctx) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = cellsChartEl.clientWidth || 320;
+  const cssH = cellsChartEl.clientHeight || 132;
+  if (cellsChartEl.width !== Math.round(cssW * dpr) || cellsChartEl.height !== Math.round(cssH * dpr)) {
+    cellsChartEl.width = Math.round(cssW * dpr);
+    cellsChartEl.height = Math.round(cssH * dpr);
+  }
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const cells = d && Array.isArray(d.cells) ? d.cells : [];
+  if (cells.length < 96) {
+    ctx.fillStyle = 'rgba(127, 147, 168, 0.8)';
+    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('Awaiting 96-cell LBC telemetry · Hold & drag to scrub', cssW / 2, cssH / 2 + 4);
+    ctx.restore();
+    return;
+  }
+
+  const padX = 6, padTop = 10, padBot = 8;
+  const plotW = Math.max(1, cssW - padX * 2);
+  const plotH = Math.max(1, cssH - padTop - padBot);
+  const floor = Math.min(d.vMin - 18, 3550);
+  const span = Math.max((d.vMax + 15) - floor, 100);
+  const slotW = plotW / 96;
+  const barW = Math.max(1.2, slotW - 0.8);
+
+  for (let i = 0; i < 96; i++) {
+    const mv = cells[i];
+    const isShunt = state.shuntCells.has(i);
+    const isActive = state.lastScrubIdx === i;
+    const x = padX + i * slotW;
+    if (mv === null || mv === undefined) {
+      ctx.fillStyle = isActive ? '#ffffff' : (isShunt ? '#b66cff' : 'rgba(255,255,255,0.14)');
+      ctx.fillRect(x, padTop + plotH - 6, barW, 6);
+      continue;
+    }
+    const norm = Math.max(0.05, Math.min(1, (mv - floor) / span));
+    const h = Math.max(4, norm * plotH);
+    const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
+    ctx.fillStyle = isActive ? '#ffffff' : (isShunt ? '#b66cff' : (isWeak ? '#ff4757' : '#1fe886'));
+    ctx.fillRect(x, padTop + plotH - h, barW, h);
+  }
+
+  // Dashed vAvg reference line
+  if (d.vAvg) {
+    const avgNorm = Math.max(0, Math.min(1, (d.vAvg - floor) / span));
+    const avgY = padTop + plotH - avgNorm * plotH;
+    ctx.strokeStyle = 'rgba(36, 210, 255, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(padX, avgY);
+    ctx.lineTo(padX + plotW, avgY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 1:1 horizontal scrub crosshair
+  if (state.lastScrubIdx >= 0 && state.lastScrubIdx < 96) {
+    const cx = padX + (state.lastScrubIdx + 0.5) * slotW;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, padTop);
+    ctx.lineTo(cx, padTop + plotH);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function clearCellScrub() {
   if (state.lastScrubIdx >= 0) {
-    document.getElementById('b' + state.lastScrubIdx)?.classList.remove('active');
     document.getElementById('hm' + state.lastScrubIdx)?.classList.remove('active');
   }
   state.lastScrubIdx = -1;
+  if (state.latestSnap) {
+    document.getElementById('scrubInfo').textContent = `Avg ${state.latestSnap.vAvg} mV`;
+    renderCellsChart(state.latestSnap);
+  }
 }
 
 function handleScrub(clientX) {
-  if (!state.latestCells.length) return;
-  const rect = barsEl.getBoundingClientRect();
+  if (!cellsChartEl || !state.latestCells.length) return;
+  const rect = cellsChartEl.getBoundingClientRect();
   const ratio = Math.max(0, Math.min(0.999, (clientX - rect.left) / Math.max(1, rect.width)));
   selectScrubbedCell(Math.floor(ratio * 96));
 }
 
-bindHoldScrub(barsEl, (x) => handleScrub(x), clearCellScrub);
-barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
-barsEl.addEventListener('mouseup', clearCellScrub);
+if (cellsChartEl) {
+  bindHoldScrub(cellsChartEl, (x) => handleScrub(x), clearCellScrub);
+  cellsChartEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
+  cellsChartEl.addEventListener('mouseup', clearCellScrub);
+  cellsChartEl.addEventListener('mouseleave', clearCellScrub);
+}
 
 const packMapWrap = document.querySelector('.pack-map-wrap');
 if (packMapWrap) {
   const scrubMapPoint = (clientX, clientY) => {
-    const hit = document.elementFromPoint(clientX, clientY);
-    if (hit && hit.classList && hit.classList.contains('hm-cell') && hit.dataset.idx !== undefined) {
+    const hit = document.elementFromPoint(clientX, clientY)?.closest('.hm-cell');
+    if (hit && hit.dataset.idx !== undefined) {
       selectScrubbedCell(parseInt(hit.dataset.idx, 10));
     }
   };
@@ -1977,7 +2056,7 @@ export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
       bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge" data-r="badge"></div><div class="insight-text" data-r="txt"></div></div>`;
     }
     const badge = widgetId === 'pack_outlook'
-      ? (d ? (d.soh === null ? 'HOLD' : (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED')) : 'READY')
+      ? (d ? (d.soh === null ? 'HOLD' : (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED')) : 'OFFLINE')
       : (d ? (d.isBalanced ? 'BALANCED' : 'SPREAD') : '96 CELLS');
     const text = widgetId === 'pack_outlook'
       ? (d ? d.practicalOutlook : 'Connect your scanner to view live pack capacity & range outlook.')
@@ -2233,7 +2312,9 @@ export function renderHUD(d, isCached = false) {
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
   document.getElementById('cHx').textContent = fmtHx(d.hx);
   document.getElementById('cSpread').textContent = d.spread + ' mV';
-  document.getElementById('cBalanceBadge').textContent = d.isBalanced ? 'BALANCED' : 'SPREAD';
+  const balBadgeEl = document.getElementById('cBalanceBadge');
+  balBadgeEl.textContent = d.isBalanced ? 'BALANCED' : 'SPREAD';
+  balBadgeEl.classList.remove('muted');
   document.getElementById('cBalanceNote').textContent = d.balanceText;
 
   updateBuyerVerdict(d);
@@ -2242,39 +2323,28 @@ export function renderHUD(d, isCached = false) {
 
   state.latestCells = d.cells;
   if (state.lastScrubIdx < 0) document.getElementById('scrubInfo').textContent = `Avg ${d.vAvg} mV`;
-  const floor = Math.min(d.vMin - 18, 3550);
-  const span = Math.max((d.vMax + 15) - floor, 100);
   const bins = new Array(12).fill(0);
   const hSpan = Math.max(12, d.vMax - d.vMin);
 
   for (let i = 0; i < 96; i++) {
     const mv = d.cells[i];
-    const bar = document.getElementById('b' + i);
     const hm = document.getElementById('hm' + i);
     const isShunt = state.shuntCells.has(i);
     const activeSuffix = state.lastScrubIdx === i ? ' active' : '';
 
     if (mv === null || mv === undefined) {
-      bar.style.height = '10%';
-      bar.classList.toggle('shunt', isShunt);
-      bar.classList.remove('weak');
-      bar.classList.add('na');
       hm.className = 'hm-cell ' + (isShunt ? 'shunt' : 'na') + activeSuffix;
       continue;
     }
 
-    bar.classList.remove('na');
-    bar.style.height = Math.max(6, Math.min(100, ((mv - floor) / span) * 100)) + '%';
     const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
-    bar.classList.toggle('shunt', isShunt);
-    bar.classList.toggle('weak', isWeak);
-
     const diff = d.vAvg - mv;
     hm.className = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok'))) + activeSuffix;
 
     const binIdx = Math.min(11, Math.max(0, Math.floor(((mv - d.vMin) / hSpan) * 12)));
     bins[binIdx]++;
   }
+  renderCellsChart(d);
 
   const maxBin = Math.max(1, ...bins);
   for (let b = 0; b < 12; b++) {
@@ -2418,7 +2488,7 @@ export async function attemptSmartAutoConnect(forcePicker) {
     const picked = await openFilteredScannerPicker();
     await attachAndStart(picked);
   } catch (err) {
-    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'STANDBY';
     logNote(`Connect: ${err.message}`);
     updateConnButtons(false);
   }

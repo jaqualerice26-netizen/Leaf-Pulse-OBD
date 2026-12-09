@@ -20,7 +20,7 @@
     <div class="brand-wrap">
       <div class="status-dot" id="dot"></div>
       <div class="brand-txt">LeafPulse</div>
-      <span class="st-chip" id="st">READY</span>
+      <span class="st-chip" id="st">STANDBY</span>
       <span class="ready-pill" id="readyPill" onclick="openLearn('ready_state')" style="cursor:pointer;" title="Tap to learn about OFF / IGN ON / READY / CHARGING"><span class="r-led"></span><span id="readyPillTxt">OFF</span></span>
       <span class="wake-badge" id="wakeBadge">AWAKE</span>
     </div>
@@ -348,7 +348,7 @@
         <div class="rear-grid" id="hmRear"></div>
       </div>
 
-      <div class="bars" id="bars"></div>
+      <canvas id="cellsChartCanvas" class="cells-chart-canvas"></canvas>
       <div class="footer">
         <span id="minmax">Low: -- mV (#--) · High: -- mV</span>
         <span id="shuntSummary" onclick="openLearn('shunts')" style="cursor:pointer;" title="Tap to learn about balancing shunts">0.0 Hz · 0 shunts</span>
@@ -371,7 +371,7 @@
     </div>
 
     <div class="card insight">
-      <div class="grade-badge" id="cBalanceBadge">BALANCED</div>
+      <div class="grade-badge muted" id="cBalanceBadge">AWAITING</div>
       <div class="insight-text" id="cBalanceNote">All 96 cells track together when spread stays under ~30 mV.</div>
     </div>
   </div>

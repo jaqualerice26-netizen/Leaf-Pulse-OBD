@@ -307,7 +307,7 @@ body.charging .car-img { filter: drop-shadow(0 8px 22px rgba(36, 210, 255, 0.32)
 .slot-editable.is-pressed { transform: scale(0.975); border-color: rgba(140, 225, 255, 0.38); }
 .slot-editable.holding { transform: scale(0.96); border-color: var(--cyan); box-shadow: 0 0 24px rgba(36,210,255,0.34); }
 .slot-tag {
-  position: absolute; top: 10px; right: 12px;
+  display: block; text-align: right; margin-bottom: 6px;
   font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.7px;
   text-transform: uppercase; color: rgba(127,147,168,0.68);
 }
@@ -508,12 +508,11 @@ body.charging .car-img { filter: drop-shadow(0 8px 22px rgba(36, 210, 255, 0.32)
 .hm-cell.active { transform: scale(1.28); outline: 1.5px solid #ffffff; z-index: 3; box-shadow: 0 0 10px #ffffff; }
 
 .scrub-pill { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--green); background: rgba(31,232,134,0.14); padding: 3px 9px; border-radius: 999px; }
-.bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 132px; align-items: end; touch-action: pan-y; padding: 4px 0; }
-.bar { width: 100%; background: var(--green); border-radius: 3px; transition: height 0.35s var(--spring), background 0.25s, transform 0.15s var(--spring); min-height: 6px; }
-.bar.weak { background: var(--red); }
-.bar.shunt { background: var(--violet); }
-.bar.na { background: rgba(255,255,255,0.14); }
-.bar.active { transform: scaleY(1.12) scaleX(1.35); background: #ffffff !important; }
+.cells-chart-canvas {
+  width: 100%; height: 132px; display: block; border-radius: 12px;
+  background: rgba(4, 6, 10, 0.55); border: 1px solid rgba(255,255,255,0.06);
+  touch-action: pan-y; cursor: crosshair;
+}
 .footer { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); margin-top: 9px; }
 
 .hist-wrap { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.06); }
@@ -522,6 +521,7 @@ body.charging .car-img { filter: drop-shadow(0 8px 22px rgba(36, 210, 255, 0.32)
 
 .insight { display: flex; align-items: center; gap: 12px; padding: 13px 14px; }
 .grade-badge { font-family: var(--font-mono); padding: 5px 9px; border-radius: 10px; font-size: 11px; font-weight: 700; background: rgba(31,232,134,0.16); color: var(--green); flex-shrink: 0; }
+.grade-badge.muted { background: rgba(255,255,255,0.08); color: var(--muted); }
 .insight-text { font-size: 12px; line-height: 1.4; color: #dce6f2; }
 
 /* TPMS Grid */
@@ -804,4 +804,4 @@ select.pack-sel option { background: #0d121a; color: #fff; }
 
 
 /* Engaged scrubber lifts slightly so the hold feels physical */
-.sag-canvas.scrubbing, .bars.scrubbing, .pack-map-wrap.scrubbing { transform: scale(1.01); transition: transform 0.18s var(--spring); }
+.sag-canvas.scrubbing, .cells-chart-canvas.scrubbing, .pack-map-wrap.scrubbing { transform: scale(1.01); transition: transform 0.18s var(--spring); }

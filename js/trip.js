@@ -705,10 +705,10 @@ export function computeSmartRange(stats, remainKwh = null, healthCapKwh = null, 
 
   const sb = profile.speedBuckets || {};
   const styleParts = [];
-  if (sb.hwy && sb.hwy.miles > sb.city?.miles) styleParts.push('Hwy Bias');
-  else if (sb.city && sb.city.miles > 1) styleParts.push('City Bias');
-  else styleParts.push('Balanced');
-  styleParts.push(`${profile.regenPctEwma || 18}% Regen`);
+  if (sb.hwy && sb.hwy.miles > sb.city?.miles) styleParts.push('Hwy');
+  else if (sb.city && sb.city.miles > 1) styleParts.push('City');
+  else styleParts.push('Bal');
+  styleParts.push(`${profile.regenPctEwma || 18}% Reg`);
   const styleTag = styleParts.join(' · ');
 
   let terrainTag = 'Flat Route';

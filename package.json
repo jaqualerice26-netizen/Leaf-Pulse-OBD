@@ -7,7 +7,8 @@
     "sync:www": "node scripts/sync-www.mjs",
     "cap:sync": "npm run sync:www && npx cap sync",
     "cap:android": "npm run sync:www && npx cap sync android",
-    "cap:ios": "npm run sync:www && npx cap sync ios"
+    "cap:ios": "npm run sync:www && npx cap sync ios",
+    "test": "node -e \"const fs=require('fs'),cp=require('child_process');for(const f of fs.readdirSync('tests').filter(x=>x.endsWith('.test.mjs')).sort()){cp.execFileSync(process.execPath,['tests/'+f],{stdio:'inherit'});}\""
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^6.0.1",
