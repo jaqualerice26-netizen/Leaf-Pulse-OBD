@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v110-p3';
+const CACHE = 'leafpulse-v110-p4';
 
 const PRECACHE_URLS = [
   './',

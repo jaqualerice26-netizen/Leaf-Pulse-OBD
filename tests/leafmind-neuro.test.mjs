@@ -157,4 +157,32 @@ console.log('=== LeafMind Phase 3 (v11.0-p3) Sleep EWC, Holdout Gate & Vault ===
   console.log('6. Sleep EWC, Holdout Poison Rejection, Bounded Vault & Causal Brain verified.');
 }
 
-console.log('ALL LEAFMIND PHASE 2 + PHASE 3 TESTS PASSED!');
+// === Phase 4 (v11.0-p4): 8-Device Hardware Tier Matrix, </think> Sanitizer & Unload Guardrails ===
+console.log('=== LeafMind Phase 4 (v11.0-p4) Hardware Profiler & LLM Guardrails ===');
+{
+  const { resolveHardwareTier, stripThinkTags, shouldUnloadLocalLlm } = await import(path.join(root, 'ai/models-registry.js'));
+
+  const matrix = [
+    [{ ramGb: 4, socClass: 'legacy', freeDiskMb: 8000, isNative: true, isArm64: true }, 0],
+    [{ ramGb: 6, socClass: 'midrange', freeDiskMb: 8000, isNative: true, isArm64: true }, 1],
+    [{ ramGb: 8, socClass: 'upper_mid', freeDiskMb: 8000, isNative: true, isArm64: true }, 2],
+    [{ ramGb: 12, socClass: 'flagship', freeDiskMb: 12000, isNative: true, isArm64: true }, 3],
+    [{ ramGb: 16, socClass: 'ultra', freeDiskMb: 20000, isNative: true, isArm64: true }, 3], // auto-cap at Tier 3
+    [{ ramGb: 16, socClass: 'ultra', freeDiskMb: 20000, isNative: true, isArm64: true, manualTier: 4 }, 4],
+    [{ ramGb: 12, socClass: 'flagship', freeDiskMb: 1500, isNative: true, isArm64: true }, 1], // disk step-down
+    [{ ramGb: 16, socClass: 'flagship', freeDiskMb: 20000, isNative: false, isArm64: true }, 0], // web -> Tier 0
+  ];
+  for (const [cfg, expected] of matrix) {
+    assert.equal(resolveHardwareTier(cfg).effectiveTier, expected, `Tier mismatch for ${JSON.stringify(cfg)}`);
+  }
+
+  assert.equal(stripThinkTags('<think>internal reasoning...</think>\nSOH is 84%.'), 'SOH is 84%.');
+  assert.equal(shouldUnloadLocalLlm({ idleSec: 95 }).unload, true);
+  assert.equal(shouldUnloadLocalLlm({ hidden: true }).unload, true);
+  assert.equal(shouldUnloadLocalLlm({ thermalStatus: 'SEVERE' }).unload, true);
+  assert.equal(shouldUnloadLocalLlm({ speedKph: 45, drawerOpen: false }).unload, true);
+  assert.equal(shouldUnloadLocalLlm({ speedKph: 0, drawerOpen: true, idleSec: 10 }).unload, false);
+  console.log('7. 8-Device Hardware Tier Matrix, </think> sanitizer & unload guardrails verified.');
+}
+
+console.log('ALL LEAFMIND PHASE 2 + 3 + 4 TESTS PASSED!');
