@@ -23,23 +23,26 @@ import android.view.View;
 import android.view.WindowManager;
 
 import androidx.activity.result.ActivityResult;
-import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -51,17 +54,24 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * LeafPulse v9.0 Native Android Transport Plugin.
+ * LeafPulse v11.0 Native Android Transport Plugin.
  * Liberates LeafPulse from Chrome Web Bluetooth / browser sandbox limits:
  *  - Bluetooth Classic (SPP / RFCOMM) for OBDLink LX/MX+, BAFX, Konnwei, ELM327 BT 2.0/3.0
  *  - Raw Wi-Fi ELM327 TCP Sockets (192.168.0.10:35000 or custom IP:Port)
  *  - Native FLAG_KEEP_SCREEN_ON for uninterrupted cockpit driving telemetry
  *  - Native Android FileProvider Share / Save for PDF Buyer's Reports, CSVs, and JSON backups
  */
-@CapacitorPlugin(name = "LeafNativeTransport")
+@CapacitorPlugin(
+    name = "LeafNativeTransport",
+    permissions = {
+        @Permission(strings = { "android.permission.BLUETOOTH_CONNECT" }, alias = "BLUETOOTH_CONNECT"),
+        @Permission(strings = { "android.permission.BLUETOOTH_SCAN" }, alias = "BLUETOOTH_SCAN"),
+        @Permission(strings = { Manifest.permission.BLUETOOTH }, alias = "BLUETOOTH"),
+        @Permission(strings = { Manifest.permission.BLUETOOTH_ADMIN }, alias = "BLUETOOTH_ADMIN")
+    }
+)
 public class LeafNativeTransportPlugin extends Plugin {
     private static final UUID SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final int REQ_BT_CONNECT = 9001;
 
     private final ExecutorService ioExecutor = Executors.newCachedThreadPool();
     private final Object lock = new Object();
@@ -72,6 +82,8 @@ public class LeafNativeTransportPlugin extends Plugin {
     private OutputStream activeOut = null;
     private volatile boolean readerRunning = false;
     private String activeKind = "none";
+    private String pendingBtPermAction = null;
+    private String pendingBtEnableAction = null;
     private TextToSpeech tts = null;
     private volatile boolean ttsReady = false;
     private String pendingTtsText = null;
@@ -87,16 +99,49 @@ public class LeafNativeTransportPlugin extends Plugin {
         return bm != null ? bm.getAdapter() : BluetoothAdapter.getDefaultAdapter();
     }
 
+    @PermissionCallback
+    private void onBtClassicPermResult(PluginCall call) {
+        if (call == null) return;
+        String action = pendingBtPermAction;
+        pendingBtPermAction = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && getPermissionState("BLUETOOTH_CONNECT") != PermissionState.GRANTED
+                && !hasBtConnectPermission()) {
+            call.reject("Bluetooth permission denied. Allow Nearby Devices in Android App Settings.");
+            return;
+        }
+        if ("connectClassic".equals(action)) {
+            connectClassic(call);
+        } else {
+            listClassicDevices(call);
+        }
+    }
+
+    @ActivityCallback
+    private void onBtEnableForClassic(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        String action = pendingBtEnableAction;
+        pendingBtEnableAction = null;
+        BluetoothAdapter adapter = getBluetoothAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            call.reject("Turn on Bluetooth in Android settings first.");
+            return;
+        }
+        if ("connectClassic".equals(action)) {
+            connectClassic(call);
+        } else {
+            listClassicDevices(call);
+        }
+    }
+
     @SuppressLint("MissingPermission")
     @PluginMethod
     public void listClassicDevices(PluginCall call) {
         if (!hasBtConnectPermission()) {
-            if (getActivity() != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                ActivityCompat.requestPermissions(
-                        getActivity(),
-                        new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN},
-                        REQ_BT_CONNECT
-                );
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                pendingBtPermAction = "listClassicDevices";
+                requestPermissionForAliases(new String[]{ "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN" }, call, "onBtClassicPermResult");
+                return;
             }
             call.reject("Grant Bluetooth permission and tap Refresh Paired Devices.");
             return;
@@ -107,8 +152,15 @@ public class LeafNativeTransportPlugin extends Plugin {
             return;
         }
         if (!adapter.isEnabled()) {
-            call.reject("Turn on Bluetooth in Android settings first.");
-            return;
+            pendingBtEnableAction = "listClassicDevices";
+            try {
+                startActivityForResult(call, new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), "onBtEnableForClassic");
+                return;
+            } catch (Exception e) {
+                pendingBtEnableAction = null;
+                call.reject("Turn on Bluetooth in Android settings first.");
+                return;
+            }
         }
 
         JSArray devices = new JSArray();
@@ -116,11 +168,13 @@ public class LeafNativeTransportPlugin extends Plugin {
         if (bonded != null) {
             for (BluetoothDevice dev : bonded) {
                 String name = dev.getName() != null ? dev.getName() : "Bluetooth Device";
-                String upper = name.toUpperCase();
+                String upper = name.toUpperCase(Locale.US);
                 boolean likelyObd = upper.contains("OBD") || upper.contains("ELM") || upper.contains("VLINK")
-                        || upper.contains("VGATE") || upper.contains("LELINK") || upper.contains("BAFX")
-                        || upper.contains("KONNWEI") || upper.contains("CARISTA") || upper.contains("VEEPEAK")
-                        || upper.contains("SCAN") || upper.contains("CAN");
+                        || upper.contains("V-LINK") || upper.contains("IOS-VLINK") || upper.contains("VGATE")
+                        || upper.contains("LELINK") || upper.contains("BAFX") || upper.contains("KONNWEI")
+                        || upper.contains("CARISTA") || upper.contains("VEEPEAK") || upper.contains("VIECAR")
+                        || upper.contains("SCAN") || upper.contains("CAN") || upper.contains("CHX")
+                        || upper.contains("CBT");
                 JSObject item = new JSObject();
                 item.put("name", name);
                 item.put("address", dev.getAddress());
@@ -134,6 +188,48 @@ public class LeafNativeTransportPlugin extends Plugin {
     }
 
     @SuppressLint("MissingPermission")
+    private BluetoothSocket connectRfcommWithFallback(BluetoothDevice device) throws IOException {
+        IOException lastErr = null;
+        // Stage 1: Standard secure SPP RFCOMM socket
+        BluetoothSocket sock1 = null;
+        try {
+            sock1 = device.createRfcommSocketToServiceRecord(SPP_UUID);
+            sock1.connect();
+            return sock1;
+        } catch (IOException e) {
+            lastErr = e;
+            try { if (sock1 != null) sock1.close(); } catch (Exception ignored) {}
+            try { Thread.sleep(120); } catch (InterruptedException ignored) {}
+        }
+        // Stage 2: Insecure SPP RFCOMM (many ELM327 BT 2.0/3.0 clones)
+        BluetoothSocket sock2 = null;
+        try {
+            sock2 = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+            sock2.connect();
+            return sock2;
+        } catch (IOException e) {
+            lastErr = e;
+            try { if (sock2 != null) sock2.close(); } catch (Exception ignored) {}
+            try { Thread.sleep(120); } catch (InterruptedException ignored) {}
+        }
+        // Stage 3: Reflection channel 1 RFCOMM (fallback for clones with broken SDP records)
+        BluetoothSocket sock3 = null;
+        try {
+            Method m = device.getClass().getMethod("createRfcommSocket", int.class);
+            sock3 = (BluetoothSocket) m.invoke(device, 1);
+            if (sock3 != null) {
+                sock3.connect();
+                return sock3;
+            }
+        } catch (Exception e) {
+            try { if (sock3 != null) sock3.close(); } catch (Exception ignored) {}
+            if (e instanceof IOException) lastErr = (IOException) e;
+            else lastErr = new IOException("Channel 1 RFCOMM failed: " + e.getMessage(), e);
+        }
+        throw lastErr != null ? lastErr : new IOException("RFCOMM connection failed.");
+    }
+
+    @SuppressLint("MissingPermission")
     @PluginMethod
     public void connectClassic(PluginCall call) {
         final String address = call.getString("address");
@@ -142,8 +238,30 @@ public class LeafNativeTransportPlugin extends Plugin {
             return;
         }
         if (!hasBtConnectPermission()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                pendingBtPermAction = "connectClassic";
+                requestPermissionForAliases(new String[]{ "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN" }, call, "onBtClassicPermResult");
+                return;
+            }
             call.reject("Bluetooth Connect permission is required.");
             return;
+        }
+
+        BluetoothAdapter preAdapter = getBluetoothAdapter();
+        if (preAdapter == null) {
+            call.reject("Bluetooth is unavailable on this device.");
+            return;
+        }
+        if (!preAdapter.isEnabled()) {
+            pendingBtEnableAction = "connectClassic";
+            try {
+                startActivityForResult(call, new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), "onBtEnableForClassic");
+                return;
+            } catch (Exception e) {
+                pendingBtEnableAction = null;
+                call.reject("Bluetooth is turned off.");
+                return;
+            }
         }
 
         ioExecutor.execute(() -> {
@@ -157,19 +275,7 @@ public class LeafNativeTransportPlugin extends Plugin {
                 try { adapter.cancelDiscovery(); } catch (Exception ignored) {}
 
                 BluetoothDevice device = adapter.getRemoteDevice(address.trim());
-                BluetoothSocket sock;
-                try {
-                    sock = device.createRfcommSocketToServiceRecord(SPP_UUID);
-                    sock.connect();
-                } catch (IOException primaryErr) {
-                    // Fallback to insecure RFCOMM channel for budget ELM327 clones
-                    try {
-                        sock = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
-                        sock.connect();
-                    } catch (IOException fallbackErr) {
-                        throw primaryErr;
-                    }
-                }
+                BluetoothSocket sock = connectRfcommWithFallback(device);
 
                 synchronized (lock) {
                     btSocket = sock;

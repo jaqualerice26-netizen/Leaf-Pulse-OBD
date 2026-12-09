@@ -803,6 +803,7 @@
       <!-- BLE Panel (Direct Reconnect + Native RSSI Scanner) -->
       <div class="conn-panel active" id="cpanel-ble">
         <button class="pill-btn primary" style="width:100%;padding:11px;font-size:13px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Scanner</button>
+        <button class="pill-btn" style="width:100%;margin-top:6px;display:none;" id="acForgetBtn" onclick="forgetSavedDevice();openConnectHub();">Switch / Forget Saved Adapter</button>
         <div class="btn-row">
           <button class="pill-btn" id="scanBleRssiBtn" onclick="startBleRssiScan()">Scan Nearby (RSSI)</button>
           <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">System Picker</button>

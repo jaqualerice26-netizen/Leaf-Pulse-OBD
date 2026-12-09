@@ -68,7 +68,50 @@ function toFullUuid(u) {
   return s;
 }
 
-// --- Native Capacitor BLE Wrapper (with Android HIGH Connection Priority) ---
+// @capacitor-community/bluetooth-le raw bridge (Conversion.kt) expects space-separated
+// 2-char hex strings for write/writeWithoutResponse and emits unspaced hex strings in notifications.
+export function bytesToBleHexString(input) {
+  if (!input) return '';
+  let view;
+  if (input instanceof Uint8Array) {
+    view = input;
+  } else if (ArrayBuffer.isView(input)) {
+    view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  } else if (input instanceof ArrayBuffer) {
+    view = new Uint8Array(input);
+  } else {
+    return '';
+  }
+  if (!view.length) return '';
+  const parts = new Array(view.length);
+  for (let i = 0; i < view.length; i++) {
+    parts[i] = view[i].toString(16).padStart(2, '0');
+  }
+  return parts.join(' ');
+}
+
+export function bleHexStringToDataView(input) {
+  if (!input) return new DataView(new ArrayBuffer(0));
+  if (input instanceof DataView) return input;
+  if (ArrayBuffer.isView(input)) {
+    return new DataView(input.buffer, input.byteOffset, input.byteLength);
+  }
+  if (input instanceof ArrayBuffer) {
+    return new DataView(input);
+  }
+  if (typeof input === 'string') {
+    const clean = input.replace(/[^0-9a-fA-F]/g, '');
+    const len = Math.floor(clean.length / 2);
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) & 0xff;
+    }
+    return new DataView(bytes.buffer);
+  }
+  return new DataView(new ArrayBuffer(0));
+}
+
+// --- Native Capacitor BLE Wrapper (with Android HIGH Connection Priority & Raw Bridge Listeners) ---
 let capBleInitialized = false;
 async function ensureCapBleInit() {
   const ble = window.Capacitor.Plugins.BluetoothLe;
@@ -76,13 +119,54 @@ async function ensureCapBleInit() {
     await ble.initialize({ androidNeverForLocation: true });
     capBleInitialized = true;
   }
+  if (typeof ble.isEnabled === 'function') {
+    const res = await ble.isEnabled().catch(() => ({ value: true }));
+    if (res && res.value === false) {
+      if (typeof ble.requestEnable === 'function') {
+        await ble.requestEnable().catch(() => {});
+      }
+      const after = await ble.isEnabled().catch(() => ({ value: false }));
+      if (!after || after.value === false) {
+        throw new Error('Bluetooth is turned off — please enable Bluetooth.');
+      }
+    }
+  }
   return ble;
+}
+
+export async function isNativeBleLocationEnabled() {
+  if (!isNativeCapacitorBle()) return true;
+  const ble = window.Capacitor.Plugins.BluetoothLe;
+  if (typeof ble.isLocationEnabled !== 'function') return true;
+  try {
+    const res = await ble.isLocationEnabled();
+    return res ? Boolean(res.value) : true;
+  } catch (e) {
+    return true;
+  }
+}
+
+export async function openNativeLocationSettings() {
+  if (!isNativeCapacitorBle()) return;
+  const ble = window.Capacitor.Plugins.BluetoothLe;
+  if (typeof ble.openLocationSettings === 'function') {
+    await ble.openLocationSettings().catch(() => {});
+  }
 }
 
 export function wrapCapacitorBleDevice(dev) {
   const ble = window.Capacitor.Plugins.BluetoothLe;
   const listeners = new Set();
   let connected = false;
+  let discHandle = null;
+
+  const detachDisconnectListener = async () => {
+    if (discHandle) {
+      try { await discHandle.remove(); } catch (e) {}
+      discHandle = null;
+    }
+  };
+
   return {
     id: dev.deviceId,
     name: dev.name || 'OBD-II BLE',
@@ -94,15 +178,33 @@ export function wrapCapacitorBleDevice(dev) {
       get connected() { return connected; },
       async connect() {
         await ensureCapBleInit();
-        await ble.connect({ deviceId: dev.deviceId, timeout: 8000 }, () => {
+        await detachDisconnectListener();
+        discHandle = await ble.addListener(`disconnected|${dev.deviceId}`, () => {
           connected = false;
+          detachDisconnectListener();
           for (const fn of listeners) { try { fn(); } catch (e) {} }
         });
+        try {
+          await ble.connect({ deviceId: dev.deviceId, timeout: 12000 });
+        } catch (err) {
+          connected = false;
+          await detachDisconnectListener();
+          try { await ble.disconnect({ deviceId: dev.deviceId }); } catch (e) {}
+          throw err;
+        }
         connected = true;
         // Request Android HIGH BLE connection priority (11.25–15ms interval vs 30–50ms default)
         try {
           if (typeof ble.requestConnectionPriority === 'function') {
             await ble.requestConnectionPriority({ deviceId: dev.deviceId, connectionPriority: 1 });
+          }
+        } catch (e) {}
+        let mtuChunkSize = 20;
+        try {
+          if (typeof ble.getMtu === 'function') {
+            const mtuRes = await ble.getMtu({ deviceId: dev.deviceId });
+            const mtu = Number(mtuRes && mtuRes.value);
+            if (mtu > 23) mtuChunkSize = Math.min(128, mtu - 3);
           }
         } catch (e) {}
         return {
@@ -111,31 +213,42 @@ export function wrapCapacitorBleDevice(dev) {
           async getPrimaryService(svcUuid) {
             const fullSvc = toFullUuid(svcUuid);
             const { services } = await ble.getServices({ deviceId: dev.deviceId });
-            const found = (services || []).find(s => String(s.uuid).toLowerCase() === fullSvc);
+            const found = (services || []).find(s => toFullUuid(s.uuid) === fullSvc);
             if (!found) throw new Error('Service not found');
-            return wrapCapService(ble, dev.deviceId, found);
+            return wrapCapService(ble, dev.deviceId, found, mtuChunkSize);
           },
           async getPrimaryServices() {
             const { services } = await ble.getServices({ deviceId: dev.deviceId });
-            return (services || []).map(s => wrapCapService(ble, dev.deviceId, s));
+            return (services || []).map(s => wrapCapService(ble, dev.deviceId, s, mtuChunkSize));
           }
         };
       },
       disconnect() {
         connected = false;
+        detachDisconnectListener();
         ble.disconnect({ deviceId: dev.deviceId }).catch(() => {});
       }
     }
   };
 }
 
-function wrapCapService(ble, deviceId, svc) {
+function wrapCapService(ble, deviceId, svc, mtuChunkSize = 20) {
+  const svcUuid = toFullUuid(svc.uuid);
   const makeChar = (ch) => {
+    const chUuid = toFullUuid(ch.uuid);
     const notifyFns = new Set();
     const props = ch.properties || {};
+    let notifyHandle = null;
+    const detachNotify = async () => {
+      if (notifyHandle) {
+        try { await notifyHandle.remove(); } catch (e) {}
+        notifyHandle = null;
+      }
+    };
     return {
-      uuid: ch.uuid,
+      uuid: chUuid,
       _nativeBle: true,
+      _mtuChunkSize: mtuChunkSize,
       properties: {
         notify: Boolean(props.notify),
         indicate: Boolean(props.indicate),
@@ -145,29 +258,39 @@ function wrapCapService(ble, deviceId, svc) {
       addEventListener(evt, fn) { if (evt === 'characteristicvaluechanged') notifyFns.add(fn); },
       removeEventListener(evt, fn) { if (evt === 'characteristicvaluechanged') notifyFns.delete(fn); },
       async startNotifications() {
-        await ble.startNotifications({ deviceId, service: svc.uuid, characteristic: ch.uuid }, (val) => {
-          const dv = val instanceof DataView ? val : new DataView(val.buffer || val);
+        await detachNotify();
+        const key = `notification|${deviceId}|${svcUuid}|${chUuid}`;
+        notifyHandle = await ble.addListener(key, (ev) => {
+          const rawVal = ev && ev.value !== undefined ? ev.value : ev;
+          const dv = bleHexStringToDataView(rawVal);
           for (const fn of notifyFns) fn({ target: { value: dv } });
         });
+        try {
+          await ble.startNotifications({ deviceId, service: svcUuid, characteristic: chUuid });
+        } catch (err) {
+          await detachNotify();
+          throw err;
+        }
       },
       async stopNotifications() {
-        await ble.stopNotifications({ deviceId, service: svc.uuid, characteristic: ch.uuid });
+        await detachNotify();
+        await ble.stopNotifications({ deviceId, service: svcUuid, characteristic: chUuid });
       },
       async writeValueWithoutResponse(slice) {
-        const dv = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
-        await ble.writeWithoutResponse({ deviceId, service: svc.uuid, characteristic: ch.uuid, value: dv });
+        const value = bytesToBleHexString(slice);
+        await ble.writeWithoutResponse({ deviceId, service: svcUuid, characteristic: chUuid, value });
       },
       async writeValueWithResponse(slice) {
-        const dv = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
-        await ble.write({ deviceId, service: svc.uuid, characteristic: ch.uuid, value: dv });
+        const value = bytesToBleHexString(slice);
+        await ble.write({ deviceId, service: svcUuid, characteristic: chUuid, value });
       }
     };
   };
   return {
-    uuid: svc.uuid,
+    uuid: svcUuid,
     async getCharacteristic(chUuid) {
       const fullCh = toFullUuid(chUuid);
-      const found = (svc.characteristics || []).find(c => String(c.uuid).toLowerCase() === fullCh);
+      const found = (svc.characteristics || []).find(c => toFullUuid(c.uuid) === fullCh);
       if (!found) throw new Error('Characteristic not found');
       return makeChar(found);
     },
@@ -177,35 +300,63 @@ function wrapCapService(ble, deviceId, svc) {
   };
 }
 
-// Live in-app native BLE RSSI scanner (impossible in Chrome Web Bluetooth!)
-export async function scanNativeBleDevices(onFound, durationMs = 4500) {
+// Live in-app native BLE RSSI scanner (registers raw Capacitor onScanResult event listener)
+export async function scanNativeBleDevices(onFound, durationMs = 6000) {
   if (!isNativeCapacitorBle()) throw new Error('Native BLE scan requires Android/iOS app');
   const ble = await ensureCapBleInit();
   const seen = new Map();
   let stopped = false;
+  let scanHandle = null;
+  let timeoutId = null;
 
   const stop = async () => {
     if (stopped) return;
     stopped = true;
+    if (timeoutId) { clearTimeout(timeoutId); timeoutId = null; }
+    if (scanHandle) {
+      try { await scanHandle.remove(); } catch (e) {}
+      scanHandle = null;
+    }
     try { await ble.stopLEScan(); } catch (e) {}
   };
 
-  await ble.requestLEScan({ allowDuplicates: true }, (result) => {
-    if (!result || !result.device || !result.device.deviceId) return;
+  scanHandle = await ble.addListener('onScanResult', (result) => {
+    if (stopped || !result || !result.device || !result.device.deviceId) return;
     const id = result.device.deviceId;
-    const name = result.localName || result.device.name || '';
+    const prev = seen.get(id);
+    const rawName = (result.localName || result.device.name || '').trim();
+    const name = rawName || (prev && prev.name && !prev.unnamed ? prev.name : '');
     const rssi = typeof result.rssi === 'number' ? result.rssi : -99;
-    const upper = name.toUpperCase();
     const svcUuids = (result.uuids || []).map(u => String(u).toLowerCase());
-    const hasObdSvc = svcUuids.some(u => u.includes('ffe0') || u.includes('fff0') || u.includes('18f0') || u.includes('6e400001'));
-    const likelyObd = hasObdSvc || /LELINK|OBD|VLINK|VGATE|ELM|CARISTA|VEEPEAK|IOS-VLINK|SCAN/.test(upper);
-    if (!name && !hasObdSvc) return;
-    const item = { deviceId: id, name: name || 'OBD BLE Adapter', rssi, likelyObd };
+    const hasObdSvc = Boolean(prev && prev.hasObdSvc) || svcUuids.some(u =>
+      u.includes('ffe0') || u.includes('fff0') || u.includes('18f0') || u.includes('6e400001') || u.includes('49535343')
+    );
+    const upper = name.toUpperCase();
+    const likelyObd = hasObdSvc || Boolean(prev && prev.likelyObd) ||
+      /LELINK|OBD|VLINK|V-LINK|VGATE|ELM|CARISTA|VEEPEAK|IOS-VLINK|SCAN|VIECAR/.test(upper);
+
+    if (!name && !hasObdSvc && rssi < -75) return;
+
+    const item = {
+      deviceId: id,
+      name: name || `BLE Adapter (${id.slice(-5)})`,
+      unnamed: !name,
+      hasObdSvc,
+      rssi,
+      likelyObd
+    };
     seen.set(id, item);
     if (onFound) onFound(Array.from(seen.values()));
   });
 
-  setTimeout(() => { stop(); }, durationMs);
+  try {
+    await ble.requestLEScan({ allowDuplicates: true, scanMode: 2 });
+  } catch (err) {
+    await stop();
+    throw err;
+  }
+
+  timeoutId = setTimeout(() => { stop(); }, durationMs);
   return stop;
 }
 
@@ -456,8 +607,8 @@ export async function sendCmd(cmd, timeoutMs = 5000) {
       // Native BT Classic SPP or Wi-Fi TCP: write complete command in a single zero-delay syscall
       await writeChunkSafe(payload);
     } else {
-      // Native BLE supports larger MTU chunks; Web Bluetooth stays at safe 16B / 18ms
-      const chunkSize = state.txChar._nativeBle ? 64 : 16;
+      // Native BLE uses negotiated MTU (default 20B safe); Web Bluetooth stays at 16B / 18ms
+      const chunkSize = state.txChar._nativeBle ? (state.txChar._mtuChunkSize || 20) : 16;
       const chunkDelay = state.txChar._nativeBle ? 6 : (state.adapterInfo.isFastStn ? 8 : 18);
       for (let i = 0; i < payload.length; i += chunkSize) {
         await writeChunkSafe(payload.slice(i, i + chunkSize));
@@ -739,8 +890,11 @@ export async function bindBestProfile(server) {
       }
     } catch (e) {}
   }
+  const SKIP_STANDARD_SVCS = new Set(['00001800', '00001801', '0000180a', '0000180f', '0000fe59']);
   const services = await server.getPrimaryServices();
   for (const svc of services) {
+    const svcNorm = toFullUuid(svc.uuid);
+    if (SKIP_STANDARD_SVCS.has(svcNorm.slice(0, 8))) continue;
     const chars = await svc.getCharacteristics();
     let candRx = null, candTx = null;
     for (const ch of chars) {
@@ -748,7 +902,7 @@ export async function bindBestProfile(server) {
       if ((ch.properties.writeWithoutResponse || ch.properties.write) && !candTx) candTx = ch;
     }
     if (candRx && candTx) {
-      return { rx: candRx, tx: candTx, label: `Auto (${svc.uuid.slice(4, 8).toUpperCase()})` };
+      return { rx: candRx, tx: candTx, label: `Auto (${svcNorm.slice(4, 8).toUpperCase()})` };
     }
   }
   throw new Error('No compatible OBD UART service found.');

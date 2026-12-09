@@ -118,9 +118,11 @@ export const KNOWN_PROFILES = [
   { name: 'OBD BLE (FFF0)', service: 0xfff0, rx: 0xfff1, tx: 0xfff2 },
   { name: 'Vgate (18F0)',   service: 0x18f0, rx: 0x2af0, tx: 0x2af1 },
   { name: 'Nordic UART',    service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', rx: '6e400003-b5a3-f393-e0a9-e50e24dcca9e', tx: '6e400002-b5a3-f393-e0a9-e50e24dcca9e' },
-  { name: 'Custom UART',    service: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', rx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', tx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f' }
+  { name: 'Custom UART',    service: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', rx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', tx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f' },
+  { name: 'ISSC / Vgate / vLinker', service: '49535343-fe7d-4ae5-8fa9-9fafd205e455', rx: '49535343-1e4d-4bd9-ba61-23c647249616', tx: '49535343-8841-43f4-a8d4-ecbe34729bb3' },
+  { name: 'OBD BLE Alt (FFF0)', service: 0xfff0, rx: 0xfff2, tx: 0xfff1 }
 ];
-export const OBD_BLE_SERVICES = KNOWN_PROFILES.map(p => p.service);
+export const OBD_BLE_SERVICES = [...new Set(KNOWN_PROFILES.map(p => p.service))];
 
 export const WIDGET_CATALOG = {
   power_split:   { title: 'POWER SPLIT',   label: 'Live Amp Breakdown' },

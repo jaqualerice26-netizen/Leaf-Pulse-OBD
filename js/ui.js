@@ -78,6 +78,8 @@ import {
   releaseWakeLock,
   getTransportPlatformLabel,
   isNativeCapacitorBle,
+  isNativeBleLocationEnabled,
+  openNativeLocationSettings,
   hasNativeMultiTransport,
   scanNativeBleDevices,
   connectNativeBleById,
@@ -979,10 +981,16 @@ export function selectConnectTab(tab) {
 
 export async function openConnectHub() {
   const permittedDev = await findPermittedDevice();
+  const savedId = storageGet('lp_last_dev_id');
   const savedName = (permittedDev && permittedDev.name) || storageGet('lp_last_dev_name');
   const titleEl = document.getElementById('acTitle');
   const descEl = document.getElementById('acDesc');
   const primBtn = document.getElementById('acPrimaryBtn');
+  const forgetBtn = document.getElementById('acForgetBtn');
+
+  if (forgetBtn) {
+    forgetBtn.style.display = savedId ? 'block' : 'none';
+  }
 
   if (permittedDev) {
     titleEl.textContent = `Direct Link: ${savedName || 'OBD Adapter'}`;
@@ -993,7 +1001,7 @@ export async function openConnectHub() {
     descEl.textContent = hasNativeMultiTransport()
       ? 'Native multi-transport ready: BLE 4.0+, Bluetooth Classic SPP, or Wi-Fi ELM327 TCP.'
       : 'Turn your Leaf ON and connect via BLE (install the Android APK for BT Classic & Wi-Fi TCP).';
-    primBtn.textContent = 'Find & Connect BLE Scanner';
+    primBtn.textContent = isNativeCapacitorBle() ? 'Scan Nearby OBD Scanners' : 'Find & Connect BLE Scanner';
   }
   selectConnectTab(state.transportMode || 'ble');
   openOverlayModal('autoConnectModal');
@@ -1015,6 +1023,10 @@ export function closeAutoConnectModal(e) {
 
 export async function runAutoConnectFromPopup(forcePicker) {
   haptic(20);
+  if (!forcePicker && isNativeCapacitorBle() && !storageGet('lp_last_dev_id')) {
+    await startBleRssiScan();
+    return;
+  }
   closeAutoConnectModal();
   state.userManuallyDisconnected = false;
   await attemptSmartAutoConnect(forcePicker);
@@ -1033,23 +1045,76 @@ export async function startBleRssiScan() {
     stopActiveBleScan = null;
   }
   if (btn) btn.textContent = 'Scanning...';
-  if (listEl) listEl.innerHTML = '<div class="safe-note" style="text-align:center;">Scanning nearby BLE adapters with live RSSI signal...</div>';
+  if (listEl) listEl.innerHTML = '<div class="safe-note" style="text-align:center;">Scanning nearby BLE &amp; paired BT Classic OBD adapters...</div>';
+
+  let latestBle = [];
+  let pairedClassicObd = [];
+
+  const renderCombinedList = (scanFinished = false) => {
+    if (!listEl) return;
+    const sortedBle = latestBle.slice().sort((a, b) =>
+      Number(b.likelyObd) - Number(a.likelyObd) || Number(Boolean(a.unnamed)) - Number(Boolean(b.unnamed)) || b.rssi - a.rssi
+    );
+    if (!sortedBle.length && !pairedClassicObd.length) {
+      if (!scanFinished) return;
+      listEl.innerHTML = '';
+      isNativeBleLocationEnabled().then((locOn) => {
+        if (!listEl) return;
+        const msg = document.createElement('div');
+        msg.className = 'safe-note';
+        msg.style.textAlign = 'center';
+        if (!locOn) {
+          msg.innerHTML = '<div style="color:var(--amber);margin-bottom:8px;">No BLE scanners appeared — Android often requires Device Location ON for Bluetooth LE scans.</div>';
+          const locBtn = document.createElement('button');
+          locBtn.className = 'pill-btn primary';
+          locBtn.textContent = 'Enable Location for BLE Scan';
+          locBtn.onclick = () => openNativeLocationSettings();
+          msg.appendChild(locBtn);
+        } else {
+          msg.textContent = 'No BLE OBD adapters found. If using a Bluetooth 2.0/3.0 ELM327 or OBDLink, pair it in Android Settings and use the BT Classic tab above.';
+        }
+        listEl.appendChild(msg);
+      }).catch(() => {});
+      return;
+    }
+
+    listEl.innerHTML = '';
+    for (const dev of sortedBle.slice(0, 12)) {
+      const b = document.createElement('button');
+      b.className = 'dev-item' + (dev.likelyObd ? ' obd' : '');
+      const strong = dev.rssi >= -70;
+      const tag = dev.likelyObd ? ' · OBD-II' : (dev.unnamed ? ' · BLE' : '');
+      b.innerHTML = `<div><div class="dev-name">${escHtml(dev.name)}</div><div class="dev-sub">${escHtml(dev.deviceId)}${tag}</div></div><span class="rssi-pill${strong ? ' strong' : ''}">${dev.rssi} dBm</span>`;
+      b.onclick = () => connectScannedBleDevice(dev.deviceId, dev.name);
+      listEl.appendChild(b);
+    }
+    for (const dev of pairedClassicObd.slice(0, 6)) {
+      const b = document.createElement('button');
+      b.className = 'dev-item obd';
+      b.innerHTML = `<div><div class="dev-name">${escHtml(dev.name)}</div><div class="dev-sub">${escHtml(dev.address)} · Paired Bluetooth Classic</div></div><span class="rssi-pill strong">PAIRED CLASSIC</span>`;
+      b.onclick = () => connectClassicAdapter(dev.address, dev.name);
+      listEl.appendChild(b);
+    }
+  };
+
+  if (hasNativeMultiTransport()) {
+    listClassicObdDevices()
+      .then((devs) => {
+        pairedClassicObd = (devs || []).filter(d => d.likelyObd);
+        if (pairedClassicObd.length) renderCombinedList(false);
+      })
+      .catch(() => {});
+  }
+
   try {
     stopActiveBleScan = await scanNativeBleDevices((devices) => {
-      if (!listEl) return;
-      const sorted = devices.slice().sort((a, b) => Number(b.likelyObd) - Number(a.likelyObd) || b.rssi - a.rssi);
-      if (!sorted.length) return;
-      listEl.innerHTML = '';
-      for (const dev of sorted.slice(0, 12)) {
-        const b = document.createElement('button');
-        b.className = 'dev-item' + (dev.likelyObd ? ' obd' : '');
-        const strong = dev.rssi >= -70;
-        b.innerHTML = `<div><div class="dev-name">${escHtml(dev.name)}</div><div class="dev-sub">${escHtml(dev.deviceId)}${dev.likelyObd ? ' · OBD-II' : ''}</div></div><span class="rssi-pill${strong ? ' strong' : ''}">${dev.rssi} dBm</span>`;
-        b.onclick = () => connectScannedBleDevice(dev.deviceId, dev.name);
-        listEl.appendChild(b);
-      }
-    }, 5000);
-    setTimeout(() => { if (btn) btn.textContent = 'Scan Nearby (RSSI)'; }, 5100);
+      latestBle = devices || [];
+      renderCombinedList(false);
+    }, 6000);
+    setTimeout(() => {
+      if (btn) btn.textContent = 'Scan Nearby (RSSI)';
+      renderCombinedList(true);
+    }, 6100);
   } catch (err) {
     if (btn) btn.textContent = 'Scan Nearby (RSSI)';
     if (listEl) listEl.innerHTML = `<div class="safe-note" style="color:var(--amber);text-align:center;">${escHtml(err.message)}</div>`;
@@ -2821,26 +2886,40 @@ export async function attachAndStart(device) {
   renderLiveSagGraph();
 
   state.bleDevice = device;
-  if (device.id) storageSet('lp_last_dev_id', device.id);
-  if (device.name) storageSet('lp_last_dev_name', device.name);
-
   state.bleDevice.removeEventListener('gattserverdisconnected', onGattDisconnected);
   state.bleDevice.addEventListener('gattserverdisconnected', onGattDisconnected);
 
   document.getElementById('st').textContent = 'LINKING';
   logNote(`Connecting GATT to ${device.name || 'BLE scanner'}...`);
-  state.bleServer = await device.gatt.connect();
-  await sleep(140);
 
-  logNote('Binding UART service...');
-  const bound = await bindBestProfile(state.bleServer);
-  state.rxChar = bound.rx;
-  state.txChar = bound.tx;
+  let bound;
+  try {
+    state.bleServer = await device.gatt.connect();
+    await sleep(140);
 
-  logNote('Enabling BLE notifications...');
-  state.rxChar.removeEventListener('characteristicvaluechanged', onBleNotify);
-  await state.rxChar.startNotifications();
-  state.rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
+    logNote('Binding UART service...');
+    bound = await bindBestProfile(state.bleServer);
+    state.rxChar = bound.rx;
+    state.txChar = bound.tx;
+
+    logNote('Enabling BLE notifications...');
+    state.rxChar.removeEventListener('characteristicvaluechanged', onBleNotify);
+    state.rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
+    await state.rxChar.startNotifications();
+  } catch (err) {
+    try { state.rxChar?.removeEventListener('characteristicvaluechanged', onBleNotify); } catch (e) {}
+    state.rxChar = null;
+    state.txChar = null;
+    state.bleServer = null;
+    try { device.gatt?.disconnect?.(); } catch (e) {}
+    updateConnButtons(false);
+    throw err;
+  }
+
+  // Persist adapter ID only after GATT link + UART bind + notifications succeed
+  if (device.id) storageSet('lp_last_dev_id', device.id);
+  if (device.name) storageSet('lp_last_dev_name', device.name);
+
   updateConnButtons(true);
   acquireWakeLock();
   ensureGpsWatch();
@@ -3214,6 +3293,7 @@ Object.assign(window, {
   autoFixModelProfile,
   chooseZe1PackSize,
   openConnectHub,
+  openNativeLocationSettings,
   selectConnectTab,
   startBleRssiScan,
   refreshClassicDevices,

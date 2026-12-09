@@ -458,6 +458,103 @@ console.log('11. Testing v9.0 Native Multi-Transport, Charge +kWh, Wh/mi & Nativ
   const cSnapLater = buildSnapshot(chgStats2, cells96, [20], 1.5);
   assert.ok(cSnapLater.chargeAddedKwh > 1.0, `Expected positive +kWh added during charge, got ${cSnapLater.chargeAddedKwh}`);
 
+  // Raw Capacitor BluetoothLe Native Bridge Tests (Conversion.kt hex strings + event listeners + ISSC profile)
+  assert.equal(
+    bleMod.bytesToBleHexString(new TextEncoder().encode('AT PC\r')),
+    '41 54 20 50 43 0d',
+    'bytesToBleHexString must match Conversion.kt space-separated hex format'
+  );
+  const decodedOk = new TextDecoder('ascii').decode(bleMod.bleHexStringToDataView('4F4B0D3E'));
+  assert.equal(decodedOk, 'OK\r>', 'bleHexStringToDataView must decode unspaced uppercase hex emitted by Conversion.kt');
+
+  const capListeners = new Map();
+  const bleWrites = [];
+  let scanStartedOpts = null;
+  let scanStopped = false;
+  const isscSvc = '49535343-fe7d-4ae5-8fa9-9fafd205e455';
+  const isscRx = '49535343-1e4d-4bd9-ba61-23c647249616';
+  const isscTx = '49535343-8841-43f4-a8d4-ecbe34729bb3';
+
+  globalThis.window.Capacitor.Plugins.BluetoothLe = {
+    async initialize() { return {}; },
+    async isEnabled() { return { value: true }; },
+    async isLocationEnabled() { return { value: true }; },
+    async addListener(evName, fn) {
+      if (!capListeners.has(evName)) capListeners.set(evName, new Set());
+      capListeners.get(evName).add(fn);
+      return { remove: async () => { capListeners.get(evName)?.delete(fn); } };
+    },
+    async requestLEScan(opts) {
+      scanStartedOpts = opts;
+      const emit = capListeners.get('onScanResult') || [];
+      for (const fn of emit) {
+        fn({ device: { deviceId: 'AA:11:22:33:44:55', name: 'Vgate iCar Pro' }, rssi: -62, uuids: [isscSvc] });
+      }
+      return {};
+    },
+    async stopLEScan() { scanStopped = true; return {}; },
+    async connect() { return {}; },
+    async disconnect() { return {}; },
+    async requestConnectionPriority() { return {}; },
+    async getMtu() { return { value: 64 }; },
+    async getServices() {
+      return {
+        services: [{
+          uuid: isscSvc,
+          characteristics: [
+            { uuid: isscRx, properties: { notify: true, indicate: false, write: false, writeWithoutResponse: false } },
+            { uuid: isscTx, properties: { notify: false, indicate: false, write: true, writeWithoutResponse: true } }
+          ]
+        }]
+      };
+    },
+    async startNotifications() { return {}; },
+    async stopNotifications() { return {}; },
+    async writeWithoutResponse({ deviceId, service, characteristic, value }) {
+      assert.equal(typeof value, 'string', 'Raw Capacitor BLE bridge must send space-separated hex string, never DataView');
+      assert.equal(service, isscSvc);
+      assert.equal(characteristic, isscTx);
+      bleWrites.push(value);
+      setTimeout(() => {
+        const key = `notification|${deviceId}|${isscSvc}|${isscRx}`;
+        for (const fn of (capListeners.get(key) || [])) fn({ value: '4F4B0D3E' });
+      }, 2);
+      return {};
+    },
+    async write(opts) {
+      return this.writeWithoutResponse(opts);
+    }
+  };
+
+  let scannedList = [];
+  const stopBleScan = await bleMod.scanNativeBleDevices((list) => { scannedList = list; }, 200);
+  assert.equal(scanStartedOpts?.scanMode, 2, 'Native BLE scan must use low-latency scanMode: 2');
+  assert.equal(scannedList.length, 1);
+  assert.equal(scannedList[0].likelyObd, true, 'ISSC service UUID 49535343 must tag Vgate/vLinker scanners as likelyObd');
+  await stopBleScan();
+  assert.equal(scanStopped, true);
+  assert.equal((capListeners.get('onScanResult') || new Set()).size, 0, 'stopLEScan must remove onScanResult listener');
+
+  const bleDev = await bleMod.connectNativeBleById('AA:11:22:33:44:55', 'Vgate iCar Pro');
+  let gotDisconnectedEvent = false;
+  bleDev.addEventListener('gattserverdisconnected', () => { gotDisconnectedEvent = true; });
+  const bleServer = await bleDev.gatt.connect();
+  state.bleDevice = bleDev;
+  const boundBle = await bleMod.bindBestProfile(bleServer);
+  assert.equal(boundBle.label, 'ISSC / Vgate / vLinker');
+  state.rxChar = boundBle.rx;
+  state.txChar = boundBle.tx;
+  boundBle.rx.addEventListener('characteristicvaluechanged', onBleNotify);
+  await boundBle.rx.startNotifications();
+
+  const bleReply = await bleMod.sendCmd('AT FC SD 30 00 20', 1000);
+  assert.ok(bleReply.includes('OK'), `Expected OK from native BLE notification listener, got "${bleReply}"`);
+  assert.equal(bleWrites[0], '41 54 20 46 43 20 53 44 20 33 30 20 30 30 20 32 30 0d');
+
+  for (const fn of (capListeners.get('disconnected|AA:11:22:33:44:55') || [])) fn();
+  assert.equal(gotDisconnectedEvent, true, 'disconnected|<deviceId> Capacitor event must trigger gattserverdisconnected');
+  assert.equal(bleDev.gatt.connected, false);
+
   delete globalThis.window;
 }
 
