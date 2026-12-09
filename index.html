@@ -254,8 +254,8 @@
       <div class="temp-grid">
         <div class="t-box"><div class="t-lbl">Trip Dist</div><div class="t-val" id="tTripMi">0.0 mi</div></div>
         <div class="t-box"><div class="t-lbl">Used</div><div class="t-val" id="tTripKwh">0.00 kWh</div></div>
-        <div class="t-box"><div class="t-lbl">Trip Avg</div><div class="t-val" id="tTripEff">--</div></div>
-        <div class="t-box"><div class="t-lbl">Pack Temp</div><div class="t-val" id="tPack">--°F</div></div>
+        <div class="t-box"><div class="t-lbl">Efficiency</div><div class="t-val" id="tTripEff">--</div></div>
+        <div class="t-box"><div class="t-lbl">Pack / Elev</div><div class="t-val" id="tPack">--°F</div></div>
       </div>
     </div>
   </div>
@@ -486,47 +486,15 @@
           <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
         </select>
         <div class="btn-row">
+          <button class="pill-btn primary" onclick="openConnectHub()">Switch Adapter / Transport</button>
           <button class="pill-btn" onclick="forgetSavedDevice()">Forget Dongle</button>
           <button class="pill-btn" onclick="resetLayout()">Reset Widgets</button>
         </div>
       </div>
     </div>
-
-    <!-- Collapsible Auto-Connect Setup Guide -->
-    <div class="card acc-card" id="autoSetupCard">
-      <div class="acc-hdr" onclick="toggleAcc('autoSetupCard')">
-        <div class="acc-left"><div class="card-title">Auto-Connect Setup (30s)</div></div>
-        <div class="acc-right"><span class="card-sub" style="color:var(--green);">1-Time Flag</span><span class="acc-chev">▾</span></div>
-      </div>
-      <div class="acc-body">
-        <a href="downloads/LeafPulse-v8.1-android.apk" download="LeafPulse-v8.1-android.apk" class="pill-btn success" style="display:block;width:100%;text-align:center;text-decoration:none;margin-bottom:10px;padding:10px;">Download Native Android APK (v8.1 · Zero Chrome Flags)</a>
-        <img src="setup.png" alt="Auto-Connect Setup Guide" class="setup-img" onerror="this.style.display='none'">
-        <div class="setup-step">
-          <div class="step-num">1</div>
-          <div class="step-body">
-            <b>Copy this link</b> and paste it into a new Chrome address bar at the top:
-            <code class="flag-code">chrome://flags/#enable-web-bluetooth-new-permissions-backend</code>
-            <button class="pill-btn primary" id="copyFlagBtn" style="margin-top:8px;width:100%;" onclick="copyChromeFlag()">1-Tap Copy Chrome Link</button>
-          </div>
-        </div>
-        <div class="setup-step">
-          <div class="step-num">2</div>
-          <div class="step-body">
-            Find <b>Use the new permissions backend for Web Bluetooth</b> and change <b>Default</b> to <b>Enabled</b>.
-          </div>
-        </div>
-        <div class="setup-step" style="margin-bottom:0;">
-          <div class="step-num">3</div>
-          <div class="step-body">
-            <b>Don't skip this:</b> tap the blue button at the bottom of Chrome to save &amp; restart:
-            <div><span class="relaunch-chip">Relaunch</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v8.1 · Project Cockpit</div>
+  <div class="ble-note" id="bleLog">LeafPulse v9.0 · Native Telemetry</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
@@ -552,7 +520,16 @@
       </div>
 
       <div class="ctrl-row">
-        <span class="ctrl-lbl">Bluetooth Mode</span>
+        <span class="ctrl-lbl">Charge Target Chime</span>
+        <div class="seg-pill">
+          <button class="seg-opt active" id="chg-0" onclick="setChargeTarget(0)">Off</button>
+          <button class="seg-opt" id="chg-80" onclick="setChargeTarget(80)">80%</button>
+          <button class="seg-opt" id="chg-90" onclick="setChargeTarget(90)">90%</button>
+        </div>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">Auto-Reconnect</span>
         <div class="seg-pill">
           <button class="seg-opt active" id="ble-auto" onclick="setBleMode('auto')">Auto</button>
           <button class="seg-opt" id="ble-man" onclick="setBleMode('manual')">Manual</button>
@@ -607,18 +584,48 @@
     </div>
   </div>
 
-  <!-- Hardware Quick-Connect Popup -->
+  <!-- Multi-Transport Native Connection Hub (BLE RSSI / BT Classic SPP / Wi-Fi TCP) -->
   <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()" style="text-align:center;">
-      <img src="assets/scanner-3d.png?v=61" alt="OBD-II BLE Scanner" class="scanner-hero" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
-      <div class="modal-title" id="acTitle">Quick-Connect Scanner</div>
-      <div class="modal-sub" id="acDesc">Tap below to link directly to your OBD-II BLE scanner.</div>
-      <button class="pill-btn primary" style="width:100%;padding:12px;font-size:13.5px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Scanner</button>
-      <div class="btn-row">
-        <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">Scanner List</button>
-        <button class="pill-btn success" onclick="openAutoSetupGuide()">30s Auto Setup</button>
+      <img src="assets/scanner-3d.png?v=61" alt="OBD-II Scanner" class="scanner-hero" style="width:104px;height:104px;" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
+      <div class="modal-title" id="acTitle">Connect OBD-II Adapter</div>
+      <div class="modal-sub" id="acDesc">Choose BLE, Bluetooth Classic (OBDLink/BAFX/ELM327), or Wi-Fi TCP.</div>
+
+      <div class="conn-tabs">
+        <button class="conn-tab active" id="ctab-ble" onclick="selectConnectTab('ble')">BLE 4.0+</button>
+        <button class="conn-tab" id="ctab-classic" onclick="selectConnectTab('classic')">BT Classic</button>
+        <button class="conn-tab" id="ctab-wifi" onclick="selectConnectTab('wifi')">Wi-Fi TCP</button>
       </div>
-      <button class="pill-btn" style="width:100%;margin-top:8px;" onclick="closeAutoConnectModal()">Later</button>
+
+      <!-- BLE Panel (Direct Reconnect + Native RSSI Scanner) -->
+      <div class="conn-panel active" id="cpanel-ble">
+        <button class="pill-btn primary" style="width:100%;padding:11px;font-size:13px;" id="acPrimaryBtn" onclick="runAutoConnectFromPopup(false)">Connect Scanner</button>
+        <div class="btn-row">
+          <button class="pill-btn" id="scanBleRssiBtn" onclick="startBleRssiScan()">Scan Nearby (RSSI)</button>
+          <button class="pill-btn" onclick="runAutoConnectFromPopup(true)">System Picker</button>
+        </div>
+        <div class="dev-list" id="bleRssiList"></div>
+      </div>
+
+      <!-- BT Classic SPP Panel (Android Native) -->
+      <div class="conn-panel" id="cpanel-classic">
+        <button class="pill-btn primary" style="width:100%;padding:10px;" onclick="refreshClassicDevices()">Refresh Paired BT Classic Dongles</button>
+        <div class="dev-list" id="classicDevList">
+          <div class="safe-note" style="text-align:center;">Pair your OBDLink LX/MX+, BAFX, or ELM327 BT 2.0/3.0 dongle in Android Bluetooth settings, then tap it here.</div>
+        </div>
+      </div>
+
+      <!-- Wi-Fi ELM327 TCP Panel (Android Native) -->
+      <div class="conn-panel" id="cpanel-wifi">
+        <div class="wifi-row">
+          <input id="wifiHostInput" class="console-input" type="text" value="192.168.0.10" placeholder="192.168.0.10">
+          <input id="wifiPortInput" class="console-input" type="number" value="35000" placeholder="35000">
+        </div>
+        <button class="pill-btn primary" style="width:100%;padding:11px;" onclick="connectWifiAdapter()">Connect Wi-Fi OBD (TCP)</button>
+        <div class="safe-note" style="text-align:center;">Join your Wi-Fi ELM327 / vLinker Wi-Fi hotspot first (default 192.168.0.10:35000).</div>
+      </div>
+
+      <button class="pill-btn" style="width:100%;margin-top:10px;" onclick="closeAutoConnectModal()">Close</button>
     </div>
   </div>
 

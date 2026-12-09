@@ -1,4 +1,4 @@
-// LeafPulse v8.0 — Subtle Contextual Learning Glossary
+// LeafPulse v9.0 — Subtle Contextual Learning Glossary
 // Plain-English explanations on tap, with optional Power-User CAN/UDS details tucked underneath.
 
 export const LEARN_TOPICS = {
@@ -66,11 +66,11 @@ export const LEARN_TOPICS = {
     tech: 'Sends URL-encoded api_key + token + tlm JSON (no custom Authorization header, avoiding CORS preflights in browser PWA mode; routes via native CapacitorHttp on Android/iOS) every 6 s with exponential backoff (6 s → 120 s).'
   },
   adapter: {
-    title: 'OBD-II Adapter Silicon & Fast Polling',
-    subtitle: 'Why vLinker / OBDLink refresh 2–3× faster — with automatic safety fallback',
-    plain: 'LeafPulse inspects your Bluetooth dongle on connect. High-speed STN/vLinker/OBDLink adapters get tuned for 2–3× faster refresh, and if your phone ever drops two 96-cell bursts in a row, LeafPulse automatically steps back down to rock-solid safe timing.',
-    guide: '2018+ ZE1 owners using LELink²: never enable LELink² "Zero Power Mode" — it can lock the dongle off until plugged into an older 2011–2017 Leaf.',
-    tech: 'Queries AT I and clone-safe ST I during initCan(). STN1110/2120/2255, vLinker, and OBDLink use AT FC SD 30 00 08 (10 ms pacing) with automatic runtime fallback to AT FC SD 30 00 20 on 2 consecutive dropped 2102 bursts.'
+    title: 'Multi-Transport Adapters & Fast Polling',
+    subtitle: 'Native BLE 4.0+, Bluetooth Classic SPP, Wi-Fi TCP & STN auto-fallback',
+    plain: 'LeafPulse Native connects directly to BLE 4.0+ dongles (LELink², vLinker, OBDLink CX), classic Bluetooth 2.0/3.0 ELM327/OBDLink LX/MX adapters, and Wi-Fi ELM327 dongles — with zero Chrome flags. High-speed STN adapters automatically poll 2–3× faster, and step back to safe timing if a phone drops bursts.',
+    guide: '2018+ ZE1 owners using LELink²: never enable LELink² "Zero Power Mode" — it can lock the dongle off until plugged into an older 2011–2017 Leaf. Open Switch Adapter in Tools to pick BLE (with live RSSI), BT Classic, or Wi-Fi.',
+    tech: 'Android requests BLE CONNECTION_PRIORITY_HIGH (11.25–15 ms interval), native RFCOMM SPP (00001101) with insecure fallback, or raw TCP_NODELAY (192.168.0.10:35000). Queries AT I + clone-safe ST I during initCan(); STN1110/2120/2255 uses AT FC SD 30 00 08 with auto-fallback to 30 00 20 on 2 dropped 2102 bursts.'
   },
   service_backup: {
     title: 'Read-First Service Utilities & Backups',

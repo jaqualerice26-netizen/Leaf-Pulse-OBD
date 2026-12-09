@@ -1,9 +1,8 @@
-// LeafPulse v8.0 — Cockpit HUD, X-Ray Conduits, 120s Voltage-Sag Graph,
-// 96-Cell Map, Contextual Learn Drawer, ABRP, Service Backup & App Entry
+// LeafPulse v9.0 — Native Cockpit HUD, Multi-Transport Connection Hub (BLE RSSI / BT Classic / Wi-Fi TCP),
+// 120s Voltage-Sag Graph, Charge Target Chime, 96-Cell Map, Contextual Learn Drawer & App Entry
 
 import {
   LBC_RESP_ID,
-  CHROME_BLE_FLAG,
   ECU_TARGETS,
   PACK_SPECS,
   WIDGET_CATALOG,
@@ -47,6 +46,12 @@ import {
   releaseWakeLock,
   getTransportPlatformLabel,
   isNativeCapacitorBle,
+  hasNativeMultiTransport,
+  scanNativeBleDevices,
+  connectNativeBleById,
+  listClassicObdDevices,
+  createClassicObdDevice,
+  createWifiObdDevice,
   downgradeStnFlowControl
 } from './ble-transport.js';
 
@@ -530,6 +535,9 @@ export function syncControls() {
   document.getElementById('odo-auto')?.classList.toggle('active', state.odoUnit === 'auto');
   document.getElementById('odo-km')?.classList.toggle('active', state.odoUnit === 'km');
   document.getElementById('odo-mi')?.classList.toggle('active', state.odoUnit === 'mi');
+  document.getElementById('chg-0')?.classList.toggle('active', state.chargeTargetPct === 0);
+  document.getElementById('chg-80')?.classList.toggle('active', state.chargeTargetPct === 80);
+  document.getElementById('chg-90')?.classList.toggle('active', state.chargeTargetPct === 90);
   document.getElementById('ble-auto').classList.toggle('active', state.bleMode === 'auto');
   document.getElementById('ble-man').classList.toggle('active', state.bleMode === 'manual');
   updateConnButtons(isBleConnected());
@@ -553,7 +561,7 @@ export function syncControls() {
 
   const savedId = storageGet('lp_last_dev_id');
   const savedName = storageGet('lp_last_dev_name');
-  document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved BLE') : 'Strongest Signal';
+  document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved Adapter') : 'Auto / Multi-Transport';
 }
 
 export function openControlsModal() {
@@ -589,6 +597,39 @@ export function setOdoUnit(u) {
   else renderEmptyWidgets();
 }
 
+export function setChargeTarget(pct) {
+  haptic(14);
+  state.chargeTargetPct = [0, 80, 90].includes(pct) ? pct : 0;
+  state.chargeAlertFired = false;
+  storageSet('lp_charge_target', String(state.chargeTargetPct));
+  syncControls();
+  logNote(state.chargeTargetPct ? `Charge target chime set to ${state.chargeTargetPct}% SOC.` : 'Charge target chime disabled.');
+}
+
+function playChargeTargetChime(targetPct) {
+  haptic([80, 60, 120]);
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    const notes = [587.33, 880.0]; // D5 -> A5 gentle EV chime
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + i * 0.16 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.16 + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.16);
+      osc.stop(ctx.currentTime + i * 0.16 + 0.36);
+    });
+  } catch (e) {}
+  logNote(`Charge target reached (${targetPct}% SOC) — ready to unplug!`);
+}
+
 export function setBleMode(m) {
   haptic(14);
   state.bleMode = m;
@@ -596,7 +637,7 @@ export function setBleMode(m) {
   syncControls();
   if (m === 'auto' && !isBleConnected()) {
     closeControlsModal();
-    showAutoConnectModal();
+    openConnectHub();
   }
 }
 
@@ -641,7 +682,7 @@ export function forgetSavedDevice() {
   storageRemove('lp_last_dev_id');
   storageRemove('lp_last_dev_name');
   syncControls();
-  logNote('Cleared saved dongle—Auto Connect will pick strongest signal.');
+  logNote('Cleared saved adapter — tap Connect to pick BLE, BT Classic, or Wi-Fi.');
 }
 
 export function autoFixModelProfile() {
@@ -665,31 +706,32 @@ export function chooseZe1PackSize(specId) {
   logNote(`Locked ZE1 pack profile to ${PACK_SPECS[specId].label}.`);
 }
 
-export async function copyChromeFlag() {
-  haptic(18);
-  const btn = document.getElementById('copyFlagBtn');
-  try {
-    await navigator.clipboard.writeText(CHROME_BLE_FLAG);
-    btn.textContent = 'Copied! Paste in Chrome Address Bar';
-    logNote('Copied Chrome flag URL—paste it into a new Chrome tab.');
-  } catch (e) {
-    btn.textContent = 'Select & Copy the Cyan Link Above';
+// --- Multi-Transport Native Connection Hub (BLE RSSI / BT Classic SPP / Wi-Fi TCP) ---
+let stopActiveBleScan = null;
+
+function escHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function selectConnectTab(tab) {
+  haptic(10);
+  if (!['ble', 'classic', 'wifi'].includes(tab)) return;
+  state.transportMode = tab;
+  storageSet('lp_transport_mode', tab);
+  ['ble', 'classic', 'wifi'].forEach((t) => {
+    document.getElementById('ctab-' + t)?.classList.toggle('active', t === tab);
+    document.getElementById('cpanel-' + t)?.classList.toggle('active', t === tab);
+  });
+  if (tab === 'classic') refreshClassicDevices();
+  if (tab === 'wifi') {
+    const h = document.getElementById('wifiHostInput');
+    const p = document.getElementById('wifiPortInput');
+    if (h) h.value = state.wifiHost;
+    if (p) p.value = String(state.wifiPort);
   }
-  setTimeout(() => { btn.textContent = '1-Tap Copy Chrome Link'; }, 3500);
 }
 
-export function openAutoSetupGuide() {
-  haptic(14);
-  closeAutoConnectModal();
-  switchTab('tools');
-  const card = document.getElementById('autoSetupCard');
-  if (card && !card.classList.contains('open')) card.classList.add('open');
-  setTimeout(() => { if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
-}
-
-// --- Quick-Connect Modal ---
-export async function showAutoConnectModal() {
-  if (isBleConnected() || state.bleMode !== 'auto') return;
+export async function openConnectHub() {
   const permittedDev = await findPermittedDevice();
   const savedName = (permittedDev && permittedDev.name) || storageGet('lp_last_dev_name');
   const titleEl = document.getElementById('acTitle');
@@ -697,23 +739,31 @@ export async function showAutoConnectModal() {
   const primBtn = document.getElementById('acPrimaryBtn');
 
   if (permittedDev) {
-    titleEl.textContent = `Direct Link: ${savedName || 'OBD Scanner'}`;
-    descEl.textContent = `1-tap direct link ready—connects straight to ${savedName || 'your scanner'} without opening the scanning menu.`;
-    primBtn.textContent = `Connect ${savedName || 'Scanner'}`;
-  } else if (savedName) {
-    titleEl.textContent = `Connect ${savedName}`;
-    descEl.textContent = `Tap below to link ${savedName}, or tap 30s Auto Setup to skip the Chrome picker permanently.`;
-    primBtn.textContent = `Connect ${savedName}`;
+    titleEl.textContent = `Direct Link: ${savedName || 'OBD Adapter'}`;
+    descEl.textContent = `1-tap native reconnect ready for ${savedName || 'your saved adapter'}, or switch transport below.`;
+    primBtn.textContent = `Connect ${savedName || 'Saved Adapter'}`;
   } else {
-    titleEl.textContent = 'Link OBD-II Scanner';
-    descEl.textContent = 'Turn your Leaf ON and tap below to connect your BLE scanner.';
-    primBtn.textContent = 'Find & Connect Scanner';
+    titleEl.textContent = 'Connect OBD-II Adapter';
+    descEl.textContent = hasNativeMultiTransport()
+      ? 'Native multi-transport ready: BLE 4.0+, Bluetooth Classic SPP, or Wi-Fi ELM327 TCP.'
+      : 'Turn your Leaf ON and connect via BLE (install the Android APK for BT Classic & Wi-Fi TCP).';
+    primBtn.textContent = 'Find & Connect BLE Scanner';
   }
+  selectConnectTab(state.transportMode || 'ble');
   document.getElementById('autoConnectModal').classList.add('open');
+}
+
+export async function showAutoConnectModal() {
+  if (isBleConnected() || state.bleMode !== 'auto') return;
+  await openConnectHub();
 }
 
 export function closeAutoConnectModal(e) {
   if (e && e.target !== e.currentTarget) return;
+  if (stopActiveBleScan) {
+    try { stopActiveBleScan(); } catch (err) {}
+    stopActiveBleScan = null;
+  }
   document.getElementById('autoConnectModal').classList.remove('open');
 }
 
@@ -722,6 +772,121 @@ export async function runAutoConnectFromPopup(forcePicker) {
   closeAutoConnectModal();
   state.userManuallyDisconnected = false;
   await attemptSmartAutoConnect(forcePicker);
+}
+
+export async function startBleRssiScan() {
+  haptic(16);
+  const listEl = document.getElementById('bleRssiList');
+  const btn = document.getElementById('scanBleRssiBtn');
+  if (!isNativeCapacitorBle()) {
+    await runAutoConnectFromPopup(true);
+    return;
+  }
+  if (stopActiveBleScan) {
+    try { await stopActiveBleScan(); } catch (e) {}
+    stopActiveBleScan = null;
+  }
+  if (btn) btn.textContent = 'Scanning...';
+  if (listEl) listEl.innerHTML = '<div class="safe-note" style="text-align:center;">Scanning nearby BLE adapters with live RSSI signal...</div>';
+  try {
+    stopActiveBleScan = await scanNativeBleDevices((devices) => {
+      if (!listEl) return;
+      const sorted = devices.slice().sort((a, b) => Number(b.likelyObd) - Number(a.likelyObd) || b.rssi - a.rssi);
+      if (!sorted.length) return;
+      listEl.innerHTML = '';
+      for (const dev of sorted.slice(0, 12)) {
+        const b = document.createElement('button');
+        b.className = 'dev-item' + (dev.likelyObd ? ' obd' : '');
+        const strong = dev.rssi >= -70;
+        b.innerHTML = `<div><div class="dev-name">${escHtml(dev.name)}</div><div class="dev-sub">${escHtml(dev.deviceId)}${dev.likelyObd ? ' · OBD-II' : ''}</div></div><span class="rssi-pill${strong ? ' strong' : ''}">${dev.rssi} dBm</span>`;
+        b.onclick = () => connectScannedBleDevice(dev.deviceId, dev.name);
+        listEl.appendChild(b);
+      }
+    }, 5000);
+    setTimeout(() => { if (btn) btn.textContent = 'Scan Nearby (RSSI)'; }, 5100);
+  } catch (err) {
+    if (btn) btn.textContent = 'Scan Nearby (RSSI)';
+    if (listEl) listEl.innerHTML = `<div class="safe-note" style="color:var(--amber);text-align:center;">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function connectScannedBleDevice(deviceId, name) {
+  haptic(20);
+  closeAutoConnectModal();
+  state.userManuallyDisconnected = false;
+  try {
+    const dev = await connectNativeBleById(deviceId, name);
+    await attachAndStart(dev);
+  } catch (err) {
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    logNote(`BLE: ${err.message}`);
+    updateConnButtons(false);
+  }
+}
+
+export async function refreshClassicDevices() {
+  const listEl = document.getElementById('classicDevList');
+  if (!listEl) return;
+  if (!hasNativeMultiTransport()) {
+    listEl.innerHTML = '<div class="safe-note" style="color:var(--amber);text-align:center;">Bluetooth Classic (SPP) requires the native Android APK. Chrome browsers only support BLE.</div>';
+    return;
+  }
+  listEl.innerHTML = '<div class="safe-note" style="text-align:center;">Loading paired Android Bluetooth devices...</div>';
+  try {
+    const devs = await listClassicObdDevices();
+    if (!devs.length) {
+      listEl.innerHTML = '<div class="safe-note" style="text-align:center;">No paired Bluetooth Classic devices found. Pair your OBDLink LX/MX+, BAFX, or ELM327 in Android Bluetooth settings first.</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const dev of devs) {
+      const b = document.createElement('button');
+      b.className = 'dev-item' + (dev.likelyObd ? ' obd' : '');
+      b.innerHTML = `<div><div class="dev-name">${escHtml(dev.name)}</div><div class="dev-sub">${escHtml(dev.address)} · BT Classic SPP</div></div><span class="rssi-pill${dev.likelyObd ? ' strong' : ''}">${dev.likelyObd ? 'OBD' : 'SPP'}</span>`;
+      b.onclick = () => connectClassicAdapter(dev.address, dev.name);
+      listEl.appendChild(b);
+    }
+  } catch (err) {
+    listEl.innerHTML = `<div class="safe-note" style="color:var(--amber);text-align:center;">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function connectClassicAdapter(address, name) {
+  haptic(22);
+  closeAutoConnectModal();
+  state.userManuallyDisconnected = false;
+  try {
+    const dev = createClassicObdDevice(address, name);
+    await attachAndStart(dev);
+  } catch (err) {
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    logNote(`BT Classic: ${err.message}`);
+    updateConnButtons(false);
+  }
+}
+
+export async function connectWifiAdapter() {
+  haptic(22);
+  if (!hasNativeMultiTransport()) {
+    logNote('Wi-Fi ELM327 TCP sockets require the native Android APK.');
+    return;
+  }
+  const host = (document.getElementById('wifiHostInput')?.value || '192.168.0.10').trim();
+  const port = parseInt(document.getElementById('wifiPortInput')?.value || '35000', 10) || 35000;
+  state.wifiHost = host;
+  state.wifiPort = port;
+  storageSet('lp_wifi_host', host);
+  storageSet('lp_wifi_port', String(port));
+  closeAutoConnectModal();
+  state.userManuallyDisconnected = false;
+  try {
+    const dev = createWifiObdDevice(host, port);
+    await attachAndStart(dev);
+  } catch (err) {
+    document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
+    logNote(`Wi-Fi TCP: ${err.message}`);
+    updateConnButtons(false);
+  }
 }
 
 // --- Long-Press Widget Customization ---
@@ -1148,7 +1313,12 @@ export function renderHUD(d, isCached = false) {
     document.getElementById('t100').textContent = fmtMins(chg.min_to_100);
     document.getElementById('chgRateLbl').textContent = chg.charger_title;
     document.getElementById('tdash').textContent = chg.curve_label;
-    document.getElementById('chgVerdict').textContent = chg.verdict;
+    const addedTxt = (d.chargeAddedKwh && d.chargeAddedKwh > 0) ? ` (+${d.chargeAddedKwh.toFixed(2)} kWh added)` : '';
+    document.getElementById('chgVerdict').textContent = `${chg.verdict}${addedTxt}`;
+    if (state.chargeTargetPct > 0 && !state.chargeAlertFired && d.soc >= state.chargeTargetPct) {
+      state.chargeAlertFired = true;
+      playChargeTargetChime(state.chargeTargetPct);
+    }
   }
 
   const hasKwh = d.remainKwh !== null && d.remainKwh !== undefined && d.healthCapKwh !== null && d.healthCapKwh !== undefined;
@@ -1219,8 +1389,13 @@ export function renderHUD(d, isCached = false) {
   document.getElementById('canSrcBadge').textContent = isCached ? 'Cached' : (state.canPower.hasLiveCan ? 'CAR-CAN Live' : 'LBC Active');
   document.getElementById('tTripMi').textContent = `${state.tripData.miles.toFixed(1)} mi`;
   document.getElementById('tTripKwh').textContent = `${state.tripData.netKwhUsed.toFixed(2)} kWh`;
-  document.getElementById('tTripEff').textContent = `${state.learnedEff.toFixed(2)}`;
-  document.getElementById('tPack').textContent = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
+  const whTxt = d.whPerMi ? ` · ${d.whPerMi} Wh` : '';
+  document.getElementById('tTripEff').textContent = `${state.learnedEff.toFixed(2)}${whTxt}`;
+  const tempTxt = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
+  const elevFt = (state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined && !Number.isNaN(state.latestCoords.alt))
+    ? ` · ${Math.round(state.latestCoords.alt * 3.28084)}ft`
+    : '';
+  document.getElementById('tPack').textContent = `${tempTxt}${elevFt}`;
 
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
   document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${state.shuntCells.size} shunts`;
@@ -1390,19 +1565,21 @@ export async function disconnectBleCleanly() {
 }
 
 export async function attemptSmartAutoConnect(forcePicker) {
-  if (!isNativeCapacitorBle() && !navigator.bluetooth) {
-    logNote('Web Bluetooth requires Chrome on Android over HTTPS (or Capacitor Native app on iOS/Android).');
+  if (!isNativeCapacitorBle() && !hasNativeMultiTransport() && !navigator.bluetooth) {
+    logNote('Install the LeafPulse Android APK for native BLE, BT Classic & Wi-Fi OBD support.');
     return;
   }
   try {
-    if (!forcePicker && !isNativeCapacitorBle()) {
+    if (!forcePicker) {
       const permittedDev = await findPermittedDevice();
       if (permittedDev) {
         try {
           await wakeAndConnectPermitted(permittedDev);
           return;
         } catch (directErr) {
-          logNote(`Direct wake failed (${directErr.message})—opening scanner...`);
+          logNote(`Direct link waiting (${directErr.message}) — opening adapter hub...`);
+          openConnectHub();
+          return;
         }
       }
     }
@@ -1410,7 +1587,7 @@ export async function attemptSmartAutoConnect(forcePicker) {
     await attachAndStart(picked);
   } catch (err) {
     document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
-    logNote(`BLE: ${err.message}`);
+    logNote(`Connect: ${err.message}`);
     updateConnButtons(false);
   }
 }
@@ -1423,10 +1600,10 @@ export async function autoConnectOnLoad() {
       await wakeAndConnectPermitted(permittedDev, 3500);
       return;
     } catch (e) {
-      logNote(`Auto-reconnect waiting for car/dongle (${e.message})`);
+      logNote(`Auto-reconnect waiting for car/adapter (${e.message})`);
     }
   }
-  showAutoConnectModal();
+  openConnectHub();
 }
 
 export async function handleConnectBtn() {
@@ -1435,22 +1612,16 @@ export async function handleConnectBtn() {
     await disconnectBleCleanly();
     return;
   }
-  if (!isNativeCapacitorBle() && !navigator.bluetooth) {
-    logNote('Web Bluetooth requires Chrome on Android over HTTPS (or Capacitor Native app).');
-    return;
-  }
   state.userManuallyDisconnected = false;
   if (state.bleMode === 'manual') {
-    try {
-      const picked = await openFilteredScannerPicker();
-      await attachAndStart(picked);
-    } catch (err) {
-      document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'READY';
-      logNote(`BLE: ${err.message}`);
-      updateConnButtons(false);
-    }
-  } else {
+    await openConnectHub();
+    return;
+  }
+  const permittedDev = await findPermittedDevice();
+  if (permittedDev) {
     await attemptSmartAutoConnect(false);
+  } else {
+    await openConnectHub();
   }
 }
 
@@ -1689,6 +1860,7 @@ Object.assign(window, {
   setHeroUnit,
   toggleHeroUnit,
   setOdoUnit,
+  setChargeTarget,
   setBleMode,
   setEffMode,
   stepEff,
@@ -1696,8 +1868,11 @@ Object.assign(window, {
   forgetSavedDevice,
   autoFixModelProfile,
   chooseZe1PackSize,
-  copyChromeFlag,
-  openAutoSetupGuide,
+  openConnectHub,
+  selectConnectTab,
+  startBleRssiScan,
+  refreshClassicDevices,
+  connectWifiAdapter,
   closeAutoConnectModal,
   runAutoConnectFromPopup,
   resetLayout,

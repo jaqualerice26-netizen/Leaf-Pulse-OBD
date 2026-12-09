@@ -46,36 +46,35 @@ jobs:
       - name: Stage APK artifact
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/LeafPulse-v8.1-android.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/LeafPulse-v9.0-android.apk
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LeafPulse-v8.1-android-apk
-          path: dist/LeafPulse-v8.1-android.apk
+          name: LeafPulse-v9.0-android-apk
+          path: dist/LeafPulse-v9.0-android.apk
 
       - name: Publish direct-download GitHub Release (Free Android Sideload)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v8.1"
-          NOTES="## LeafPulse v8.1 for Android (Direct APK — Free, No Play Store or Chrome Flags Required)
+          TAG="v9.0"
+          NOTES="## LeafPulse v9.0 for Android — Native Liberation (Direct APK — Free, Zero Chrome Limits)
 
-          ### What's Inside
-          - **Native Bluetooth LE** (\`@capacitor-community/bluetooth-le\`) — connects directly to LELink², vLinker MC+/FD+, OBDLink CX, Vgate, and ELM327 BLE dongles with zero Chrome flag setup.
-          - **Native HTTP** (\`CapacitorHttp\`) — zero-CORS ABRP live telemetry streaming.
-          - **Automated BMS-Reset & Pack-Fraud Audit** + Dealership Vector PDF Buyer's Report.
-          - **6-ECU DTC Scanner & Safe Clearer** (handles inline \`7F 14 78\` + delayed \`54\` confirmations).
-          - **120-Second Live Load & Voltage-Sag Sparkline**, Odometer (\`0x5C5\` auto \`km\`/\`mi\`), VCM QC & L1/L2 Charge Counters, and Subtle Contextual Learning Drawer.
+          ### What's New in v9.0
+          - **3 Native Transports Built In:** BLE 4.0+ (Android High Priority + live RSSI scanner), **Bluetooth Classic RFCOMM SPP** (OBDLink LX/MX, Veepeak, BAFX, ELM327 v1.5), and **Wi-Fi ELM327 TCP** (\`192.168.0.10:35000\`).
+          - **Native Android FileProvider Share/Save** for Dealership PDF Buyer Reports, 96-Cell CSVs, Trip+GPS CSVs, and ECU Service Backups.
+          - **Native Keep-Screen-On** (\`FLAG_KEEP_SCREEN_ON\`), **80% / 90% Charge Target Chime** + live \`+kWh\` session tracker, and **Wh/mi + GPS Elevation** logging.
+          - **Zero Chrome Flags:** Removed obsolete Chrome Web Bluetooth flag setup workarounds.
 
           ### How to Install on Android
-          1. Tap **LeafPulse-v8.1-android.apk** below to download.
+          1. Tap **LeafPulse-v9.0-android.apk** below to download.
           2. Open the downloaded file and allow **Install unknown apps** for your browser if prompted.
           3. Turn your Nissan Leaf ON, open LeafPulse, and tap **Connect**."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LeafPulse-v8.1-android.apk --clobber
-            gh release edit "$TAG" --title "LeafPulse v8.1 (Android APK)" --notes "$NOTES" --latest
+            gh release upload "$TAG" dist/LeafPulse-v9.0-android.apk --clobber
+            gh release edit "$TAG" --title "LeafPulse v9.0 (Native Android APK)" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" dist/LeafPulse-v8.1-android.apk --title "LeafPulse v8.1 (Android APK)" --notes "$NOTES" --latest
+            gh release create "$TAG" dist/LeafPulse-v9.0-android.apk --title "LeafPulse v9.0 (Native Android APK)" --notes "$NOTES" --latest
           fi

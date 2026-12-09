@@ -1,5 +1,9 @@
-// LeafPulse v8.0 — BLE Transport (Web Bluetooth + Capacitor Native Abstraction),
-// Bus Mutex, Adapter Silicon Detection (STN/vLinker/OBDLink), & Raw CAN Ring Buffer
+// LeafPulse v9.0 — Native Multi-Transport Layer:
+//   1) Native BLE (@capacitor-community/bluetooth-le with Android HIGH priority + RSSI scan + direct auto-reconnect)
+//   2) Native Bluetooth Classic SPP / RFCOMM (LeafNativeTransport: OBDLink LX/MX+, BAFX, Konnwei, ELM327 BT 2.0/3.0)
+//   3) Native Wi-Fi ELM327 Raw TCP Socket (LeafNativeTransport: 192.168.0.10:35000 / custom IP:Port)
+//   4) Web Bluetooth fallback when opened in Chrome browser
+// Plus: Single-flight bus mutex, STN silicon detection & auto-fallback, native Keep-Screen-On & FileProvider Share.
 
 import {
   LBC_REQ_ID,
@@ -17,7 +21,7 @@ import {
 const textDecoder = new TextDecoder('ascii');
 const textEncoder = new TextEncoder();
 
-// --- Capacitor Native BLE Detection & Thin Adapter ---
+// --- Native Capacitor Plugin Bridges ---
 export function isNativeCapacitorBle() {
   return Boolean(
     typeof window !== 'undefined' &&
@@ -29,8 +33,30 @@ export function isNativeCapacitorBle() {
   );
 }
 
+export function getNativeTransportPlugin() {
+  if (
+    typeof window !== 'undefined' &&
+    window.Capacitor &&
+    typeof window.Capacitor.isNativePlatform === 'function' &&
+    window.Capacitor.isNativePlatform() &&
+    window.Capacitor.Plugins &&
+    window.Capacitor.Plugins.LeafNativeTransport
+  ) {
+    return window.Capacitor.Plugins.LeafNativeTransport;
+  }
+  return null;
+}
+
+export function hasNativeMultiTransport() {
+  return Boolean(getNativeTransportPlugin());
+}
+
 export function getTransportPlatformLabel() {
-  return isNativeCapacitorBle() ? 'Capacitor Native BLE' : 'Web Bluetooth';
+  const mode = state.bleDevice && state.bleDevice._transportKind;
+  if (mode === 'classic') return 'Native BT Classic (SPP)';
+  if (mode === 'wifi') return 'Native Wi-Fi TCP';
+  if (isNativeCapacitorBle()) return 'Native Capacitor BLE';
+  return 'Web Bluetooth';
 }
 
 function toFullUuid(u) {
@@ -42,30 +68,43 @@ function toFullUuid(u) {
   return s;
 }
 
-// Wraps @capacitor-community/bluetooth-le into the standard Web Bluetooth device/characteristic shape
-// so decoders.js, diagnostics.js, reports.js, and ui.js require zero changes under Capacitor.
-async function openCapacitorScannerPicker() {
+// --- Native Capacitor BLE Wrapper (with Android HIGH Connection Priority) ---
+let capBleInitialized = false;
+async function ensureCapBleInit() {
   const ble = window.Capacitor.Plugins.BluetoothLe;
-  await ble.initialize({ androidNeverForLocation: true });
-  const dev = await ble.requestDevice({
-    optionalServices: OBD_BLE_SERVICES.map(toFullUuid)
-  });
+  if (!capBleInitialized) {
+    await ble.initialize({ androidNeverForLocation: true });
+    capBleInitialized = true;
+  }
+  return ble;
+}
+
+export function wrapCapacitorBleDevice(dev) {
+  const ble = window.Capacitor.Plugins.BluetoothLe;
   const listeners = new Set();
   let connected = false;
-  const wrapped = {
+  return {
     id: dev.deviceId,
     name: dev.name || 'OBD-II BLE',
     _capacitor: true,
+    _transportKind: 'ble',
     addEventListener(evt, fn) { if (evt === 'gattserverdisconnected') listeners.add(fn); },
     removeEventListener(evt, fn) { if (evt === 'gattserverdisconnected') listeners.delete(fn); },
     gatt: {
       get connected() { return connected; },
       async connect() {
-        await ble.connect({ deviceId: dev.deviceId }, () => {
+        await ensureCapBleInit();
+        await ble.connect({ deviceId: dev.deviceId, timeout: 8000 }, () => {
           connected = false;
           for (const fn of listeners) { try { fn(); } catch (e) {} }
         });
         connected = true;
+        // Request Android HIGH BLE connection priority (11.25–15ms interval vs 30–50ms default)
+        try {
+          if (typeof ble.requestConnectionPriority === 'function') {
+            await ble.requestConnectionPriority({ deviceId: dev.deviceId, connectionPriority: 1 });
+          }
+        } catch (e) {}
         return {
           _capacitor: true,
           deviceId: dev.deviceId,
@@ -88,7 +127,6 @@ async function openCapacitorScannerPicker() {
       }
     }
   };
-  return wrapped;
 }
 
 function wrapCapService(ble, deviceId, svc) {
@@ -97,6 +135,7 @@ function wrapCapService(ble, deviceId, svc) {
     const props = ch.properties || {};
     return {
       uuid: ch.uuid,
+      _nativeBle: true,
       properties: {
         notify: Boolean(props.notify),
         indicate: Boolean(props.indicate),
@@ -138,7 +177,161 @@ function wrapCapService(ble, deviceId, svc) {
   };
 }
 
-// --- Single-flight BLE Bus Mutex ---
+// Live in-app native BLE RSSI scanner (impossible in Chrome Web Bluetooth!)
+export async function scanNativeBleDevices(onFound, durationMs = 4500) {
+  if (!isNativeCapacitorBle()) throw new Error('Native BLE scan requires Android/iOS app');
+  const ble = await ensureCapBleInit();
+  const seen = new Map();
+  let stopped = false;
+
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    try { await ble.stopLEScan(); } catch (e) {}
+  };
+
+  await ble.requestLEScan({ allowDuplicates: true }, (result) => {
+    if (!result || !result.device || !result.device.deviceId) return;
+    const id = result.device.deviceId;
+    const name = result.localName || result.device.name || '';
+    const rssi = typeof result.rssi === 'number' ? result.rssi : -99;
+    const upper = name.toUpperCase();
+    const svcUuids = (result.uuids || []).map(u => String(u).toLowerCase());
+    const hasObdSvc = svcUuids.some(u => u.includes('ffe0') || u.includes('fff0') || u.includes('18f0') || u.includes('6e400001'));
+    const likelyObd = hasObdSvc || /LELINK|OBD|VLINK|VGATE|ELM|CARISTA|VEEPEAK|IOS-VLINK|SCAN/.test(upper);
+    if (!name && !hasObdSvc) return;
+    const item = { deviceId: id, name: name || 'OBD BLE Adapter', rssi, likelyObd };
+    seen.set(id, item);
+    if (onFound) onFound(Array.from(seen.values()));
+  });
+
+  setTimeout(() => { stop(); }, durationMs);
+  return stop;
+}
+
+export async function connectNativeBleById(deviceId, name) {
+  if (!isNativeCapacitorBle()) throw new Error('Native BLE requires Android/iOS app');
+  await ensureCapBleInit();
+  return wrapCapacitorBleDevice({ deviceId, name: name || 'Saved OBD BLE' });
+}
+
+// --- Native Bluetooth Classic SPP & Wi-Fi ELM327 TCP Virtual Device Wrapper ---
+function createNativeSocketDevice(kind, id, displayName, connectFn) {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin) throw new Error('Native Android transport plugin unavailable');
+
+  const disconnectListeners = new Set();
+  const notifyListeners = new Set();
+  let connected = false;
+  let rxHandle = null;
+  let discHandle = null;
+
+  const detachPluginListeners = async () => {
+    if (rxHandle) { try { await rxHandle.remove(); } catch (e) {} rxHandle = null; }
+    if (discHandle) { try { await discHandle.remove(); } catch (e) {} discHandle = null; }
+  };
+
+  const virtualChar = {
+    _atomicStream: true,
+    properties: { notify: true, write: true, writeWithoutResponse: true },
+    addEventListener(evt, fn) { if (evt === 'characteristicvaluechanged') notifyListeners.add(fn); },
+    removeEventListener(evt, fn) { if (evt === 'characteristicvaluechanged') notifyListeners.delete(fn); },
+    async startNotifications() {
+      await detachPluginListeners();
+      rxHandle = await plugin.addListener('rx', (ev) => {
+        if (!ev || typeof ev.data !== 'string') return;
+        const bytes = textEncoder.encode(ev.data);
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        for (const fn of notifyListeners) fn({ target: { value: dv } });
+      });
+      discHandle = await plugin.addListener('disconnected', () => {
+        connected = false;
+        detachPluginListeners();
+        for (const fn of disconnectListeners) { try { fn(); } catch (e) {} }
+      });
+    },
+    async stopNotifications() {
+      await detachPluginListeners();
+    },
+    async writeValueWithoutResponse(slice) {
+      const str = typeof slice === 'string' ? slice : textDecoder.decode(slice);
+      await plugin.write({ data: str });
+    },
+    async writeValueWithResponse(slice) {
+      const str = typeof slice === 'string' ? slice : textDecoder.decode(slice);
+      await plugin.write({ data: str });
+    }
+  };
+
+  return {
+    id,
+    name: displayName,
+    _capacitor: true,
+    _transportKind: kind,
+    _directChar: virtualChar,
+    addEventListener(evt, fn) { if (evt === 'gattserverdisconnected') disconnectListeners.add(fn); },
+    removeEventListener(evt, fn) { if (evt === 'gattserverdisconnected') disconnectListeners.delete(fn); },
+    gatt: {
+      get connected() { return connected; },
+      async connect() {
+        await connectFn(plugin);
+        connected = true;
+        return { _directChar: virtualChar, _transportKind: kind };
+      },
+      disconnect() {
+        connected = false;
+        detachPluginListeners();
+        plugin.disconnect().catch(() => {});
+      }
+    }
+  };
+}
+
+export async function listClassicObdDevices() {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin) throw new Error('Bluetooth Classic requires the native Android app');
+  const res = await plugin.listClassicDevices();
+  const list = (res && Array.isArray(res.devices)) ? res.devices : [];
+  return list.sort((a, b) => Number(b.likelyObd) - Number(a.likelyObd) || a.name.localeCompare(b.name));
+}
+
+export function createClassicObdDevice(address, name) {
+  return createNativeSocketDevice(
+    'classic',
+    `classic:${address}`,
+    name || 'OBD-II BT Classic',
+    (plugin) => plugin.connectClassic({ address })
+  );
+}
+
+export function createWifiObdDevice(host = '192.168.0.10', port = 35000) {
+  const cleanHost = String(host || '192.168.0.10').trim();
+  const cleanPort = parseInt(port, 10) || 35000;
+  return createNativeSocketDevice(
+    'wifi',
+    `wifi:${cleanHost}:${cleanPort}`,
+    `Wi-Fi OBD (${cleanHost}:${cleanPort})`,
+    (plugin) => plugin.connectTcp({ host: cleanHost, port: cleanPort })
+  );
+}
+
+// --- Native Android FileProvider Export / Share (Fixes WebView Blob Downloads) ---
+export async function shareFileNative(filename, mimeType, blob, title = 'Share LeafPulse File') {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin) return false;
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  const base64 = btoa(bin);
+  await plugin.saveAndShareFile({ filename, mimeType, base64, title });
+  return true;
+}
+
+// --- Single-flight BLE / Socket Bus Mutex ---
 let busQueue = Promise.resolve();
 export function withBusLock(fn) {
   const next = busQueue.then(fn, fn);
@@ -259,9 +452,17 @@ export async function sendCmd(cmd, timeoutMs = 5000) {
 
   const payload = textEncoder.encode(cmd + '\r');
   try {
-    for (let i = 0; i < payload.length; i += 16) {
-      await writeChunkSafe(payload.slice(i, i + 16));
-      if (i + 16 < payload.length) await sleep(state.adapterInfo.isFastStn ? 8 : 18);
+    if (state.txChar._atomicStream) {
+      // Native BT Classic SPP or Wi-Fi TCP: write complete command in a single zero-delay syscall
+      await writeChunkSafe(payload);
+    } else {
+      // Native BLE supports larger MTU chunks; Web Bluetooth stays at safe 16B / 18ms
+      const chunkSize = state.txChar._nativeBle ? 64 : 16;
+      const chunkDelay = state.txChar._nativeBle ? 6 : (state.adapterInfo.isFastStn ? 8 : 18);
+      for (let i = 0; i < payload.length; i += chunkSize) {
+        await writeChunkSafe(payload.slice(i, i + chunkSize));
+        if (i + chunkSize < payload.length) await sleep(chunkDelay);
+      }
     }
   } catch (err) {
     if (state.pendingTimer) {
@@ -475,7 +676,7 @@ export async function initCan() {
     if (!isBleConnected()) throw new Error('Disconnected during init');
     uiHooks.logNote(`Init: ${c}...`);
     await sendCmd(c, 3000);
-    await sleep(30);
+    await sleep(state.txChar && state.txChar._atomicStream ? 15 : 30);
   }
 
   // Classify adapter silicon (AT I / ST I) with clone-safe recovery if ST I stalls or errors
@@ -491,7 +692,6 @@ export async function initCan() {
         sti = '';
       }
     } catch (e) {
-      // Budget clone stalled on ST I — resync prompt & restore LBC headers cleanly
       try { await sendCmd('AT', 800); } catch (err) {}
       try { await restoreLbcBus(); } catch (err) {}
     }
@@ -525,6 +725,10 @@ export async function queryLbc(pid, timeoutMs = 5000) {
 }
 
 export async function bindBestProfile(server) {
+  if (server && server._directChar) {
+    const label = server._transportKind === 'wifi' ? 'Wi-Fi TCP Socket' : 'BT Classic SPP';
+    return { rx: server._directChar, tx: server._directChar, label };
+  }
   for (const prof of KNOWN_PROFILES) {
     try {
       const svc = await server.getPrimaryService(prof.service);
@@ -554,9 +758,11 @@ export async function openFilteredScannerPicker() {
   uiHooks.setStatus('SCANNING');
   if (isNativeCapacitorBle()) {
     uiHooks.logNote('Opening native BLE scanner—tap your OBD dongle...');
-    return openCapacitorScannerPicker();
+    const ble = await ensureCapBleInit();
+    const dev = await ble.requestDevice({ optionalServices: OBD_BLE_SERVICES.map(toFullUuid) });
+    return wrapCapacitorBleDevice(dev);
   }
-  uiHooks.logNote('Opening filtered scanner—tap your OBD dongle...');
+  uiHooks.logNote('Opening BLE scanner—tap your OBD dongle...');
   return navigator.bluetooth.requestDevice({
     filters: [
       { namePrefix: 'LELink' }, { namePrefix: 'OBD' }, { namePrefix: 'Vgate' },
@@ -568,14 +774,27 @@ export async function openFilteredScannerPicker() {
 }
 
 export async function findPermittedDevice() {
-  if (isNativeCapacitorBle()) return null;
+  // On native Capacitor, reconnect directly to saved deviceId (BLE, Classic, or Wi-Fi) with ZERO picker!
+  const savedId = storageGet('lp_last_dev_id');
+  const savedName = storageGet('lp_last_dev_name');
+  if (savedId && hasNativeMultiTransport()) {
+    if (savedId.startsWith('classic:')) {
+      return createClassicObdDevice(savedId.slice(8), savedName);
+    }
+    if (savedId.startsWith('wifi:')) {
+      const parts = savedId.slice(5).split(':');
+      return createWifiObdDevice(parts[0], parseInt(parts[1], 10) || 35000);
+    }
+  }
+  if (savedId && isNativeCapacitorBle()) {
+    return connectNativeBleById(savedId, savedName);
+  }
   if (typeof navigator === 'undefined' || !navigator.bluetooth || typeof navigator.bluetooth.getDevices !== 'function') {
     return null;
   }
   try {
     const permitted = await navigator.bluetooth.getDevices();
     if (!permitted || !permitted.length) return null;
-    const savedId = storageGet('lp_last_dev_id');
     return (savedId && permitted.find(d => d.id === savedId)) || permitted[0];
   } catch (e) {
     return null;
@@ -583,6 +802,14 @@ export async function findPermittedDevice() {
 }
 
 export async function acquireWakeLock() {
+  const plugin = getNativeTransportPlugin();
+  if (plugin) {
+    try {
+      await plugin.setKeepScreenOn({ enabled: true });
+      uiHooks.setWakeBadge(true);
+      return;
+    } catch (e) {}
+  }
   if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
   try {
     state.wakeLock = await navigator.wakeLock.request('screen');
@@ -592,6 +819,10 @@ export async function acquireWakeLock() {
 }
 
 export function releaseWakeLock() {
+  const plugin = getNativeTransportPlugin();
+  if (plugin) {
+    plugin.setKeepScreenOn({ enabled: false }).catch(() => {});
+  }
   if (state.wakeLock) {
     try { state.wakeLock.release(); } catch (e) {}
     state.wakeLock = null;

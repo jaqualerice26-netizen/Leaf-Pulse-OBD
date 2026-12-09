@@ -1,0 +1,377 @@
+package com.leafpulse.obd;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothSocket;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.util.Base64;
+import android.view.WindowManager;
+
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * LeafPulse v9.0 Native Android Transport Plugin.
+ * Liberates LeafPulse from Chrome Web Bluetooth / browser sandbox limits:
+ *  - Bluetooth Classic (SPP / RFCOMM) for OBDLink LX/MX+, BAFX, Konnwei, ELM327 BT 2.0/3.0
+ *  - Raw Wi-Fi ELM327 TCP Sockets (192.168.0.10:35000 or custom IP:Port)
+ *  - Native FLAG_KEEP_SCREEN_ON for uninterrupted cockpit driving telemetry
+ *  - Native Android FileProvider Share / Save for PDF Buyer's Reports, CSVs, and JSON backups
+ */
+@CapacitorPlugin(name = "LeafNativeTransport")
+public class LeafNativeTransportPlugin extends Plugin {
+    private static final UUID SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+    private static final int REQ_BT_CONNECT = 9001;
+
+    private final ExecutorService ioExecutor = Executors.newCachedThreadPool();
+    private final Object lock = new Object();
+
+    private BluetoothSocket btSocket = null;
+    private Socket tcpSocket = null;
+    private InputStream activeIn = null;
+    private OutputStream activeOut = null;
+    private volatile boolean readerRunning = false;
+    private String activeKind = "none";
+
+    private boolean hasBtConnectPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
+        return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private BluetoothAdapter getBluetoothAdapter() {
+        BluetoothManager bm = (BluetoothManager) getContext().getSystemService(Context.BLUETOOTH_SERVICE);
+        return bm != null ? bm.getAdapter() : BluetoothAdapter.getDefaultAdapter();
+    }
+
+    @SuppressLint("MissingPermission")
+    @PluginMethod
+    public void listClassicDevices(PluginCall call) {
+        if (!hasBtConnectPermission()) {
+            if (getActivity() != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                ActivityCompat.requestPermissions(
+                        getActivity(),
+                        new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN},
+                        REQ_BT_CONNECT
+                );
+            }
+            call.reject("Grant Bluetooth permission and tap Refresh Paired Devices.");
+            return;
+        }
+        BluetoothAdapter adapter = getBluetoothAdapter();
+        if (adapter == null) {
+            call.reject("Bluetooth is unavailable on this device.");
+            return;
+        }
+        if (!adapter.isEnabled()) {
+            call.reject("Turn on Bluetooth in Android settings first.");
+            return;
+        }
+
+        JSArray devices = new JSArray();
+        Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+        if (bonded != null) {
+            for (BluetoothDevice dev : bonded) {
+                String name = dev.getName() != null ? dev.getName() : "Bluetooth Device";
+                String upper = name.toUpperCase();
+                boolean likelyObd = upper.contains("OBD") || upper.contains("ELM") || upper.contains("VLINK")
+                        || upper.contains("VGATE") || upper.contains("LELINK") || upper.contains("BAFX")
+                        || upper.contains("KONNWEI") || upper.contains("CARISTA") || upper.contains("VEEPEAK")
+                        || upper.contains("SCAN") || upper.contains("CAN");
+                JSObject item = new JSObject();
+                item.put("name", name);
+                item.put("address", dev.getAddress());
+                item.put("likelyObd", likelyObd);
+                devices.put(item);
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("devices", devices);
+        call.resolve(ret);
+    }
+
+    @SuppressLint("MissingPermission")
+    @PluginMethod
+    public void connectClassic(PluginCall call) {
+        final String address = call.getString("address");
+        if (address == null || address.trim().isEmpty()) {
+            call.reject("Bluetooth MAC address is required.");
+            return;
+        }
+        if (!hasBtConnectPermission()) {
+            call.reject("Bluetooth Connect permission is required.");
+            return;
+        }
+
+        ioExecutor.execute(() -> {
+            closeActiveSockets(false);
+            try {
+                BluetoothAdapter adapter = getBluetoothAdapter();
+                if (adapter == null || !adapter.isEnabled()) {
+                    call.reject("Bluetooth is turned off.");
+                    return;
+                }
+                try { adapter.cancelDiscovery(); } catch (Exception ignored) {}
+
+                BluetoothDevice device = adapter.getRemoteDevice(address.trim());
+                BluetoothSocket sock;
+                try {
+                    sock = device.createRfcommSocketToServiceRecord(SPP_UUID);
+                    sock.connect();
+                } catch (IOException primaryErr) {
+                    // Fallback to insecure RFCOMM channel for budget ELM327 clones
+                    try {
+                        sock = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+                        sock.connect();
+                    } catch (IOException fallbackErr) {
+                        throw primaryErr;
+                    }
+                }
+
+                synchronized (lock) {
+                    btSocket = sock;
+                    activeIn = sock.getInputStream();
+                    activeOut = sock.getOutputStream();
+                    activeKind = "classic";
+                    readerRunning = true;
+                }
+                startReaderLoop("classic");
+
+                JSObject ret = new JSObject();
+                ret.put("connected", true);
+                ret.put("kind", "classic");
+                ret.put("name", device.getName() != null ? device.getName() : "OBD-II BT Classic");
+                ret.put("address", device.getAddress());
+                call.resolve(ret);
+            } catch (Exception e) {
+                closeActiveSockets(false);
+                call.reject("BT Classic connect failed: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void connectTcp(PluginCall call) {
+        final String host = call.getString("host", "192.168.0.10").trim();
+        final int port = call.getInt("port", 35000);
+        if (host.isEmpty() || port <= 0 || port > 65535) {
+            call.reject("Valid Wi-Fi OBD IP and port are required (e.g. 192.168.0.10:35000).");
+            return;
+        }
+
+        ioExecutor.execute(() -> {
+            closeActiveSockets(false);
+            try {
+                Socket sock = new Socket();
+                sock.setTcpNoDelay(true);
+                sock.connect(new InetSocketAddress(host, port), 4500);
+                synchronized (lock) {
+                    tcpSocket = sock;
+                    activeIn = sock.getInputStream();
+                    activeOut = sock.getOutputStream();
+                    activeKind = "wifi";
+                    readerRunning = true;
+                }
+                startReaderLoop("wifi");
+
+                JSObject ret = new JSObject();
+                ret.put("connected", true);
+                ret.put("kind", "wifi");
+                ret.put("host", host);
+                ret.put("port", port);
+                call.resolve(ret);
+            } catch (Exception e) {
+                closeActiveSockets(false);
+                call.reject("Wi-Fi OBD connect failed (" + host + ":" + port + "): " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void write(PluginCall call) {
+        final String data = call.getString("data");
+        if (data == null) {
+            call.reject("Missing data payload.");
+            return;
+        }
+        ioExecutor.execute(() -> {
+            try {
+                OutputStream out;
+                synchronized (lock) {
+                    out = activeOut;
+                }
+                if (out == null) {
+                    call.reject("Native socket not connected.");
+                    return;
+                }
+                byte[] bytes = data.getBytes(StandardCharsets.US_ASCII);
+                out.write(bytes);
+                out.flush();
+                call.resolve();
+            } catch (Exception e) {
+                closeActiveSockets(true);
+                call.reject("Native write failed: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void disconnect(PluginCall call) {
+        ioExecutor.execute(() -> {
+            closeActiveSockets(false);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void setKeepScreenOn(PluginCall call) {
+        final boolean enabled = call.getBoolean("enabled", false);
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> {
+                if (enabled) {
+                    getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void saveAndShareFile(PluginCall call) {
+        final String rawName = call.getString("filename", "leafpulse_export.bin");
+        final String mimeType = call.getString("mimeType", "application/octet-stream");
+        final String base64 = call.getString("base64", "");
+        final String title = call.getString("title", "Share LeafPulse Report");
+
+        // Sanitize filename to a single safe segment
+        final String safeName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (base64 == null || base64.isEmpty()) {
+            call.reject("Empty file content.");
+            return;
+        }
+
+        ioExecutor.execute(() -> {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                File outFile = new File(getContext().getCacheDir(), safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+
+                String authority = getContext().getPackageName() + ".fileprovider";
+                Uri uri = FileProvider.getUriForFile(getContext(), authority, outFile);
+
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType(mimeType);
+                shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                Intent chooser = Intent.createChooser(shareIntent, title);
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(chooser);
+
+                JSObject ret = new JSObject();
+                ret.put("shared", true);
+                ret.put("path", outFile.getAbsolutePath());
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Native file share failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private void startReaderLoop(final String kind) {
+        ioExecutor.execute(() -> {
+            byte[] buf = new byte[1024];
+            while (readerRunning) {
+                try {
+                    InputStream in;
+                    synchronized (lock) {
+                        in = activeIn;
+                    }
+                    if (in == null) break;
+                    int n = in.read(buf);
+                    if (n < 0) {
+                        closeActiveSockets(true);
+                        break;
+                    }
+                    if (n > 0) {
+                        String chunk = new String(buf, 0, n, StandardCharsets.US_ASCII);
+                        JSObject ev = new JSObject();
+                        ev.put("data", chunk);
+                        ev.put("kind", kind);
+                        notifyListeners("rx", ev);
+                    }
+                } catch (IOException e) {
+                    if (readerRunning) {
+                        closeActiveSockets(true);
+                    }
+                    break;
+                }
+            }
+        });
+    }
+
+    private void closeActiveSockets(boolean emitEvent) {
+        boolean wasConnected;
+        String prevKind;
+        synchronized (lock) {
+            wasConnected = (btSocket != null || tcpSocket != null);
+            prevKind = activeKind;
+            readerRunning = false;
+            try { if (activeIn != null) activeIn.close(); } catch (Exception ignored) {}
+            try { if (activeOut != null) activeOut.close(); } catch (Exception ignored) {}
+            try { if (btSocket != null) btSocket.close(); } catch (Exception ignored) {}
+            try { if (tcpSocket != null) tcpSocket.close(); } catch (Exception ignored) {}
+            activeIn = null;
+            activeOut = null;
+            btSocket = null;
+            tcpSocket = null;
+            activeKind = "none";
+        }
+        if (emitEvent && wasConnected) {
+            JSObject ev = new JSObject();
+            ev.put("kind", prevKind);
+            notifyListeners("disconnected", ev);
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        closeActiveSockets(false);
+        ioExecutor.shutdownNow();
+        super.handleOnDestroy();
+    }
+}

@@ -1,6 +1,3 @@
-// LeafPulse v8.0 — Buyer Verdict Engine, Automated BMS-Reset / Pack-Fraud Audit,
-// Vector PDF Generator, Service Backup JSON & CSV/GPS Exports
-
 import {
   APP_VERSION,
   state,
@@ -13,7 +10,16 @@ import {
   getCurrentModelSpec
 } from './state.js';
 
-export function triggerBlobDownload(blob, filename) {
+import { hasNativeMultiTransport, shareFileNative } from './ble-transport.js';
+
+export function triggerBlobDownload(blob, filename, title = 'Share LeafPulse File') {
+  if (hasNativeMultiTransport()) {
+    shareFileNative(filename, blob.type || 'application/octet-stream', blob, title)
+      .catch((err) => {
+        uiHooks.logNote(`Export error: ${err.message}`);
+      });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -359,8 +365,12 @@ export function downloadBuyerPdf() {
     dtcSummary
   });
 
-  triggerBlobDownload(new Blob([pdfBytes], { type: 'application/pdf' }), `leafpulse_buyers_report_${Date.now()}.pdf`);
-  uiHooks.logNote('Generated & downloaded Dealership PDF Buyer Report.');
+  triggerBlobDownload(
+    new Blob([pdfBytes], { type: 'application/pdf' }),
+    `leafpulse_buyers_report_${Date.now()}.pdf`,
+    'Share LeafPulse Buyer Report PDF'
+  );
+  uiHooks.logNote('Generated & shared Dealership PDF Buyer Report.');
 }
 
 export async function shareBuyerReport() {
@@ -402,7 +412,7 @@ export function exportCellsCsv() {
   state.latestSnap.cells.forEach((mv, i) => {
     csv += `${i + 1},${mv === null ? 'FFFF' : mv},${state.shuntCells.has(i) ? 1 : 0}\n`;
   });
-  triggerBlobDownload(new Blob([csv], { type: 'text/csv' }), `leafpulse_cells_${Date.now()}.csv`);
+  triggerBlobDownload(new Blob([csv], { type: 'text/csv' }), `leafpulse_cells_${Date.now()}.csv`, 'Share 96-Cell Voltage CSV');
   uiHooks.logNote('96-cell CSV exported.');
 }
 
@@ -415,7 +425,8 @@ export function exportServiceBackupJson() {
   const vinTag = state.serviceBackup.vin ? state.serviceBackup.vin.slice(-6) : 'novin';
   triggerBlobDownload(
     new Blob([JSON.stringify(state.serviceBackup, null, 2)], { type: 'application/json' }),
-    `leafpulse_service_backup_${vinTag}_${Date.now()}.json`
+    `leafpulse_service_backup_${vinTag}_${Date.now()}.json`,
+    'Share ECU & TPMS Backup JSON'
   );
   uiHooks.logNote('Exported VIN-stamped ECU & TPMS service backup JSON.');
 }
@@ -439,7 +450,7 @@ export function toggleTelemetryLog() {
         { enableHighAccuracy: true, maximumAge: 2000 }
       );
     }
-    uiHooks.setGpsStatus('Recording 1 Hz snapshots + GPS to memory...');
+    uiHooks.setGpsStatus('Recording 1 Hz snapshots + GPS elevation to memory...');
     uiHooks.logNote('Telemetry + GPS logging started.');
   } else {
     uiHooks.setRecLogBtn(false);
@@ -459,10 +470,14 @@ export function appendTelemetryRow(d) {
   state.lastLogRowMs = now;
   if (state.telemetryRows.length >= 20000) state.telemetryRows.shift();
   const mph = (state.canPower.speedKph * 0.621371).toFixed(1);
+  const altM = (state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined)
+    ? Number(state.latestCoords.alt).toFixed(1)
+    : '';
   state.telemetryRows.push([
     new Date().toISOString(),
     state.latestCoords ? state.latestCoords.lat : '',
     state.latestCoords ? state.latestCoords.lon : '',
+    altM,
     mph,
     d.soc.toFixed(1),
     d.soh !== null ? d.soh.toFixed(1) : '',
@@ -484,8 +499,12 @@ export function exportTelemetryCsv() {
     uiHooks.logNote('No logged trip rows yet—tap Start Logging first.');
     return;
   }
-  const header = 'Timestamp,Lat,Lon,Speed_MPH,SOC_Pct,SOH_Pct,GIDs,Pack_V,Amps,KW,Min_mV,Max_mV,Spread_mV,Pack_F\n';
-  triggerBlobDownload(new Blob([header + state.telemetryRows.join('\n')], { type: 'text/csv' }), `leafpulse_trip_${Date.now()}.csv`);
+  const header = 'Timestamp,Lat,Lon,Alt_m,Speed_MPH,SOC_Pct,SOH_Pct,GIDs,Pack_V,Amps,KW,Min_mV,Max_mV,Spread_mV,Pack_F\n';
+  triggerBlobDownload(
+    new Blob([header + state.telemetryRows.join('\n')], { type: 'text/csv' }),
+    `leafpulse_trip_${Date.now()}.csv`,
+    'Share LeafPulse Trip CSV'
+  );
   uiHooks.logNote(`Exported ${state.telemetryRows.length} telemetry rows to CSV.`);
 }
 

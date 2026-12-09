@@ -1,9 +1,8 @@
-// LeafPulse v8.1 — Constants, Reactive State, Session Isolation & Persistence
+// LeafPulse v9.0 — Constants, Reactive State, Multi-Transport Config & Persistence
 
-export const APP_VERSION = 'v8.1';
+export const APP_VERSION = 'v9.0';
 export const LBC_REQ_ID = '79B';
 export const LBC_RESP_ID = '7BB';
-export const CHROME_BLE_FLAG = 'chrome://flags/#enable-web-bluetooth-new-permissions-backend';
 export const RAW_CAN_LOG_MAX = 120;
 export const GRAPH_WINDOW_SEC = 120;
 
@@ -221,6 +220,12 @@ export const state = {
   layout: Object.assign({}, DEFAULT_LAYOUT, parseJsonSafe(storageGet('lp_v5_layout'), {})),
   heroUnit: storageGet('lp_hero_unit', 'pct'),
   bleMode: storageGet('lp_ble_mode', 'auto'),
+  transportMode: storageGet('lp_transport_mode', 'ble'), // 'ble' | 'classic' | 'wifi'
+  wifiHost: storageGet('lp_wifi_host', '192.168.0.10'),
+  wifiPort: parseInt(storageGet('lp_wifi_port', '35000'), 10) || 35000,
+  chargeTargetPct: parseInt(storageGet('lp_charge_target', '0'), 10) || 0, // 0=Off | 80 | 90
+  chargeAlertFired: false,
+  chargeSession: { active: false, startKwh: null, addedKwh: 0 },
   effMode: storageGet('lp_eff_mode', 'eco'),
   odoUnit: storageGet('lp_odo_unit', 'auto'), // 'auto' | 'km' | 'mi'
   customEff: parseFloat(storageGet('lp_custom_eff', '3.5')),
@@ -381,6 +386,8 @@ export function resetVehicleSession() {
   state.graphHistory = [];
   state.adapterInfo = defaultAdapterInfo();
   state.stnCellDropStreak = 0;
+  state.chargeSession = { active: false, startKwh: null, addedKwh: 0 };
+  state.chargeAlertFired = false;
   resetStateDebounce();
 }
 
@@ -473,13 +480,13 @@ export function recalcSnapEfficiency(d) {
   d.fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
 }
 
-// --- Offline Last-Session Cache (v8.1 with v80/v71/v70/v69/v68 fallback) ---
+// --- Offline Last-Session Cache (v9.0 with backward fallback) ---
 export function persistLastSession(snap, force = false) {
   const now = Date.now();
   if (!force && now - state.lastPersistMs < 5000) return;
   state.lastPersistMs = now;
   try {
-    storageSet('lp_last_snap_v81', JSON.stringify({
+    storageSet('lp_last_snap_v90', JSON.stringify({
       snap,
       volt12V: state.volt12V,
       tpmsPsi: state.tpmsPsi,
@@ -499,7 +506,8 @@ export function persistLastSession(snap, force = false) {
 export function restoreLastSessionData() {
   resetStateDebounce();
   try {
-    const raw = storageGet('lp_last_snap_v81')
+    const raw = storageGet('lp_last_snap_v90')
+      || storageGet('lp_last_snap_v81')
       || storageGet('lp_last_snap_v80')
       || storageGet('lp_last_snap_v71')
       || storageGet('lp_last_snap_v70')

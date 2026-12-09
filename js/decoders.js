@@ -507,11 +507,29 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     }
   }
 
+  // Charge session +kWh added tracking & Wh/mi efficiency
+  if (isCharging && remainKwh !== null) {
+    if (!state.chargeSession.active || state.chargeSession.startKwh === null) {
+      state.chargeSession.active = true;
+      state.chargeSession.startKwh = remainKwh;
+      state.chargeSession.addedKwh = 0;
+    } else {
+      state.chargeSession.addedKwh = Math.max(0, Math.round((remainKwh - state.chargeSession.startKwh) * 100) / 100);
+    }
+  } else if (!isCharging && state.chargeSession.active) {
+    state.chargeSession.active = false;
+    state.chargeSession.startKwh = null;
+    state.chargeSession.addedKwh = 0;
+    state.chargeAlertFired = false;
+  }
+  const whPerMi = state.learnedEff > 0 ? Math.round(1000 / state.learnedEff) : null;
+
   return {
     hz: hzVal, ...stats, gids,
     packLabel: stats.ze1HoldAmbiguous ? 'ZE1 40/62 kWh (Hold)' : spec.label,
     kwhUsable: spec.kwhUsable,
-    healthCapKwh, remainKwh, milesSelected, milesEcoModel, milesDrvModel, fullSelectedMiles, activeEff,
+    healthCapKwh, remainKwh, milesSelected, milesEcoModel, milesDrvModel, fullSelectedMiles, activeEff, whPerMi,
+    chargeAddedKwh: state.chargeSession.addedKwh,
     isBalanced, balanceText, practicalOutlook, avgF, cells, vMin, vMax, vAvg, spread, weakIdx,
     pwr, chg, vehiclePower
   };
