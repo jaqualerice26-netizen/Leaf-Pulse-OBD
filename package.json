@@ -1,6 +1,6 @@
 {
   "name": "leafpulse-obd",
-  "version": "11.0.12",
+  "version": "11.0.13",
   "type": "module",
   "description": "LeafPulse OBD — Nissan Leaf EV Battery Telemetry, BMS Tamper Audit, ABRP Bridge & 6-ECU Diagnostics",
   "private": true,

@@ -158,6 +158,8 @@ export function composeZeroFluffResponse({
   const bullets = [];
   const actions = [];
   let skipKbAppend = false;
+  let lowConfidence = false;
+  let needsWebGrounding = false;
   const extraSourceIds = [];
 
   // Branch A: Specific / Hypothetical Model + SOH Math (or follow-up memory)
@@ -276,6 +278,48 @@ export function composeZeroFluffResponse({
     actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
     actions.push({ label: 'Scan 6 ECUs', cmd: 'act:scan_dtcs' });
   }
+  // Branch D2: Overall Pack Evaluation / Opinion Reasoner ("what do you think about my pack", "how is my battery")
+  else if (
+    /\b(what do you think|think (of|about)|how('?s| is) (my |the )?(pack|battery|leaf|car|health)|rate (my |the )?(pack|battery)|opinion|thoughts on|overall (health|status|condition)|pack (health|condition|status)|tell me about (my |the )?(pack|battery))\b/.test(ql) &&
+    !/\b(dtc|u1000|p3|b28|c11)\b/.test(ql)
+  ) {
+    if (snap && snap.soh !== null && snap.soh !== undefined) {
+      const bars = estimateLeafCapacityBars(snap.soh);
+      const tierTxt = snap.soh < 50
+        ? 'heavily degraded (local commuter range)'
+        : snap.soh < 68
+          ? 'significantly aged'
+          : snap.soh < 82
+            ? 'moderately worn'
+            : 'healthy';
+      const milesTxt = snap.milesSelected !== null && snap.milesSelected !== undefined ? `~${snap.milesSelected} mi usable` : 'usable range calibrating';
+      headline = `${snap.packLabel || 'Pack'} is ${tierTxt}: ${snap.soh}% SOH (${bars} bars) at ${snap.soc !== null ? snap.soc + '% SOC' : '--'} (${milesTxt}).`;
+      if (snap.spread !== null && snap.spread !== undefined) {
+        bullets.push(snap.spread <= 30
+          ? `Cell balance looks clean (${snap.spread} mV spread; #${snap.weakIdx} lowest at ${snap.vMin} mV).`
+          : `Weak-cell watch: ${snap.spread} mV spread (#${snap.weakIdx} at ${snap.vMin} mV) — load-test above 25 A for sag.`);
+      }
+      if (v12 !== null && Number.isFinite(v12) && v12 < 12.1) {
+        bullets.push(`URGENT 12V: Auxiliary battery is ${v12.toFixed(1)} V (<12.1 V) — charge or replace Group 51R 12V to prevent U1000/contactor faults.`);
+      } else if (snap.hx !== null && snap.hx !== undefined) {
+        bullets.push(`Conductance Hx ${snap.hx}%${snap.avgF !== null ? ` · Pack ${snap.avgF}°F` : ''}${s1?.sag?.safeMaxKw ? ` · Safe ceiling ${Math.round(s1.sag.safeMaxKw)} kW` : ''}.`);
+      }
+      if (dtcs.length > 0) {
+        bullets.push(`${dtcs.length} active DTC(s) led by ${dtcs[0].code} (${dtcs[0].ecu}) — scan & address before clearing.`);
+      }
+      extraSourceIds.push('geotab_2026_ev', 'leafspy_pro_can');
+    } else if (snap) {
+      headline = `Live link active (${snap.packLabel || 'Leaf'}), awaiting Group 2161 SOH/Hx frame to grade overall pack health.`;
+      if (v12 !== null && Number.isFinite(v12) && v12 < 12.1) {
+        bullets.push(`URGENT 12V: Auxiliary bus is ${v12.toFixed(1)} V (<12.1 V) — service 12V before diagnosing HV faults.`);
+      }
+    } else {
+      headline = 'OBD offline — connect to your Leaf so I can grade live SOH, cell spread, Hx, and 12V health (or ask with year & SOH, e.g. "2012 Leaf 38% SOH").';
+    }
+    skipKbAppend = true;
+    actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
+    actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
+  }
   // Branch E: DTCs / 12V / Service Fault Trees
   else if (
     intentResult.primaryIntent === 'dtc_lbc_hv' ||
@@ -332,10 +376,38 @@ export function composeZeroFluffResponse({
     }
     actions.push({ label: 'Open Power Flow', cmd: 'tab:power' });
   }
-  // Branch H: Direct Distilled Knowledge Vault Answer
+  // Branch H: Direct Distilled Knowledge Vault Answer (with Metacognitive Low-Confidence Gate)
   else if (hits.length > 0) {
-    headline = hits[0].card.gist;
+    const STOP_OR_GENERIC = new Set([
+      'the', 'and', 'for', 'are', 'but', 'not', 'you', 'your', 'with', 'this', 'that', 'from',
+      'they', 'have', 'has', 'had', 'what', 'when', 'where', 'which', 'who', 'why', 'how',
+      'can', 'could', 'would', 'should', 'does', 'did', 'about', 'into', 'like', 'just',
+      'very', 'much', 'many', 'more', 'most', 'some', 'any', 'think', 'tell', 'know',
+      'good', 'bad', 'pack', 'battery', 'car', 'leaf', 'vehicle', 'mine', 'mean'
+    ]);
+    const LEAF_DOMAIN_HINT_RE = /\b(leaf|soh|hx|ah|ahr|gid|gids|bms|lbc|vcm|pdm|obc|obd|elm327|chademo|rapidgate|turtle|regen|ptc|heat pump|hp|ze0|aze0|ze1|lizard|dtc|p3\w+|u1\w+|b2\w+|c1\w+|24v-700|25v-655|26v-188|ntb\d+|recall|shunt|spread|12v|51r|tpms|evse|charge|charging|kwh|mile|miles|range|degrad\w*|bar|bars|tire|psi|axle)\b/i;
+    const contentTokens = (ql.match(/[a-z0-9]{3,}/g) || []).filter(t => !STOP_OR_GENERIC.has(t));
+    const topCard = hits[0].card;
+    const cardBlob = `${topCard.title || ''} ${(topCard.keywords || []).join(' ')} ${topCard.gist || ''} ${(topCard.facts || []).join(' ')}`.toLowerCase();
+    const tokenMatches = contentTokens.filter(t => cardBlob.includes(t) || (t.endsWith('s') && cardBlob.includes(t.slice(0, -1)))).length;
+    const hasLeafHint = LEAF_DOMAIN_HINT_RE.test(ql);
+    const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define )\b/.test(ql) && !hasLeafHint;
+    const isConfident = !isExplicitWorldQ && (tokenMatches >= 1 || (hasLeafHint && hits[0].score >= 0.24) || hits[0].score >= 0.42);
+
+    if (isConfident) {
+      headline = topCard.gist;
+    } else {
+      lowConfidence = true;
+      needsWebGrounding = true;
+      skipKbAppend = true;
+      const clipped = String(query || '').trim().slice(0, 64);
+      headline = `I don't have verified data on "${clipped}" in my offline Leaf vault.`;
+      bullets.push('Ask a specific Leaf question (SOH, cell spread, DTC code, recall, range, or charging), or connect online so I can verify.');
+    }
   } else {
+    lowConfidence = true;
+    needsWebGrounding = true;
+    skipKbAppend = true;
     headline = 'Specify Leaf year/SOH, trip distance/mph, DTC code, recall, cell spread, or charging question.';
   }
 
@@ -348,18 +420,20 @@ export function composeZeroFluffResponse({
       }
     }
   }
-  if (hypotheses.length > 0 && bullets.length < 3 && !headline.includes(hypotheses[0].title)) {
+  if (!lowConfidence && hypotheses.length > 0 && bullets.length < 3 && !headline.includes(hypotheses[0].title)) {
     bullets.push(`${hypotheses[0].title} (${hypotheses[0].confidencePct}%): ${hypotheses[0].evidence[0] || hypotheses[0].gist}`);
   }
 
   // Collect primary citations from retrieved cards + active causal hypotheses
   const allSourceIds = [...extraSourceIds];
-  for (const h of hits) {
-    for (const sid of (h.card.sourceIds || [])) allSourceIds.push(sid);
+  if (!lowConfidence) {
+    for (const h of hits) {
+      for (const sid of (h.card.sourceIds || [])) allSourceIds.push(sid);
+    }
   }
   const citations = resolveCitations(allSourceIds, sourcesMap);
 
-  const sources = hits.map(h => ({
+  const sources = lowConfidence ? [] : hits.map(h => ({
     id: h.card.id,
     title: h.card.title,
     category: h.card.category,
@@ -381,6 +455,8 @@ export function composeZeroFluffResponse({
     speedTable: speedTable || null,
     citations,
     sources,
+    lowConfidence,
+    needsWebGrounding,
     proof: {
       intent: intentResult.primaryIntent,
       intentConfidence: intentResult.confidence,

@@ -10,6 +10,7 @@ import {
 import { hybridRetrieve } from './retriever.js';
 import {
   askLeafMind as askBrain,
+  askLeafMindSmart as askBrainSmart,
   analyzeLiveState,
   recordCompletedTrip,
   getLeafMindInspectorStats,
@@ -66,6 +67,10 @@ export function getSuggestedPrompts(ctx = {}) {
 
 export function askLeafMind(rawQuery, ctx = {}) {
   return askBrain(rawQuery, ctx);
+}
+
+export async function askLeafMindSmart(rawQuery, ctx = {}, opts = {}) {
+  return askBrainSmart(rawQuery, ctx, opts);
 }
 
 export {

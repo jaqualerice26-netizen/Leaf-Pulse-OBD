@@ -350,7 +350,8 @@ export const state = {
   rawCanLog: [],
 
   // System 1 1-Hz neuro-physics state (ECM R0, CfC liquid latent, Sag Horizon, Conformal CVaR, dQ/dV, HDC)
-  system1: createSystem1State()
+  system1: createSystem1State(),
+  liveSensorFusion: null
 };
 
 // Decoupled UI callbacks registered by js/ui.js so lower layers stay DOM-free & testable
@@ -416,6 +417,7 @@ export function resetVehicleSession() {
   state.chargeSession = { active: false, startKwh: null, addedKwh: 0 };
   state.chargeAlertFired = false;
   state.system1 = createSystem1State();
+  state.liveSensorFusion = null;
   resetStateDebounce();
 }
 

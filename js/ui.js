@@ -4,6 +4,7 @@
 import {
   initCopilotEngine,
   askLeafMind,
+  askLeafMindSmart,
   getSuggestedPrompts,
   isCopilotVectorReady,
   analyzeLiveState,
@@ -12,7 +13,7 @@ import {
   searchKnowledgeVault
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
-import { resolveHardwareTier } from '../ai/models-registry.js';
+import { resolveHardwareTier, normalizeNativeHardwareProfile } from '../ai/models-registry.js';
 import { runSleepConsolidation } from '../ai/sleep-consolidator.js';
 import { getVinLedgerSync, saveVinLedger } from '../ai/memory-store.js';
 
@@ -1967,16 +1968,15 @@ function handleTripCompleted(entry) {
   }, state.vehicleVin).then(() => {
     const vaultPlugin = getCapPlugin('VaultStorage');
     if (vaultPlugin) {
-      const ledger = getVinLedgerSync(state.vehicleVin);
-      vaultPlugin.putCompartment({
-        compartment: 'experiences',
-        key: `trip_${Date.now()}`,
-        json: JSON.stringify(entry)
-      }).catch(() => {});
-      vaultPlugin.scheduleSleepConsolidation({
-        vin: state.vehicleVin || 'DEFAULT_LEAF',
-        samples: ledger?.samples || []
-      }).catch(() => {});
+      const writeFn = vaultPlugin.put || vaultPlugin.putCompartment;
+      if (typeof writeFn === 'function') {
+        const key = `trip_${Date.now()}`;
+        const value = JSON.stringify(entry);
+        writeFn.call(vaultPlugin, { compartment: 'history', key, value, json: value }).catch(() => {});
+      }
+      if (typeof vaultPlugin.scheduleSleepConsolidation === 'function') {
+        vaultPlugin.scheduleSleepConsolidation({ cadence: 'auto' }).catch(() => {});
+      }
     }
   }).catch(() => {});
   renderTripIntelUI();
@@ -2340,14 +2340,28 @@ export function ensureNativeSensorFusion() {
   try {
     sf.addListener?.('baroImuTick', (ev) => {
       if (!ev) return;
-      latestSensorFusion = { ...ev, ts: Date.now() };
-      if (Number.isFinite(ev.altM)) {
+      const nowTs = Date.now();
+      const hasBaro = Boolean(ev.hasBarometer && Number.isFinite(ev.pressureHpa) && ev.pressureHpa > 300);
+      const computedAltM = Number.isFinite(ev.altM)
+        ? ev.altM
+        : (hasBaro ? Math.round(44330 * (1 - Math.pow(ev.pressureHpa / 1013.25, 0.1902949)) * 10) / 10 : null);
+      const fused = {
+        ...ev,
+        altM: computedAltM,
+        ts: nowTs
+      };
+      latestSensorFusion = fused;
+      state.liveSensorFusion = fused;
+      if (Number.isFinite(computedAltM)) {
         state.latestCoords = state.latestCoords
-          ? { ...state.latestCoords, alt: ev.altM, ts: Date.now() }
-          : { lat: null, lon: null, alt: ev.altM, speed: null, ts: Date.now() };
+          ? { ...state.latestCoords, alt: (state.latestCoords.speed > 0 && state.latestCoords.alt !== null) ? state.latestCoords.alt : computedAltM, ts: nowTs }
+          : { lat: null, lon: null, alt: computedAltM, speed: null, ts: nowTs };
       }
     });
-    sf.start?.({ rateHz: 2 }).catch(() => {});
+    const starter = sf.startFusion || sf.start;
+    if (typeof starter === 'function') {
+      starter.call(sf, { rateHz: 2 }).catch(() => {});
+    }
   } catch (e) {}
 }
 
@@ -3502,7 +3516,7 @@ export async function sendTripCopilotPrompt(presetText = null) {
     await ensureCopilotReadyNonBlocking(2000);
     updateCopilotChrome();
   }
-  const ans = askLeafMind(q, await getCopilotContextFor(q));
+  const ans = await askLeafMindSmart(q, await getCopilotContextFor(q));
   const outEl = document.getElementById('tripCpOut');
   if (outEl) {
     outEl.innerHTML = `<div class="cp-msg bot">${renderLeafMindBotInnerHtml(ans)}</div>`;
@@ -3530,6 +3544,7 @@ export async function refreshInspectorRuntime() {
   const vault = getCapPlugin('VaultStorage');
 
   let hw = {
+    hardwareModel: dp ? 'Android ARM64' : 'WebView / PWA',
     ramGb: (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4,
     socClass: 'web',
     freeDiskMb: 4096,
@@ -3539,14 +3554,15 @@ export async function refreshInspectorRuntime() {
   if (dp && typeof dp.getHardwareProfile === 'function') {
     try {
       const p = await dp.getHardwareProfile();
-      if (p) hw = { ...hw, ...p, isNative: true };
+      if (p) hw = normalizeNativeHardwareProfile(p, hw);
     } catch (e) {}
   }
 
   let llmStat = { loaded: false, residentMb: 0, jniAvailable: false, thermalStatus: 'NONE' };
-  if (llm && typeof llm.getStatus === 'function') {
+  const capFn = llm && (llm.getCapabilities || llm.getStatus);
+  if (typeof capFn === 'function') {
     try {
-      const s = await llm.getStatus();
+      const s = await capFn.call(llm);
       if (s) llmStat = { ...llmStat, ...s };
     } catch (e) {}
   }
@@ -3557,19 +3573,24 @@ export async function refreshInspectorRuntime() {
     siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB (${hw.socClass || 'std'})`;
   }
   if (tierEl) {
-    tierEl.textContent = `${tier.label} (${tier.llmId || 'Deterministic'})`;
+    const label = tier?.spec?.label || tier?.label || 'Deterministic';
+    const specId = tier?.spec?.id || tier?.llmId || 'deterministic_only';
+    tierEl.textContent = `${label} (${specId})`;
   }
   if (guardEl) {
     const resMb = llmStat.residentMb ? `${llmStat.residentMb} MB` : '0 MB';
     const jniTxt = llmStat.jniAvailable ? 'JNI ready' : (hw.isNative ? 'Neuro-Only Safe Mode' : 'Browser JS');
-    guardEl.textContent = `${llmStat.thermalStatus || 'NONE'} · ${resMb} · ${jniTxt}`;
+    guardEl.textContent = `${llmStat.thermalStatus || hw.thermalStatus || 'NONE'} · ${resMb} · ${jniTxt}`;
   }
 
-  if (vault && typeof vault.getStats === 'function' && vaultEl) {
+  const statsFn = vault && (vault.stats || vault.getStats);
+  if (typeof statsFn === 'function' && vaultEl) {
     try {
-      const vs = await vault.getStats();
-      if (vs && Number.isFinite(vs.totalMb)) {
-        vaultEl.textContent = `${vs.totalMb.toFixed(2)} MB / 24.0 MB`;
+      const vs = await statsFn.call(vault);
+      if (vs) {
+        const totalBytes = (vs.backlogBytes || 0) + (vs.reflectionsBytes || 0) + (vs.stateBytes || 0) + (vs.historyBytes || 0);
+        const totalMb = Number.isFinite(vs.totalMb) ? vs.totalMb : (totalBytes / (1024 * 1024));
+        vaultEl.textContent = `${totalMb.toFixed(2)} MB / 24.0 MB`;
       }
     } catch (e) {}
   }
@@ -3578,8 +3599,9 @@ export async function refreshInspectorRuntime() {
 export async function purgeLocalLlmRam() {
   haptic('select');
   const llm = getCapPlugin('LocalLlm');
-  if (llm && typeof llm.unload === 'function') {
-    try { await llm.unload(); } catch (e) {}
+  const unloadFn = llm && (llm.forceUnload || llm.unload);
+  if (typeof unloadFn === 'function') {
+    try { await unloadFn.call(llm); } catch (e) {}
   }
   await refreshInspectorRuntime();
   const noteEl = document.getElementById('lmInspEngineNote');
@@ -3605,7 +3627,7 @@ export async function runInspectorSleepConsolidation() {
   }
   const vault = getCapPlugin('VaultStorage');
   if (vault && typeof vault.scheduleSleepConsolidation === 'function') {
-    vault.scheduleSleepConsolidation({ vin: state.vehicleVin || 'DEFAULT_LEAF', samples }).catch(() => {});
+    vault.scheduleSleepConsolidation({ cadence: 'manual' }).catch(() => {});
   }
   if (noteEl) {
     noteEl.textContent = `Holdout Gate evaluated ${samples.length} reservoir trips (${res.accepted ? 'weights updated' : 'baseline preserved'}).`;
@@ -3829,7 +3851,7 @@ export async function sendCopilotPrompt(presetText = null) {
     updateCopilotChrome();
   }
 
-  const ans = askLeafMind(q, await getCopilotContextFor(q));
+  const ans = await askLeafMindSmart(q, await getCopilotContextFor(q));
   if (thread) {
     const bDiv = document.createElement('div');
     bDiv.className = 'cp-msg bot';

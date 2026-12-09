@@ -332,5 +332,61 @@ console.log('=== LeafPulse Phase 2-5 Native Plugins, Studio WebPs & Multi-Face U
   console.log(`10. Verified ${webps.length} WebPs (${(totalBytes / 1048576).toFixed(2)} MB), 7 native Android/C++ files & all Phase 5 UI surfaces.`);
 }
 
+// === Section 11: Pack Evaluation Reasoner, Uncertainty Gate & Silent Web Grounder ===
+console.log('11. Testing Pack Opinion Reasoner, Metacognitive Gate & Silent Web Grounding...');
+{
+  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
+  const { askLeafMind, askLeafMindSmart } = cpMod;
+
+  // Live ZE0 pack question must grade actual pack + flag 11.6V 12V aux instead of misfiring a cold-soak -25F card
+  const packOpinion = askLeafMind('What do you think about my pack', {
+    snap: {
+      packLabel: 'ZE0 24 kWh',
+      soc: 30.3,
+      soh: 37.63,
+      hx: 26.8,
+      spread: 18,
+      weakIdx: 77,
+      vMin: 3692,
+      vAvg: 3704,
+      milesSelected: 9.2,
+      avgF: 68,
+      system1: { ecm: { r0Mohm: 85 }, sag: { safeMaxKw: 40.1 }, conformal: { arrivalSocBand: [10, 18], cvarTailSoc: 8 } }
+    },
+    volt12V: 11.6,
+    activeDtcs: []
+  });
+  assert.ok(packOpinion.headline.includes('37.63% SOH') && packOpinion.headline.includes('4/12 bars'), `Expected live SOH+bars verdict, got: ${packOpinion.headline}`);
+  assert.ok(!packOpinion.headline.includes('25 F'), 'Must NOT misfire cold-soak card on live pack opinion query');
+  assert.ok(packOpinion.bullets.some(b => b.includes('11.6 V')), `Expected urgent 12V warning bullet, got: ${packOpinion.bullets}`);
+  assert.equal(packOpinion.lowConfidence, false);
+
+  // Out-of-domain / ungrounded query must admit uncertainty synchronously & ground via DDG/Wikipedia JSON when online
+  const offlineUnknown = askLeafMind('Who invented lithium ion batteries?', {});
+  assert.equal(offlineUnknown.lowConfidence, true, 'Out-of-domain world query must set lowConfidence=true');
+  assert.equal(offlineUnknown.needsWebGrounding, true, 'Out-of-domain world query must request silent web grounding');
+  assert.ok(offlineUnknown.headline.includes("don't have verified data"), `Expected honest uncertainty admission, got: ${offlineUnknown.headline}`);
+
+  const mockFetcher = async (url) => {
+    if (url.includes('duckduckgo')) {
+      return {
+        ok: true,
+        json: async () => ({
+          Heading: 'Lithium-ion battery',
+          AbstractSource: 'Wikipedia',
+          AbstractURL: 'https://en.wikipedia.org/wiki/Lithium-ion_battery',
+          AbstractText: 'John B. Goodenough, M. Stanley Whittingham, and Akira Yoshino developed the lithium-ion battery and won the 2019 Nobel Prize in Chemistry.'
+        })
+      };
+    }
+    return { ok: false };
+  };
+  const grounded = await askLeafMindSmart('Who invented lithium ion batteries?', {}, { fetcher: mockFetcher });
+  assert.equal(grounded.lowConfidence, false);
+  assert.equal(grounded.needsWebGrounding, false);
+  assert.ok(grounded.headline.includes('Goodenough'), `Expected silent DuckDuckGo grounded summary, got: ${grounded.headline}`);
+  assert.ok(grounded.evidence.includes('Web Grounded'));
+}
+
 console.log('ALL LEAFMIND PHASE 2 + 3 + 4 + 5 + CO-PILOT TESTS PASSED!');
 

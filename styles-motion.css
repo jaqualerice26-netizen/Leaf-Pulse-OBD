@@ -68,10 +68,14 @@ body[data-face="glance"] .hero-sec {
   font-size: 24px;
 }
 body[data-face="glance"] .car-visual-wrap {
-  margin: 14px auto 12px;
+  margin: 10px auto 12px;
 }
-body[data-face="glance"] .car-img {
-  max-height: 175px;
+.car-img {
+  width: 100%;
+  max-width: 420px;
+  max-height: 210px;
+  height: auto;
+  object-fit: contain;
 }
 body[data-face="glance"] .inst-grid,
 body[data-face="glance"] #slot-a,
@@ -94,16 +98,35 @@ body[data-face="studio"] #sys1LabCard {
   display: none;
 }
 
+/* Flex ordering so PRO / LAB surface dense intelligence immediately below kWh/V/Amps */
+#view-overview.active {
+  display: flex;
+  flex-direction: column;
+}
+#view-overview > .hero-stage { order: 1; }
+#view-overview > #glanceBoard { order: 2; }
+#view-overview > .inst-grid { order: 2; }
+#view-overview > #chargeCard { order: 3; }
+
 /* PRO Face: LeafSpy Pro Telemetry Density */
 body[data-face="pro"] #glanceBoard,
 body[data-face="pro"] #sys1LabCard {
   display: none;
 }
+body[data-face="pro"] #proMatrixBoard { order: 4; }
+body[data-face="pro"] #slot-a { order: 5; }
+body[data-face="pro"] .tile-grid { order: 6; }
+body[data-face="pro"] #slot-b { order: 7; }
 
 /* LAB Face: Full Telemetry + System 1 Neuro-Physics Strip */
 body[data-face="lab"] #glanceBoard {
   display: none;
 }
+body[data-face="lab"] #sys1LabCard { order: 4; }
+body[data-face="lab"] #proMatrixBoard { order: 5; }
+body[data-face="lab"] #slot-a { order: 6; }
+body[data-face="lab"] .tile-grid { order: 7; }
+body[data-face="lab"] #slot-b { order: 8; }
 
 /* Studio Hero Canvas & Thermal Pack Glow States */
 .car-visual-wrap {

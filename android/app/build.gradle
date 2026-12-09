@@ -7,8 +7,8 @@ android {
         applicationId "com.leafpulse.obd"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 1112)
-        versionName (project.hasProperty('versionName') ? project.property('versionName').toString() : "11.0.12")
+        versionCode (project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 1113)
+        versionName (project.hasProperty('versionName') ? project.property('versionName').toString() : "11.0.13")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

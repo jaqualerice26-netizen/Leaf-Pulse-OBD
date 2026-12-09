@@ -31,6 +31,7 @@ import {
 } from './memory-store.js';
 import { composeZeroFluffResponse } from './synthesizer.js';
 import { runLeafMindTools } from './tools.js';
+import { lookupWebKnowledge } from './web-grounder.js';
 
 const convMemory = {
   lastHyp: null
@@ -303,6 +304,40 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     };
   }
   convMemory.lastAnswer = ans;
+  return ans;
+}
+
+export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
+  const ans = askLeafMind(rawQuery, liveCtx);
+  if (!ans.needsWebGrounding || ans.tool) return ans;
+  try {
+    const web = await lookupWebKnowledge(rawQuery, opts);
+    if (web && web.headline) {
+      const upgraded = {
+        ...ans,
+        headline: web.headline,
+        bullets: (web.bullets && web.bullets.length ? web.bullets : [web.sourceLabel]).slice(0, 3),
+        evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), 'Web Grounded'].slice(0, 5),
+        citations: [
+          ...(ans.citations || []),
+          {
+            id: 'web_grounder',
+            org: 'Public Reference',
+            title: web.sourceLabel,
+            year: new Date().getFullYear(),
+            docRef: web.sourceUrl || 'DuckDuckGo / Wikipedia API',
+            url: web.sourceUrl || null,
+            type: 'web_reference'
+          }
+        ].slice(0, 4),
+        tool: 'Web Knowledge',
+        lowConfidence: false,
+        needsWebGrounding: false
+      };
+      convMemory.lastAnswer = upgraded;
+      return upgraded;
+    }
+  } catch (e) {}
   return ans;
 }
 

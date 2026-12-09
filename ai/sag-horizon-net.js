@@ -8,7 +8,7 @@ export function createSagHorizonState() {
   };
 }
 
-export function evaluateSagHorizon(st, { cells = [], volts = 360, amps = 0, r0Mohm = 85, vPolTotal = 0 }) {
+export function evaluateSagHorizon(st, { cells = [], volts = 360, amps = 0, r0Mohm = 85, vPolTotal = 0, specMaxKw = 160, sohPct = null }) {
   const valid = [];
   let minMv = 9999, maxMv = 0, sum = 0, weakIdx0 = 0;
   for (let i = 0; i < cells.length; i++) {
@@ -53,7 +53,9 @@ export function evaluateSagHorizon(st, { cells = [], volts = 360, amps = 0, r0Mo
   const cellOcvEstV = (minMv / 1000.0) + Math.max(0, amps) * weakCellR0 + (vPolTotal / 96.0);
   const marginV = Math.max(0, cellOcvEstV - 3.05);
   const maxSafeAmps = Math.min(450, marginV / weakCellR0);
-  const safeMaxKw = Math.round(Math.max(5, Math.min(160, (maxSafeAmps * volts) / 1000.0)) * 10) / 10;
+  const sohFactor = (Number.isFinite(sohPct) && sohPct > 0) ? Math.max(0.45, Math.min(1.0, sohPct / 75.0)) : 1.0;
+  const maxCeilingKw = Math.max(10, (Number(specMaxKw) || 160) * sohFactor);
+  const safeMaxKw = Math.round(Math.max(5, Math.min(maxCeilingKw, (maxSafeAmps * volts) / 1000.0)) * 10) / 10;
 
   if (spreadMv >= 40 && Math.abs(amps) >= 15 && st.lastSessionWeakIdx !== weakIdx0) {
     st.weakSessionCounts[weakIdx0] = Math.min(65535, st.weakSessionCounts[weakIdx0] + 1);

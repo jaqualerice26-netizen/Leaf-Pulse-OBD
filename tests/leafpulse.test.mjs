@@ -848,9 +848,46 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   // Verify scripts/sync-www.mjs copies ai/*.js & ai/models/ into www/ cleanly
   const cp = await import('node:child_process');
   cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
-  for (const reqFile of ['www/ai/copilot-engine.js', 'www/ai/brain.js', 'www/ai/system1.js', 'www/ai/models/kb-bundle.json']) {
+  for (const reqFile of ['www/ai/copilot-engine.js', 'www/ai/brain.js', 'www/ai/system1.js', 'www/ai/web-grounder.js', 'www/ai/models/kb-bundle.json']) {
     assert.ok(fs.existsSync(path.join(root, reqFile)), `Packaged www asset missing: ${reqFile}`);
   }
+
+  // 15. v11.0.13 Native Plugin Contract Parity & Car Image / Safe kW Regressions
+  console.log('15. Testing v11.0.13 Native Plugin Contracts, Car Aspect Ratio & Safe kW Cap...');
+  const cssMotion = fs.readFileSync(path.join(root, 'styles-motion.css'), 'utf8');
+  assert.ok(cssMotion.includes('object-fit: contain'), 'styles-motion.css must keep object-fit: contain on .car-img');
+  assert.ok(!/body\[data-face="glance"\]\s*\.car-img\s*\{\s*max-height:\s*175px/.test(cssMotion), 'GLANCE must not squeeze .car-img vertically below hero aspect');
+  assert.ok(cssMotion.includes('body[data-face="pro"] #proMatrixBoard') && cssMotion.includes('body[data-face="lab"] #sys1LabCard'), 'PRO/LAB must order boards directly under inst-grid');
+
+  // Verify js/ui.js uses exact Java plugin method names
+  assert.ok(uiSrc.includes('sf.startFusion'), 'ensureNativeSensorFusion must invoke SensorFusion.startFusion');
+  assert.ok(uiSrc.includes("compartment: 'history'") && uiSrc.includes('vaultPlugin.put'), 'handleTripCompleted must invoke VaultStorage.put with history compartment');
+  assert.ok(uiSrc.includes('llm.getCapabilities') && uiSrc.includes('llm.forceUnload'), 'Inspector must invoke LocalLlm.getCapabilities and forceUnload');
+  assert.ok(uiSrc.includes('vault.stats'), 'Inspector must invoke VaultStorage.stats');
+  assert.ok(uiSrc.includes("{ cadence: 'manual' }") || uiSrc.includes("{ cadence: 'auto' }"), 'VaultStorage.scheduleSleepConsolidation must pass cadence');
+
+  const modReg = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/models-registry.js');
+  const mappedHw = modReg.normalizeNativeHardwareProfile({
+    totalRamGb: 8.0,
+    freeDiskGb: 42.5,
+    socModel: 'Tensor G4',
+    bigCoreCount: 4,
+    hasArm64: true
+  });
+  assert.equal(mappedHw.ramGb, 8.0);
+  assert.equal(mappedHw.freeDiskMb, 43520);
+  assert.equal(mappedHw.hardwareModel, 'Tensor G4');
+  const resolved = modReg.resolveHardwareTier(mappedHw);
+  assert.ok(resolved.spec && resolved.spec.label && resolved.spec.id, 'resolveHardwareTier must resolve spec.label and spec.id cleanly');
+
+  // Verify 2011 ZE0 37.6% SOH reports realistic safeMaxKw <= 80 kW (never 160 kW!)
+  const sagMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/sag-horizon-net.js');
+  const ze0Cells = Array(96).fill(3705);
+  ze0Cells[76] = 3692;
+  const ze0Sag = sagMod.evaluateSagHorizon(sagMod.createSagHorizonState(), {
+    cells: ze0Cells, volts: 355.6, amps: 1.8, r0Mohm: 85, vPolTotal: 0, specMaxKw: 80, sohPct: 37.63
+  });
+  assert.ok(ze0Sag.safeMaxKw > 5 && ze0Sag.safeMaxKw <= 80, `ZE0 37.6% SOH safeMaxKw must be <= 80 kW, got ${ze0Sag.safeMaxKw}`);
 }
 
-console.log('ALL LEAFPULSE v11.0-p0..v11.0.4 TESTS PASSED!');
+console.log('ALL LEAFPULSE v11.0-p0..v11.0.13 TESTS PASSED!');

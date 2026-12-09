@@ -82,7 +82,13 @@ export function tickSystem1(s1, snap, sensor = {}, now = Date.now()) {
 
   // Head 2: Dynamic Sag Horizon
   const sagOut = evaluateSagHorizon(s1.sag, {
-    cells: snap.cells || [], volts, amps, r0Mohm: ecmOut.r0Mohm, vPolTotal: ecmOut.vPolTotal
+    cells: snap.cells || [],
+    volts,
+    amps,
+    r0Mohm: ecmOut.r0Mohm,
+    vPolTotal: ecmOut.vPolTotal,
+    specMaxKw: snap.specMaxKw || 160,
+    sohPct: snap.soh ?? null
   });
 
   // Head 4: Passive AC dQ/dV Electrochemistry Lab

@@ -52,3 +52,28 @@ export function shouldUnloadLocalLlm({ idleSec = 0, hidden = false, thermalStatu
   if (speedKph > 8 && !drawerOpen) return { unload: true, reason: 'driving_ble_priority' };
   return { unload: false, reason: 'ok' };
 }
+
+export function normalizeNativeHardwareProfile(p = {}, baseHw = {}) {
+  const ramGb = Number.isFinite(p.totalRamGb)
+    ? p.totalRamGb
+    : (Number.isFinite(p.ramGb) ? p.ramGb : (baseHw.ramGb ?? 4));
+  const freeDiskMb = Number.isFinite(p.freeDiskGb)
+    ? Math.round(p.freeDiskGb * 1024)
+    : (Number.isFinite(p.freeDiskMb) ? p.freeDiskMb : (baseHw.freeDiskMb ?? 4096));
+  const socStr = `${p.socModel || ''} ${p.socManufacturer || ''} ${p.hardwareModel || ''}`.trim();
+  const socClass = p.socClass || (
+    /sm8[4-9]|sm87|tensor|dimensity\s*9|snapdragon\s*8/i.test(socStr) || (ramGb >= 10 && (p.bigCoreCount || 0) >= 4)
+      ? 'flagship'
+      : (ramGb >= 6 || (p.bigCoreCount || 0) >= 2 ? 'mid' : 'legacy')
+  );
+  return {
+    ...baseHw,
+    ...p,
+    hardwareModel: p.socModel || p.hardwareModel || baseHw.hardwareModel || 'Android ARM64',
+    ramGb,
+    freeDiskMb,
+    socClass,
+    isArm64: p.hasArm64 !== undefined ? Boolean(p.hasArm64) : Boolean(p.isArm64 ?? baseHw.isArm64 ?? true),
+    isNative: true
+  };
+}

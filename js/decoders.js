@@ -527,11 +527,17 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
   const rawAlt = state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined
     ? Number(state.latestCoords.alt)
     : null;
+  const liveSensor = (state.liveSensorFusion && (now - state.liveSensorFusion.ts) <= 8000)
+    ? state.liveSensorFusion
+    : {};
+  const specMaxKw = spec.id === 'ze1_62' ? 160 : (spec.ze1 ? 110 : 80);
   const system1 = tickSystem1(state.system1, {
     speedKph: hasFreshSpeed ? state.canPower.speedKph : 0,
     volts: stats.volts,
     amps: stats.amps,
     soc: stats.soc,
+    soh: stats.soh,
+    specMaxKw,
     avgF,
     heaterW,
     acW,
@@ -541,7 +547,7 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     isCharging,
     gpsAltM: Number.isFinite(rawAlt) ? rawAlt : null,
     estTripSocPct
-  }, {}, now);
+  }, liveSensor, now);
 
   return {
     hz: hzVal, ...stats, gids,
