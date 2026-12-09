@@ -1,6 +1,6 @@
-// LeafPulse v9.0 — Constants, Reactive State, Multi-Transport Config & Persistence
+// LeafPulse v10.0 — Constants, Reactive State, Native Semantic Haptics, Trip Intelligence & Persistence
 
-export const APP_VERSION = 'v9.0';
+export const APP_VERSION = 'v10.0';
 export const LBC_REQ_ID = '79B';
 export const LBC_RESP_ID = '7BB';
 export const RAW_CAN_LOG_MAX = 120;
@@ -124,21 +124,24 @@ export const WIDGET_CATALOG = {
   power_split:   { title: 'POWER SPLIT',   label: 'Live Amp Breakdown' },
   pack_outlook:  { title: 'PACK OUTLOOK',  label: 'Degradation & Realistic Verdict' },
   cell_summary:  { title: 'CELL BALANCE',  label: '96-Cell Spread & Balance Status' },
-  charge_timers: { title: 'CHARGE TIMERS', label: '80% / 100% & Onboard Charger Curve' }
+  charge_timers: { title: 'CHARGE TIMERS', label: '80% / 100% & Onboard Charger Curve' },
+  smart_trip:    { title: 'SMART RANGE',   label: 'Local Weather, Terrain & Pin Forecast' }
 };
 
 export const TILE_CATALOG = {
-  soh:    { label: 'Battery Health' },
-  spread: { label: 'Cell Spread' },
-  v12:    { label: '12V Aux' },
-  gids:   { label: 'Energy GIDs' },
-  hx:     { label: 'Conductance Hx' },
-  temp:   { label: 'Pack Temp' },
-  dashMi: { label: 'Trip Average' },
-  odo:    { label: 'Odometer' },
-  qc:     { label: 'Quick Charges' },
-  l1l2:   { label: 'L1/L2 Charges' },
-  sag:    { label: 'Peak Load Sag' }
+  soh:     { label: 'Battery Health' },
+  spread:  { label: 'Cell Spread' },
+  v12:     { label: '12V Aux' },
+  gids:    { label: 'Energy GIDs' },
+  hx:      { label: 'Conductance Hx' },
+  temp:    { label: 'Pack Temp' },
+  dashMi:  { label: 'Trip Average' },
+  localMi: { label: 'True Local Range' },
+  whMi:    { label: 'Consumption Wh/mi' },
+  odo:     { label: 'Odometer' },
+  qc:      { label: 'Quick Charges' },
+  l1l2:    { label: 'L1/L2 Charges' },
+  sag:     { label: 'Peak Load Sag' }
 };
 
 export const DEFAULT_LAYOUT = {
@@ -217,6 +220,11 @@ function defaultAdapterInfo() {
 }
 
 export const state = {
+  activeTab: 'overview',
+  sagScrubIdx: -1,
+  instFlip: { kwh: 0, volt: 0, amps: 0 },
+  tileFlip: { tile1: 0, tile2: 0, tile3: 0 },
+
   layout: Object.assign({}, DEFAULT_LAYOUT, parseJsonSafe(storageGet('lp_v5_layout'), {})),
   heroUnit: storageGet('lp_hero_unit', 'pct'),
   bleMode: storageGet('lp_ble_mode', 'auto'),
@@ -242,6 +250,13 @@ export const state = {
     { miles: 0, netKwhUsed: 0, lastTickMs: null, lastSpeedKph: 0 },
     parseJsonSafe(storageGet('lp_trip_v52'), {})
   ),
+
+  // Adaptive Trip, Local Weather & Geo-Pin Intelligence (v10.0)
+  localWeather: { tempF: null, windMph: null, fetchedAt: 0, lat: null, lon: null },
+  geoPins: parseJsonSafe(storageGet('lp_geo_pins_v10'), []),
+  tripIntelStore: parseJsonSafe(storageGet('lp_trip_intel_v10'), { profiles: {}, history: [] }),
+  activeTrip: parseJsonSafe(storageGet('lp_active_trip_v10'), null),
+  smartRange: null,
 
   latestSnap: null,
   latestCells: [],
@@ -355,7 +370,9 @@ export const uiHooks = {
   renderAbrpStatus: () => {},
   renderAdapterInfo: () => {},
   renderServicePanel: () => {},
-  renderLiveGraph: () => {}
+  renderLiveGraph: () => {},
+  renderTripIntel: () => {},
+  onTripCompleted: () => {}
 };
 
 export function resetStateDebounce() {
@@ -384,6 +401,8 @@ export function resetVehicleSession() {
   state.tpmsSensorIds = null;
   state.tpmsRawHex = null;
   state.graphHistory = [];
+  state.sagScrubIdx = -1;
+  state.smartRange = null;
   state.adapterInfo = defaultAdapterInfo();
   state.stnCellDropStreak = 0;
   state.chargeSession = { active: false, startKwh: null, addedKwh: 0 };
@@ -391,9 +410,54 @@ export function resetVehicleSession() {
   resetStateDebounce();
 }
 
-export function haptic(p) {
+const VALID_HAPTICS = new Set(['tick', 'light', 'select', 'heavy', 'success', 'warn']);
+const WEB_HAPTIC_PATTERNS = {
+  tick: 5,
+  light: 8,
+  select: 12,
+  heavy: 20,
+  success: [10, 40, 14],
+  warn: [16, 38, 16, 38, 22]
+};
+let lastTickHapticMs = 0;
+
+export function normalizeHapticStyle(input = 'light') {
+  if (typeof input === 'string' && VALID_HAPTICS.has(input)) return input;
+  if (Array.isArray(input)) return 'warn';
+  if (typeof input === 'number') {
+    if (input <= 9) return 'tick';
+    if (input <= 13) return 'light';
+    if (input <= 19) return 'select';
+    return 'heavy';
+  }
+  return 'light';
+}
+
+export function haptic(input = 'light') {
+  const style = normalizeHapticStyle(input);
+  if (style === 'tick') {
+    const now = Date.now();
+    if (now - lastTickHapticMs < 16) return;
+    lastTickHapticMs = now;
+  }
+
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      window.Capacitor &&
+      typeof window.Capacitor.isNativePlatform === 'function' &&
+      window.Capacitor.isNativePlatform() &&
+      window.Capacitor.Plugins &&
+      window.Capacitor.Plugins.LeafNativeTransport &&
+      typeof window.Capacitor.Plugins.LeafNativeTransport.haptic === 'function'
+    ) {
+      window.Capacitor.Plugins.LeafNativeTransport.haptic({ style }).catch(() => {});
+      return;
+    }
+  } catch (e) {}
+
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
-    try { navigator.vibrate(p); } catch (e) {}
+    try { navigator.vibrate(WEB_HAPTIC_PATTERNS[style] || 10); } catch (e) {}
   }
 }
 
@@ -458,6 +522,7 @@ export function getActiveEff() {
   if (state.effMode === 'eco') return spec.ecoEff;
   if (state.effMode === 'drv') return spec.drvEff;
   if (state.effMode === 'auto') {
+    if (state.smartRange && state.smartRange.predictedEff > 0) return state.smartRange.predictedEff;
     return state.tripData.miles >= 0.15 && state.tripData.netKwhUsed > 0.01 ? state.learnedEff : spec.ecoEff;
   }
   return state.customEff;
@@ -480,13 +545,13 @@ export function recalcSnapEfficiency(d) {
   d.fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
 }
 
-// --- Offline Last-Session Cache (v9.0 with backward fallback) ---
+// --- Offline Last-Session Cache (v10.0 with backward fallback) ---
 export function persistLastSession(snap, force = false) {
   const now = Date.now();
   if (!force && now - state.lastPersistMs < 5000) return;
   state.lastPersistMs = now;
   try {
-    storageSet('lp_last_snap_v90', JSON.stringify({
+    storageSet('lp_last_snap_v100', JSON.stringify({
       snap,
       volt12V: state.volt12V,
       tpmsPsi: state.tpmsPsi,
@@ -506,7 +571,8 @@ export function persistLastSession(snap, force = false) {
 export function restoreLastSessionData() {
   resetStateDebounce();
   try {
-    const raw = storageGet('lp_last_snap_v90')
+    const raw = storageGet('lp_last_snap_v100')
+      || storageGet('lp_last_snap_v90')
       || storageGet('lp_last_snap_v81')
       || storageGet('lp_last_snap_v80')
       || storageGet('lp_last_snap_v71')
@@ -546,6 +612,7 @@ export function restoreLastSessionData() {
     if (saved.snap.spec && PACK_SPECS[saved.snap.spec.id]) {
       state.detectedSpec = PACK_SPECS[saved.snap.spec.id];
     }
+    if (saved.snap.smartRange) state.smartRange = saved.snap.smartRange;
     recalcSnapEfficiency(state.latestSnap);
     const minsAgo = Math.max(1, Math.round((Date.now() - (saved.savedAt || Date.now())) / 60000));
     return { restored: true, minsAgo };

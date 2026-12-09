@@ -86,16 +86,16 @@
       </div>
     </section>
 
-    <!-- Precision Automotive Instrument Cluster -->
+    <!-- Precision Automotive Instrument Cluster (Tap to Cycle Readouts) -->
     <div class="inst-grid">
-      <div class="inst-card">
+      <div class="inst-card tactile-card" id="instKwh" onclick="cycleInstCard('kwh')">
         <div class="inst-lbl">Pack kWh</div>
         <div class="inst-val" id="mKwh">-- <span>kWh</span></div>
         <div class="kwh-segs" id="kwhSegs"></div>
         <div class="inst-sub" id="mKwhSub">Cap -- kWh</div>
       </div>
 
-      <div class="inst-card">
+      <div class="inst-card tactile-card" id="instVolt" onclick="cycleInstCard('volt')">
         <div class="inst-lbl">HV Pack</div>
         <div class="inst-val" id="mVolt" style="color:var(--cyan);">-- <span>V</span></div>
         <div class="volt-arc-wrap">
@@ -107,7 +107,7 @@
         <div class="inst-sub" id="mVoltSub">Avg -- mV</div>
       </div>
 
-      <div class="inst-card">
+      <div class="inst-card tactile-card" id="instAmps" onclick="cycleInstCard('amps')">
         <div class="inst-lbl">Live Flow</div>
         <div class="inst-val" id="mAmps" style="color:var(--green);">-- <span>A</span></div>
         <div class="amp-bi-track">
@@ -146,6 +146,75 @@
     <div class="card slot-editable" id="slot-b" data-slot="slotB">
       <div class="slot-tag" id="tag-slotB">PACK OUTLOOK</div>
       <div id="render-slotB"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: ADAPTIVE TRIP & GEO-PIN RANGE INTELLIGENCE -->
+  <div id="view-trip" class="view">
+    <div class="card trip-hero">
+      <div class="card-hdr">
+        <div class="acc-left">
+          <div class="card-title">True Local Range Forecast</div>
+          <button class="learn-btn" onclick="openLearn('adaptive_trip')" title="How Smart Range learns your Leaf">?</button>
+        </div>
+        <span class="trip-conf-pill" id="trConfBadge">CALIBRATING</span>
+      </div>
+      <div class="trip-hero-main">
+        <div>
+          <div class="trip-miles" id="trSmartMiles">-- <span>mi</span></div>
+          <div class="trip-rate" id="trSmartRate">-- mi/kWh · -- Wh/mi</div>
+        </div>
+        <button class="pill-btn success" id="trUseSmartBtn" onclick="activateSmartEffMode()">Use Smart Range</button>
+      </div>
+      <div class="cond-strip">
+        <div class="cond-chip" id="trChipWeather">--°F Weather</div>
+        <div class="cond-chip" id="trChipStyle">Balanced</div>
+        <div class="cond-chip" id="trChipTerrain">Flat Route</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <div class="acc-left">
+          <div class="card-title">Saved Places &amp; Arrival %</div>
+        </div>
+        <div class="card-sub" id="trGpsFixLbl">Waiting for GPS</div>
+      </div>
+      <div class="pin-quick-row">
+        <button class="pill-btn" id="pinHomeBtn" onclick="quickPinPlace('home')">Pin Home</button>
+        <button class="pill-btn" id="pinWorkBtn" onclick="quickPinPlace('work')">Pin Work</button>
+        <button class="pill-btn primary" onclick="openCustomPinModal()">+ Pin Spot</button>
+      </div>
+      <div class="pin-list" id="geoPinsList">
+        <div class="safe-note" style="margin-top:4px;">Pin Home &amp; Work once at your driveway/office. LeafPulse learns your hills, weather, and commute kWh, and auto-completes trips upon arrival without false-stopping at red lights.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title" id="trSessionState">IDLE · Auto-starts when driving</div>
+        <div class="btn-row" style="margin-top:0;gap:6px;flex:0;">
+          <button class="pill-btn success" id="trFinishBtn" onclick="finishTripNow()" style="padding:5px 10px;font-size:10.5px;">Finish &amp; Learn</button>
+          <button class="pill-btn" onclick="resetTripRecorder()" style="padding:5px 10px;font-size:10.5px;">Reset</button>
+        </div>
+      </div>
+      <div class="temp-grid">
+        <div class="t-box"><div class="t-lbl">Distance</div><div class="t-val" id="trLiveMi">0.0 mi</div></div>
+        <div class="t-box"><div class="t-lbl">Net Used</div><div class="t-val" id="trLiveKwh">0.00 kWh</div></div>
+        <div class="t-box"><div class="t-lbl">Trip Avg</div><div class="t-val" id="trLiveEff">--</div></div>
+        <div class="t-box"><div class="t-lbl">Regen %</div><div class="t-val" id="trLiveRegen">0%</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">Weather Memory &amp; Completed Trips</div>
+        <div class="card-sub" id="trLearnedTotal">0.0 mi learned</div>
+      </div>
+      <div class="temp-band-grid" id="trTempBands"></div>
+      <div class="trip-hist-list" id="trHistoryList">
+        <div class="safe-note" style="margin-top:8px;">Completed trips auto-log here when you arrive at a pinned place, plug in, or park.</div>
+      </div>
     </div>
   </div>
 
@@ -248,14 +317,14 @@
 
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">AUTO Trip Recorder &amp; Thermal</div>
-        <button class="pill-btn" style="padding:4px 10px;font-size:10.5px;" onclick="resetTripRecorder()">Reset Trip</button>
+        <div class="card-title">Thermal &amp; Environment</div>
+        <button class="pill-btn" style="padding:4px 10px;font-size:10.5px;" onclick="switchTab('trip')">Open Trip AI</button>
       </div>
       <div class="temp-grid">
-        <div class="t-box"><div class="t-lbl">Trip Dist</div><div class="t-val" id="tTripMi">0.0 mi</div></div>
-        <div class="t-box"><div class="t-lbl">Used</div><div class="t-val" id="tTripKwh">0.00 kWh</div></div>
-        <div class="t-box"><div class="t-lbl">Efficiency</div><div class="t-val" id="tTripEff">--</div></div>
-        <div class="t-box"><div class="t-lbl">Pack / Elev</div><div class="t-val" id="tPack">--°F</div></div>
+        <div class="t-box"><div class="t-lbl">Pack Temp</div><div class="t-val" id="tPack">--°F</div></div>
+        <div class="t-box"><div class="t-lbl">Ambient</div><div class="t-val" id="tAmbTemp">--°F</div></div>
+        <div class="t-box"><div class="t-lbl">Cabin</div><div class="t-val" id="tCabinTemp">--°F</div></div>
+        <div class="t-box"><div class="t-lbl">GPS Elev</div><div class="t-val" id="tElev">-- ft</div></div>
       </div>
     </div>
   </div>
@@ -494,13 +563,14 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v9.0 · Native Telemetry</div>
+  <div class="ble-note" id="bleLog">LeafPulse v10.0 · Native Telemetry</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
       <div class="modal-title">Cockpit Controls</div>
-      <div class="modal-sub">Long-press any card or tile on the Cockpit tab to customize its widget.</div>
+      <div class="modal-sub">Tap tiles to inspect, or long-press any card/tile on Cockpit to swap its widget.</div>
 
       <div class="ctrl-row">
         <span class="ctrl-lbl">Hero Readout</span>
@@ -541,7 +611,7 @@
         <div class="seg-pill">
           <button class="seg-opt eco active" id="eff-eco" onclick="setEffMode('eco')">ECO 3.5</button>
           <button class="seg-opt" id="eff-drv" onclick="setEffMode('drv')">Drive 3.1</button>
-          <button class="seg-opt" id="eff-auto" onclick="setEffMode('auto')">AUTO</button>
+          <button class="seg-opt" id="eff-auto" onclick="setEffMode('auto')">SMART</button>
         </div>
       </div>
 
@@ -561,6 +631,7 @@
   <!-- Subtle Contextual Learning Drawer -->
   <div class="modal-backdrop" id="learnModal" onclick="closeLearn(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
       <div class="modal-title" id="learnTitle">Understanding Telemetry</div>
       <div class="modal-sub" id="learnSub">Quick plain-English explanation</div>
 
@@ -587,6 +658,7 @@
   <!-- Multi-Transport Native Connection Hub (BLE RSSI / BT Classic SPP / Wi-Fi TCP) -->
   <div class="modal-backdrop" id="autoConnectModal" onclick="closeAutoConnectModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()" style="text-align:center;">
+      <div class="sheet-grabber"></div>
       <img src="assets/scanner-3d.png?v=61" alt="OBD-II Scanner" class="scanner-hero" style="width:104px;height:104px;" onerror="window.logNote && window.logNote('IMG FAIL: ' + this.src)">
       <div class="modal-title" id="acTitle">Connect OBD-II Adapter</div>
       <div class="modal-sub" id="acDesc">Choose BLE, Bluetooth Classic (OBDLink/BAFX/ELM327), or Wi-Fi TCP.</div>
@@ -632,17 +704,43 @@
   <!-- Long-Press Widget Selector Modal -->
   <div class="modal-backdrop" id="widgetModal" onclick="closeWidgetModal(event)">
     <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
       <div class="modal-title" id="modalTitle">Choose Widget</div>
       <div id="modalOptions"></div>
       <button class="pill-btn" style="width:100%;margin-top:6px;" onclick="closeWidgetModal()">Done</button>
     </div>
   </div>
 
-  <!-- Bespoke Hairline SVG Bottom Dock -->
+  <!-- Save Custom Geo-Pin Modal -->
+  <div class="modal-backdrop" id="pinModal" onclick="closePinModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+      <div class="modal-title">Pin Current Location</div>
+      <div class="modal-sub" id="pinCoordsLbl">Acquiring high-accuracy GPS fix...</div>
+      <input id="pinNameInput" class="console-input" style="width:100%;margin-bottom:10px;" type="text" maxlength="24" placeholder="e.g. Home, Work, Target Fast Charger...">
+      <select id="pinKindSelect" class="pack-sel" style="margin-bottom:10px;">
+        <option value="charger">Charger / Fast Charge Stop</option>
+        <option value="home">Home (Primary Base)</option>
+        <option value="work">Work / Regular Commute</option>
+        <option value="custom">Custom Frequent Stop</option>
+      </select>
+      <div class="btn-row">
+        <button class="pill-btn primary" onclick="saveCustomPinFromModal()">Save Pin Here</button>
+        <button class="pill-btn" onclick="closePinModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bespoke Hairline SVG Bottom Dock (5 Tabs + Gliding Apple/OnePlus Pill) -->
   <nav class="dock">
+    <div class="dock-pill" id="dockPill"></div>
     <button class="dock-btn active" id="tab-overview" onclick="switchTab('overview')">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
       <span>Cockpit</span>
+    </button>
+    <button class="dock-btn" id="tab-trip" onclick="switchTab('trip')">
+      <svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
+      <span>Trip</span>
     </button>
     <button class="dock-btn" id="tab-power" onclick="switchTab('power')">
       <svg viewBox="0 0 24 24"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
@@ -650,7 +748,7 @@
     </button>
     <button class="dock-btn" id="tab-cells" onclick="switchTab('cells')">
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
-      <span>96 Cells</span>
+      <span>Cells</span>
     </button>
     <button class="dock-btn" id="tab-tools" onclick="switchTab('tools')">
       <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6a2 2 0 1 0 2.8 2.8l5.6-5.6a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.8-2.8 2.3-2.3z"/></svg>

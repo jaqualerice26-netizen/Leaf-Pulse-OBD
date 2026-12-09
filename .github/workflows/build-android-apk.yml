@@ -46,35 +46,34 @@ jobs:
       - name: Stage APK artifact
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/LeafPulse-v9.0-android.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/LeafPulse-v10.0-android.apk
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LeafPulse-v9.0-android-apk
-          path: dist/LeafPulse-v9.0-android.apk
+          name: LeafPulse-v10.0-android-apk
+          path: dist/LeafPulse-v10.0-android.apk
 
       - name: Publish direct-download GitHub Release (Free Android Sideload)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v9.0"
-          NOTES="## LeafPulse v9.0 for Android — Native Liberation (Direct APK — Free, Zero Chrome Limits)
+          TAG="v10.0"
+          NOTES="## LeafPulse v10.0 for Android — Tactile Feel & Adaptive Trip Intelligence
 
-          ### What's New in v9.0
-          - **3 Native Transports Built In:** BLE 4.0+ (Android High Priority + live RSSI scanner), **Bluetooth Classic RFCOMM SPP** (OBDLink LX/MX, Veepeak, BAFX, ELM327 v1.5), and **Wi-Fi ELM327 TCP** (\`192.168.0.10:35000\`).
-          - **Native Android FileProvider Share/Save** for Dealership PDF Buyer Reports, 96-Cell CSVs, Trip+GPS CSVs, and ECU Service Backups.
-          - **Native Keep-Screen-On** (\`FLAG_KEEP_SCREEN_ON\`), **80% / 90% Charge Target Chime** + live \`+kWh\` session tracker, and **Wh/mi + GPS Elevation** logging.
-          - **Zero Chrome Flags:** Removed obsolete Chrome Web Bluetooth flag setup workarounds.
+          ### What's New in v10.0
+          - **Native Android LRA / O-Haptics + Spring Navigation:** Crisp tick/select/confirm/reject hardware feedback, gliding 5-tab dock pill, horizontal swipe navigation, swipe-to-dismiss modals, Android back-gesture handling, and interactive scrubbers on the 120s Voltage-Sag chart & 96-Cell Pack Map.
+          - **Adaptive Trip & Geo-Pin Range AI:** Signed net energy (counts regen braking), 5-band weather memory, speed-regime & hill learning, Home / Work / Charger Geo-Pins with false-stop-immune trip completion & Arrival SOC % forecasts, plus EV-CAN GPS distance fallback.
+          - **Zero-Thrash Living Cockpit:** Tap instrument cards or mini-tiles to cycle secondary metrics; long-press for live-value widget pickers.
 
           ### How to Install on Android
-          1. Tap **LeafPulse-v9.0-android.apk** below to download.
+          1. Tap **LeafPulse-v10.0-android.apk** below to download.
           2. Open the downloaded file and allow **Install unknown apps** for your browser if prompted.
           3. Turn your Nissan Leaf ON, open LeafPulse, and tap **Connect**."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/LeafPulse-v9.0-android.apk --clobber
-            gh release edit "$TAG" --title "LeafPulse v9.0 (Native Android APK)" --notes "$NOTES" --latest
+            gh release upload "$TAG" dist/LeafPulse-v10.0-android.apk --clobber
+            gh release edit "$TAG" --title "LeafPulse v10.0 (Native Android APK)" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" dist/LeafPulse-v9.0-android.apk --title "LeafPulse v9.0 (Native Android APK)" --notes "$NOTES" --latest
+            gh release create "$TAG" dist/LeafPulse-v10.0-android.apk --title "LeafPulse v10.0 (Native Android APK)" --notes "$NOTES" --latest
           fi

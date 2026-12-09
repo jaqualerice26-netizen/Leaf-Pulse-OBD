@@ -11,7 +11,12 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import android.view.WindowManager;
 
 import androidx.core.app.ActivityCompat;
@@ -264,6 +269,104 @@ public class LeafNativeTransportPlugin extends Plugin {
             });
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void haptic(PluginCall call) {
+        final String style = call.getString("style", "light");
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> {
+                View target = (getBridge() != null && getBridge().getWebView() != null)
+                        ? getBridge().getWebView()
+                        : getActivity().getWindow().getDecorView();
+
+                int hfc = HapticFeedbackConstants.KEYBOARD_TAP;
+                if ("tick".equals(style)) {
+                    hfc = HapticFeedbackConstants.CLOCK_TICK;
+                } else if ("select".equals(style)) {
+                    hfc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                            ? HapticFeedbackConstants.CONTEXT_CLICK
+                            : HapticFeedbackConstants.KEYBOARD_TAP;
+                } else if ("heavy".equals(style)) {
+                    hfc = HapticFeedbackConstants.LONG_PRESS;
+                } else if ("success".equals(style)) {
+                    hfc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            ? HapticFeedbackConstants.CONFIRM
+                            : (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                                ? HapticFeedbackConstants.CONTEXT_CLICK
+                                : HapticFeedbackConstants.KEYBOARD_TAP);
+                } else if ("warn".equals(style)) {
+                    hfc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            ? HapticFeedbackConstants.REJECT
+                            : HapticFeedbackConstants.LONG_PRESS;
+                }
+
+                boolean ok = target != null && target.performHapticFeedback(
+                        hfc,
+                        HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+                );
+                boolean needsMultiPulseFallback = ("success".equals(style) || "warn".equals(style))
+                        && Build.VERSION.SDK_INT < Build.VERSION_CODES.R;
+                if (!ok || needsMultiPulseFallback) {
+                    triggerVibratorFallback(style);
+                }
+            });
+        }
+        call.resolve();
+    }
+
+    @SuppressLint("MissingPermission")
+    @SuppressWarnings("deprecation")
+    private void triggerVibratorFallback(String style) {
+        try {
+            Vibrator vib = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm = (VibratorManager) getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) vib = vm.getDefaultVibrator();
+            } else {
+                vib = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (vib == null || !vib.hasVibrator()) return;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if ("success".equals(style)) {
+                    vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 10, 42, 14}, -1));
+                } else if ("warn".equals(style)) {
+                    vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 16, 38, 16, 38, 24}, -1));
+                } else if ("tick".equals(style)) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+                    } else {
+                        vib.vibrate(VibrationEffect.createOneShot(5, 70));
+                    }
+                } else if ("light".equals(style)) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+                    } else {
+                        vib.vibrate(VibrationEffect.createOneShot(7, 100));
+                    }
+                } else if ("select".equals(style)) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK));
+                    } else {
+                        vib.vibrate(VibrationEffect.createOneShot(11, 155));
+                    }
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK));
+                    } else {
+                        vib.vibrate(VibrationEffect.createOneShot(18, 230));
+                    }
+                }
+            } else {
+                if ("success".equals(style)) vib.vibrate(new long[]{0, 12, 42, 16}, -1);
+                else if ("warn".equals(style)) vib.vibrate(new long[]{0, 16, 38, 16, 38, 24}, -1);
+                else if ("tick".equals(style)) vib.vibrate(6);
+                else if ("light".equals(style)) vib.vibrate(8);
+                else if ("select".equals(style)) vib.vibrate(12);
+                else vib.vibrate(20);
+            }
+        } catch (Exception ignored) {}
     }
 
     @PluginMethod

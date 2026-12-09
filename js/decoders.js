@@ -1,4 +1,4 @@
-// LeafPulse v8.0 — ISO-TP Parser, LBC Decoders, Unified Debounced State Machine & Snapshot Builder
+// LeafPulse v10.0 — ISO-TP Parser, LBC Decoders, Unified Debounced State Machine & Snapshot Builder
 
 import {
   LBC_RESP_ID,
@@ -6,7 +6,6 @@ import {
   GRAPH_WINDOW_SEC,
   state,
   uiHooks,
-  storageSet,
   resetStateDebounce,
   cToF,
   fmtSoh,
@@ -14,6 +13,8 @@ import {
   isBleConnected,
   getActiveEff
 } from './state.js';
+
+import { tickAdaptiveTrip, computeSmartRange } from './trip.js';
 
 // --- Dual-Mode ISO-TP Parser (CAF1 Colon, CAF1 Direct, and Raw PCI) ---
 export function pushHexBytes(hex, arr, maxLen = null) {
@@ -256,22 +257,7 @@ export function decodeTemps(p) {
 }
 
 export function updateTripRecorder(stats) {
-  const now = Date.now();
-  if (state.tripData.lastTickMs && now > state.tripData.lastTickMs) {
-    const dtSec = Math.min(10, (now - state.tripData.lastTickMs) / 1000);
-    if (stats.amps > -1.5 && state.canPower.speedKph > 1.5) {
-      const mph = state.canPower.speedKph * 0.621371;
-      state.tripData.miles += (mph / 3600) * dtSec;
-      const netKw = (stats.volts * stats.amps) / 1000.0;
-      state.tripData.netKwhUsed += (netKw / 3600) * dtSec;
-      if (state.tripData.miles >= 0.15 && state.tripData.netKwhUsed > 0.01) {
-        state.learnedEff = Math.round(Math.max(1.5, Math.min(6.0, state.tripData.miles / state.tripData.netKwhUsed)) * 100) / 100;
-        storageSet('lp_learned_eff', String(state.learnedEff));
-      }
-      storageSet('lp_trip_v52', JSON.stringify(state.tripData));
-    }
-  }
-  state.tripData.lastTickMs = now;
+  tickAdaptiveTrip(stats, null, null, Date.now());
 }
 
 // --- Real Vehicle Power State Evaluator (Hysteresis & 3-Frame Debounce) ---
@@ -357,9 +343,6 @@ export function computeVehiclePowerState(amps, isCharging, isCached, now = Date.
 
 export function buildSnapshot(stats, cells, tempsC, hzVal) {
   const now = Date.now();
-  updateTripRecorder(stats);
-  uiHooks.syncControls();
-
   const { spec } = stats;
   let vMin = 9999, vMax = 0, sum = 0, validCount = 0, weakIdx = 1;
   for (let i = 0; i < cells.length; i++) {
@@ -385,28 +368,14 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
   const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : null;
   const avgF = avgC !== null ? cToF(avgC) : null;
 
-  const activeEff = getActiveEff();
   let healthCapKwh = null;
   let remainKwh = null;
   let gids = null;
-  let milesSelected = null;
-  let milesEcoModel = null;
-  let milesDrvModel = null;
-  let fullSelectedMiles = null;
-
   if (!stats.ze1HoldAmbiguous) {
     const capRatio = stats.soh !== null ? (stats.soh / 100) : Math.min(1, stats.ah / spec.ahMax);
     healthCapKwh = Math.round(spec.kwhUsable * capRatio * 100) / 100;
     remainKwh = Math.round(healthCapKwh * (stats.soc / 100) * 100) / 100;
     gids = Math.round((remainKwh * 1000) / 77.5);
-
-    const drivableKwh = Math.max(0, remainKwh - spec.reserveKwh);
-    const fullDrivableKwh = Math.max(0, healthCapKwh - spec.reserveKwh);
-
-    milesSelected = Math.round(drivableKwh * activeEff * 10) / 10;
-    milesEcoModel = Math.round(drivableKwh * spec.ecoEff * 10) / 10;
-    milesDrvModel = Math.round(drivableKwh * spec.drvEff * 10) / 10;
-    fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
   }
 
   const totalW = Math.round(stats.volts * stats.amps);
@@ -424,6 +393,7 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
   // never flash body.charging, #chargeCard, #flowCharge, or charge_timers while #readyPill stays IGN ON.
   const rawCharging = !isMoving && stats.amps <= -2.2;
   const vehiclePower = computeVehiclePowerState(stats.amps, rawCharging, false, now);
+  state.vehiclePower = vehiclePower;
   const isCharging = vehiclePower.mode === 'CHARGING';
 
   if (isMoving && stats.amps < -1.0) {
@@ -434,6 +404,25 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
   } else if (totalW > 0) {
     auxW = Math.min(auxW, Math.max(0, totalW - heaterW - acW));
     motorW = Math.max(0, totalW - heaterW - acW - auxW);
+  }
+
+  // Adaptive Trip Physics, Geo-Pin Completion & Local Weather/Terrain Range Forecast
+  tickAdaptiveTrip(stats, remainKwh, avgF, now);
+  const smartRange = computeSmartRange(stats, remainKwh, healthCapKwh, avgF, now);
+  uiHooks.syncControls();
+
+  const activeEff = getActiveEff();
+  let milesSelected = null;
+  let milesEcoModel = null;
+  let milesDrvModel = null;
+  let fullSelectedMiles = null;
+  if (!stats.ze1HoldAmbiguous && remainKwh !== null && healthCapKwh !== null) {
+    const drivableKwh = Math.max(0, remainKwh - spec.reserveKwh);
+    const fullDrivableKwh = Math.max(0, healthCapKwh - spec.reserveKwh);
+    milesSelected = Math.round(drivableKwh * activeEff * 10) / 10;
+    milesEcoModel = Math.round(drivableKwh * spec.ecoEff * 10) / 10;
+    milesDrvModel = Math.round(drivableKwh * spec.drvEff * 10) / 10;
+    fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
   }
 
   const pwr = {
@@ -522,7 +511,10 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     state.chargeSession.addedKwh = 0;
     state.chargeAlertFired = false;
   }
-  const whPerMi = state.learnedEff > 0 ? Math.round(1000 / state.learnedEff) : null;
+  const effForWh = (state.effMode === 'auto' || smartRange.learnedMiles > 0)
+    ? smartRange.predictedEff
+    : (state.learnedEff > 0 ? state.learnedEff : activeEff);
+  const whPerMi = effForWh > 0 ? Math.round(1000 / effForWh) : null;
 
   return {
     hz: hzVal, ...stats, gids,
@@ -530,6 +522,7 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     kwhUsable: spec.kwhUsable,
     healthCapKwh, remainKwh, milesSelected, milesEcoModel, milesDrvModel, fullSelectedMiles, activeEff, whPerMi,
     chargeAddedKwh: state.chargeSession.addedKwh,
+    smartRange,
     isBalanced, balanceText, practicalOutlook, avgF, cells, vMin, vMax, vAvg, spread, weakIdx,
     pwr, chg, vehiclePower
   };

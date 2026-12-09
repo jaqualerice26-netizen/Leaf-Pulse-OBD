@@ -1,5 +1,5 @@
-// LeafPulse v9.0 — Native Cockpit HUD, Multi-Transport Connection Hub (BLE RSSI / BT Classic / Wi-Fi TCP),
-// 120s Voltage-Sag Graph, Charge Target Chime, 96-Cell Map, Contextual Learn Drawer & App Entry
+// LeafPulse v10.0 — Native Apple/OnePlus Tactile Cockpit HUD, Multi-Transport Hub,
+// Adaptive Trip & Geo-Pin Range AI, Interactive Scrubbers & Spring Navigation
 
 import {
   LBC_RESP_ID,
@@ -85,6 +85,17 @@ import {
 } from './abrp.js';
 
 import {
+  TEMP_BANDS,
+  getVehicleTripProfile,
+  getAmbientTempInfo,
+  maybeRefreshLocalWeather,
+  saveGeoPin,
+  deleteGeoPin,
+  finalizeActiveTrip,
+  clearActiveTripOnly
+} from './trip.js';
+
+import {
   runIntegrityAudit,
   getVerdict,
   downloadBuyerPdf,
@@ -113,6 +124,7 @@ for (let i = 0; i < 96; i++) {
   const cell = document.createElement('div');
   cell.className = 'hm-cell';
   cell.id = 'hm' + i;
+  cell.dataset.idx = String(i);
   if (i < 24) hmLeft.appendChild(cell);
   else if (i < 48) hmRight.appendChild(cell);
   else hmRear.appendChild(cell);
@@ -137,17 +149,90 @@ for (let i = 0; i < 12; i++) {
 
 document.getElementById('packProfile').value = state.selectedProfile;
 
-// --- Core UI Helpers ---
+// --- Core UI Helpers & Android Back / Swipe-Down Sheet Physics ---
 export function logNote(msg) {
   const el = document.getElementById('bleLog');
   if (el) el.textContent = msg;
+}
+
+const MODAL_IDS = ['pinModal', 'widgetModal', 'autoConnectModal', 'learnModal', 'controlsModal'];
+const TAB_ORDER = ['overview', 'trip', 'power', 'cells', 'tools'];
+
+function pushOverlayHistory(id) {
+  try {
+    if (window.history && (!window.history.state || window.history.state.lpModal !== id)) {
+      window.history.pushState({ lpModal: id, lpTab: state.activeTab }, '');
+    }
+  } catch (e) {}
+}
+
+function openOverlayModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('open');
+  pushOverlayHistory(id);
+}
+
+function closeOverlayModal(id, e = null) {
+  if (e && e.target !== e.currentTarget) return false;
+  const el = document.getElementById(id);
+  if (!el) return false;
+  el.classList.remove('open');
+  const sheet = el.querySelector('.modal-sheet');
+  if (sheet) {
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+  }
+  return true;
+}
+
+function bindSheetDrag(modalId, closeFn) {
+  const backdrop = document.getElementById(modalId);
+  const sheet = backdrop ? backdrop.querySelector('.modal-sheet') : null;
+  if (!sheet) return;
+  let startY = 0;
+  let curDy = 0;
+  let dragging = false;
+
+  sheet.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    if (sheet.scrollTop > 2) return;
+    startY = e.touches[0].clientY;
+    curDy = 0;
+    dragging = true;
+    sheet.style.transition = 'none';
+  }, { passive: true });
+
+  sheet.addEventListener('touchmove', (e) => {
+    if (!dragging) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy > 0 && sheet.scrollTop <= 2) {
+      curDy = dy;
+      sheet.style.transform = `translateY(${Math.min(340, dy)}px)`;
+    }
+  }, { passive: true });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    sheet.style.transition = '';
+    if (curDy > 82) {
+      haptic('light');
+      closeFn();
+    } else {
+      sheet.style.transform = '';
+    }
+    curDy = 0;
+  };
+  sheet.addEventListener('touchend', endDrag);
+  sheet.addEventListener('touchcancel', endDrag);
 }
 
 // --- Subtle Contextual Learn Drawer ---
 export function openLearn(topicId) {
   const topic = LEARN_TOPICS[topicId];
   if (!topic) return;
-  haptic(10);
+  haptic('light');
   document.getElementById('learnTitle').textContent = topic.title;
   document.getElementById('learnSub').textContent = topic.subtitle;
   document.getElementById('learnPlain').textContent = topic.plain;
@@ -156,19 +241,18 @@ export function openLearn(topicId) {
   techBox.textContent = topic.tech;
   techBox.classList.remove('open');
   document.getElementById('learnTechChev').textContent = '▾';
-  document.getElementById('learnModal').classList.add('open');
+  openOverlayModal('learnModal');
 }
 
 export function toggleLearnTech() {
-  haptic(8);
+  haptic('tick');
   const box = document.getElementById('learnTechBox');
   const open = box.classList.toggle('open');
   document.getElementById('learnTechChev').textContent = open ? '▴' : '▾';
 }
 
 export function closeLearn(e) {
-  if (e && e.target !== e.currentTarget) return;
-  document.getElementById('learnModal').classList.remove('open');
+  closeOverlayModal('learnModal', e);
 }
 
 // --- Raw CAN Console ---
@@ -189,7 +273,7 @@ export function flushRawCanConsole() {
 }
 
 export function toggleAcc(id) {
-  haptic(10);
+  haptic('light');
   const el = document.getElementById(id);
   if (!el) return;
   const isOpen = el.classList.toggle('open');
@@ -237,8 +321,8 @@ export function clearRawCanLog() {
   logNote('Cleared raw CAN console buffer.');
 }
 
-// --- ABRP Live Telemetry Bridge UI ---
-function ensureGpsForAbrp() {
+// --- Background GPS Watch & Weather Enrichment ---
+function ensureGpsWatch() {
   if (!('geolocation' in navigator) || state.gpsWatchId) return;
   try {
     state.gpsWatchId = navigator.geolocation.watchPosition(
@@ -246,14 +330,21 @@ function ensureGpsForAbrp() {
         state.latestCoords = {
           lat: pos.coords.latitude.toFixed(6),
           lon: pos.coords.longitude.toFixed(6),
-          alt: pos.coords.altitude
+          alt: pos.coords.altitude,
+          speed: pos.coords.speed,
+          ts: Date.now()
         };
+        maybeRefreshLocalWeather();
+        if (state.activeTab === 'trip' || document.getElementById('pinModal')?.classList.contains('open')) {
+          renderTripIntelUI();
+        }
       },
       () => {},
       { enableHighAccuracy: true, maximumAge: 3000 }
     );
   } catch (e) {}
 }
+const ensureGpsForAbrp = ensureGpsWatch;
 
 export function renderAbrpStatus() {
   const hdr = document.getElementById('abrpHdrStatus');
@@ -286,19 +377,20 @@ export function renderAbrpStatus() {
 }
 
 export function toggleAbrpBridge() {
-  haptic(16);
+  haptic('select');
   const inp = document.getElementById('abrpTokenInput');
   const keyInp = document.getElementById('abrpApiKeyInput');
   const token = inp ? inp.value.trim() : state.abrp.token;
   const apiKey = keyInp ? keyInp.value.trim() : state.abrp.apiKey;
   const nextEnabled = !state.abrp.enabled;
   if (nextEnabled && (!token || !apiKey)) {
+    haptic('warn');
     logNote('Enter both your free Iternio App API Key and ABRP Generic User Token first.');
     return;
   }
   setAbrpConfig(nextEnabled, token, apiKey);
   if (nextEnabled) {
-    ensureGpsForAbrp();
+    ensureGpsWatch();
     logNote('ABRP live telemetry bridge enabled (6s cadence).');
   } else {
     logNote('ABRP live telemetry bridge paused.');
@@ -321,7 +413,7 @@ window.addEventListener('appinstalled', () => {
 });
 
 export async function installPwaApp() {
-  haptic(18);
+  haptic('select');
   if (!deferredInstallPrompt) return;
   deferredInstallPrompt.prompt();
   try { await deferredInstallPrompt.userChoice; } catch (e) {}
@@ -376,15 +468,25 @@ export function renderServicePanel() {
   }
 }
 
-// --- Live 120s Trip & Voltage-Sag Sparkline Canvas ---
+// --- Interactive 120s Trip & Voltage-Sag Sparkline Canvas (with Touch Crosshair Scrubber) ---
+let sagChartBounds = null;
+
 export function renderLiveSagGraph() {
   const canvas = document.getElementById('liveSagCanvas');
   const meta = document.getElementById('sagGraphMeta');
+  const pts = state.graphHistory;
+  const scrubPt = (pts && state.sagScrubIdx >= 0 && state.sagScrubIdx < pts.length) ? pts[state.sagScrubIdx] : null;
+
   if (meta) {
-    const vs = state.vehicleStats;
-    meta.textContent = vs.peakSpread > 0
-      ? `Peak ${vs.peakSpread} mV @ ${vs.peakSpreadAmps}A (#${vs.peakWeakIdx})`
-      : 'Peak -- mV';
+    if (scrubPt) {
+      const secAgo = Math.max(0, Math.round((pts[pts.length - 1].t - scrubPt.t) / 1000));
+      meta.textContent = `−${secAgo}s · ${scrubPt.spread} mV · ${scrubPt.kw >= 0 ? '+' : ''}${scrubPt.kw.toFixed(1)} kW`;
+    } else {
+      const vs = state.vehicleStats;
+      meta.textContent = vs.peakSpread > 0
+        ? `Peak ${vs.peakSpread} mV @ ${vs.peakSpreadAmps}A (#${vs.peakWeakIdx})`
+        : 'Peak -- mV';
+    }
   }
   if (!canvas) return;
   const rect = canvas.getBoundingClientRect();
@@ -402,7 +504,6 @@ export function renderLiveSagGraph() {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cssW, cssH);
 
-  // Subtle horizontal reference grid
   ctx.strokeStyle = 'rgba(140, 225, 255, 0.09)';
   ctx.lineWidth = 1;
   for (let g = 1; g <= 3; g++) {
@@ -413,12 +514,12 @@ export function renderLiveSagGraph() {
     ctx.stroke();
   }
 
-  const pts = state.graphHistory;
   if (!pts || pts.length < 2) {
+    sagChartBounds = null;
     ctx.fillStyle = 'rgba(127, 147, 168, 0.85)';
     ctx.font = '600 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('Drive to plot 120s kW, Pack V & cell voltage sag', cssW / 2, cssH / 2 + 4);
+    ctx.fillText('Drive & drag here to scrub 120s kW, V & cell sag', cssW / 2, cssH / 2 + 4);
     ctx.restore();
     return;
   }
@@ -430,15 +531,15 @@ export function renderLiveSagGraph() {
   const tStart = Math.min(pts[0].t, tEnd - 15000);
   const tSpan = Math.max(1000, tEnd - tStart);
   const xFor = (t) => padX + ((t - tStart) / tSpan) * plotW;
+  sagChartBounds = { padX, plotW, tStart, tSpan };
 
-  // 1. Cell Spread (mV) — amber/red filled area (0..max(60, peak))
+  // 1. Cell Spread (mV)
   const maxSpread = Math.max(60, ...pts.map(p => p.spread || 0));
+  const ySpread = (p) => padY + plotH - Math.min(1, (p.spread || 0) / maxSpread) * plotH;
   ctx.beginPath();
   pts.forEach((p, idx) => {
-    const x = xFor(p.t);
-    const y = padY + plotH - Math.min(1, (p.spread || 0) / maxSpread) * plotH;
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    const x = xFor(p.t), y = ySpread(p);
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.strokeStyle = '#ffb020';
   ctx.lineWidth = 1.8;
@@ -449,43 +550,106 @@ export function renderLiveSagGraph() {
   ctx.fillStyle = 'rgba(255, 176, 32, 0.16)';
   ctx.fill();
 
-  // 2. Pack Voltage — green line (auto-ranged min-4V .. max+4V)
+  // 2. Pack Voltage
   const voltsArr = pts.map(p => p.volts || 350);
   const vLo = Math.min(...voltsArr) - 4;
   const vHi = Math.max(...voltsArr) + 4;
   const vSpan = Math.max(8, vHi - vLo);
+  const yVolts = (p) => padY + plotH - ((p.volts - vLo) / vSpan) * plotH;
   ctx.beginPath();
   pts.forEach((p, idx) => {
-    const x = xFor(p.t);
-    const y = padY + plotH - ((p.volts - vLo) / vSpan) * plotH;
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    const x = xFor(p.t), y = yVolts(p);
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.strokeStyle = '#1fe886';
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  // 3. kW Draw / Regen — cyan line (symmetric around zero)
+  // 3. kW Draw / Regen
   const maxKw = Math.max(15, ...pts.map(p => Math.abs(p.kw || 0)));
+  const yKw = (p) => {
+    const norm = ((p.kw || 0) + maxKw) / (2 * maxKw);
+    return padY + plotH - Math.max(0, Math.min(1, norm)) * plotH;
+  };
   ctx.beginPath();
   pts.forEach((p, idx) => {
-    const x = xFor(p.t);
-    const norm = ((p.kw || 0) + maxKw) / (2 * maxKw);
-    const y = padY + plotH - Math.max(0, Math.min(1, norm)) * plotH;
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    const x = xFor(p.t), y = yKw(p);
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.strokeStyle = '#24d2ff';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Compact top-left live readout
-  const last = pts[pts.length - 1];
-  ctx.fillStyle = 'rgba(243, 247, 252, 0.82)';
+  // Crosshair & active sample indicators when touch-scrubbing
+  if (scrubPt) {
+    const cx = xFor(scrubPt.t);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, padY);
+    ctx.lineTo(cx, padY + plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    for (const [py, col] of [[ySpread(scrubPt), '#ffb020'], [yVolts(scrubPt), '#1fe886'], [yKw(scrubPt), '#24d2ff']]) {
+      ctx.beginPath();
+      ctx.arc(cx, py, 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    }
+  }
+
+  const disp = scrubPt || pts[pts.length - 1];
+  const ageTxt = scrubPt ? `−${Math.max(0, Math.round((tEnd - disp.t) / 1000))}s · ` : '';
+  ctx.fillStyle = 'rgba(243, 247, 252, 0.88)';
   ctx.font = '700 9.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`${last.kw >= 0 ? '+' : ''}${last.kw.toFixed(1)} kW · ${last.volts.toFixed(1)} V · ${last.spread} mV`, 6, 13);
+  ctx.fillText(`${ageTxt}${disp.kw >= 0 ? '+' : ''}${disp.kw.toFixed(1)} kW · ${disp.volts.toFixed(1)} V · ${disp.spread} mV`, 6, 13);
   ctx.restore();
+}
+
+const sagCanvasEl = document.getElementById('liveSagCanvas');
+if (sagCanvasEl) {
+  const handleSagScrub = (clientX) => {
+    const pts = state.graphHistory;
+    if (!pts || pts.length < 2 || !sagChartBounds) return;
+    const rect = sagCanvasEl.getBoundingClientRect();
+    const xRel = clampVal((clientX - rect.left - sagChartBounds.padX) / Math.max(1, sagChartBounds.plotW), 0, 1);
+    const targetT = sagChartBounds.tStart + xRel * sagChartBounds.tSpan;
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const diff = Math.abs(pts[i].t - targetT);
+      if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+    }
+    if (bestIdx !== state.sagScrubIdx) {
+      state.sagScrubIdx = bestIdx;
+      haptic('tick');
+      renderLiveSagGraph();
+    }
+  };
+  const endSagScrub = () => {
+    if (state.sagScrubIdx >= 0) {
+      state.sagScrubIdx = -1;
+      renderLiveSagGraph();
+    }
+  };
+  sagCanvasEl.addEventListener('touchstart', (e) => handleSagScrub(e.touches[0].clientX), { passive: true });
+  sagCanvasEl.addEventListener('touchmove', (e) => handleSagScrub(e.touches[0].clientX), { passive: true });
+  sagCanvasEl.addEventListener('touchend', endSagScrub);
+  sagCanvasEl.addEventListener('touchcancel', endSagScrub);
+  sagCanvasEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleSagScrub(e.clientX); });
+  sagCanvasEl.addEventListener('mouseup', endSagScrub);
+  sagCanvasEl.addEventListener('mouseleave', endSagScrub);
+}
+
+function clampVal(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
 }
 
 // --- Real Vehicle Power State Indicator Renderer ---
@@ -552,7 +716,7 @@ export function syncControls() {
 
   const activeEff = getActiveEff();
   document.getElementById('effReadout').textContent = activeEff.toFixed(2);
-  const modeTag = state.effMode === 'eco' ? 'ECO' : (state.effMode === 'drv' ? 'DRV' : (state.effMode === 'auto' ? 'AUTO' : 'CUST'));
+  const modeTag = state.effMode === 'eco' ? 'ECO' : (state.effMode === 'drv' ? 'DRV' : (state.effMode === 'auto' ? 'SMART' : 'CUST'));
   document.getElementById('heroModeChip').textContent = `${modeTag} ${activeEff.toFixed(2)} ▾`;
 
   const desiredImg = spec.ze1 ? 'assets/leaf-gen2.png?v=61' : 'assets/leaf-gen1.png?v=61';
@@ -565,18 +729,17 @@ export function syncControls() {
 }
 
 export function openControlsModal() {
-  haptic(14);
+  haptic('select');
   syncControls();
-  document.getElementById('controlsModal').classList.add('open');
+  openOverlayModal('controlsModal');
 }
 
 export function closeControlsModal(e) {
-  if (e && e.target !== e.currentTarget) return;
-  document.getElementById('controlsModal').classList.remove('open');
+  closeOverlayModal('controlsModal', e);
 }
 
 export function setHeroUnit(u) {
-  haptic(14);
+  haptic('select');
   state.heroUnit = u;
   storageSet('lp_hero_unit', u);
   syncControls();
@@ -588,7 +751,7 @@ export function toggleHeroUnit() {
 }
 
 export function setOdoUnit(u) {
-  haptic(14);
+  haptic('select');
   if (!['auto', 'km', 'mi'].includes(u)) return;
   state.odoUnit = u;
   storageSet('lp_odo_unit', u);
@@ -598,7 +761,7 @@ export function setOdoUnit(u) {
 }
 
 export function setChargeTarget(pct) {
-  haptic(14);
+  haptic('select');
   state.chargeTargetPct = [0, 80, 90].includes(pct) ? pct : 0;
   state.chargeAlertFired = false;
   storageSet('lp_charge_target', String(state.chargeTargetPct));
@@ -607,12 +770,12 @@ export function setChargeTarget(pct) {
 }
 
 function playChargeTargetChime(targetPct) {
-  haptic([80, 60, 120]);
+  haptic('success');
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = new AC();
-    const notes = [587.33, 880.0]; // D5 -> A5 gentle EV chime
+    const notes = [587.33, 880.0];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -631,7 +794,7 @@ function playChargeTargetChime(targetPct) {
 }
 
 export function setBleMode(m) {
-  haptic(14);
+  haptic('select');
   state.bleMode = m;
   storageSet('lp_ble_mode', m);
   syncControls();
@@ -642,7 +805,7 @@ export function setBleMode(m) {
 }
 
 export function setEffMode(m) {
-  haptic(14);
+  haptic('select');
   const spec = getCurrentModelSpec();
   state.effMode = m;
   storageSet('lp_eff_mode', m);
@@ -656,7 +819,7 @@ export function setEffMode(m) {
 }
 
 export function stepEff(delta) {
-  haptic(12);
+  haptic('light');
   const next = Math.max(1.5, Math.min(6.0, Math.round((getActiveEff() + delta) * 10) / 10));
   state.effMode = 'custom';
   state.customEff = next;
@@ -670,15 +833,15 @@ export function stepEff(delta) {
 }
 
 export function resetTripRecorder() {
-  haptic(20);
-  state.tripData = { miles: 0, netKwhUsed: 0, lastTickMs: Date.now(), lastSpeedKph: 0 };
-  storageSet('lp_trip_v52', JSON.stringify(state.tripData));
-  logNote('Trip distance & kWh/mi recorder reset.');
+  haptic('heavy');
+  clearActiveTripOnly();
+  renderTripIntelUI();
+  logNote('Active trip cleared (learned weather & route memory preserved).');
   if (state.latestSnap) renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
 }
 
 export function forgetSavedDevice() {
-  haptic(20);
+  haptic('heavy');
   storageRemove('lp_last_dev_id');
   storageRemove('lp_last_dev_name');
   syncControls();
@@ -686,7 +849,7 @@ export function forgetSavedDevice() {
 }
 
 export function autoFixModelProfile() {
-  haptic(20);
+  haptic('success');
   state.selectedProfile = 'auto';
   storageSet('lp_profile', 'auto');
   document.getElementById('packProfile').value = 'auto';
@@ -696,7 +859,7 @@ export function autoFixModelProfile() {
 }
 
 export function chooseZe1PackSize(specId) {
-  haptic(20);
+  haptic('select');
   if (!PACK_SPECS[specId]) return;
   state.selectedProfile = specId;
   storageSet('lp_profile', specId);
@@ -714,7 +877,7 @@ function escHtml(s) {
 }
 
 export function selectConnectTab(tab) {
-  haptic(10);
+  haptic('light');
   if (!['ble', 'classic', 'wifi'].includes(tab)) return;
   state.transportMode = tab;
   storageSet('lp_transport_mode', tab);
@@ -750,7 +913,7 @@ export async function openConnectHub() {
     primBtn.textContent = 'Find & Connect BLE Scanner';
   }
   selectConnectTab(state.transportMode || 'ble');
-  document.getElementById('autoConnectModal').classList.add('open');
+  openOverlayModal('autoConnectModal');
 }
 
 export async function showAutoConnectModal() {
@@ -764,7 +927,7 @@ export function closeAutoConnectModal(e) {
     try { stopActiveBleScan(); } catch (err) {}
     stopActiveBleScan = null;
   }
-  document.getElementById('autoConnectModal').classList.remove('open');
+  closeOverlayModal('autoConnectModal');
 }
 
 export async function runAutoConnectFromPopup(forcePicker) {
@@ -889,7 +1052,7 @@ export async function connectWifiAdapter() {
   }
 }
 
-// --- Long-Press Widget Customization ---
+// --- Zero-Thrash Interactive Widgets, Instrument Cards & Long-Press Customization ---
 export function saveLayout() {
   storageSet('lp_v5_layout', JSON.stringify(state.layout));
   if (state.latestSnap) renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
@@ -897,28 +1060,157 @@ export function saveLayout() {
 }
 
 export function resetLayout() {
-  haptic(20);
+  haptic('heavy');
   state.layout = Object.assign({}, DEFAULT_LAYOUT);
   saveLayout();
   logNote('Reset widget layout to default.');
 }
 
-function bindLongPress(el, slotKey, isTile) {
-  let timer = null;
-  const start = () => {
-    timer = setTimeout(() => {
-      el.classList.add('holding');
-      haptic(30);
-      openWidgetModal(slotKey, isTile);
-    }, 450);
+export function cycleInstCard(key) {
+  if (!['kwh', 'volt', 'amps'].includes(key)) return;
+  haptic('light');
+  state.instFlip[key] = ((state.instFlip[key] || 0) + 1) % 3;
+  if (state.latestSnap) {
+    renderInstSubtitles(state.latestSnap, !isBleConnected() && !state.pollingActive ? true : false);
+  }
+}
+
+function renderInstSubtitles(d, isChargingLive = false) {
+  if (!d) return;
+  const kwhMode = state.instFlip.kwh || 0;
+  const hasKwh = d.remainKwh !== null && d.remainKwh !== undefined && d.healthCapKwh !== null && d.healthCapKwh !== undefined;
+  const kSub = document.getElementById('mKwhSub');
+  if (kSub) {
+    if (kwhMode === 1) kSub.textContent = d.whPerMi ? `${d.whPerMi} Wh/mi` : '-- Wh/mi';
+    else if (kwhMode === 2) kSub.textContent = d.smartRange && d.smartRange.drivableMiles !== null ? `Smart ${d.smartRange.drivableMiles} mi` : 'Smart -- mi';
+    else kSub.textContent = `Cap ${hasKwh ? d.healthCapKwh : '--'} kWh`;
+  }
+
+  const voltMode = state.instFlip.volt || 0;
+  const vSub = document.getElementById('mVoltSub');
+  if (vSub) {
+    if (voltMode === 1) vSub.textContent = `Min ${d.vMin} / ${d.vMax}`;
+    else if (voltMode === 2) vSub.textContent = `Spread ${d.spread} mV`;
+    else vSub.textContent = `Avg ${d.vAvg} mV`;
+  }
+
+  const ampMode = state.instFlip.amps || 0;
+  const aSub = document.getElementById('mAmpsSub');
+  if (aSub) {
+    if (ampMode === 1) aSub.textContent = `Peak ${state.peakAmps} A`;
+    else if (ampMode === 2) aSub.textContent = isChargingLive ? `Added +${(d.chargeAddedKwh || 0).toFixed(2)} kWh` : (d.pwr.isRegen ? 'Regen Flow' : 'Net Discharge');
+    else aSub.textContent = `${isChargingLive ? '+' : ''}${d.kw} kW`;
+  }
+}
+
+function bindSlotInteraction(el, slotKey, isTile) {
+  if (!el) return;
+  let tickTimer = null;
+  let openTimer = null;
+  let startX = 0;
+  let startY = 0;
+  let moved = false;
+  let longPressed = false;
+  let active = false;
+
+  const clearTimers = () => {
+    clearTimeout(tickTimer);
+    clearTimeout(openTimer);
   };
-  const cancel = () => { clearTimeout(timer); el.classList.remove('holding'); };
-  el.addEventListener('touchstart', start, { passive: true });
-  el.addEventListener('touchend', cancel);
-  el.addEventListener('touchcancel', cancel);
-  el.addEventListener('mousedown', start);
-  el.addEventListener('mouseup', cancel);
-  el.addEventListener('mouseleave', cancel);
+
+  const onStart = (x, y) => {
+    clearTimers();
+    startX = x;
+    startY = y;
+    moved = false;
+    longPressed = false;
+    active = true;
+    el.classList.add('is-pressed');
+    tickTimer = setTimeout(() => {
+      if (!moved && active) haptic('tick');
+    }, 200);
+    openTimer = setTimeout(() => {
+      if (moved || !active) return;
+      longPressed = true;
+      el.classList.remove('is-pressed');
+      el.classList.add('holding');
+      haptic('heavy');
+      openWidgetModal(slotKey, isTile);
+    }, 420);
+  };
+
+  const onMove = (x, y) => {
+    if (!active) return;
+    if (Math.abs(x - startX) > 10 || Math.abs(y - startY) > 10) {
+      moved = true;
+      clearTimers();
+      el.classList.remove('is-pressed', 'holding');
+    }
+  };
+
+  const onEnd = (triggerTap) => {
+    if (!active) return;
+    active = false;
+    clearTimers();
+    el.classList.remove('is-pressed');
+    if (triggerTap && !moved && !longPressed) {
+      el.classList.remove('holding');
+      if (isTile) {
+        haptic('light');
+        state.tileFlip[slotKey] = (state.tileFlip[slotKey] || 0) ^ 1;
+        renderTileInto(slotKey, state.layout[slotKey], state.latestSnap);
+      } else {
+        const wId = state.layout[slotKey];
+        if (wId === 'smart_trip') {
+          switchTab('trip');
+        } else {
+          const topicMap = {
+            power_split: 'sag',
+            pack_outlook: 'soh',
+            cell_summary: 'spread',
+            charge_timers: 'ready_state'
+          };
+          openLearn(topicMap[wId] || 'soh');
+        }
+      }
+    }
+  };
+
+  el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) onStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  el.addEventListener('touchmove', (e) => { if (e.touches.length === 1) onMove(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  el.addEventListener('touchend', () => onEnd(true));
+  el.addEventListener('touchcancel', () => onEnd(false));
+  el.addEventListener('mousedown', (e) => { if (e.button === 0) onStart(e.clientX, e.clientY); });
+  el.addEventListener('mousemove', (e) => { if (e.buttons === 1) onMove(e.clientX, e.clientY); });
+  el.addEventListener('mouseup', () => onEnd(true));
+  el.addEventListener('mouseleave', () => onEnd(false));
+}
+
+function getPreviewBadgeForOption(id, isTile) {
+  const d = state.latestSnap;
+  const vs = state.vehicleStats;
+  if (isTile) {
+    if (id === 'soh') return d ? fmtSoh(d.soh, d.sohSource) : '--%';
+    if (id === 'spread') return d ? `${d.spread} mV` : '-- mV';
+    if (id === 'v12') return state.volt12V !== null ? `${state.volt12V.toFixed(1)} V` : '-- V';
+    if (id === 'gids') return (d && d.gids !== null) ? `${d.gids}` : '--';
+    if (id === 'hx') return d ? fmtHx(d.hx) : '--%';
+    if (id === 'temp') return (d && d.avgF !== null) ? `${d.avgF}°F` : '--°F';
+    if (id === 'dashMi') return `${state.learnedEff.toFixed(2)} mi/kWh`;
+    if (id === 'localMi') return state.smartRange && state.smartRange.drivableMiles !== null ? `${Math.round(state.smartRange.drivableMiles)} mi` : '-- mi';
+    if (id === 'whMi') return state.smartRange ? `${state.smartRange.whPerMi} Wh/mi` : '--';
+    if (id === 'odo') return formatOdo(vs.odo).text;
+    if (id === 'qc') return vs.qc !== null ? String(vs.qc) : '--';
+    if (id === 'l1l2') return vs.l1l2 !== null ? String(vs.l1l2) : '--';
+    if (id === 'sag') return vs.peakSpread > 0 ? `${vs.peakSpread} mV` : '--';
+    return '';
+  }
+  if (id === 'power_split') return d ? `${d.amps} A` : '-- A';
+  if (id === 'pack_outlook') return d && d.soh !== null ? `${d.soh}%` : '--%';
+  if (id === 'cell_summary') return d ? `${d.spread} mV` : '-- mV';
+  if (id === 'charge_timers') return d && d.chg ? (d.chg.curve_label || '--') : '--';
+  if (id === 'smart_trip') return state.smartRange && state.smartRange.drivableMiles !== null ? `${Math.round(state.smartRange.drivableMiles)} mi` : '--';
+  return '';
 }
 
 export function openWidgetModal(slotKey, isTile) {
@@ -930,41 +1222,116 @@ export function openWidgetModal(slotKey, isTile) {
   Object.keys(catalog).forEach(id => {
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (current === id ? ' selected' : '');
-    btn.innerHTML = `<span>${catalog[id].label}</span><span>${current === id ? 'Active' : 'Select'}</span>`;
-    btn.onclick = () => { haptic(15); state.layout[slotKey] = id; saveLayout(); closeWidgetModal(); };
+    const liveVal = getPreviewBadgeForOption(id, isTile);
+    const statusTxt = current === id ? `Active · ${liveVal}` : (liveVal || 'Select');
+    btn.innerHTML = `<span>${catalog[id].label}</span><span class="opt-preview">${statusTxt}</span>`;
+    btn.onclick = () => {
+      haptic('select');
+      state.layout[slotKey] = id;
+      saveLayout();
+      closeWidgetModal();
+    };
     optsEl.appendChild(btn);
   });
-  document.getElementById('widgetModal').classList.add('open');
+  openOverlayModal('widgetModal');
 }
 
 export function closeWidgetModal(e) {
-  if (e && e.target !== e.currentTarget) return;
-  document.getElementById('widgetModal').classList.remove('open');
-  document.querySelectorAll('.holding').forEach(n => n.classList.remove('holding'));
+  if (!closeOverlayModal('widgetModal', e)) return;
+  document.querySelectorAll('.holding,.is-pressed').forEach(n => n.classList.remove('holding', 'is-pressed'));
 }
 
-bindLongPress(document.getElementById('slot-a'), 'slotA', false);
-bindLongPress(document.getElementById('slot-b'), 'slotB', false);
-bindLongPress(document.getElementById('tile-1'), 'tile1', true);
-bindLongPress(document.getElementById('tile-2'), 'tile2', true);
-bindLongPress(document.getElementById('tile-3'), 'tile3', true);
+bindSlotInteraction(document.getElementById('slot-a'), 'slotA', false);
+bindSlotInteraction(document.getElementById('slot-b'), 'slotB', false);
+bindSlotInteraction(document.getElementById('tile-1'), 'tile1', true);
+bindSlotInteraction(document.getElementById('tile-2'), 'tile2', true);
+bindSlotInteraction(document.getElementById('tile-3'), 'tile3', true);
 
-// --- Tabs, Profile & Peaks ---
-export function switchTab(name) {
-  haptic(14);
-  ['overview', 'power', 'cells', 'tools'].forEach(t => {
-    document.getElementById('view-' + t).classList.toggle('active', t === name);
-    document.getElementById('tab-' + t).classList.toggle('active', t === name);
+// --- 5-Tab Gliding Dock, Smooth Directional Views & Horizontal Touch Swipe ---
+function updateDockPill(name) {
+  const pill = document.getElementById('dockPill');
+  const idx = Math.max(0, TAB_ORDER.indexOf(name));
+  if (pill) {
+    pill.style.transform = `translateX(${idx * 100}%)`;
+  }
+}
+
+export function switchTab(name, skipHistory = false) {
+  if (!TAB_ORDER.includes(name)) return;
+  const prevName = state.activeTab || 'overview';
+  if (prevName === name) {
+    haptic('light');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  haptic('select');
+  const prevIdx = TAB_ORDER.indexOf(prevName);
+  const nextIdx = TAB_ORDER.indexOf(name);
+  const dirClass = nextIdx > prevIdx ? 'slide-right' : 'slide-left';
+
+  state.activeTab = name;
+  TAB_ORDER.forEach(t => {
+    const viewEl = document.getElementById('view-' + t);
+    const tabEl = document.getElementById('tab-' + t);
+    if (viewEl) {
+      viewEl.classList.remove('slide-right', 'slide-left');
+      viewEl.classList.toggle('active', t === name);
+      if (t === name) viewEl.classList.add(dirClass);
+    }
+    if (tabEl) tabEl.classList.toggle('active', t === name);
   });
+  updateDockPill(name);
+
+  if (!skipHistory && name !== 'overview') {
+    try {
+      window.history.pushState({ lpTab: name }, '');
+    } catch (e) {}
+  }
+
   if (name === 'power') {
     requestAnimationFrame(() => renderLiveSagGraph());
+  } else if (name === 'trip') {
+    ensureGpsWatch();
+    maybeRefreshLocalWeather();
+    renderTripIntelUI();
   }
+}
+
+// Horizontal swipe navigation across the 5 tabs (ignores scrubbers, modals, and text/select inputs)
+{
+  let swX = 0, swY = 0, swT = 0, swTracking = false;
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    if (e.target.closest('.bars,.sag-canvas-wrap,.pack-map-wrap,.raw-can-box,.modal-backdrop,input,select,textarea,.seg-pill,.conn-tabs')) {
+      swTracking = false;
+      return;
+    }
+    swTracking = true;
+    swX = e.touches[0].clientX;
+    swY = e.touches[0].clientY;
+    swT = Date.now();
+  }, { passive: true });
+
+  document.addEventListener('touchend', (e) => {
+    if (!swTracking || !e.changedTouches.length) return;
+    swTracking = false;
+    const dx = e.changedTouches[0].clientX - swX;
+    const dy = e.changedTouches[0].clientY - swY;
+    const dt = Date.now() - swT;
+    if (dt > 450 || Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
+    const idx = TAB_ORDER.indexOf(state.activeTab || 'overview');
+    const nextIdx = dx < 0 ? idx + 1 : idx - 1;
+    if (nextIdx >= 0 && nextIdx < TAB_ORDER.length) {
+      switchTab(TAB_ORDER[nextIdx]);
+    }
+  }, { passive: true });
 }
 
 export function onProfileChange() {
   state.selectedProfile = document.getElementById('packProfile').value;
   storageSet('lp_profile', state.selectedProfile);
-  haptic(12);
+  haptic('select');
   syncControls();
   if (state.selectedProfile !== 'auto') document.getElementById('holdBanner').classList.remove('visible');
   if (!isBleConnected()) {
@@ -977,7 +1344,7 @@ export function onProfileChange() {
 }
 
 export function resetPeaks() {
-  haptic(20);
+  haptic('heavy');
   state.peakAmps = 0;
   state.vehicleStats.peakSpread = 0;
   state.vehicleStats.peakSpreadAmps = 0;
@@ -990,31 +1357,69 @@ export function resetPeaks() {
   logNote('Reset peak current & peak under-load cell sag.');
 }
 
-// --- 96-Cell Touch Scrubber ---
+// --- Synchronized 96-Cell Bar & Physical Pack Map Touch Scrubbers ---
+function selectScrubbedCell(idx) {
+  if (idx < 0 || idx >= 96 || !state.latestCells.length) return;
+  if (idx !== state.lastScrubIdx) {
+    if (state.lastScrubIdx >= 0) {
+      document.getElementById('b' + state.lastScrubIdx)?.classList.remove('active');
+      document.getElementById('hm' + state.lastScrubIdx)?.classList.remove('active');
+    }
+    document.getElementById('b' + idx)?.classList.add('active');
+    document.getElementById('hm' + idx)?.classList.add('active');
+    state.lastScrubIdx = idx;
+    haptic('tick');
+
+    const shuntTag = state.shuntCells.has(idx) ? ' · SHUNT' : '';
+    const bankLabel = idx < 24 ? 'L' : (idx < 48 ? 'R' : 'Rear');
+    const mv = state.latestCells[idx];
+    const vAvg = state.latestSnap ? state.latestSnap.vAvg : 0;
+    const delta = (mv !== null && mv !== undefined && vAvg) ? mv - vAvg : 0;
+    const deltaTxt = vAvg ? ` (${delta >= 0 ? '+' : ''}${delta})` : '';
+    document.getElementById('scrubInfo').textContent = (mv === null || mv === undefined)
+      ? `#${idx + 1} (${bankLabel}): N/A${shuntTag}`
+      : `#${idx + 1} (${bankLabel}): ${mv} mV${deltaTxt}${shuntTag}`;
+  }
+}
+
+function clearCellScrub() {
+  if (state.lastScrubIdx >= 0) {
+    document.getElementById('b' + state.lastScrubIdx)?.classList.remove('active');
+    document.getElementById('hm' + state.lastScrubIdx)?.classList.remove('active');
+  }
+  state.lastScrubIdx = -1;
+}
+
 function handleScrub(clientX) {
   if (!state.latestCells.length) return;
   const rect = barsEl.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
-  const idx = Math.floor(ratio * 96);
-  if (idx !== state.lastScrubIdx) {
-    if (state.lastScrubIdx >= 0) document.getElementById('b' + state.lastScrubIdx).classList.remove('active');
-    document.getElementById('b' + idx).classList.add('active');
-    state.lastScrubIdx = idx;
-    haptic(8);
-    const shuntTag = state.shuntCells.has(idx) ? ' · SHUNT' : '';
-    const mv = state.latestCells[idx];
-    document.getElementById('scrubInfo').textContent = (mv === null || mv === undefined)
-      ? `Cell #${idx + 1}: N/A (FFFF)${shuntTag}`
-      : `Cell #${idx + 1}: ${mv} mV${shuntTag}`;
-  }
+  const ratio = Math.max(0, Math.min(0.999, (clientX - rect.left) / Math.max(1, rect.width)));
+  selectScrubbedCell(Math.floor(ratio * 96));
 }
+
 barsEl.addEventListener('touchstart', (e) => handleScrub(e.touches[0].clientX), { passive: true });
 barsEl.addEventListener('touchmove', (e) => handleScrub(e.touches[0].clientX), { passive: true });
-barsEl.addEventListener('touchend', () => {
-  if (state.lastScrubIdx >= 0) document.getElementById('b' + state.lastScrubIdx).classList.remove('active');
-  state.lastScrubIdx = -1;
-});
+barsEl.addEventListener('touchend', clearCellScrub);
+barsEl.addEventListener('touchcancel', clearCellScrub);
 barsEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
+barsEl.addEventListener('mouseup', clearCellScrub);
+
+const packMapWrap = document.querySelector('.pack-map-wrap');
+if (packMapWrap) {
+  const scrubMapPoint = (clientX, clientY) => {
+    const hit = document.elementFromPoint(clientX, clientY);
+    if (hit && hit.classList && hit.classList.contains('hm-cell') && hit.dataset.idx !== undefined) {
+      selectScrubbedCell(parseInt(hit.dataset.idx, 10));
+    }
+  };
+  packMapWrap.addEventListener('touchstart', (e) => scrubMapPoint(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  packMapWrap.addEventListener('touchmove', (e) => scrubMapPoint(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  packMapWrap.addEventListener('touchend', clearCellScrub);
+  packMapWrap.addEventListener('touchcancel', clearCellScrub);
+  packMapWrap.addEventListener('mousedown', (e) => scrubMapPoint(e.clientX, e.clientY));
+  packMapWrap.addEventListener('mousemove', (e) => { if (e.buttons === 1) scrubMapPoint(e.clientX, e.clientY); });
+  packMapWrap.addEventListener('mouseup', clearCellScrub);
+}
 
 const manualInputEl = document.getElementById('manualCanInput');
 if (manualInputEl) {
@@ -1024,6 +1429,291 @@ if (manualInputEl) {
       sendManualCanCmd();
     }
   });
+}
+
+// --- Adaptive Trip & Geo-Pin Intelligence UI ---
+export function renderTripIntelUI() {
+  const d = state.latestSnap;
+  const spec = (d && d.spec) ? d.spec : getCurrentModelSpec();
+  const profile = getVehicleTripProfile();
+  const smart = state.smartRange;
+  const amb = getAmbientTempInfo(d ? d.avgF : null);
+
+  const milesEl = document.getElementById('trSmartMiles');
+  const rateEl = document.getElementById('trSmartRate');
+  const confEl = document.getElementById('trConfBadge');
+  const useBtn = document.getElementById('trUseSmartBtn');
+
+  if (milesEl) {
+    const miVal = (smart && smart.drivableMiles !== null && smart.drivableMiles !== undefined)
+      ? Math.round(smart.drivableMiles)
+      : (d && d.milesSelected !== null ? Math.round(d.milesSelected) : '--');
+    milesEl.innerHTML = `${miVal} <span>mi</span>`;
+  }
+  if (rateEl) {
+    const eff = smart ? smart.predictedEff : state.learnedEff;
+    const wh = smart ? smart.whPerMi : Math.round(1000 / Math.max(1, eff));
+    rateEl.textContent = `${eff.toFixed(2)} mi/kWh · ${wh} Wh/mi`;
+  }
+  if (confEl) {
+    const cPct = smart ? smart.confidencePct : Math.min(97, Math.round((profile.learnedMiles / (profile.learnedMiles + 10)) * 100));
+    confEl.textContent = cPct >= 65 ? `${cPct}% LEARNED` : (cPct >= 20 ? `${cPct}% ADAPTING` : 'CALIBRATING');
+  }
+  if (useBtn) {
+    const isSmartActive = state.effMode === 'auto';
+    useBtn.textContent = isSmartActive ? 'Active on Cockpit' : 'Use Smart Range';
+    useBtn.classList.toggle('primary', isSmartActive);
+    useBtn.classList.toggle('success', !isSmartActive);
+  }
+
+  const cw = document.getElementById('trChipWeather');
+  const cs = document.getElementById('trChipStyle');
+  const ct = document.getElementById('trChipTerrain');
+  if (cw) cw.textContent = smart ? smart.weatherTag : `${Math.round(amb.tempF)}°F Ambient`;
+  if (cs) cs.textContent = smart ? smart.styleTag : `Balanced · ${profile.regenPctEwma || 18}% Regen`;
+  if (ct) ct.textContent = smart ? smart.terrainTag : (profile.climbFtPerMiEwma >= 25 ? `Hilly (${profile.climbFtPerMiEwma} ft/mi)` : 'Flat Route');
+
+  const gpsLbl = document.getElementById('trGpsFixLbl');
+  if (gpsLbl) {
+    if (smart && smart.currentPin) {
+      gpsLbl.textContent = `At ${smart.currentPin.name}`;
+      gpsLbl.style.color = 'var(--green)';
+    } else if (state.latestCoords) {
+      const altTxt = (state.latestCoords.alt !== null && state.latestCoords.alt !== undefined)
+        ? ` · ${Math.round(state.latestCoords.alt * 3.28084)} ft`
+        : '';
+      gpsLbl.textContent = `GPS Lock${altTxt}`;
+      gpsLbl.style.color = 'var(--cyan)';
+    } else {
+      gpsLbl.textContent = 'GPS Needed to Pin';
+      gpsLbl.style.color = 'var(--muted)';
+    }
+  }
+
+  const pins = Array.isArray(state.geoPins) ? state.geoPins : [];
+  const homePin = pins.find(p => p.id === 'home');
+  const workPin = pins.find(p => p.id === 'work');
+  const hBtn = document.getElementById('pinHomeBtn');
+  const wBtn = document.getElementById('pinWorkBtn');
+  if (hBtn) hBtn.textContent = homePin ? 'Update Home' : 'Pin Home';
+  if (wBtn) wBtn.textContent = workPin ? 'Update Work' : 'Pin Work';
+
+  const pinListEl = document.getElementById('geoPinsList');
+  if (pinListEl) {
+    if (!pins.length) {
+      pinListEl.innerHTML = '<div class="safe-note" style="margin-top:4px;">Pin Home &amp; Work once at your driveway/office. LeafPulse learns your exact hills, weather, and commute kWh, and auto-completes trips upon arrival without false-stopping at red lights.</div>';
+    } else {
+      const forecasts = (smart && Array.isArray(smart.pinForecasts))
+        ? smart.pinForecasts
+        : pins.map(pin => ({ pin, isHere: false, roadMiles: null, estKwh: null, elevDeltaFt: null, arrivalSocPct: null, status: 'unknown' }));
+      pinListEl.innerHTML = forecasts.map(f => {
+        const p = f.pin;
+        const distTxt = f.isHere ? 'Here now' : (f.roadMiles !== null ? `${f.roadMiles.toFixed(1)} mi` : 'GPS ready');
+        const elevTxt = (f.elevDeltaFt !== null && Math.abs(f.elevDeltaFt) >= 35) ? ` · ${f.elevDeltaFt > 0 ? '+' : ''}${f.elevDeltaFt} ft` : '';
+        const kwhTxt = f.estKwh !== null ? ` · ~${f.estKwh.toFixed(1)} kWh` : '';
+        const routeTxt = f.usedCorridor ? ' · Learned route' : '';
+        let pillTxt = 'PINNED';
+        let pillCls = '';
+        if (f.isHere) {
+          pillTxt = `AT ${p.name.toUpperCase()}`;
+          pillCls = ' here';
+        } else if (f.arrivalSocPct !== null) {
+          pillTxt = f.arrivalSocPct > 0 ? `Arr ~${f.arrivalSocPct}%` : 'SHORT';
+          if (f.status === 'tight') pillCls = ' tight';
+          else if (f.status === 'unreachable') pillCls = ' warn';
+        }
+        return `<div class="pin-card${f.isHere ? ' here' : ''}">
+          <div>
+            <div class="pin-title">${escHtml(p.name)}</div>
+            <div class="pin-meta">${distTxt}${elevTxt}${kwhTxt}${routeTxt}</div>
+          </div>
+          <div class="pin-right">
+            <span class="pin-soc-pill${pillCls}">${pillTxt}</span>
+            <button class="pin-del-btn" onclick="removeGeoPin('${escHtml(p.id)}')" title="Remove pin">×</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  // Active Drive Session
+  const trip = state.activeTrip;
+  const sessEl = document.getElementById('trSessionState');
+  if (sessEl) {
+    if (trip && trip.active) {
+      const stoppedSec = trip.stoppedSinceMs ? Math.round((Date.now() - trip.stoppedSinceMs) / 1000) : 0;
+      const fromTxt = trip.originName && trip.originName !== 'Current Start' ? ` · From ${trip.originName}` : '';
+      sessEl.textContent = stoppedSec >= 10
+        ? `STOPPED (${stoppedSec}s)${fromTxt}`
+        : `DRIVING LIVE${fromTxt}`;
+      sessEl.style.color = 'var(--green)';
+    } else {
+      sessEl.textContent = 'IDLE · Auto-starts when driving';
+      sessEl.style.color = 'var(--text)';
+    }
+  }
+
+  const miNow = (trip && trip.active) ? trip.miles : (state.tripData.miles || 0);
+  const kwhNow = (trip && trip.active) ? trip.netKwh : (state.tripData.netKwhUsed || 0);
+  const effNow = (miNow >= 0.08 && kwhNow > 0.005) ? Math.min(8.0, miNow / kwhNow).toFixed(2) : '--';
+  const regenNow = (trip && trip.active && trip.dischargeKwh > 0.01)
+    ? Math.round((trip.regenKwh / trip.dischargeKwh) * 100)
+    : 0;
+
+  const tMi = document.getElementById('trLiveMi'); if (tMi) tMi.textContent = `${miNow.toFixed(1)} mi`;
+  const tKw = document.getElementById('trLiveKwh'); if (tKw) tKw.textContent = `${kwhNow.toFixed(2)} kWh`;
+  const tEf = document.getElementById('trLiveEff'); if (tEf) tEf.textContent = effNow === '--' ? '--' : `${effNow} mi/kWh`;
+  const tRg = document.getElementById('trLiveRegen'); if (tRg) tRg.textContent = `${regenNow}%`;
+
+  const learnTot = document.getElementById('trLearnedTotal');
+  if (learnTot) learnTot.textContent = `${(profile.learnedMiles || 0).toFixed(1)} mi learned`;
+
+  const bandsEl = document.getElementById('trTempBands');
+  if (bandsEl) {
+    const activeBandKey = smart ? smart.tempBand : null;
+    bandsEl.innerHTML = TEMP_BANDS.map(b => {
+      const rec = profile.tempBuckets && profile.tempBuckets[b.key];
+      const hasData = rec && rec.miles >= 0.2 && rec.eff;
+      const val = hasData ? rec.eff.toFixed(1) : `~${(spec.ecoEff * b.mult).toFixed(1)}`;
+      const sub = hasData ? `${rec.miles.toFixed(0)}mi` : 'est';
+      return `<div class="tb-box${activeBandKey === b.key ? ' active' : ''}">
+        <div class="tb-lbl">${b.label}</div>
+        <div class="tb-val">${val}</div>
+        <div class="tb-sub">${sub}</div>
+      </div>`;
+    }).join('');
+  }
+
+  const histEl = document.getElementById('trHistoryList');
+  if (histEl) {
+    const hist = (state.tripIntelStore && Array.isArray(state.tripIntelStore.history)) ? state.tripIntelStore.history : [];
+    if (!hist.length) {
+      histEl.innerHTML = '<div class="safe-note" style="margin-top:8px;">Completed trips auto-log here when you arrive at a pinned place, plug in, or park.</div>';
+    } else {
+      histEl.innerHTML = hist.slice(0, 6).map(h => {
+        const elev = h.climbFt >= 25 ? ` · +${h.climbFt}ft climb` : '';
+        return `<div class="trip-hist-item">
+          <div class="trip-hist-top"><span>${escHtml(h.originName)} → ${escHtml(h.destName)}</span><span style="color:var(--green);">${h.eff.toFixed(2)} mi/kWh</span></div>
+          <div class="trip-hist-sub">${h.miles.toFixed(1)} mi · ${h.netKwh.toFixed(2)} kWh net (${h.regenPct}% regen) · ${h.avgTempF}°F · ${h.whPerMi} Wh/mi${elev}</div>
+        </div>`;
+      }).join('');
+    }
+  }
+}
+
+function withCurrentGpsFix(onCoords) {
+  ensureGpsWatch();
+  if (state.latestCoords) {
+    onCoords(state.latestCoords);
+    return;
+  }
+  if ('geolocation' in navigator) {
+    logNote('Acquiring GPS fix to drop pin...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        state.latestCoords = {
+          lat: pos.coords.latitude.toFixed(6),
+          lon: pos.coords.longitude.toFixed(6),
+          alt: pos.coords.altitude,
+          speed: pos.coords.speed,
+          ts: Date.now()
+        };
+        maybeRefreshLocalWeather();
+        onCoords(state.latestCoords);
+      },
+      () => {
+        haptic('warn');
+        logNote('Allow Location permission so LeafPulse can pin Home, Work & hills.');
+      },
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
+    );
+  }
+}
+
+export function quickPinPlace(kind) {
+  haptic('select');
+  withCurrentGpsFix((c) => {
+    const label = kind === 'home' ? 'Home' : 'Work';
+    saveGeoPin({ kind, name: label, lat: c.lat, lon: c.lon, altM: c.alt });
+    haptic('success');
+    renderTripIntelUI();
+    logNote(`Pinned ${label} (${Number(c.lat).toFixed(4)}, ${Number(c.lon).toFixed(4)}) for auto-arrival & forecasts.`);
+  });
+}
+
+export function openCustomPinModal() {
+  haptic('select');
+  ensureGpsWatch();
+  const lbl = document.getElementById('pinCoordsLbl');
+  const inp = document.getElementById('pinNameInput');
+  if (inp) inp.value = '';
+  if (lbl) {
+    lbl.textContent = state.latestCoords
+      ? `GPS Fix: ${state.latestCoords.lat}, ${state.latestCoords.lon}`
+      : 'Acquiring GPS coordinates...';
+  }
+  openOverlayModal('pinModal');
+  if (!state.latestCoords) {
+    withCurrentGpsFix((c) => {
+      const l = document.getElementById('pinCoordsLbl');
+      if (l) l.textContent = `GPS Fix: ${c.lat}, ${c.lon}`;
+    });
+  }
+}
+
+export function closePinModal(e) {
+  closeOverlayModal('pinModal', e);
+}
+
+export function saveCustomPinFromModal() {
+  const kind = document.getElementById('pinKindSelect')?.value || 'charger';
+  const rawName = (document.getElementById('pinNameInput')?.value || '').trim();
+  withCurrentGpsFix((c) => {
+    const pin = saveGeoPin({ kind, name: rawName, lat: c.lat, lon: c.lon, altM: c.alt });
+    haptic('success');
+    closePinModal();
+    renderTripIntelUI();
+    if (pin) logNote(`Saved pin "${pin.name}" at your current location.`);
+  });
+}
+
+export function removeGeoPin(id) {
+  haptic('heavy');
+  deleteGeoPin(id);
+  renderTripIntelUI();
+  logNote('Removed saved location pin.');
+}
+
+export function finishTripNow() {
+  if (!state.activeTrip || !state.activeTrip.active) {
+    haptic('warn');
+    logNote('No active drive in progress yet — starts automatically when you roll.');
+    return;
+  }
+  const done = finalizeActiveTrip('manual', null, Date.now());
+  if (!done) {
+    haptic('light');
+    logNote('Drive was under 0.15 mi — cleared stub without skewing averages.');
+    return;
+  }
+  renderTripIntelUI();
+  if (state.latestSnap) {
+    recalcSnapEfficiency(state.latestSnap);
+    renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
+  }
+}
+
+export function activateSmartEffMode() {
+  setEffMode('auto');
+  renderTripIntelUI();
+  logNote('Cockpit hero range now uses Adaptive Smart Range (local weather + hills + style).');
+}
+
+function handleTripCompleted(entry) {
+  if (!entry) return;
+  haptic('success');
+  logNote(`Trip learned: ${entry.miles.toFixed(1)} mi · ${entry.eff.toFixed(2)} mi/kWh (${entry.regenPct}% regen) → ${entry.destName}.`);
+  renderTripIntelUI();
 }
 
 // --- TPMS & DTC UI Renderers ---
@@ -1076,7 +1766,7 @@ export function renderDtcs() {
   }
 }
 
-// --- Widget & Tile Renderers ---
+// --- Zero-Thrash Living Widget & Tile Renderers ---
 export function renderEmptyWidgets() {
   renderWidgetInto('slotA', state.layout.slotA, null, false);
   renderWidgetInto('slotB', state.layout.slotB, null, false);
@@ -1088,59 +1778,122 @@ export function renderEmptyWidgets() {
 export function renderTileInto(tileKey, metricId, d) {
   const el = document.getElementById('render-' + tileKey);
   if (!el) return;
-  let lbl = '', val = '--', sub = '';
+
+  if (el.dataset.metricId !== metricId) {
+    el.dataset.metricId = metricId;
+    el.innerHTML = `<div class="mini-lbl"></div><div class="mini-val"></div><div class="tile-meter"><div class="tile-meter-fill"></div></div><div class="mini-sub"></div>`;
+  }
+
+  let lbl = '', val = '--', sub = '', pct = 0, barCol = 'var(--cyan)';
   const vs = state.vehicleStats;
+  const altMode = Boolean(state.tileFlip[tileKey]);
+  const sr = state.smartRange;
 
   if (metricId === 'soh') {
     lbl = 'Health SOH';
     val = d ? fmtSoh(d.soh, d.sohSource) : '--%';
-    sub = d ? (d.soh === null ? 'Awaiting 2161' : `${d.ah} Ah`) : 'Pack cap';
+    pct = (d && d.soh !== null) ? clampVal(d.soh, 5, 100) : 0;
+    barCol = (d && d.soh >= 75) ? 'var(--green)' : (d && d.soh >= 60 ? 'var(--amber)' : 'var(--red)');
+    sub = altMode
+      ? (d && d.spec ? `${d.spec.ahMax}Ah spec` : 'Factory spec')
+      : (d ? (d.soh === null ? 'Awaiting 2161' : `${d.ah} Ah`) : 'Pack cap');
   } else if (metricId === 'spread') {
     lbl = 'Cell Spread';
     val = d ? d.spread + ' mV' : '-- mV';
-    sub = d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells';
+    pct = d ? clampVal((d.spread / 100) * 100, 6, 100) : 0;
+    barCol = (d && d.spread <= 30) ? 'var(--green)' : (d && d.spread <= 60 ? 'var(--amber)' : 'var(--red)');
+    sub = altMode
+      ? (d ? `${d.vMin}–${d.vMax} mV` : 'Range mV')
+      : (d ? (d.isBalanced ? 'Balanced' : `Low #${d.weakIdx}`) : '96 cells');
   } else if (metricId === 'v12') {
     lbl = '12V Aux';
     val = state.volt12V !== null ? state.volt12V.toFixed(1) + ' V' : '-- V';
-    sub = state.volt12V !== null ? (state.volt12V >= 12.6 ? 'Healthy' : 'Check') : 'Polling';
+    pct = state.volt12V !== null ? clampVal(((state.volt12V - 11.4) / 3.0) * 100, 5, 100) : 0;
+    barCol = (state.volt12V >= 12.6) ? 'var(--green)' : (state.volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
+    sub = altMode
+      ? 'DC-DC Check'
+      : (state.volt12V !== null ? (state.volt12V >= 12.6 ? 'Healthy' : 'Check 12V') : 'Polling');
   } else if (metricId === 'gids') {
     lbl = 'Energy GIDs';
     val = (d && d.gids !== null && d.gids !== undefined) ? String(d.gids) : '--';
+    const maxGid = d && d.kwhUsable ? (d.kwhUsable * 1000) / 77.5 : 281;
+    pct = (d && d.gids !== null) ? clampVal((d.gids / maxGid) * 100, 4, 100) : 0;
+    barCol = 'var(--cyan)';
     sub = (d && d.remainKwh !== null && d.remainKwh !== undefined) ? `${d.remainKwh} kWh` : '77.5 Wh/u';
   } else if (metricId === 'hx') {
     lbl = 'Hx Health';
     val = d ? fmtHx(d.hx) : '--%';
-    sub = 'Conductance';
+    pct = (d && d.hx !== null) ? clampVal(d.hx, 5, 100) : 0;
+    barCol = (d && d.hx >= 70) ? 'var(--green)' : 'var(--amber)';
+    sub = altMode && d && d.soh !== null && d.hx !== null ? `Gap ${Math.round(d.soh - d.hx)} pts` : 'Conductance';
   } else if (metricId === 'temp') {
     lbl = 'Pack Temp';
     val = (d && d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
-    sub = 'Pack sensors';
+    pct = (d && d.avgF !== null) ? clampVal((d.avgF / 120) * 100, 6, 100) : 0;
+    barCol = (d && d.avgF > 98) ? 'var(--red)' : (d && d.avgF < 36 ? 'var(--cyan)' : 'var(--green)');
+    sub = altMode && state.canPower.outTempF !== null ? `Out ${state.canPower.outTempF}°F` : 'Pack sensors';
   } else if (metricId === 'dashMi') {
     lbl = 'Trip Avg';
     val = state.learnedEff.toFixed(2);
-    sub = `${state.tripData.miles.toFixed(1)} mi`;
+    pct = clampVal((state.learnedEff / 5.5) * 100, 8, 100);
+    barCol = 'var(--green)';
+    const miShow = state.activeTrip && state.activeTrip.active ? state.activeTrip.miles : state.tripData.miles;
+    sub = `${miShow.toFixed(1)} mi`;
+  } else if (metricId === 'localMi') {
+    lbl = 'Local Range';
+    const mi = (sr && sr.drivableMiles !== null && sr.drivableMiles !== undefined)
+      ? Math.round(sr.drivableMiles)
+      : (d && d.milesSelected !== null ? Math.round(d.milesSelected) : null);
+    val = mi !== null ? `${mi} mi` : '-- mi';
+    pct = (mi !== null && sr && sr.fullMiles) ? clampVal((mi / Math.max(10, sr.fullMiles)) * 100, 5, 100) : 0;
+    barCol = 'var(--green)';
+    sub = altMode && sr
+      ? `${sr.confidencePct}% learned`
+      : (sr ? `${sr.predictedEff.toFixed(2)} mi/kWh` : 'Calibrating');
+  } else if (metricId === 'whMi') {
+    lbl = 'Wh / Mile';
+    const wh = sr ? sr.whPerMi : (d ? d.whPerMi : null);
+    val = wh ? `${wh}` : '--';
+    pct = wh ? clampVal(100 - ((wh - 160) / 340) * 100, 10, 100) : 0;
+    barCol = (wh && wh <= 285) ? 'var(--green)' : (wh && wh <= 350 ? 'var(--cyan)' : 'var(--amber)');
+    sub = sr ? sr.weatherTag : 'Net energy';
   } else if (metricId === 'odo') {
     const odoFmt = formatOdo(vs.odo);
     lbl = 'Odometer';
     val = odoFmt.text;
+    pct = vs.odo !== null ? 100 : 0;
+    barCol = 'var(--blue)';
     sub = vs.odo !== null
       ? `0x5C5 (${state.odoUnit === 'auto' ? 'Auto ' + odoFmt.unit : odoFmt.unit})`
       : `Awaiting 5C5 (${getEffectiveOdoUnit()})`;
   } else if (metricId === 'qc') {
     lbl = 'Quick Charges';
     val = vs.qc !== null ? String(vs.qc) : '--';
+    pct = vs.qc !== null ? clampVal((vs.qc / 200) * 100, 6, 100) : 0;
+    barCol = 'var(--amber)';
     sub = 'CHAdeMO (VCM)';
   } else if (metricId === 'l1l2') {
     lbl = 'L1/L2 Charges';
     val = vs.l1l2 !== null ? String(vs.l1l2) : '--';
+    pct = vs.l1l2 !== null ? clampVal((vs.l1l2 / 1500) * 100, 6, 100) : 0;
+    barCol = 'var(--cyan)';
     sub = 'AC plugs (VCM)';
   } else if (metricId === 'sag') {
     lbl = 'Peak Load Sag';
     val = vs.peakSpread > 0 ? `${vs.peakSpread} mV` : '--';
+    pct = vs.peakSpread > 0 ? clampVal((vs.peakSpread / 120) * 100, 8, 100) : 0;
+    barCol = vs.peakSpread >= 80 ? 'var(--red)' : 'var(--amber)';
     sub = vs.peakSpread > 0 ? `@ ${vs.peakSpreadAmps}A (#${vs.peakWeakIdx})` : 'Load ≥15A';
   }
 
-  el.innerHTML = `<div class="mini-lbl">${lbl}</div><div class="mini-val">${val}</div><div class="mini-sub">${sub}</div>`;
+  el.querySelector('.mini-lbl').textContent = lbl;
+  el.querySelector('.mini-val').textContent = val;
+  el.querySelector('.mini-sub').textContent = sub;
+  const fill = el.querySelector('.tile-meter-fill');
+  if (fill) {
+    fill.style.width = `${pct}%`;
+    fill.style.background = barCol;
+  }
 }
 
 export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
@@ -1150,6 +1903,26 @@ export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
   tagEl.textContent = WIDGET_CATALOG[widgetId]?.title || 'WIDGET';
 
   if (widgetId === 'power_split') {
+    if (bodyEl.dataset.widgetId !== 'power_split') {
+      bodyEl.dataset.widgetId = 'power_split';
+      bodyEl.innerHTML = `
+        <div class="card-hdr" style="padding-right:76px;">
+          <div class="card-title">Live Amp Breakdown</div>
+          <div class="card-sub" data-r="sub">0 A · 0 W</div>
+        </div>
+        <div class="stack-bar">
+          <div class="seg motor" data-r="bm" style="width:0%"></div>
+          <div class="seg heater" data-r="bh" style="width:0%"></div>
+          <div class="seg ac" data-r="ba" style="width:0%"></div>
+          <div class="seg aux" data-r="bx" style="width:0%"></div>
+        </div>
+        <div class="legend-grid">
+          <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--blue)"></span><span data-r="ml">Motor</span></div><div class="leg-val"><div class="leg-amps" data-r="ma">0 A</div><div class="leg-watts" data-r="mw">0 W</div></div></div>
+          <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--red)"></span>Heater</div><div class="leg-val"><div class="leg-amps" data-r="ha">0 A</div><div class="leg-watts" data-r="hw">0 W</div></div></div>
+          <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--cyan)"></span>A/C</div><div class="leg-val"><div class="leg-amps" data-r="aa">0 A</div><div class="leg-watts" data-r="aw">0 W</div></div></div>
+          <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux</div><div class="leg-val"><div class="leg-amps" data-r="xa">0 A</div><div class="leg-watts" data-r="xw">0 W</div></div></div>
+        </div>`;
+    }
     const pwr = d ? d.pwr : { totalW: 0, motorW: 0, heaterW: 0, acW: 0, auxW: 0, motorA: 0, heaterA: 0, acA: 0, auxA: 0, isRegen: false };
     const amps = d ? d.amps : 0;
     const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
@@ -1157,44 +1930,71 @@ export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
     const pctH = Math.round((pwr.heaterW / sumW) * 100);
     const pctA = Math.round((pwr.acW / sumW) * 100);
     const pctX = Math.round((pwr.auxW / sumW) * 100);
-    bodyEl.innerHTML = `
-      <div class="card-hdr" style="padding-right:76px;">
-        <div class="card-title">Live Amp Breakdown</div>
-        <div class="card-sub">${amps} A · ${pwr.totalW} W</div>
-      </div>
-      <div class="stack-bar">
-        <div class="seg motor" style="width:${pctM}%"></div>
-        <div class="seg heater" style="width:${pctH}%"></div>
-        <div class="seg ac" style="width:${pctA}%"></div>
-        <div class="seg aux" style="width:${pctX}%"></div>
-      </div>
-      <div class="legend-grid">
-        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--blue)"></span>${pwr.isRegen ? 'Regen' : 'Motor'}</div><div class="leg-val"><div class="leg-amps">${pwr.motorA} A</div><div class="leg-watts">${pwr.motorW} W</div></div></div>
-        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--red)"></span>Heater</div><div class="leg-val"><div class="leg-amps">${pwr.heaterA} A</div><div class="leg-watts">${pwr.heaterW} W</div></div></div>
-        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--cyan)"></span>A/C</div><div class="leg-val"><div class="leg-amps">${pwr.acA} A</div><div class="leg-watts">${pwr.acW} W</div></div></div>
-        <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux</div><div class="leg-val"><div class="leg-amps">${pwr.auxA} A</div><div class="leg-watts">${pwr.auxW} W</div></div></div>
-      </div>`;
-  } else if (widgetId === 'pack_outlook') {
-    const badge = d ? (d.soh === null ? 'HOLD' : (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED')) : 'READY';
-    const text = d ? d.practicalOutlook : 'Connect your scanner to view live pack capacity & range outlook.';
-    bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
-  } else if (widgetId === 'cell_summary') {
-    const badge = d ? (d.isBalanced ? 'BALANCED' : 'SPREAD') : '96 CELLS';
-    const text = d ? d.balanceText : '96-cell voltage balance & degradation analysis.';
-    bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge">${badge}</div><div class="insight-text">${text}</div></div>`;
+    bodyEl.querySelector('[data-r="sub"]').textContent = `${amps} A · ${pwr.totalW} W`;
+    bodyEl.querySelector('[data-r="bm"]').style.width = `${pctM}%`;
+    bodyEl.querySelector('[data-r="bh"]').style.width = `${pctH}%`;
+    bodyEl.querySelector('[data-r="ba"]').style.width = `${pctA}%`;
+    bodyEl.querySelector('[data-r="bx"]').style.width = `${pctX}%`;
+    bodyEl.querySelector('[data-r="ml"]').textContent = pwr.isRegen ? 'Regen' : 'Motor';
+    bodyEl.querySelector('[data-r="ma"]').textContent = `${pwr.motorA} A`;
+    bodyEl.querySelector('[data-r="mw"]').textContent = `${pwr.motorW} W`;
+    bodyEl.querySelector('[data-r="ha"]').textContent = `${pwr.heaterA} A`;
+    bodyEl.querySelector('[data-r="hw"]').textContent = `${pwr.heaterW} W`;
+    bodyEl.querySelector('[data-r="aa"]').textContent = `${pwr.acA} A`;
+    bodyEl.querySelector('[data-r="aw"]').textContent = `${pwr.acW} W`;
+    bodyEl.querySelector('[data-r="xa"]').textContent = `${pwr.auxA} A`;
+    bodyEl.querySelector('[data-r="xw"]').textContent = `${pwr.auxW} W`;
+  } else if (widgetId === 'pack_outlook' || widgetId === 'cell_summary') {
+    if (bodyEl.dataset.widgetId !== 'insight_' + widgetId) {
+      bodyEl.dataset.widgetId = 'insight_' + widgetId;
+      bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge" data-r="badge"></div><div class="insight-text" data-r="txt"></div></div>`;
+    }
+    const badge = widgetId === 'pack_outlook'
+      ? (d ? (d.soh === null ? 'HOLD' : (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED')) : 'READY')
+      : (d ? (d.isBalanced ? 'BALANCED' : 'SPREAD') : '96 CELLS');
+    const text = widgetId === 'pack_outlook'
+      ? (d ? d.practicalOutlook : 'Connect your scanner to view live pack capacity & range outlook.')
+      : (d ? d.balanceText : '96-cell voltage balance & degradation analysis.');
+    bodyEl.querySelector('[data-r="badge"]').textContent = badge;
+    bodyEl.querySelector('[data-r="txt"]').textContent = text;
   } else if (widgetId === 'charge_timers') {
-    const t80 = d && isChargingLive ? fmtMins(d.chg.min_to_80) : '--';
-    const t100 = d && isChargingLive ? fmtMins(d.chg.min_to_100) : '--';
-    const tref = d && isChargingLive ? d.chg.curve_label : '--';
-    const title = d ? d.chg.charger_title : 'Charger Curve';
-    const note = d ? d.chg.verdict : 'Plug in to view onboard charger completion times.';
-    bodyEl.innerHTML = `
-      <div class="chg-grid" style="margin-top:6px;">
-        <div class="chg-stat"><div class="lbl">Est. 80%</div><div class="val">${t80}</div></div>
-        <div class="chg-stat"><div class="lbl">Est. 100%</div><div class="val">${t100}</div></div>
-        <div class="chg-stat"><div class="lbl">${title}</div><div class="val" style="color:var(--amber);">${tref}</div></div>
-      </div>
-      <div class="verdict-line">${note}</div>`;
+    if (bodyEl.dataset.widgetId !== 'charge_timers') {
+      bodyEl.dataset.widgetId = 'charge_timers';
+      bodyEl.innerHTML = `
+        <div class="chg-grid" style="margin-top:6px;">
+          <div class="chg-stat"><div class="lbl">Est. 80%</div><div class="val" data-r="t80">--</div></div>
+          <div class="chg-stat"><div class="lbl">Est. 100%</div><div class="val" data-r="t100">--</div></div>
+          <div class="chg-stat"><div class="lbl" data-r="ct">Charger Curve</div><div class="val" data-r="tr" style="color:var(--amber);">--</div></div>
+        </div>
+        <div class="verdict-line" data-r="note"></div>`;
+    }
+    bodyEl.querySelector('[data-r="t80"]').textContent = d && isChargingLive ? fmtMins(d.chg.min_to_80) : '--';
+    bodyEl.querySelector('[data-r="t100"]').textContent = d && isChargingLive ? fmtMins(d.chg.min_to_100) : '--';
+    bodyEl.querySelector('[data-r="tr"]').textContent = d && isChargingLive ? d.chg.curve_label : '--';
+    bodyEl.querySelector('[data-r="ct"]').textContent = d ? d.chg.charger_title : 'Charger Curve';
+    bodyEl.querySelector('[data-r="note"]').textContent = d ? d.chg.verdict : 'Plug in to view onboard charger completion times.';
+  } else if (widgetId === 'smart_trip') {
+    if (bodyEl.dataset.widgetId !== 'smart_trip') {
+      bodyEl.dataset.widgetId = 'smart_trip';
+      bodyEl.innerHTML = `
+        <div class="card-hdr" style="padding-right:76px;">
+          <div class="card-title" data-r="title">Local Smart Forecast</div>
+          <div class="card-sub" data-r="sub">-- mi/kWh</div>
+        </div>
+        <div class="cond-strip">
+          <div class="cond-chip" data-r="c1">--°F</div>
+          <div class="cond-chip" data-r="c2">Balanced</div>
+          <div class="cond-chip" data-r="c3">Pins 0</div>
+        </div>`;
+    }
+    const sr = state.smartRange;
+    const mi = sr && sr.drivableMiles !== null ? `${Math.round(sr.drivableMiles)} mi local` : 'Smart Range';
+    const nextPin = sr && sr.pinForecasts ? sr.pinForecasts.find(f => !f.isHere && f.arrivalSocPct !== null) : null;
+    bodyEl.querySelector('[data-r="title"]').textContent = nextPin ? `${mi} · ${nextPin.pin.name} ~${nextPin.arrivalSocPct}%` : mi;
+    bodyEl.querySelector('[data-r="sub"]').textContent = sr ? `${sr.predictedEff.toFixed(2)} mi/kWh (${sr.confidencePct}%)` : `${state.learnedEff.toFixed(2)} mi/kWh`;
+    bodyEl.querySelector('[data-r="c1"]').textContent = sr ? sr.weatherTag : 'Calibrating';
+    bodyEl.querySelector('[data-r="c2"]').textContent = sr ? sr.terrainTag : 'Flat';
+    bodyEl.querySelector('[data-r="c3"]').textContent = `${(state.geoPins || []).length} Pins · Tap`;
   }
 }
 
@@ -1323,7 +2123,6 @@ export function renderHUD(d, isCached = false) {
 
   const hasKwh = d.remainKwh !== null && d.remainKwh !== undefined && d.healthCapKwh !== null && d.healthCapKwh !== undefined;
   document.getElementById('mKwh').innerHTML = `${hasKwh ? d.remainKwh : '--'} <span>kWh</span>`;
-  document.getElementById('mKwhSub').textContent = `Cap ${hasKwh ? d.healthCapKwh : '--'} kWh`;
   const activeSegs = hasKwh ? Math.round((d.remainKwh / Math.max(1, d.healthCapKwh)) * 10) : 0;
   for (let i = 0; i < 10; i++) {
     const seg = document.getElementById('ks' + i);
@@ -1332,17 +2131,17 @@ export function renderHUD(d, isCached = false) {
   }
 
   document.getElementById('mVolt').innerHTML = `${d.volts} <span>V</span>`;
-  document.getElementById('mVoltSub').textContent = `Avg ${d.vAvg} mV`;
   const vRatio = Math.max(0.05, Math.min(1, (d.volts - 310) / 95));
   document.getElementById('voltArc').style.strokeDashoffset = (92 * (1 - vRatio)).toFixed(1);
 
   const ampsEl = document.getElementById('mAmps');
   ampsEl.innerHTML = `${d.amps} <span>A</span>`;
   ampsEl.style.color = isChargingLive ? 'var(--cyan)' : (d.amps > 0 ? 'var(--amber)' : 'var(--green)');
-  document.getElementById('mAmpsSub').textContent = `${isChargingLive ? '+' : ''}${d.kw} kW`;
   const pctFlow = Math.min(50, (Math.abs(d.amps) / 140) * 50);
   document.getElementById('ampBarNeg').style.width = d.amps < 0 ? pctFlow + '%' : '0%';
   document.getElementById('ampBarPos').style.width = d.amps > 0 ? pctFlow + '%' : '0%';
+
+  renderInstSubtitles(d, isChargingLive);
 
   renderWidgetInto('slotA', state.layout.slotA, d, isChargingLive);
   renderWidgetInto('slotB', state.layout.slotB, d, isChargingLive);
@@ -1387,15 +2186,19 @@ export function renderHUD(d, isCached = false) {
   document.getElementById('pAuxBar').style.width = pctX + '%';
 
   document.getElementById('canSrcBadge').textContent = isCached ? 'Cached' : (state.canPower.hasLiveCan ? 'CAR-CAN Live' : 'LBC Active');
-  document.getElementById('tTripMi').textContent = `${state.tripData.miles.toFixed(1)} mi`;
-  document.getElementById('tTripKwh').textContent = `${state.tripData.netKwhUsed.toFixed(2)} kWh`;
-  const whTxt = d.whPerMi ? ` · ${d.whPerMi} Wh` : '';
-  document.getElementById('tTripEff').textContent = `${state.learnedEff.toFixed(2)}${whTxt}`;
-  const tempTxt = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
-  const elevFt = (state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined && !Number.isNaN(state.latestCoords.alt))
-    ? ` · ${Math.round(state.latestCoords.alt * 3.28084)}ft`
-    : '';
-  document.getElementById('tPack').textContent = `${tempTxt}${elevFt}`;
+  const ambInfo = getAmbientTempInfo(d.avgF);
+  const tPackEl = document.getElementById('tPack');
+  if (tPackEl) tPackEl.textContent = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
+  const tAmbEl = document.getElementById('tAmbTemp');
+  if (tAmbEl) tAmbEl.textContent = ambInfo.source === 'default' ? '--°F' : `${Math.round(ambInfo.tempF)}°F`;
+  const tCabEl = document.getElementById('tCabinTemp');
+  if (tCabEl) tCabEl.textContent = state.canPower.cabinTempF !== null ? `${state.canPower.cabinTempF}°F` : '--°F';
+  const tElevEl = document.getElementById('tElev');
+  if (tElevEl) {
+    tElevEl.textContent = (state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined && !Number.isNaN(state.latestCoords.alt))
+      ? `${Math.round(state.latestCoords.alt * 3.28084)} ft`
+      : '-- ft';
+  }
 
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
   document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${state.shuntCells.size} shunts`;
@@ -1408,6 +2211,7 @@ export function renderHUD(d, isCached = false) {
 
   updateBuyerVerdict(d);
   renderLiveSagGraph();
+  renderTripIntelUI();
 
   state.latestCells = d.cells;
   if (state.lastScrubIdx < 0) document.getElementById('scrubInfo').textContent = `Avg ${d.vAvg} mV`;
@@ -1421,13 +2225,14 @@ export function renderHUD(d, isCached = false) {
     const bar = document.getElementById('b' + i);
     const hm = document.getElementById('hm' + i);
     const isShunt = state.shuntCells.has(i);
+    const activeSuffix = state.lastScrubIdx === i ? ' active' : '';
 
     if (mv === null || mv === undefined) {
       bar.style.height = '10%';
       bar.classList.toggle('shunt', isShunt);
       bar.classList.remove('weak');
       bar.classList.add('na');
-      hm.className = 'hm-cell ' + (isShunt ? 'shunt' : 'na');
+      hm.className = 'hm-cell ' + (isShunt ? 'shunt' : 'na') + activeSuffix;
       continue;
     }
 
@@ -1438,7 +2243,7 @@ export function renderHUD(d, isCached = false) {
     bar.classList.toggle('weak', isWeak);
 
     const diff = d.vAvg - mv;
-    hm.className = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok')));
+    hm.className = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok'))) + activeSuffix;
 
     const binIdx = Math.min(11, Math.max(0, Math.floor(((mv - d.vMin) / hSpan) * 12)));
     bins[binIdx]++;
@@ -1508,7 +2313,7 @@ export async function attachAndStart(device) {
   state.rxChar.addEventListener('characteristicvaluechanged', onBleNotify);
   updateConnButtons(true);
   acquireWakeLock();
-  if (state.abrp.enabled) ensureGpsForAbrp();
+  ensureGpsWatch();
 
   document.getElementById('st').textContent = 'INIT CAN';
   await withBusLock(async () => {
@@ -1845,7 +2650,9 @@ Object.assign(uiHooks, {
   renderAbrpStatus,
   renderAdapterInfo,
   renderServicePanel,
-  renderLiveGraph: renderLiveSagGraph
+  renderLiveGraph: renderLiveSagGraph,
+  renderTripIntel: renderTripIntelUI,
+  onTripCompleted: handleTripCompleted
 });
 
 // --- Expose Inline HTML Handlers on window ---
@@ -1863,8 +2670,16 @@ Object.assign(window, {
   setChargeTarget,
   setBleMode,
   setEffMode,
+  activateSmartEffMode,
   stepEff,
   resetTripRecorder,
+  finishTripNow,
+  quickPinPlace,
+  openCustomPinModal,
+  closePinModal,
+  saveCustomPinFromModal,
+  removeGeoPin,
+  cycleInstCard,
   forgetSavedDevice,
   autoFixModelProfile,
   chooseZe1PackSize,
@@ -1900,17 +2715,46 @@ Object.assign(window, {
   installPwaApp
 });
 
+// --- Android Back / Popstate Stack Handling ---
+window.addEventListener('popstate', () => {
+  const modalClosers = {
+    pinModal: closePinModal,
+    widgetModal: closeWidgetModal,
+    autoConnectModal: closeAutoConnectModal,
+    learnModal: closeLearn,
+    controlsModal: closeControlsModal
+  };
+  for (const id of MODAL_IDS) {
+    const el = document.getElementById(id);
+    if (el && (el.classList.contains('open') || el.style.display === 'flex')) {
+      modalClosers[id]?.(true);
+      return;
+    }
+  }
+  if (state.activeTab && state.activeTab !== 'overview') {
+    switchTab('overview', true);
+  }
+});
+
 // --- Startup ---
 window.addEventListener('load', () => {
+  bindSheetDrag('controlsModal', closeControlsModal);
+  bindSheetDrag('learnModal', closeLearn);
+  bindSheetDrag('autoConnectModal', closeAutoConnectModal);
+  bindSheetDrag('widgetModal', closeWidgetModal);
+  bindSheetDrag('pinModal', closePinModal);
+
   syncControls();
   renderAdapterInfo();
   renderAbrpStatus();
   renderServicePanel();
+  updateDockPill(state.activeTab || 'overview');
   if (!restoreLastSession()) {
     renderEmptyWidgets();
     renderVehiclePowerUI(computeVehiclePowerState(0, false, true));
     renderLiveSagGraph();
   }
+  renderTripIntelUI();
   if (state.bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 220);
 });
 

@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v90';
+const CACHE = 'leafpulse-v100';
 
 const PRECACHE_URLS = [
   './',
@@ -8,6 +8,7 @@ const PRECACHE_URLS = [
   './js/state.js',
   './js/learn.js',
   './js/ble-transport.js',
+  './js/trip.js',
   './js/decoders.js',
   './js/diagnostics.js',
   './js/abrp.js',

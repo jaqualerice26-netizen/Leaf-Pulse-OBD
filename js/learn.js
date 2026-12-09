@@ -1,4 +1,4 @@
-// LeafPulse v9.0 — Subtle Contextual Learning Glossary
+// LeafPulse v10.0 — Subtle Contextual Learning Glossary
 // Plain-English explanations on tap, with optional Power-User CAN/UDS details tucked underneath.
 
 export const LEARN_TOPICS = {
@@ -43,6 +43,13 @@ export const LEARN_TOPICS = {
     plain: 'Leafs have two "ON" modes. Pressing Start WITH the brake closes the high-voltage contactors (READY to drive). Pressing Start TWICE without the brake turns computers ON while keeping the high-voltage pack disconnected (IGN ON).',
     guide: 'To clear fault codes safely, unplug the charger and use IGN ON (amber pill). LeafPulse debounces HV current for 3 consecutive frames so sensor drift never falsely triggers CHARGING.',
     tech: 'Authoritative READY/IGN_ON comes from CAR-CAN 0x11A (byte 1 bit 6 = 0x40) and wheel speed 0x284 (>1.5 km/h). EV-CAN-only adapters use 3-frame debounced HV amps (≤ −2.2 A charging, ≥ +1.4 A ready). Never inferred from 12V AT RV.'
+  },
+  adaptive_trip: {
+    title: 'Adaptive Trip & Geo-Pin Range Intelligence',
+    subtitle: 'Real-world local range learned from your weather, hills & driving style',
+    plain: 'Nissan\'s dashboard "Guess-O-Meter" wildly over-promises in winter or uphill commutes. LeafPulse quietly watches net battery energy (including regenerative braking recovery), outdoor temperature, your speed mix, and elevation changes across every completed drive to predict true local miles — and predicts your exact arrival % at Home or Work.',
+    guide: 'Pin your Home and Work once using 1-tap pins. LeafPulse ignores brief traffic lights so stop-and-go errands count as one real drive, then auto-finishes and learns the route the moment you arrive at a saved pin (or plug in to charge). Tap "Use Smart Range on Cockpit" to make the main hero range match your real local conditions.',
+    tech: 'Integrates signed pack power (discharge − regen) via 0x284 wheel speed or EV-CAN GPS fallback, samples 0x54C ambient temp (or silent Open-Meteo weather when unavailable), smooths GPS altitude with a 2.5 m hysteresis deadband, and maintains per-VIN EWMA buckets across 5 temperature bands (<35°F to >92°F), city/mixed/highway regimes, and directional pin corridors (e.g. home→work).'
   },
   bms_audit: {
     title: 'BMS-Reset & Pack Integrity Audit',
