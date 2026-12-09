@@ -816,6 +816,7 @@ select.pack-sel option { background: #0d121a; color: #fff; }
   transition: transform 0.16s var(--spring), box-shadow 0.2s;
 }
 .cp-fab:active { transform: scale(0.91); }
+body.copilot-open .cp-fab { opacity: 0; pointer-events: none; transform: scale(0.75); }
 .cp-sheet { max-height: 82vh; display: flex; flex-direction: column; gap: 10px; }
 .cp-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .cp-ctx-strip { font-family: var(--font-mono); font-size: 10px; color: var(--cyan); }

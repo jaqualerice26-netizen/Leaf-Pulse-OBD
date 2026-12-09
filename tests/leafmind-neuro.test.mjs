@@ -280,6 +280,10 @@ console.log('=== LeafMind Co-Pilot Chat/Voice Live Correlation Gate ===');
   });
   assert.ok(sagAns.bullets.some(b => b.includes('118 mΩ') && b.includes('54 kW')), `Expected System 1 sag ceiling bullet, got: ${sagAns.bullets}`);
 
+  const hyp2012 = askLeafMind('how many miles can you expect from a Nissan lethal from a 2012 Nissan Leaf with a 37% state of health', {});
+  assert.ok(hyp2012.headline.includes('2012 ZE0 24 kWh') && hyp2012.headline.includes('37% SOH') && hyp2012.headline.includes('21–23 miles'), `Expected 2012 37% SOH range math, got: ${hyp2012.headline}`);
+  assert.ok(hyp2012.bullets.some(b => b.includes('7.88 kWh') && b.includes('4/12')), `Expected 7.88 kWh + 4/12 bars math, got: ${hyp2012.bullets}`);
+
   const prompts = getSuggestedPrompts({
     snap: { spread: 60, weakIdx: 12 },
     activeDtcs: [{ code: 'U1000' }],

@@ -3,6 +3,73 @@
 // BMS tamper audit, and the 312-card blink-8M Knowledge Vault into actionable answers.
 
 import { evaluateCausalGraph } from './brain.js';
+import { PACK_SPECS } from '../js/state.js';
+
+const STOPWORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'if', 'of', 'in', 'on', 'at', 'to', 'for', 'from', 'with',
+  'by', 'about', 'as', 'into', 'how', 'many', 'much', 'what', 'which', 'who', 'when', 'where', 'why',
+  'can', 'could', 'would', 'should', 'will', 'do', 'does', 'did', 'is', 'are', 'was', 'were', 'be',
+  'been', 'have', 'has', 'had', 'i', 'me', 'my', 'you', 'your', 'we', 'our', 'it', 'its', 'this',
+  'that', 'these', 'those', 'expect', 'get', 'got', 'give', 'tell', 'please', 'nissan', 'leaf', 'car', 'ev'
+]);
+
+function normalizeVoiceQuery(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/\bnissan\s+lethal\b/g, 'nissan leaf')
+    .replace(/\blethal\b/g, 'leaf')
+    .replace(/\bstate\s+of\s+help\b/g, 'state of health')
+    .replace(/\bcha\s*demo\b/g, 'chademo')
+    .replace(/\bleaf\s*spy\b/g, 'leafspy')
+    .trim();
+}
+
+function extractContentTokens(text) {
+  const raw = normalizeVoiceQuery(text).replace(/[^a-z0-9./+-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const filtered = raw.filter(t => t.length >= 2 && !STOPWORDS.has(t));
+  return filtered.length ? filtered : raw;
+}
+
+function parseHypotheticalLeafQuery(ql) {
+  const yearMatch = ql.match(/\b(201[1-9]|202[0-6])\b/);
+  const year = yearMatch ? parseInt(yearMatch[1], 10) : null;
+  const kwhMatch = ql.match(/\b(24|30|40|62)\s*(?:kwh|kw\b)/i);
+  const explicitKwh = kwhMatch ? parseInt(kwhMatch[1], 10) : null;
+  const sohMatch = ql.match(/(?:(\d{1,3}(?:\.\d+)?)\s*%?\s*(?:soh|state of health|battery health|health))|(?:(?:soh|state of health|battery health)\s*(?:of|at|is|:)?\s*(\d{1,3}(?:\.\d+)?)\s*%?)/i);
+  const soh = sohMatch ? Math.min(105, Math.max(5, parseFloat(sohMatch[1] || sohMatch[2]))) : null;
+  const socMatch = ql.match(/(?:(\d{1,3}(?:\.\d+)?)\s*%?\s*(?:soc|charge|battery))|(?:(?:soc|charged to)\s*(?:of|at|is|:)?\s*(\d{1,3}(?:\.\d+)?)\s*%?)/i);
+  const soc = socMatch ? Math.min(100, Math.max(1, parseFloat(socMatch[1] || socMatch[2]))) : 100;
+
+  let spec = null;
+  if (explicitKwh === 62 || /\bplus\b|\b62\b/.test(ql)) spec = PACK_SPECS.ze1_62;
+  else if (explicitKwh === 40 || /\bze1\b/.test(ql)) spec = PACK_SPECS.ze1_40;
+  else if (explicitKwh === 30) spec = PACK_SPECS.aze0_30;
+  else if (explicitKwh === 24) spec = (year && year <= 2012) ? PACK_SPECS.ze0_24 : PACK_SPECS.aze0_24;
+  else if (year) {
+    if (year <= 2012) spec = PACK_SPECS.ze0_24;
+    else if (year <= 2015) spec = PACK_SPECS.aze0_24;
+    else if (year <= 2017) spec = PACK_SPECS.aze0_30;
+    else spec = PACK_SPECS.ze1_40;
+  } else if (soh !== null) {
+    spec = PACK_SPECS.aze0_24;
+  }
+  if (!spec && soh === null && year === null && explicitKwh === null) return null;
+  return { year, explicitKwh, soh: soh ?? 100, hasExplicitSoh: soh !== null, soc, spec: spec || PACK_SPECS.ze0_24 };
+}
+
+function estimateLeafCapacityBars(soh) {
+  if (soh >= 85) return '12/12';
+  if (soh >= 78.75) return '11/12';
+  if (soh >= 72.5) return '10/12';
+  if (soh >= 66.25) return '9/12';
+  if (soh >= 60) return '8/12';
+  if (soh >= 53.75) return '7/12';
+  if (soh >= 47.5) return '6/12';
+  if (soh >= 41.25) return '5/12';
+  if (soh >= 35) return '4/12';
+  if (soh >= 28.75) return '3/12';
+  return '1–2/12';
+}
 
 const engine = {
   ready: false,
@@ -68,7 +135,7 @@ export function hydrateCopilotForTest({ bundle, vocab, embI8, scales, kbVecs, di
 
 export function encodeQueryVec(text) {
   if (!engine.vocab || !engine.embI8 || !engine.scales) return null;
-  const words = text.toLowerCase().replace(/[^a-z0-9./+-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const words = extractContentTokens(text);
   const ids = [];
   const maxId = engine.scales.length;
   for (const w of words) {
@@ -111,18 +178,22 @@ export function encodeQueryVec(text) {
 }
 
 function lexicalScore(queryTokens, card) {
-  const hay = `${card.title} ${(card.keywords || []).join(' ')} ${card.gist} ${(card.facts || []).join(' ')}`.toLowerCase();
-  let hits = 0;
+  if (!queryTokens.length) return 0;
+  const titleKw = `${card.title} ${(card.keywords || []).join(' ')}`.toLowerCase();
+  const body = `${card.gist} ${(card.facts || []).join(' ')}`.toLowerCase();
+  let scoreSum = 0;
   for (const t of queryTokens) {
-    if (t.length >= 2 && hay.includes(t)) hits++;
+    if (t.length < 2) continue;
+    if (titleKw.includes(t)) scoreSum += 1.0;
+    else if (body.includes(t)) scoreSum += 0.55;
   }
-  return queryTokens.length ? hits / queryTokens.length : 0;
+  return Math.min(1, scoreSum / queryTokens.length);
 }
 
 export function retrieveTopCards(query, topK = 3) {
   if (!engine.bundle || !Array.isArray(engine.bundle.cards)) return [];
   const cards = engine.bundle.cards;
-  const qTokens = query.toLowerCase().replace(/[^a-z0-9./+-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const qTokens = extractContentTokens(query);
   const qv = encodeQueryVec(query);
   const dim = engine.dim;
 
@@ -134,11 +205,11 @@ export function retrieveTopCards(query, topK = 3) {
       for (let d = 0; d < dim; d++) sem += qv[d] * (engine.kbVecs[base + d] / 127.0);
     }
     const lex = lexicalScore(qTokens, cards[i]);
-    const score = qv ? (0.60 * sem + 0.40 * lex) : lex;
+    const score = qv ? (0.55 * sem + 0.45 * lex) : lex;
     scored.push({ card: cards[i], score });
   }
   scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, topK).filter(x => x.score > 0.08);
+  return scored.slice(0, topK).filter(x => x.score > (qv ? 0.14 : 0.08));
 }
 
 export function getSuggestedPrompts(ctx = {}) {
@@ -160,7 +231,7 @@ export function getSuggestedPrompts(ctx = {}) {
 export function askLeafMind(rawQuery, ctx = {}) {
   const t0 = performance.now();
   const query = String(rawQuery || '').trim();
-  const ql = query.toLowerCase();
+  const ql = normalizeVoiceQuery(query);
   const snap = ctx.snap || null;
   const s1 = ctx.system1 || snap?.system1 || null;
   const smart = ctx.smartRange || (snap && snap.smartRange) || null;
@@ -168,6 +239,7 @@ export function askLeafMind(rawQuery, ctx = {}) {
   const dtcs = ctx.activeDtcs || [];
   const pins = ctx.geoPins || [];
   const v12 = ctx.volt12V ?? null;
+  const hyp = parseHypotheticalLeafQuery(ql);
 
   const causal = evaluateCausalGraph({
     soh: snap?.soh ?? null,
@@ -185,6 +257,10 @@ export function askLeafMind(rawQuery, ctx = {}) {
     if (snap.soh !== null && snap.soh !== undefined) evidence.push(`SOH ${snap.soh}%`);
     if (snap.hx !== null && snap.hx !== undefined) evidence.push(`Hx ${snap.hx}%`);
     if (snap.spread !== null && snap.spread !== undefined) evidence.push(`Δ ${snap.spread} mV`);
+  } else if (hyp) {
+    evidence.push(`${hyp.spec.kwhUsable} kWh Usable`);
+    evidence.push(`SOH ${hyp.soh}%`);
+    evidence.push(`${estimateLeafCapacityBars(hyp.soh)} Bars`);
   }
   if (s1?.ecm?.r0Mohm !== undefined && Number.isFinite(s1.ecm.r0Mohm)) {
     evidence.push(`R0 ${Math.round(s1.ecm.r0Mohm)} mΩ`);
@@ -199,10 +275,34 @@ export function askLeafMind(rawQuery, ctx = {}) {
   const actions = [];
   let headline = '';
   const bullets = [];
+  let skipFillerCards = false;
 
-  // 1. Live Intent Correlation: Destination / Range / Arrival SOC
+  // 0. Hypothetical / Specific Model + SOH Range & Health Math (works offline/disconnected!)
   const matchedPin = pins.find(p => ql.includes(p.name.toLowerCase()));
-  if (matchedPin || /make it|reach|range|miles|how far|home|work|trip/.test(ql)) {
+  if (hyp && (hyp.hasExplicitSoh || hyp.year || hyp.explicitKwh) && /range|miles|how far|expect|soh|state of health|health|bars|worth|buy/.test(ql) && !matchedPin) {
+    const totalKwh = Math.round(hyp.spec.kwhUsable * (hyp.soh / 100) * 100) / 100;
+    const availKwh = Math.round(totalKwh * (hyp.soc / 100) * 100) / 100;
+    const drivableKwh = Math.max(0, availKwh - hyp.spec.reserveKwh);
+    const miEco = Math.max(1, Math.round(drivableKwh * hyp.spec.ecoEff));
+    const miDrive = Math.max(1, Math.round(drivableKwh * hyp.spec.drvEff));
+    const miHwyWinter = Math.max(1, Math.round(drivableKwh * (hyp.spec.drvEff * 0.68)));
+    const bars = estimateLeafCapacityBars(hyp.soh);
+    const modelName = hyp.year ? `${hyp.year} ${hyp.spec.label.replace(/^\d{4}(?:-\d{2}|\+)?\s+/, '')}` : hyp.spec.label;
+
+    headline = `${modelName} at ${hyp.soh}% SOH (${hyp.soc}% SOC): expect ~${miDrive}–${miEco} miles in mild city driving (~${miHwyWinter} mi highway/winter).`;
+    bullets.push(`Usable Pack: ${totalKwh} kWh total (${Math.round(drivableKwh * 10) / 10} kWh drivable above ${hyp.spec.reserveKwh} kWh reserve) · ~${bars} dash capacity bars.`);
+    if (hyp.soh < 50) {
+      bullets.push('Severe degradation (<50% SOH): expect higher internal resistance, faster hill voltage sag, and short-commuter-only range.');
+    } else if (hyp.soh < 72) {
+      bullets.push('Moderate degradation: keep highway speed ~55–60 mph and avoid deep <20% SOC climbs to prevent early Turtle mode.');
+    } else {
+      bullets.push(`Efficiency model: ${hyp.spec.drvEff} mi/kWh Drive / ${hyp.spec.ecoEff} mi/kWh Eco (pre-reserve).`);
+    }
+    skipFillerCards = true;
+    actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
+  }
+  // 1. Live Intent Correlation: Destination / Range / Arrival SOC
+  else if (matchedPin || /make it|reach|range|miles|how far|home|work|trip/.test(ql)) {
     const pf = smart && Array.isArray(smart.pinForecasts)
       ? (matchedPin ? smart.pinForecasts.find(f => f.pin.id === matchedPin.id) : smart.pinForecasts[0])
       : null;
@@ -216,7 +316,7 @@ export function askLeafMind(rawQuery, ctx = {}) {
       headline = `True local range: ~${snap.milesSelected} mi (${snap.remainKwh} kWh remaining at ${snap.activeEff} mi/kWh).`;
       if (smart) bullets.push(`Condition model: ${smart.weatherTag} · ${smart.styleTag} · ${smart.terrainTag}.`);
     } else {
-      headline = 'Connect to your Leaf to compute live local range and Geo-Pin arrival SOC.';
+      headline = 'Connect to your Leaf for live Geo-Pin range — or ask with a model year & SOH (e.g. "2015 Leaf 68% SOH range").';
     }
     if (s1?.conformal?.arrivalSocBand) {
       bullets.push(`90% Arrival Band: ${s1.conformal.arrivalSocBand[0]}–${s1.conformal.arrivalSocBand[1]}% SOC (worst-5% CVaR floor ${s1.conformal.cvarTailSoc}%).`);
@@ -285,14 +385,16 @@ export function askLeafMind(rawQuery, ctx = {}) {
   else if (hits.length > 0) {
     headline = hits[0].card.gist;
   } else {
-    headline = 'Ask about range, your pinned destinations, weak cells, fault codes, recalls, winter heat, or BMS tamper checks.';
+    headline = 'Ask about any Leaf year/SOH range (e.g. "2012 Leaf 37% SOH"), weak cells, fault codes, recalls, winter heat, or BMS tamper checks.';
   }
 
-  // Append top distilled Knowledge Vault facts (zero-fluff, max 3 total bullets)
-  for (const h of hits) {
-    if (bullets.length >= 3) break;
-    if (h.card.facts && h.card.facts[0] && !bullets.includes(h.card.facts[0])) {
-      bullets.push(h.card.facts[0]);
+  // Append top distilled Knowledge Vault facts (only when relevant & not crowding direct math)
+  if (!skipFillerCards) {
+    for (const h of hits) {
+      if (bullets.length >= 3) break;
+      if (h.card.facts && h.card.facts[0] && !bullets.includes(h.card.facts[0])) {
+        bullets.push(h.card.facts[0]);
+      }
     }
   }
   if (causal.length > 0 && bullets.length < 3 && !headline.includes(causal[0].title)) {

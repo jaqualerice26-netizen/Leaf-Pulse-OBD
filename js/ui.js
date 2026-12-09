@@ -2983,6 +2983,7 @@ function updateCopilotChrome() {
 
 export function openCopilotModal() {
   haptic('select');
+  document.body.classList.add('copilot-open');
   initCopilotEngine('./ai/models').then(() => updateCopilotChrome());
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
@@ -2996,6 +2997,7 @@ export function closeCopilotModal(e) {
   if (copilotRec && copilotListening) {
     try { copilotRec.stop(); } catch (err) {}
   }
+  document.body.classList.remove('copilot-open');
   closeOverlayModal('copilotModal', e);
 }
 
