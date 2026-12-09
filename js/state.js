@@ -1,10 +1,11 @@
-// LeafPulse v7.1 — Constants, Reactive State, & Persistence
+// LeafPulse v8.0 — Constants, Reactive State, Session Isolation & Persistence
 
-export const APP_VERSION = 'v7.1';
+export const APP_VERSION = 'v8.0';
 export const LBC_REQ_ID = '79B';
 export const LBC_RESP_ID = '7BB';
 export const CHROME_BLE_FLAG = 'chrome://flags/#enable-web-bluetooth-new-permissions-backend';
 export const RAW_CAN_LOG_MAX = 120;
+export const GRAPH_WINDOW_SEC = 120;
 
 export const ECU_TARGETS = [
   { name: 'LBC', req: '79B', resp: '7BB' },
@@ -16,11 +17,11 @@ export const ECU_TARGETS = [
 ];
 
 export const PACK_SPECS = {
-  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012 },
-  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017 },
-  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 80.0,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false, yrMin: 2016, yrMax: 2017 },
-  ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true,  yrMin: 2018, yrMax: 2026 },
-  ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true,  yrMin: 2019, yrMax: 2026 }
+  ze0_24:  { id: 'ze0_24',  label: '2011-12 ZE0 24 kWh',    ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.18, ecoEff: 3.5, drvEff: 3.1, l2NetKw: 3.3, ze1: false, yrMin: 2011, yrMax: 2012, abrpModel: 'nissan:leaf:11:24:other' },
+  aze0_24: { id: 'aze0_24', label: '2013-17 AZE0 24 kWh',   ahMax: 66.0,  kwhUsable: 21.3, reserveKwh: 1.15, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: false, yrMin: 2013, yrMax: 2017, abrpModel: 'nissan:leaf:13:24:other' },
+  aze0_30: { id: 'aze0_30', label: '2016-17 AZE0 30 kWh',   ahMax: 80.0,  kwhUsable: 28.0, reserveKwh: 1.30, ecoEff: 3.6, drvEff: 3.2, l2NetKw: 6.0, ze1: false, yrMin: 2016, yrMax: 2017, abrpModel: 'nissan:leaf:16:30:other' },
+  ze1_40:  { id: 'ze1_40',  label: '2018+ ZE1 40 kWh',      ahMax: 115.4, kwhUsable: 38.0, reserveKwh: 1.60, ecoEff: 3.7, drvEff: 3.3, l2NetKw: 6.0, ze1: true,  yrMin: 2018, yrMax: 2026, abrpModel: 'nissan:leaf:18:40:other' },
+  ze1_62:  { id: 'ze1_62',  label: '2019+ ZE1 Plus 62 kWh', ahMax: 176.0, kwhUsable: 58.0, reserveKwh: 2.10, ecoEff: 3.4, drvEff: 3.0, l2NetKw: 6.0, ze1: true,  yrMin: 2019, yrMax: 2026, abrpModel: 'nissan:leaf:19:62:other' }
 };
 
 export const VIN_YEAR_MAP = {
@@ -181,11 +182,46 @@ function parseJsonSafe(raw, fallback) {
   }
 }
 
+function defaultCanPower() {
+  return {
+    heaterW: 0, acW: 0, auxW: 0,
+    outTempF: null, cabinTempF: null,
+    speedKph: 0, lastSpeedMs: 0,
+    isReady11A: false, last11AMs: 0, shifter11A: null,
+    hasLiveCan: false
+  };
+}
+
+function defaultVehicleStats() {
+  return {
+    odo: null,
+    qc: null,
+    l1l2: null,
+    peakSpread: 0,
+    peakSpreadAmps: 0,
+    peakWeakIdx: 0
+  };
+}
+
+function defaultAdapterInfo() {
+  return {
+    chip: 'standard',
+    label: 'ELM327 / Standard',
+    isFastStn: false,
+    fcStMin: '20',
+    cmdDelayMs: 30,
+    pollTargetMs: 400,
+    rawAti: '',
+    rawSti: ''
+  };
+}
+
 export const state = {
   layout: Object.assign({}, DEFAULT_LAYOUT, parseJsonSafe(storageGet('lp_v5_layout'), {})),
   heroUnit: storageGet('lp_hero_unit', 'pct'),
   bleMode: storageGet('lp_ble_mode', 'auto'),
   effMode: storageGet('lp_eff_mode', 'eco'),
+  odoUnit: storageGet('lp_odo_unit', 'auto'), // 'auto' | 'km' | 'mi'
   customEff: parseFloat(storageGet('lp_custom_eff', '3.5')),
   learnedEff: parseFloat(storageGet('lp_learned_eff', '3.5')),
   selectedProfile: storageGet('lp_profile', 'auto'),
@@ -194,6 +230,7 @@ export const state = {
   vehicleVin: null,
   vehicleYear: null,
   vehicleChassis: null,
+  lastFrameLen: null, // 41 | 43 | 53
 
   tripData: Object.assign(
     { miles: 0, netKwhUsed: 0, lastTickMs: null, lastSpeedKph: 0 },
@@ -217,13 +254,7 @@ export const state = {
   latestCoords: null,
   gpsWatchId: null,
 
-  canPower: {
-    heaterW: 0, acW: 0, auxW: 0,
-    outTempF: null, cabinTempF: null,
-    speedKph: 0, lastSpeedMs: 0,
-    isReady11A: false, last11AMs: 0, shifter11A: null,
-    hasLiveCan: false
-  },
+  canPower: defaultCanPower(),
 
   // Real vehicle power / HV contactor state (never derived from 12V voltage)
   vehiclePower: {
@@ -237,14 +268,30 @@ export const state = {
   stateDebounce: { charge: 0, ready: 0 },
 
   // Expanded telemetry stats (CAR-CAN 0x5C5, VCM 797->79A, peak load sag)
-  vehicleStats: {
-    odo: null,
-    qc: null,
-    l1l2: null,
-    peakSpread: 0,
-    peakSpreadAmps: 0,
-    peakWeakIdx: 0
+  vehicleStats: defaultVehicleStats(),
+
+  // Adapter silicon classification (STN1110/2120/vLinker/OBDLink vs LELink/ELM327)
+  adapterInfo: defaultAdapterInfo(),
+
+  // ABRP live telemetry bridge state
+  abrp: {
+    enabled: storageGet('lp_abrp_enabled', '0') === '1',
+    token: storageGet('lp_abrp_token', ''),
+    status: 'Idle',
+    sentCount: 0,
+    lastSentMs: 0,
+    backoffMs: 6000,
+    nextAllowedMs: 0,
+    lastError: null
   },
+
+  // Guarded Service Utilities (Read-First, Backup-Before-Write)
+  ecuFirmware: {},
+  tpmsSensorIds: null,
+  serviceBackup: parseJsonSafe(storageGet('lp_service_backup_v80'), null),
+
+  // Live 120-second driving telemetry buffer for Voltage-Sag / kW sparkline
+  graphHistory: [], // [{ t, kw, volts, spread, amps }]
 
   cachedGroup61: { soh: null, hx: null, ah: null, supported: true },
   lbcFailStreak: 0,
@@ -295,12 +342,40 @@ export const uiHooks = {
   onRawCanLog: () => {},
   setGpsStatus: () => {},
   setLogCount: () => {},
-  setRecLogBtn: () => {}
+  setRecLogBtn: () => {},
+  renderAbrpStatus: () => {},
+  renderAdapterInfo: () => {},
+  renderServicePanel: () => {},
+  renderLiveGraph: () => {}
 };
 
 export function resetStateDebounce() {
   state.stateDebounce.charge = 0;
   state.stateDebounce.ready = 0;
+}
+
+// Clear all per-vehicle state so Car A never bleeds into Car B during back-to-back inspections
+export function resetVehicleSession() {
+  state.vehicleStats = defaultVehicleStats();
+  state.vehicleVin = null;
+  state.vehicleYear = null;
+  state.vehicleChassis = null;
+  state.lastFrameLen = null;
+  state.tpmsPsi = { fl: null, fr: null, rl: null, rr: null };
+  state.activeDtcs = [];
+  state.dtcScanState = { scanned: false, respondedEcus: [], silentEcus: [] };
+  state.cachedGroup61 = { soh: null, hx: null, ah: null, supported: true };
+  state.cachedTemps = [];
+  state.shuntCells = new Set();
+  state.canPower = defaultCanPower();
+  state.lbcFailStreak = 0;
+  state.busDiagStatus = null;
+  state.peakAmps = 0;
+  state.ecuFirmware = {};
+  state.tpmsSensorIds = null;
+  state.graphHistory = [];
+  state.adapterInfo = defaultAdapterInfo();
+  resetStateDebounce();
 }
 
 export function haptic(p) {
@@ -344,6 +419,27 @@ export function getCurrentModelSpec() {
   return state.detectedSpec || PACK_SPECS.ze0_24;
 }
 
+// 0x5C5 Odometer Unit Resolver:
+// - 2011–2017 ZE0/AZE0 (and Canadian 2018+ ZE1) transmit km
+// - US 2018+ ZE1 (isZe1Frame + 1N4... VIN) transmit mi
+export function getEffectiveOdoUnit() {
+  if (state.odoUnit === 'km' || state.odoUnit === 'mi') return state.odoUnit;
+  const isZe1 = state.lastFrameLen === 53 || Boolean(state.detectedSpec && state.detectedSpec.ze1);
+  const isUsVin = Boolean(state.vehicleVin && state.vehicleVin.toUpperCase().startsWith('1N4'));
+  return (isZe1 && isUsVin) ? 'mi' : 'km';
+}
+
+export function formatOdo(odoVal = state.vehicleStats.odo) {
+  if (odoVal === null || odoVal === undefined) return { text: '--', unit: getEffectiveOdoUnit(), km: null };
+  const unit = getEffectiveOdoUnit();
+  const km = unit === 'mi' ? Math.round(odoVal * 1.60934) : odoVal;
+  return { text: `${odoVal.toLocaleString()} ${unit}`, unit, km };
+}
+
+export function getOdoKm() {
+  return formatOdo(state.vehicleStats.odo).km;
+}
+
 export function getActiveEff() {
   const spec = getCurrentModelSpec();
   if (state.effMode === 'eco') return spec.ecoEff;
@@ -371,20 +467,24 @@ export function recalcSnapEfficiency(d) {
   d.fullSelectedMiles = Math.round(fullDrivableKwh * activeEff);
 }
 
-// --- Offline Last-Session Cache (v7.1 with v70/v69/v68 fallback) ---
+// --- Offline Last-Session Cache (v8.0 with v71/v70/v69/v68 fallback) ---
 export function persistLastSession(snap, force = false) {
   const now = Date.now();
   if (!force && now - state.lastPersistMs < 5000) return;
   state.lastPersistMs = now;
   try {
-    storageSet('lp_last_snap_v71', JSON.stringify({
+    storageSet('lp_last_snap_v80', JSON.stringify({
       snap,
       volt12V: state.volt12V,
       tpmsPsi: state.tpmsPsi,
       activeDtcs: state.activeDtcs,
       dtcScanState: state.dtcScanState,
       vehicleVin: state.vehicleVin,
+      vehicleYear: state.vehicleYear,
+      vehicleChassis: state.vehicleChassis,
+      lastFrameLen: state.lastFrameLen,
       vehicleStats: state.vehicleStats,
+      ecuFirmware: state.ecuFirmware,
       savedAt: now
     }));
   } catch (e) {}
@@ -393,7 +493,8 @@ export function persistLastSession(snap, force = false) {
 export function restoreLastSessionData() {
   resetStateDebounce();
   try {
-    const raw = storageGet('lp_last_snap_v71')
+    const raw = storageGet('lp_last_snap_v80')
+      || storageGet('lp_last_snap_v71')
       || storageGet('lp_last_snap_v70')
       || storageGet('lp_last_snap_v69')
       || storageGet('lp_last_snap_v68');
@@ -411,6 +512,10 @@ export function restoreLastSessionData() {
     if (saved.dtcScanState) state.dtcScanState = saved.dtcScanState;
     if (Array.isArray(saved.activeDtcs)) state.activeDtcs = saved.activeDtcs;
     if (saved.vehicleVin) state.vehicleVin = saved.vehicleVin;
+    if (saved.vehicleYear) state.vehicleYear = saved.vehicleYear;
+    if (saved.vehicleChassis) state.vehicleChassis = saved.vehicleChassis;
+    if (saved.lastFrameLen) state.lastFrameLen = saved.lastFrameLen;
+    if (saved.ecuFirmware && typeof saved.ecuFirmware === 'object') state.ecuFirmware = saved.ecuFirmware;
 
     if (saved.vehicleStats && typeof saved.vehicleStats === 'object') {
       state.vehicleStats = {

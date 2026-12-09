@@ -1,8 +1,9 @@
-// LeafPulse v7.1 — ISO-TP Parser, LBC Decoders, Hysteresis State Machine & Snapshot Builder
+// LeafPulse v8.0 — ISO-TP Parser, LBC Decoders, Unified Debounced State Machine & Snapshot Builder
 
 import {
   LBC_RESP_ID,
   PACK_SPECS,
+  GRAPH_WINDOW_SEC,
   state,
   uiHooks,
   storageSet,
@@ -126,6 +127,7 @@ export function decodeShunts(p) {
 
 export function decodeGroup01(p, cells) {
   if ((p.length !== 41 && p.length !== 43 && p.length !== 53) || p[0] !== 0x61 || p[1] !== 0x01) return null;
+  state.lastFrameLen = p.length;
   const d = p.slice(2);
   const rawI = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3];
   const amps = (Math.round((-rawI / 1024.0) * 10) / 10) || 0;
@@ -220,7 +222,7 @@ export function decodeGroup01(p, cells) {
   }
 
   const kw = Math.round(((volts * Math.abs(amps)) / 1000.0) * 100) / 100;
-  return { volts, amps, kw, soc, soh, sohSource, hx, ah, spec: activeSpec, mismatchReason, ze1HoldAmbiguous };
+  return { volts, amps, kw, soc, soh, sohSource, hx, ah, frameLen: p.length, spec: activeSpec, mismatchReason, ze1HoldAmbiguous };
 }
 
 export function decodeCells(p) {
@@ -272,7 +274,7 @@ export function updateTripRecorder(stats) {
   state.tripData.lastTickMs = now;
 }
 
-// --- Real Vehicle Power State Evaluator (v7.1 Hysteresis & Debounce) ---
+// --- Real Vehicle Power State Evaluator (Hysteresis & 3-Frame Debounce) ---
 // Never infers READY or contactor closure from 12V battery voltage (AT RV).
 export function computeVehiclePowerState(amps, isCharging, isCached, now = Date.now()) {
   if (isCached || !isBleConnected() || state.busDiagStatus === 'CAR_OFF') {
@@ -354,6 +356,7 @@ export function computeVehiclePowerState(amps, isCharging, isCached, now = Date.
 }
 
 export function buildSnapshot(stats, cells, tempsC, hzVal) {
+  const now = Date.now();
   updateTripRecorder(stats);
   uiHooks.syncControls();
 
@@ -372,7 +375,7 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
   const spread = validCount ? (vMax - vMin) : 0;
   if (stats.amps > state.peakAmps) state.peakAmps = stats.amps;
 
-  // Automatic Peak Under-Load Cell Sag (v7.1)
+  // Automatic Peak Under-Load Cell Sag
   if (validCount >= 90 && Math.abs(stats.amps) >= 15 && spread > state.vehicleStats.peakSpread) {
     state.vehicleStats.peakSpread = spread;
     state.vehicleStats.peakSpreadAmps = Math.round(Math.abs(stats.amps));
@@ -413,22 +416,24 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
   const auxActive = (state.volt12V !== null && state.volt12V >= 12.5) || state.canPower.auxW > 0;
   let auxW = state.canPower.auxW > 0 ? state.canPower.auxW : (auxActive ? 180 : 0);
 
-  let motorW = 0, isRegen = false, isCharging = false;
-  const hasFreshSpeed = state.canPower.lastSpeedMs > 0 && (Date.now() - state.canPower.lastSpeedMs) <= 5000;
+  let motorW = 0, isRegen = false;
+  const hasFreshSpeed = state.canPower.lastSpeedMs > 0 && (now - state.canPower.lastSpeedMs) <= 5000;
   const isMoving = hasFreshSpeed && state.canPower.speedKph > 1.5;
 
-  // v7.1 aligned instantaneous flow thresholds
+  // Compute unified debounced VehiclePower ONCE per frame so single transient spikes
+  // never flash body.charging, #chargeCard, #flowCharge, or charge_timers while #readyPill stays IGN ON.
+  const rawCharging = !isMoving && stats.amps <= -2.2;
+  const vehiclePower = computeVehiclePowerState(stats.amps, rawCharging, false, now);
+  const isCharging = vehiclePower.mode === 'CHARGING';
+
   if (isMoving && stats.amps < -1.0) {
     isRegen = true;
     motorW = totalW;
-  } else if (!isMoving && stats.amps <= -2.2) {
-    isCharging = true;
+  } else if (isCharging) {
     motorW = 0;
-  } else {
-    if (totalW > 0) {
-      auxW = Math.min(auxW, Math.max(0, totalW - heaterW - acW));
-      motorW = Math.max(0, totalW - heaterW - acW - auxW);
-    }
+  } else if (totalW > 0) {
+    auxW = Math.min(auxW, Math.max(0, totalW - heaterW - acW));
+    motorW = Math.max(0, totalW - heaterW - acW - auxW);
   }
 
   const pwr = {
@@ -439,6 +444,14 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     auxA: Math.round((auxW / safeV) * 100) / 100,
     isRegen, isCharging
   };
+
+  // Record 120-second rolling telemetry point for live voltage-sag & kW sparkline
+  const signedKw = Math.round((totalW / 1000) * 100) / 100;
+  state.graphHistory.push({ t: now, kw: signedKw, volts: stats.volts, spread, amps: stats.amps });
+  const cutoff = now - GRAPH_WINDOW_SEC * 1000;
+  while (state.graphHistory.length > 0 && (state.graphHistory[0].t < cutoff || state.graphHistory.length > 360)) {
+    state.graphHistory.shift();
+  }
 
   const isBalanced = spread <= 30;
   const sohLabel = stats.soh !== null ? `${fmtSoh(stats.soh, stats.sohSource)} SOH` : `${stats.ah} Ah (awaiting 2161 SOH)`;
@@ -499,6 +512,7 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     packLabel: stats.ze1HoldAmbiguous ? 'ZE1 40/62 kWh (Hold)' : spec.label,
     kwhUsable: spec.kwhUsable,
     healthCapKwh, remainKwh, milesSelected, milesEcoModel, milesDrvModel, fullSelectedMiles, activeEff,
-    isBalanced, balanceText, practicalOutlook, avgF, cells, vMin, vMax, vAvg, spread, weakIdx, pwr, chg
+    isBalanced, balanceText, practicalOutlook, avgF, cells, vMin, vMax, vAvg, spread, weakIdx,
+    pwr, chg, vehiclePower
   };
 }

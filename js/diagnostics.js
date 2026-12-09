@@ -1,4 +1,5 @@
-// LeafPulse v7.1 — Multi-ECU Diagnostics, TPMS, VCM Charge Counters, Odometer & Manual CAN
+// LeafPulse v8.0 — Multi-ECU Diagnostics (7F 14 78 + 54 Erase Handling),
+// Cross-VIN Reset, Odometer 0x5C5, VCM Charge Counters, TPMS 0x385, & Guarded Service Backup
 
 import {
   LBC_RESP_ID,
@@ -8,16 +9,19 @@ import {
   UDS_NRC_MAP,
   state,
   uiHooks,
+  storageSet,
   haptic,
   cToF,
   isBleConnected,
   resetStateDebounce,
+  resetVehicleSession,
   persistLastSession
 } from './state.js';
 
 import {
   withBusLock,
   sendCmd,
+  waitForDelayedReply,
   restoreLbcBus,
   sniffCanFrame,
   parseHexBytes,
@@ -42,7 +46,18 @@ export async function pollVinOnce() {
       }
       const m = ascii.match(/[A-HJ-NPR-Z0-9]{17}/);
       if (m) {
-        state.vehicleVin = m[0];
+        const parsedVin = m[0];
+        // Cross-vehicle state isolation: if a newly parsed VIN differs from cached VIN, flush session state
+        if (state.vehicleVin && state.vehicleVin !== parsedVin) {
+          const keepAdapter = Object.assign({}, state.adapterInfo);
+          resetVehicleSession();
+          state.adapterInfo = keepAdapter;
+          uiHooks.renderTpms();
+          uiHooks.renderDtcs();
+          uiHooks.renderServicePanel();
+          uiHooks.logNote(`New VIN detected (${parsedVin.slice(-6)}) — cleared prior vehicle session.`);
+        }
+        state.vehicleVin = parsedVin;
         const ch = state.vehicleVin.slice(3, 6);
         if (ch === 'AZ0' || ch === 'AZ1') state.vehicleChassis = ch;
         const yrChar = state.vehicleVin[9];
@@ -152,7 +167,7 @@ export async function pollClimateAndAux(fullClimate = true) {
         }
       }
 
-      // Odometer (CAR-CAN 0x5C5): 24-bit unsigned int at b[1..3], unit-agnostic (matches dash cluster)
+      // Odometer (CAR-CAN 0x5C5): 24-bit unsigned int at b[1..3] (km on ZE0/AZE0/CA ZE1, mi on US ZE1)
       const f5c5 = await sniffCanFrame('5C5', 240);
       if (f5c5) {
         const b = parseHexBytes(f5c5);
@@ -281,6 +296,43 @@ export function classifyUdsStatus(st) {
   return { label: 'SHADOW', isHard: false, priority: 0 };
 }
 
+// Scan all returned lines for positive 0x54 confirmation BEFORE classifying 7F 14 XX rejections,
+// so inline 7F 14 78 (Response Pending) followed by 54 in the same reply is recognized as cleared.
+export function evaluateEraseReply(lines, respId) {
+  const cleaned = (Array.isArray(lines) ? lines : [])
+    .map(l => String(l || '').trim().toUpperCase().replace(/\s+/g, ''))
+    .filter(Boolean);
+
+  const posRe = new RegExp(`^${respId}(?:0[1-7])?54`);
+  for (const line of cleaned) {
+    if (posRe.test(line)) {
+      return { cleared: true, pending: false, nrc: null, empty: false };
+    }
+  }
+
+  const parsed = parseIsotp(cleaned, respId);
+  if (parsed.length >= 1 && parsed[0] === 0x54) {
+    return { cleared: true, pending: false, nrc: null, empty: false };
+  }
+
+  const nrcRe = new RegExp(`^${respId}(?:03)?7F14([0-9A-F]{2})`);
+  let lastNrc = null;
+  for (const line of cleaned) {
+    const m = line.match(nrcRe);
+    if (m) lastNrc = parseInt(m[1], 16);
+  }
+  if (lastNrc === null && parsed.length >= 3 && parsed[0] === 0x7F && parsed[1] === 0x14) {
+    lastNrc = parsed[2];
+  }
+
+  return {
+    cleared: false,
+    pending: lastNrc === 0x78,
+    nrc: lastNrc,
+    empty: cleaned.length === 0
+  };
+}
+
 export async function scanDtcs() {
   haptic(20);
   if (!isBleConnected()) {
@@ -390,6 +442,20 @@ export async function scanDtcs() {
   }
 }
 
+async function sendEraseAndEvaluate(cmd, respId) {
+  const lines = await queryLbc(cmd, 4200);
+  let res = evaluateEraseReply(lines, respId);
+  // If ECU ended on 7F 14 78 (Response Pending) without 54 yet, wait one extra 2500 ms window
+  if (!res.cleared && res.pending) {
+    const delayed = await waitForDelayedReply(2500);
+    if (delayed.length) {
+      const delayedRes = evaluateEraseReply(delayed, respId);
+      if (delayedRes.cleared || delayedRes.nrc !== null) res = delayedRes;
+    }
+  }
+  return res;
+}
+
 export async function clearDtcs() {
   haptic(30);
   if (!isBleConnected()) return;
@@ -426,27 +492,25 @@ export async function clearDtcs() {
           }
         }
 
-        // 2. Send ClearDiagnosticInformation (4.2s wait for 7F 14 78 flash erase)
+        // 2. Send ClearDiagnosticInformation (4.2s wait + inline 7F 14 78 / delayed 54 handling)
         let cleared = false;
         let lastNrc = null;
 
-        const udsClr = await queryLbc('14FFFFFF', 4200);
-        const p = parseIsotp(udsClr, ecu.resp);
-        if (p.length >= 1 && p[0] === 0x54) {
+        const udsRes = await sendEraseAndEvaluate('14FFFFFF', ecu.resp);
+        if (udsRes.cleared) {
           cleared = true;
-        } else if (p.length >= 3 && p[0] === 0x7F && p[1] === 0x14) {
-          lastNrc = p[2];
+        } else if (udsRes.nrc !== null) {
+          lastNrc = udsRes.nrc;
         }
 
         // 3. KWP2000 14FF00 fallback if 14FFFFFF was silent or unsupported
-        if (!cleared && (p.length === 0 || lastNrc === 0x11 || lastNrc === 0x12 || sessionType === 'kwp')) {
-          const kwpClr = await queryLbc('14FF00', 4200);
-          const k = parseIsotp(kwpClr, ecu.resp);
-          if (k.length >= 1 && k[0] === 0x54) {
+        if (!cleared && (udsRes.empty || lastNrc === 0x11 || lastNrc === 0x12 || sessionType === 'kwp')) {
+          const kwpRes = await sendEraseAndEvaluate('14FF00', ecu.resp);
+          if (kwpRes.cleared) {
             cleared = true;
             lastNrc = null;
-          } else if (k.length >= 3 && k[0] === 0x7F && k[1] === 0x14) {
-            lastNrc = k[2];
+          } else if (kwpRes.nrc !== null) {
+            lastNrc = kwpRes.nrc;
           }
         }
 
@@ -505,6 +569,103 @@ export async function clearDtcs() {
     uiHooks.logNote('Clear DTC command did not complete.');
   } finally {
     uiHooks.setClearDtcBtnText('Clear Faults');
+    state.pausedForTask = false;
+  }
+}
+
+// --- Guarded Service Utilities: Read-First ECU Firmware IDs & Backup-Gated TPMS IDs ---
+function extractAsciiId(bytes, skip = 2) {
+  let out = '';
+  for (let i = skip; i < bytes.length; i++) {
+    const c = bytes[i];
+    if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45 || c === 46) {
+      out += String.fromCharCode(c);
+    }
+  }
+  return out.length >= 5 ? out.slice(0, 24) : null;
+}
+
+export async function readServiceBackupSnapshot() {
+  haptic(18);
+  if (!isBleConnected()) {
+    uiHooks.logNote('Connect scanner first to read ECU firmware & TPMS IDs.');
+    return null;
+  }
+  state.pausedForTask = true;
+  uiHooks.logNote('Reading ECU firmware IDs & BCM TPMS sensor IDs (read-only)...');
+
+  const fwMap = {};
+  let tpmsIds = null;
+
+  try {
+    await withBusLock(async () => {
+      try {
+        for (const ecu of ECU_TARGETS) {
+          await sendCmd(`AT SH ${ecu.req}`, 1000);
+          await sendCmd(`AT CRA ${ecu.resp}`, 1000);
+          await sendCmd(`AT FC SH ${ecu.req}`, 1000);
+
+          let idStr = null;
+          for (const [pid, expect0, skip] of [['2183', 0x61, 2], ['22F187', 0x62, 3], ['22F194', 0x62, 3]]) {
+            const p = parseIsotp(await queryLbc(pid, 1600), ecu.resp);
+            if (p.length > skip + 3 && p[0] === expect0) {
+              idStr = extractAsciiId(p, skip);
+              if (idStr) break;
+            }
+          }
+          if (idStr) fwMap[ecu.name] = idStr;
+        }
+
+        // Read BCM stored TPMS sensor IDs strictly inside this read-only service backup utility
+        await sendCmd('AT SH 745', 1000);
+        await sendCmd('AT CRA 765', 1000);
+        await sendCmd('AT FC SH 745', 1000);
+        for (const pid of ['22C001', '2102']) {
+          const p = parseIsotp(await queryLbc(pid, 1600), '765');
+          const offset = p[0] === 0x62 ? 3 : (p[0] === 0x61 ? 2 : -1);
+          if (offset > 0 && p.length >= offset + 16) {
+            const ids = [];
+            for (let w = 0; w < 4; w++) {
+              const base = offset + w * 4;
+              const hex = [p[base], p[base + 1], p[base + 2], p[base + 3]]
+                .map(x => x.toString(16).toUpperCase().padStart(2, '0'))
+                .join('');
+              if (hex !== '00000000' && hex !== 'FFFFFFFF') ids.push(hex);
+            }
+            if (ids.length === 4) {
+              tpmsIds = { w1: ids[0], w2: ids[1], w3: ids[2], w4: ids[3] };
+              break;
+            }
+          }
+        }
+      } finally {
+        try { await restoreLbcBus(); } catch (e) {}
+      }
+    });
+
+    state.ecuFirmware = fwMap;
+    state.tpmsSensorIds = tpmsIds;
+
+    const backup = {
+      schema: 'leafpulse_service_backup_v80',
+      savedAt: new Date().toISOString(),
+      vin: state.vehicleVin,
+      year: state.vehicleYear,
+      chassis: state.vehicleChassis,
+      ecuFirmware: fwMap,
+      tpmsSensorIds: tpmsIds
+    };
+    state.serviceBackup = backup;
+    storageSet('lp_service_backup_v80', JSON.stringify(backup));
+    if (state.latestSnap) persistLastSession(state.latestSnap, true);
+    uiHooks.renderServicePanel();
+    const fwCount = Object.keys(fwMap).length;
+    uiHooks.logNote(`Service backup saved: ${fwCount} ECU firmware ID${fwCount === 1 ? '' : 's'}${tpmsIds ? ' + 4 TPMS IDs' : ''}.`);
+    return backup;
+  } catch (e) {
+    uiHooks.logNote(`Service read interrupted: ${e.message}`);
+    return null;
+  } finally {
     state.pausedForTask = false;
   }
 }

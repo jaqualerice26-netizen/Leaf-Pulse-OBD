@@ -780,19 +780,57 @@ es.onmessage = (e) => {
 """
 
 
+import os
+import urllib.parse
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".json": "application/manifest+json; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def _serve_static(self, req_path):
+        clean = urllib.parse.urlsplit(req_path).path.lstrip("/")
+        if not clean:
+            clean = "index.html"
+        full = os.path.abspath(os.path.join(BASE_DIR, clean))
+        if not full.startswith(BASE_DIR + os.sep) or not os.path.isfile(full):
+            return False
+        ext = os.path.splitext(full)[1].lower()
+        mime = STATIC_MIME.get(ext)
+        if not mime:
+            return False
+        with open(full, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+        return True
+
     def do_GET(self):
-        if self.path == "/":
+        path_only = urllib.parse.urlsplit(self.path).path
+        if path_only == "/":
             body = HTML_UI.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-        elif self.path == "/stream":
+        elif path_only == "/stream":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
@@ -807,6 +845,8 @@ class Handler(BaseHTTPRequestHandler):
                     time.sleep(0.35)
             except Exception:
                 pass
+        elif self._serve_static(self.path):
+            return
         else:
             self.send_error(404)
 

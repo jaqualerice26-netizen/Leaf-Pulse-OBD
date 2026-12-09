@@ -1,4 +1,5 @@
-// LeafPulse v7.1 — Buyer Verdict Engine, Vector PDF Generator, & CSV/GPS Exports
+// LeafPulse v8.0 — Buyer Verdict Engine, Automated BMS-Reset / Pack-Fraud Audit,
+// Vector PDF Generator, Service Backup JSON & CSV/GPS Exports
 
 import {
   APP_VERSION,
@@ -7,6 +8,8 @@ import {
   haptic,
   fmtHx,
   fmtSoh,
+  formatOdo,
+  getOdoKm,
   getCurrentModelSpec
 } from './state.js';
 
@@ -21,13 +24,118 @@ export function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+// --- Automated BMS-Reset & Pack-Fraud Integrity Audit (Beats LeafSpy Pro) ---
+export function runIntegrityAudit(d) {
+  if (!d) {
+    return {
+      status: 'PENDING',
+      badge: 'AWAITING DATA',
+      summary: 'Connect live to audit SOH vs Hx physics, under-load voltage sag, VIN vs LBC frame match, and odometer vs charge counts.',
+      flags: []
+    };
+  }
+
+  const flags = [];
+  const vs = state.vehicleStats;
+  const frameLen = d.frameLen || state.lastFrameLen;
+
+  // 1. BMS Reset Suspected: SOH inflated sharply above internal conductance (Hx)
+  if (d.soh !== null && d.hx !== null) {
+    if ((d.soh > 85 && d.hx < 65) || (d.soh >= 80 && (d.soh - d.hx) >= 28)) {
+      flags.push({
+        code: 'BMS_RESET_SUSPECTED',
+        severity: 'ALERT',
+        title: 'BMS Reset Suspected (SOH / Hx Divergence)',
+        detail: `Reported SOH (${d.soh}%) is abnormally high versus internal conductance Hx (${d.hx}%). A recent BMS reset can temporarily inflate dash bars & SOH while real cell resistance remains degraded.`
+      });
+    }
+  }
+
+  // 2. BMS Reset Suspected: Severe cell sag under moderate load despite high reported SOH
+  if (d.soh !== null && d.soh >= 80 && vs.peakSpread >= 80 && vs.peakSpreadAmps > 0 && vs.peakSpreadAmps <= 85) {
+    flags.push({
+      code: 'BMS_RESET_LOAD_SAG',
+      severity: 'ALERT',
+      title: 'BMS Reset / Weak Cell Alert (Under-Load Sag)',
+      detail: `Peak load sag hit ${vs.peakSpread} mV at just ${vs.peakSpreadAmps} A (Cell #${vs.peakWeakIdx}) despite ${d.soh}% reported SOH — inconsistent with a genuinely healthy pack.`
+    });
+  }
+
+  // 3. Pack Swap / VIN-to-LBC Hardware Frame Mismatch
+  if (state.vehicleYear && frameLen) {
+    if (state.vehicleYear <= 2017 && frameLen === 53) {
+      flags.push({
+        code: 'PACK_SWAP_MISMATCH',
+        severity: 'ALERT',
+        title: 'Pack Swap / Controller Upgrade Detected',
+        detail: `VIN reports a ${state.vehicleYear} Leaf, but LBC responded with a 53-byte 2018+ ZE1 frame (${d.ah} Ah). Verify pack swap paperwork and compatibility.`
+      });
+    } else if (state.vehicleYear >= 2018 && (frameLen === 41 || frameLen === 43)) {
+      flags.push({
+        code: 'PACK_SWAP_MISMATCH',
+        severity: 'ALERT',
+        title: 'VIN / LBC Frame Mismatch',
+        detail: `VIN reports a ${state.vehicleYear} ZE1 Leaf, but LBC responded with an older ${frameLen}-byte frame (${d.ah} Ah).`
+      });
+    } else if (state.vehicleYear <= 2015 && frameLen === 43) {
+      flags.push({
+        code: 'PACK_SWAP_30KWH',
+        severity: 'CAUTION',
+        title: '30 kWh Pack Swap Detected',
+        detail: `VIN reports a ${state.vehicleYear} Leaf, while LBC uses a 43-byte 30 kWh frame (${d.ah} Ah) — likely a warranty or upgraded pack.`
+      });
+    }
+  }
+
+  // 4. Implausibly Low Charge Counts Relative to 0x5C5 Odometer
+  const odoKm = getOdoKm();
+  if (odoKm !== null && odoKm >= 25000 && (vs.qc !== null || vs.l1l2 !== null)) {
+    const totalCharges = (vs.qc || 0) + (vs.l1l2 || 0);
+    const minPlausible = Math.floor(odoKm / 350);
+    if (totalCharges < minPlausible) {
+      flags.push({
+        code: 'CHARGE_COUNT_ANOMALY',
+        severity: odoKm >= 40000 ? 'ALERT' : 'CAUTION',
+        title: 'Odometer vs Charge-Count Anomaly',
+        detail: `Only ${totalCharges} total charges (${vs.qc ?? 0} QC + ${vs.l1l2 ?? 0} L1/L2) recorded at ${formatOdo(vs.odo).text} (${odoKm.toLocaleString()} km) — suggests VCM/BMS counter reset or replacement.`
+      });
+    }
+  }
+
+  const hasAlert = flags.some(f => f.severity === 'ALERT');
+  const hasCaution = flags.some(f => f.severity === 'CAUTION');
+
+  if (hasAlert) {
+    return {
+      status: 'ALERT',
+      badge: 'TAMPER ALERT',
+      summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | '),
+      flags
+    };
+  }
+  if (hasCaution) {
+    return {
+      status: 'CAUTION',
+      badge: 'AUDIT NOTE',
+      summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | '),
+      flags
+    };
+  }
+  return {
+    status: 'CLEAN',
+    badge: 'INTEGRITY PASS',
+    summary: 'No BMS-reset divergence, load-collapse anomaly, or VIN/pack-frame mismatch detected.',
+    flags: []
+  };
+}
+
 // --- Buyer Report Insight + Pure-JS Vector PDF Maker ---
 export function getVerdict(d) {
   if (!d) {
     return {
       title: 'AWAITING LIVE CAN TELEMETRY',
       color: 'var(--gold)',
-      desc: 'Connect your scanner with the Leaf ON to score SOH, Hx, cell balance, 12V health, and fault codes. Last live session stays cached offline for PDF export.'
+      desc: 'Connect your scanner with the Leaf ON to score SOH, Hx, cell balance, 12V health, BMS integrity, and fault codes. Last live session stays cached offline for PDF export.'
     };
   }
   if (d.mismatchReason) {
@@ -44,6 +152,16 @@ export function getVerdict(d) {
       desc: `Measured ${d.ah} Ah with ${d.spread} mV spread. Confirm 40 vs 62 kWh or let group 2161 SOH complete before scoring SOH.`
     };
   }
+
+  const audit = runIntegrityAudit(d);
+  if (audit.status === 'ALERT') {
+    return {
+      title: 'CAUTION — INTEGRITY / BMS TAMPER FLAG',
+      color: 'var(--red)',
+      desc: audit.flags[0].detail
+    };
+  }
+
   const dtcVerifiedClean = state.dtcScanState.scanned && state.dtcScanState.respondedEcus.length > 0 && state.activeDtcs.length === 0;
   const dtcFailed = state.dtcScanState.scanned && state.dtcScanState.respondedEcus.length === 0;
   if (d.soh >= 75 && d.spread <= 35 && state.activeDtcs.length === 0) {
@@ -51,7 +169,7 @@ export function getVerdict(d) {
       return {
         title: 'STRONG BUY',
         color: 'var(--green)',
-        desc: `Healthy ${fmtSoh(d.soh, d.sohSource)} SOH pack with balanced cells (${d.spread} mV spread) and verified 0 fault codes.`
+        desc: `Healthy ${fmtSoh(d.soh, d.sohSource)} SOH pack with balanced cells (${d.spread} mV spread), clean BMS audit, and verified 0 fault codes.`
       };
     }
     return {
@@ -128,14 +246,28 @@ export function buildStyledPdfBytes(report) {
     ty -= rowH;
   }
 
-  // With 8 rows x 26 pt from y = 548, ty lands at 340 -> fy starts at 316, leaving ~250 pt above footer at y = 50.
-  let fy = ty - 24;
-  textAt('F2', 12, 42, fy, 'Multi-ECU Diagnostic Trouble Codes (DTC)', '0.05 0.10 0.18');
-  fy -= 18;
-  for (const dl of wrapPdfLines(report.dtcSummary, 84)) {
-    if (fy < 68) break;
-    textAt('F1', 9.8, 42, fy, dl, '0.18 0.24 0.30');
-    fy -= 14;
+  // BMS Integrity & Tamper Audit Section (clears footer at y = 50 with generous room for DTCs)
+  let fy = ty - 20;
+  if (report.auditBadge && report.auditSummary) {
+    const auditRgb = report.auditStatus === 'ALERT'
+      ? '0.75 0.12 0.18'
+      : (report.auditStatus === 'CAUTION' ? '0.68 0.42 0.04' : '0.06 0.44 0.26');
+    textAt('F2', 11.5, 42, fy, `BMS Tamper & Integrity Audit: ${report.auditBadge}`, auditRgb);
+    fy -= 16;
+    for (const al of wrapPdfLines(report.auditSummary, 88).slice(0, 3)) {
+      if (fy < 110) break;
+      textAt('F1', 9.4, 42, fy, al, '0.18 0.24 0.30');
+      fy -= 13;
+    }
+    fy -= 8;
+  }
+
+  textAt('F2', 11.5, 42, fy, 'Multi-ECU Diagnostic Trouble Codes (DTC)', '0.05 0.10 0.18');
+  fy -= 16;
+  for (const dl of wrapPdfLines(report.dtcSummary, 88)) {
+    if (fy < 66) break;
+    textAt('F1', 9.4, 42, fy, dl, '0.18 0.24 0.30');
+    fy -= 13;
   }
 
   ops.push('0.85 0.89 0.93 RG 0.5 w 40 50 m 572 50 l S');
@@ -173,7 +305,7 @@ export function buildBuyerPdfRows(d) {
   const sagStr = vs.peakSpread > 0
     ? `${vs.peakSpread} mV @ ${vs.peakSpreadAmps}A (#${vs.peakWeakIdx})`
     : '-- (<15A load)';
-  const odoStr = vs.odo !== null ? vs.odo.toLocaleString() : '--';
+  const odoStr = formatOdo(vs.odo).text;
   const chgCountStr = (vs.qc !== null || vs.l1l2 !== null)
     ? `${vs.qc ?? '--'} QC / ${vs.l1l2 ?? '--'} L1-L2`
     : '--';
@@ -201,6 +333,7 @@ export function downloadBuyerPdf() {
   haptic(22);
   const d = state.latestSnap;
   const v = getVerdict(d);
+  const audit = runIntegrityAudit(d);
   let dtcSummary;
   if (!state.dtcScanState.scanned) {
     dtcSummary = 'Multi-ECU DTC scan has not been run yet.';
@@ -219,6 +352,9 @@ export function downloadBuyerPdf() {
     vin: state.vehicleVin,
     verdictTitle: v.title,
     verdictDesc: v.desc,
+    auditStatus: audit.status,
+    auditBadge: audit.badge,
+    auditSummary: audit.summary,
     rows,
     dtcSummary
   });
@@ -231,12 +367,14 @@ export async function shareBuyerReport() {
   haptic(18);
   const d = state.latestSnap;
   const v = getVerdict(d);
+  const audit = runIntegrityAudit(d);
   const vs = state.vehicleStats;
   const extraParts = [];
-  if (vs.odo !== null) extraParts.push(`Odo: ${vs.odo.toLocaleString()}`);
+  if (vs.odo !== null) extraParts.push(`Odo: ${formatOdo(vs.odo).text}`);
   if (vs.qc !== null || vs.l1l2 !== null) extraParts.push(`Charges: ${vs.qc ?? '--'} QC / ${vs.l1l2 ?? '--'} L1-L2`);
   if (vs.peakSpread > 0) extraParts.push(`Peak Sag: ${vs.peakSpread} mV @ ${vs.peakSpreadAmps}A (#${vs.peakWeakIdx})`);
-  const extraLine = extraParts.length ? `\n${extraParts.join(' | ')}` : '';
+  extraParts.push(`Audit: ${audit.badge}`);
+  const extraLine = `\n${extraParts.join(' | ')}`;
 
   const txt = d
     ? `LeafPulse ${APP_VERSION} Report (${d.packLabel})\nVerdict: ${v.title}\n${v.desc}\nSOH: ${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah) | Hx: ${fmtHx(d.hx)} | GIDs: ${d.gids ?? '--'}\nTrue SOC: ${d.soc.toFixed(1)}% (${d.remainKwh !== null ? d.remainKwh + ' kWh' : '--'}) | HV: ${d.volts}V\nRange: ${d.milesEcoModel ?? '--'} mi ECO / ${d.milesDrvModel ?? '--'} mi Drive\n96-Cell Spread: ${d.spread} mV | 12V: ${state.volt12V ? state.volt12V.toFixed(1) + 'V' : 'N/A'}${extraLine}`
@@ -268,6 +406,20 @@ export function exportCellsCsv() {
   uiHooks.logNote('96-cell CSV exported.');
 }
 
+export function exportServiceBackupJson() {
+  haptic(18);
+  if (!state.serviceBackup) {
+    uiHooks.logNote('Tap Read ECU Firmware & TPMS IDs first to create a backup.');
+    return;
+  }
+  const vinTag = state.serviceBackup.vin ? state.serviceBackup.vin.slice(-6) : 'novin';
+  triggerBlobDownload(
+    new Blob([JSON.stringify(state.serviceBackup, null, 2)], { type: 'application/json' }),
+    `leafpulse_service_backup_${vinTag}_${Date.now()}.json`
+  );
+  uiHooks.logNote('Exported VIN-stamped ECU & TPMS service backup JSON.');
+}
+
 // --- Continuous 1 Hz Trip + GPS CSV Logger ---
 export function toggleTelemetryLog() {
   haptic(18);
@@ -279,7 +431,8 @@ export function toggleTelemetryLog() {
         (pos) => {
           state.latestCoords = {
             lat: pos.coords.latitude.toFixed(6),
-            lon: pos.coords.longitude.toFixed(6)
+            lon: pos.coords.longitude.toFixed(6),
+            alt: pos.coords.altitude
           };
         },
         () => {},

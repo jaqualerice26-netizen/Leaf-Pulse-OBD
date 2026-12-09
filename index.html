@@ -20,7 +20,7 @@
       <div class="status-dot" id="dot"></div>
       <div class="brand-txt">LeafPulse</div>
       <span class="st-chip" id="st">READY</span>
-      <span class="ready-pill" id="readyPill" title="Vehicle Power / HV Contactor State (CAR-CAN 0x11A + HV Current)"><span class="r-led"></span><span id="readyPillTxt">OFF</span></span>
+      <span class="ready-pill" id="readyPill" onclick="openLearn('ready_state')" style="cursor:pointer;" title="Tap to learn about OFF / IGN ON / READY / CHARGING"><span class="r-led"></span><span id="readyPillTxt">OFF</span></span>
       <span class="wake-badge" id="wakeBadge">AWAKE</span>
     </div>
     <div class="top-actions">
@@ -48,6 +48,11 @@
       <button class="pill-btn primary" onclick="chooseZe1PackSize('ze1_40')">40 kWh ZE1</button>
       <button class="pill-btn pro-btn" onclick="chooseZe1PackSize('ze1_62')">62 kWh Plus</button>
     </div>
+  </div>
+
+  <!-- Non-Intrusive 2018+ ZE1 + LELink² Zero-Power Guard Banner -->
+  <div class="hw-guard-banner" id="lelinkZe1Banner">
+    <b>LELink² + 2018+ ZE1 Tip:</b> Never enable LELink² <i>Zero Power Mode</i> on 2018+ Leafs — it can lock the dongle asleep until moved to a 2011–2017 car.
   </div>
 
   <!-- TAB 1: COCKPIT OVERVIEW -->
@@ -186,6 +191,25 @@
       </div>
     </section>
 
+    <!-- Live 120s Trip Load & Voltage-Sag Sparkline -->
+    <div class="card">
+      <div class="card-hdr">
+        <div class="acc-left">
+          <div class="card-title">Live Load &amp; Voltage-Sag (120s)</div>
+          <button class="learn-btn" onclick="openLearn('sag')" title="What is Voltage Sag?">?</button>
+        </div>
+        <div class="card-sub" id="sagGraphMeta">Peak -- mV</div>
+      </div>
+      <div class="sag-canvas-wrap">
+        <canvas id="liveSagCanvas" class="sag-canvas"></canvas>
+      </div>
+      <div class="sag-legend">
+        <span class="sag-leg-item"><span class="leg-dot" style="background:var(--cyan)"></span>kW Draw/Regen</span>
+        <span class="sag-leg-item"><span class="leg-dot" style="background:var(--green)"></span>Pack V</span>
+        <span class="sag-leg-item"><span class="leg-dot" style="background:var(--amber)"></span>Cell Spread (mV)</span>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-hdr">
         <div class="card-title">Subsystem Draw Split</div>
@@ -239,7 +263,10 @@
   <div id="view-cells" class="view">
     <div class="card">
       <div class="card-hdr">
-        <div class="card-title">Physical 96-Cell Pack Map</div>
+        <div class="acc-left">
+          <div class="card-title">Physical 96-Cell Pack Map</div>
+          <button class="learn-btn" onclick="openLearn('spread')" title="Learn about 96-Cell Spread">?</button>
+        </div>
         <div class="scrub-pill" id="scrubInfo">Avg -- mV</div>
       </div>
       <div class="pack-map-wrap">
@@ -253,7 +280,7 @@
       <div class="bars" id="bars"></div>
       <div class="footer">
         <span id="minmax">Low: -- mV (#--) · High: -- mV</span>
-        <span id="shuntSummary">0.0 Hz · 0 shunts</span>
+        <span id="shuntSummary" onclick="openLearn('shunts')" style="cursor:pointer;" title="Tap to learn about balancing shunts">0.0 Hz · 0 shunts</span>
       </div>
 
       <!-- Compact Bell-Curve Voltage Distribution Histogram -->
@@ -267,9 +294,9 @@
     </div>
 
     <div class="inst-grid">
-      <div class="inst-card"><div class="inst-lbl">Capacity</div><div class="inst-val" id="cAhr" style="font-size:18px;">--</div></div>
-      <div class="inst-card"><div class="inst-lbl">Conductance</div><div class="inst-val" id="cHx" style="font-size:18px;">--%</div></div>
-      <div class="inst-card"><div class="inst-lbl">Cell Spread</div><div class="inst-val" id="cSpread" style="font-size:18px;">-- mV</div></div>
+      <div class="inst-card" onclick="openLearn('soh')" style="cursor:pointer;"><div class="inst-lbl">Capacity ⓘ</div><div class="inst-val" id="cAhr" style="font-size:18px;">--</div></div>
+      <div class="inst-card" onclick="openLearn('hx')" style="cursor:pointer;"><div class="inst-lbl">Conductance ⓘ</div><div class="inst-val" id="cHx" style="font-size:18px;">--%</div></div>
+      <div class="inst-card" onclick="openLearn('spread')" style="cursor:pointer;"><div class="inst-lbl">Cell Spread ⓘ</div><div class="inst-val" id="cSpread" style="font-size:18px;">-- mV</div></div>
     </div>
 
     <div class="card insight">
@@ -278,9 +305,9 @@
     </div>
   </div>
 
-  <!-- TAB 4: TOOLS (PAYWALL/PRO HIGHLIGHT EXPANDED + COLLAPSIBLE UTILITIES) -->
+  <!-- TAB 4: TOOLS (BUYER'S REPORT + COLLAPSIBLE POWER-USER SUITE) -->
   <div id="view-tools" class="view">
-    <!-- Highlighted & Always-Expanded Paywall/Pro Feature: Buyer's Report & PDF Maker -->
+    <!-- Highlighted & Always-Expanded Pro Feature: Buyer's Report, BMS Tamper Audit & PDF Maker -->
     <div class="card acc-card pro-card open" id="acc-buyer">
       <div class="acc-hdr" onclick="toggleAcc('acc-buyer')">
         <div class="acc-left">
@@ -292,8 +319,18 @@
       <div class="acc-body">
         <div class="verdict-box">
           <div class="verdict-title" id="verdictTitle">AWAITING LIVE CAN TELEMETRY</div>
-          <div class="verdict-desc" id="verdictDesc">Connect your scanner with the Leaf ON to generate a live SOH, Hx, cell-balance, and fault verdict. Last live session stays cached offline for PDF export.</div>
+          <div class="verdict-desc" id="verdictDesc">Connect your scanner with the Leaf ON to generate a live SOH, Hx, cell-balance, BMS-integrity, and fault verdict. Last live session stays cached offline for PDF export.</div>
         </div>
+
+        <!-- Automated BMS-Reset & Pack-Fraud Integrity Audit -->
+        <div class="audit-box" id="integrityAuditBox">
+          <div class="audit-top">
+            <span class="audit-title">BMS TAMPER &amp; INTEGRITY AUDIT <button class="learn-btn" onclick="openLearn('bms_audit')" title="How BMS Tamper Audit works">?</button></span>
+            <span class="audit-badge" id="auditBadge">AWAITING DATA</span>
+          </div>
+          <div class="audit-desc" id="auditDesc">Cross-checks SOH vs Hx internal resistance, under-load voltage collapse, VIN vs LBC frame, and odometer vs charge counts.</div>
+        </div>
+
         <div class="report-preview-kv" id="reportPreviewGrid">
           <div>SOH: <b id="rpSoh">--</b></div>
           <div>Hx / GIDs: <b id="rpHx">--</b></div>
@@ -334,7 +371,10 @@
     <!-- Collapsible Multi-ECU Fault Codes (DTC) -->
     <div class="card acc-card" id="acc-dtc">
       <div class="acc-hdr" onclick="toggleAcc('acc-dtc')">
-        <div class="acc-left"><div class="card-title">Multi-ECU Fault Codes</div></div>
+        <div class="acc-left">
+          <div class="card-title">Multi-ECU Fault Codes</div>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('dtc_clear')" title="Learn about 6-ECU DTC scanning & clearing">?</button>
+        </div>
         <div class="acc-right"><span class="card-sub" id="dtcCountLbl">Ready</span><span class="acc-chev">▾</span></div>
       </div>
       <div class="acc-body">
@@ -344,6 +384,46 @@
           <button class="pill-btn success" onclick="scanDtcs()">Scan All 6 ECUs</button>
           <button class="pill-btn danger" id="clearDtcBtn" onclick="clearDtcs()">Clear Faults</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Collapsible ABRP Live Telemetry Bridge -->
+    <div class="card acc-card" id="acc-abrp">
+      <div class="acc-hdr" onclick="toggleAcc('acc-abrp')">
+        <div class="acc-left">
+          <div class="card-title">ABRP Live Telemetry</div>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('abrp')" title="How to link A Better Route Planner">?</button>
+        </div>
+        <div class="acc-right"><span class="card-sub" id="abrpHdrStatus">Off</span><span class="acc-chev">▾</span></div>
+      </div>
+      <div class="acc-body">
+        <div class="console-input-row" style="margin-bottom:8px;">
+          <input id="abrpTokenInput" class="console-input" type="password" placeholder="Paste ABRP Generic User Token..." autocomplete="off" spellcheck="false">
+          <button class="pill-btn primary" id="abrpToggleBtn" onclick="toggleAbrpBridge()">Enable</button>
+        </div>
+        <div class="safe-note" id="abrpMetaTxt">Streams live SOC, SOH, power, speed, temps, odometer &amp; GPS to A Better Route Planner every 6 s with automatic dead-zone backoff.</div>
+      </div>
+    </div>
+
+    <!-- Collapsible Guarded Service Utilities (Read-First Backup Before Write) -->
+    <div class="card acc-card" id="acc-service">
+      <div class="acc-hdr" onclick="toggleAcc('acc-service')">
+        <div class="acc-left">
+          <div class="card-title">Service Utilities &amp; Backups</div>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('service_backup')" title="Why Read-First Backup matters">?</button>
+        </div>
+        <div class="acc-right"><span class="card-sub" id="svcBackupBadge">No Backup</span><span class="acc-chev">▾</span></div>
+      </div>
+      <div class="acc-body">
+        <div class="svc-grid" id="svcFirmwareGrid">
+          <div class="svc-chip"><div class="k">ECU Firmware</div><div class="v">Tap Read Backup</div></div>
+          <div class="svc-chip"><div class="k">BCM TPMS IDs</div><div class="v">Backup Required</div></div>
+        </div>
+        <div class="btn-row">
+          <button class="pill-btn primary" onclick="readServiceBackupSnapshot()">Read Firmware &amp; TPMS IDs</button>
+          <button class="pill-btn" onclick="exportServiceBackupJson()">Export JSON Backup</button>
+        </div>
+        <div class="safe-note" id="svcBackupNote">Read-first safety pattern: backs up VIN-stamped ECU firmware &amp; BCM TPMS sensor IDs locally + JSON before any service write.</div>
       </div>
     </div>
 
@@ -372,7 +452,7 @@
       <div class="acc-body">
         <pre id="rawCanBox" class="raw-can-box">Waiting for ELM327 / CAN traffic...</pre>
         <div class="console-input-row">
-          <input id="manualCanInput" class="console-input" type="text" placeholder="AT I, AT RV, 2101, 221203..." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+          <input id="manualCanInput" class="console-input" type="text" placeholder="AT I, ST I, AT RV, 2101, 221203..." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
           <button class="pill-btn primary" id="manualCanSendBtn" onclick="sendManualCanCmd()">Send</button>
         </div>
         <div class="btn-row">
@@ -386,10 +466,14 @@
     <!-- Collapsible Vehicle Profile & Scanner -->
     <div class="card acc-card" id="acc-profile">
       <div class="acc-hdr" onclick="toggleAcc('acc-profile')">
-        <div class="acc-left"><div class="card-title">Vehicle Profile &amp; Scanner</div></div>
+        <div class="acc-left">
+          <div class="card-title">Vehicle Profile &amp; Scanner</div>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('adapter')" title="Adapter silicon & polling speed">?</button>
+        </div>
         <div class="acc-right"><span class="card-sub" id="savedDevLbl">Strongest Signal</span><span class="acc-chev">▾</span></div>
       </div>
       <div class="acc-body">
+        <div class="adapter-meta" id="adapterMetaLbl">Transport: Web Bluetooth · Adapter: Waiting for AT I / ST I probe...</div>
         <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
         <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
           <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
@@ -439,7 +523,7 @@
     </div>
   </div>
 
-  <div class="ble-note" id="bleLog">LeafPulse v7.1 · Project Cockpit</div>
+  <div class="ble-note" id="bleLog">LeafPulse v8.0 · Project Cockpit</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
@@ -452,6 +536,15 @@
         <div class="seg-pill">
           <button class="seg-opt active" id="unit-pct" onclick="setHeroUnit('pct')">% Charge</button>
           <button class="seg-opt" id="unit-mi" onclick="setHeroUnit('mi')">Miles Left</button>
+        </div>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">Odometer Unit (0x5C5)</span>
+        <div class="seg-pill">
+          <button class="seg-opt active" id="odo-auto" onclick="setOdoUnit('auto')">Auto</button>
+          <button class="seg-opt" id="odo-km" onclick="setOdoUnit('km')">km</button>
+          <button class="seg-opt" id="odo-mi" onclick="setOdoUnit('mi')">mi</button>
         </div>
       </div>
 
@@ -482,6 +575,32 @@
       </div>
 
       <button class="pill-btn primary" style="width:100%;margin-top:12px;padding:11px;" onclick="closeControlsModal()">Done</button>
+    </div>
+  </div>
+
+  <!-- Subtle Contextual Learning Drawer -->
+  <div class="modal-backdrop" id="learnModal" onclick="closeLearn(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="modal-title" id="learnTitle">Understanding Telemetry</div>
+      <div class="modal-sub" id="learnSub">Quick plain-English explanation</div>
+
+      <div class="learn-section">
+        <div class="learn-tag">In Plain English</div>
+        <div class="learn-body" id="learnPlain"></div>
+      </div>
+
+      <div class="learn-section">
+        <div class="learn-tag" style="color:var(--green);">What's Healthy vs. Watch Out</div>
+        <div class="learn-body" id="learnGuide"></div>
+      </div>
+
+      <button class="learn-tech-toggle" onclick="toggleLearnTech()">
+        <span>Power User · CAN / UDS Details</span>
+        <span id="learnTechChev">▾</span>
+      </button>
+      <div class="learn-tech-box" id="learnTechBox"></div>
+
+      <button class="pill-btn primary" style="width:100%;margin-top:12px;padding:10px;" onclick="closeLearn()">Got It</button>
     </div>
   </div>
 
