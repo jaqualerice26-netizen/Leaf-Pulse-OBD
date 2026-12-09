@@ -8,11 +8,17 @@
     ],
     "evidenceType": "empirical_study",
     "sourceIds": [
-      "geotab_2026_ev"
+      "geotab_2026_ev",
+      "recurrent_winter_ev"
     ],
-    "triggers": [
-      "avgF<40"
-    ],
+    "triggers": {
+      "maxAmbientF": 40,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "winter",
       "cold",
@@ -20,7 +26,7 @@
       "bands",
       "capacity"
     ],
-    "gist": "Cold-soak lithium-ion impedance rises sharply below 35 F, temporarily cutting usable range 15-35%.",
+    "gist": "Subfreezing winter temperatures raise lithium-ion impedance below 35 F, cutting daily commute travel distance by 15-35%.",
     "facts": [
       "Mild 53-77 F = 1.00x baseline; Cold 35-52 F = 0.88x; Freezing <35 F = 0.76x.",
       "Below 20 F, internal resistance doubles and cabin PTC adds 2.5-4.0 kW.",
@@ -41,11 +47,17 @@
     ],
     "evidenceType": "peer_reviewed",
     "sourceIds": [
-      "electrochem_ic_lit"
+      "electrochem_ic_lit",
+      "recurrent_winter_ev"
     ],
-    "triggers": [
-      "avgF<35"
-    ],
+    "triggers": {
+      "maxAmbientF": 35,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "reversible",
       "cold",
@@ -76,9 +88,14 @@
       "nissan_ze0_fsm",
       "nissan_aze0_fsm"
     ],
-    "triggers": [
-      "heaterW>1500"
-    ],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ptc",
       "heat pump",
@@ -110,9 +127,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [
-      "avgF<10"
-    ],
+    "triggers": {
+      "maxAmbientF": 10,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "warmer",
       "freezing",
@@ -143,9 +165,14 @@
     "sourceIds": [
       "nissan_aze0_fsm"
     ],
-    "triggers": [
-      "acW>500"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ac",
       "air conditioning",
@@ -175,7 +202,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "2104",
       "temp",
@@ -207,7 +241,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "defrost",
@@ -237,7 +278,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": 95,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "hot",
@@ -268,7 +316,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "charging",
@@ -289,7 +344,7 @@
   },
   {
     "id": "thm_rapidgate_115f",
-    "title": "40 kWh Rapidgate Thermal Throttling",
+    "title": "Sealed Pack Thermal Time Constant & Red Temp Bars",
     "category": "thermal",
     "appliesTo": [
       "all"
@@ -299,21 +354,30 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": 95,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
-      "thm",
-      "rapidgate",
-      "115f"
+      "cooling rate",
+      "heat soak",
+      "red temp bars",
+      "belly pan",
+      "time constant"
     ],
-    "gist": "Above 115-122 F pack temp, 40 kWh ZE1 throttles CHAdeMO from 46 kW down to 18-22 kW.",
+    "gist": "Sealed steel battery enclosures cool passively at only 1.2-1.8 F/hr when parked, retaining highway heat for 10-14 hours.",
     "facts": [
-      "First DCFC from 70 F pack runs full ~44-46 kW to 60% SOC.",
-      "Second consecutive DCFC pushes pack past 118 F, triggering ~20 kW cap.",
-      "62 kWh Plus has 50% more thermal mass and resists Rapidgate longer."
+      "Dash bar 10 lights near 120 F; red danger bars 11-12 trigger at 130-135 F.",
+      "Turtle thermal power derate engages if any of 2104 sensors exceed 136 F (58 C).",
+      "Airflow at 45-55 mph cools the lower belly pan ~1.5x faster than stationary parking."
     ],
     "actions": [
-      "Limit road trips to 1-2 DCFCs per day in summer on 40 kWh.",
-      "Drive 55-60 mph between DCFCs to slow pack heating."
+      "Park in shade over cool concrete rather than hot blacktop asphalt.",
+      "Allow overnight 10 hr cooldown before scheduling morning L2 departure charge."
     ],
     "relatedIds": []
   },
@@ -329,7 +393,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "cabin",
@@ -360,7 +431,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "ambient",
@@ -391,7 +469,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "thermal",
@@ -420,9 +505,17 @@
     "evidenceType": "oem_spec",
     "sourceIds": [
       "nissan_aze0_fsm",
-      "geotab_2026_ev"
+      "geotab_2026_ev",
+      "recurrent_winter_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "winter",
@@ -453,7 +546,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "rear",
@@ -484,7 +584,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "garage",
@@ -514,7 +621,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "solar",
@@ -545,7 +659,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "hvac",
@@ -576,7 +697,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "cold",
@@ -607,7 +735,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "coolant",
@@ -638,7 +773,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": 95,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "battery",
@@ -667,9 +809,17 @@
     "evidenceType": "oem_spec",
     "sourceIds": [
       "nissan_aze0_fsm",
-      "geotab_2026_ev"
+      "geotab_2026_ev",
+      "recurrent_winter_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "heatpump",
@@ -700,7 +850,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "ambient",
@@ -732,7 +889,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": 45,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "chademo",
@@ -763,7 +927,14 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "seat",
@@ -794,7 +965,16 @@
       "nissan_aze0_fsm",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P33E6"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "thm",
       "thermal",

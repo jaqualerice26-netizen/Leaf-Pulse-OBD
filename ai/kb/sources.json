@@ -1,86 +1,106 @@
 {
   "nissan_ze0_fsm": {
     "org": "Nissan Motor Co.",
-    "title": "2011-2012 LEAF ZE0 Factory Service Manual (EVB/EVC/BCS)",
+    "title": "2011-2012 LEAF ZE0 Factory Service Manual (EVB/EVC/BCS/HAC)",
     "year": 2012,
     "doc_ref": "FSM-ZE0-EVB",
+    "url": "https://www.nicoclub.com/nissan-service-manuals",
     "type": "oem_manual"
   },
   "nissan_aze0_fsm": {
     "org": "Nissan Motor Co.",
-    "title": "2013-2017 LEAF AZE0 Factory Service Manual (EVB/PDM/HAC)",
+    "title": "2013-2017 LEAF AZE0 Factory Service Manual (EVB/PDM/HAC/VCM)",
     "year": 2017,
     "doc_ref": "FSM-AZE0-EVB",
+    "url": "https://www.nicoclub.com/nissan-service-manuals",
     "type": "oem_manual"
   },
   "nissan_ze1_fsm": {
     "org": "Nissan Motor Co.",
-    "title": "2018-2025 LEAF ZE1 Factory Service Manual (40/62 kWh)",
+    "title": "2018-2025 LEAF ZE1 Factory Service Manual (40/62 kWh EVB/EVC)",
     "year": 2024,
     "doc_ref": "FSM-ZE1-EVB",
+    "url": "https://www.nissan-techinfo.com/",
     "type": "oem_manual"
   },
   "nhtsa_24v700": {
-    "org": "NHTSA",
-    "title": "Recall 24V-700 / Nissan R24B2 (MY 2019-2020 L3 Overheat)",
+    "org": "NHTSA ODI",
+    "title": "Safety Recall 24V-700 / Nissan R24B2 (MY 2019-2020 L3 DCFC Overheat, 25,704 Units)",
     "year": 2024,
-    "doc_ref": "24V-700",
+    "doc_ref": "NHTSA-24V-700",
+    "url": "https://www.nhtsa.gov/recalls?nhtsaId=24V700000",
     "type": "recall"
   },
   "nhtsa_25v655": {
-    "org": "NHTSA",
-    "title": "Recall 25V-655 / Nissan R25C8 (MY 2021-2022 L3 Lithium Deposits)",
+    "org": "NHTSA ODI",
+    "title": "Safety Recall 25V-655 / Nissan R25C8 (MY 2021-2022 L3 Lithium Deposits, 19,077 Units)",
     "year": 2026,
-    "doc_ref": "25V-655",
+    "doc_ref": "NHTSA-25V-655",
+    "url": "https://www.nhtsa.gov/recalls?nhtsaId=25V655000",
     "type": "recall"
   },
   "nhtsa_26v188": {
-    "org": "NHTSA",
-    "title": "Recall 26V-188 / Nissan R25F1 (MY 2026 Module Short-Circuit)",
+    "org": "NHTSA ODI",
+    "title": "Safety Recall 26V-188 / Nissan R25F1 (MY 2026 Internal Module Short, 51 Units)",
     "year": 2026,
-    "doc_ref": "26V-188",
+    "doc_ref": "NHTSA-26V-188",
+    "url": "https://www.nhtsa.gov/recalls?nhtsaId=26V188000",
     "type": "recall"
   },
   "nissan_ntb18_039": {
     "org": "Nissan North America",
-    "title": "NTB18-039 30 kWh LBC Capacity & SOH Firmware Reprogramming",
+    "title": "TSB NTB18-039: 2016-2017 LEAF 30 kWh LBC Capacity & SOH Firmware Reprogramming",
     "year": 2018,
     "doc_ref": "NTB18-039",
+    "url": "https://static.nhtsa.gov/odi/tsbs/2018/MC-10143139-9999.pdf",
     "type": "tsb"
   },
   "nissan_ntb12_055": {
     "org": "Nissan North America",
-    "title": "NTB12-055 Front Axle Hub Click & Cotter Pin Torque TSB",
+    "title": "TSB NTB12-055: Front Drive Shaft / Axle Hub Click & Torque Specification",
     "year": 2012,
     "doc_ref": "NTB12-055",
+    "url": "https://static.nhtsa.gov/odi/tsbs/2012/SB-10047218-6448.pdf",
     "type": "tsb"
   },
   "geotab_2026_ev": {
-    "org": "Geotab",
-    "title": "2026 EV Battery Health Fleet Study (22,700+ EVs, 21 Models)",
+    "org": "Geotab Mobility Research",
+    "title": "2026 EV Battery Degradation Study (22,700+ EVs Across 21 Models)",
     "year": 2026,
     "doc_ref": "GEOTAB-2026",
+    "url": "https://www.geotab.com/blog/ev-battery-health/",
+    "type": "empirical_study"
+  },
+  "recurrent_winter_ev": {
+    "org": "Recurrent Auto",
+    "title": "Empirical Winter Range Loss & Heat Pump vs Resistive HVAC Fleet Telemetry",
+    "year": 2025,
+    "doc_ref": "RECURRENT-WINTER-2025",
+    "url": "https://www.recurrentauto.com/research/winter-ev-range-loss",
     "type": "empirical_study"
   },
   "leafspy_pro_can": {
-    "org": "LeafSpy / Open DBC",
-    "title": "Nissan LEAF EV-CAN & CAR-CAN Verified PID & Frame Reference",
+    "org": "OVMS / Dala's EV Repair / Open DBC",
+    "title": "Nissan LEAF EV-CAN & CAR-CAN Verified PID, Frame & Pack-Swap Bridge Reference",
     "year": 2025,
-    "doc_ref": "LEAF-DBC-V10",
+    "doc_ref": "LEAF-DBC-OVMS-DALA",
+    "url": "https://github.com/dalathegreat/leaf_can_bus_messages",
     "type": "protocol_spec"
   },
   "sae_j1772_chademo": {
-    "org": "SAE / CHAdeMO Assoc.",
-    "title": "J1772 AC Pilot & CHAdeMO DCFC Protocol Specifications",
+    "org": "SAE International / CHAdeMO Assoc.",
+    "title": "SAE J1772 AC Pilot & CHAdeMO DC Fast Charging Thermal Envelope Specifications",
     "year": 2024,
     "doc_ref": "SAE-J1772-CHADEMO",
+    "url": "https://www.sae.org/standards/content/j1772_202401/",
     "type": "standard"
   },
   "electrochem_ic_lit": {
     "org": "Journal of Power Sources",
-    "title": "Incremental Capacity (dQ/dV) LLI/LAM/ORI Diagnosis in Li-Ion Packs",
+    "title": "Incremental Capacity (dQ/dV) LLI/LAM/ORI Diagnosis in LMO & NMC Automotive Packs",
     "year": 2023,
     "doc_ref": "JPS-IC-2023",
+    "url": "https://www.sciencedirect.com/journal/journal-of-power-sources",
     "type": "peer_reviewed"
   }
 }

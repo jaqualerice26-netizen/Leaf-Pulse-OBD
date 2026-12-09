@@ -12,7 +12,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "lbw",
       "24kwh",
@@ -43,7 +50,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "vlbw",
       "24gids",
@@ -73,7 +87,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "turtle",
       "3.00v",
@@ -103,7 +124,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "40kwh",
       "80gids",
@@ -133,7 +161,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "62kwh",
       "110gids",
@@ -163,7 +198,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "spread",
       "20mv",
@@ -193,7 +235,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "spread",
       "40mv",
@@ -223,7 +272,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "sag",
       "80mv",
@@ -253,7 +309,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "2106",
       "shunt",
@@ -283,7 +346,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ocv",
       "ir",
@@ -314,7 +384,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "histogram",
       "skew",
@@ -344,7 +421,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ffff",
       "2102",
@@ -374,7 +458,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "4.12v",
       "4.20v",
@@ -404,7 +495,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "3.00v",
       "bottom",
@@ -434,7 +532,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "overvoltage",
       "regen",
@@ -464,7 +569,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "self-discharge",
       "storage",
@@ -494,7 +606,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "peak",
       "sag",
@@ -525,7 +644,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "winter",
       "turtle",
@@ -555,7 +681,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "2p",
       "3p",
@@ -586,7 +719,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "busbar",
       "corrosion",
@@ -616,7 +756,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "recalibrate",
       "100%",
@@ -646,7 +793,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "5bc",
       "gids",
@@ -676,7 +830,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "safemaxkw",
       "ceiling",
@@ -706,7 +867,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "shunts",
       "zero",
@@ -736,7 +904,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "recovery",
       "bounce",
@@ -766,7 +941,14 @@
       "leafspy_pro_can",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "bank",
       "24l",

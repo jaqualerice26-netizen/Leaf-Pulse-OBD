@@ -12,7 +12,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P0A1F"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p0a1f",
       "lbc",
@@ -43,13 +52,22 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P0AA6"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p0aa6",
       "isolation",
       "leakage"
     ],
-    "gist": "P0AA6 sets when HV-to-chassis resistance drops below ~500 ohm/V.",
+    "gist": "P0AA6 sets when high voltage leaks into the metal vehicle chassis (<500 ohm/V) from the air conditioning compressor, heater, or pack.",
     "facts": [
       "Top causes: water in PTC heater, corroded A/C compressor harness, or pack moisture (LBC 79B).",
       "Isolate by disconnecting PTC and A/C HV leads with service plug removed (LBC 79B).",
@@ -74,7 +92,18 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3049",
+        "P3054",
+        "P3050"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3049",
       "p3050",
@@ -105,7 +134,17 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3055",
+        "P3060"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3055",
       "p3060",
@@ -136,7 +175,17 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3061",
+        "P3062"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3061",
       "p3062",
@@ -167,7 +216,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P30FD"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p30fd",
       "precharge",
@@ -198,7 +256,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3102"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3102",
       "lbc",
@@ -229,7 +296,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P312F"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p312f",
       "isolation",
@@ -260,7 +336,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3176"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3176",
       "inverter",
@@ -291,7 +376,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P31E7"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p31e7",
       "interlock",
@@ -322,7 +416,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P33D5"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33d5",
       "current",
@@ -353,7 +456,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [
+        "P33DF"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33df",
       "shunt",
@@ -384,7 +496,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P33E0"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33e0",
       "overvoltage",
@@ -415,7 +536,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P33E1"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33e1",
       "undervoltage",
@@ -446,7 +576,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P33E6"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33e6",
       "thermistor",
@@ -477,7 +616,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [
+        "P33E7"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33e7",
       "weak",
@@ -508,7 +656,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P33ED"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33ed",
       "checksum",
@@ -539,7 +696,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P33EE"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p33ee",
       "watchdog",
@@ -570,7 +736,17 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3180",
+        "P3183"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3180",
       "p3183",
@@ -601,7 +777,14 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "uds",
       "1902ff",
@@ -632,7 +815,14 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "kwp",
       "1800ff00",
@@ -663,7 +853,14 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "7f1478",
       "54",
@@ -694,7 +891,14 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "nrc22",
       "0x22",
@@ -725,7 +929,16 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P312F"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "subcode",
       "uds",
@@ -756,7 +969,14 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "shadow",
       "priority",
@@ -787,7 +1007,14 @@
       "nissan_ze1_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "clear",
       "arm",

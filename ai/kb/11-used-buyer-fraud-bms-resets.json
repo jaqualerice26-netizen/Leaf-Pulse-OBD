@@ -11,7 +11,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "bms reset",
       "tamper",
@@ -41,7 +48,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "bms reset",
       "sag",
@@ -71,7 +85,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "pack swap",
       "vin",
@@ -102,7 +123,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "rollback",
       "odometer",
@@ -132,7 +160,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "pdf",
       "report",
@@ -162,7 +197,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "12 bars",
       "85%",
@@ -192,7 +234,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "cold",
       "test drive",
@@ -222,7 +271,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "6.6kw",
       "3.6kw",
@@ -252,7 +308,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "heat pump",
       "sv",
@@ -283,7 +346,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "chademo",
       "port",
@@ -313,7 +383,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "dealer",
       "lot",
@@ -343,7 +420,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "flood",
       "rust",
@@ -373,7 +457,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "tires",
       "tread",
@@ -403,7 +494,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "axle",
       "click",
@@ -433,7 +531,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "rotors",
       "rust",
@@ -463,7 +568,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "sway bar",
       "clunk",
@@ -493,7 +605,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "max heat",
       "max ac",
@@ -523,7 +642,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "30kwh",
       "bargain",
@@ -553,7 +679,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "price",
       "value",
@@ -583,7 +716,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "keys",
       "fob",
@@ -613,7 +753,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "evse",
       "cord",
@@ -643,7 +790,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "qc",
       "ratio",
@@ -673,7 +827,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "vin",
       "match",
@@ -703,7 +864,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "silent",
       "ecu",
@@ -733,7 +901,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "warranty",
       "transfer",
@@ -763,7 +938,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "commute",
       "range",

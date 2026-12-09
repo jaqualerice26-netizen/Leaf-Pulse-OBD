@@ -14,7 +14,16 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": 95,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P4A38"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "24v-700",
       "r24b2",
@@ -47,7 +56,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "25v-655",
       "r25c8",
@@ -80,7 +96,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "26v-188",
       "r25f1",
@@ -112,13 +135,20 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ntb18-039",
       "30kwh",
       "4np4c"
     ],
-    "gist": "NTB18-039 updates 2016-2017 30 kWh LBC firmware (4NP4C/4NP4D) to fix 10-15% false SOH drop.",
+    "gist": "Bulletin NTB18-039 patches a 2016-2017 30 kWh battery software bug (4NP4C) that displays fake missing capacity bars and 15% low SOH.",
     "facts": [
       "Unpatched 30 kWh cars display falsely low SOH and missing dash bars.",
       "Update takes ~45 min at a Nissan dealer via Consult III+.",
@@ -144,7 +174,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ntb12-055",
       "axle",
@@ -177,7 +214,17 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P4A38",
+        "P5A22"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p4a38",
       "p5a22",
@@ -209,7 +256,16 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "C1109"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "brake",
       "booster",
@@ -242,7 +298,16 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2801"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "pdm",
       "diode",
@@ -276,7 +341,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "23v-499",
       "vcm",
@@ -309,7 +381,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ocs",
       "airbag",
@@ -342,7 +421,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "camera",
       "display",
@@ -374,7 +460,16 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2980"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "charge port",
       "lock",
@@ -408,7 +503,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ground",
       "bonding",
@@ -440,7 +542,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ptc",
       "relay",
@@ -475,7 +584,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "tcu",
       "telematics",
@@ -509,7 +625,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "epb",
       "caliper",
@@ -541,7 +664,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "clockspring",
       "steering",
@@ -573,7 +703,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "condenser",
       "ac",
@@ -605,7 +742,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "blower",
       "fan",
@@ -640,7 +784,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "strut",
       "rust",
@@ -672,7 +823,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gearbox",
       "atf",
@@ -704,7 +862,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "vsp",
       "chime",
@@ -736,7 +901,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "firmware",
       "22f194",
@@ -768,7 +940,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "nhtsa",
       "vin",
@@ -801,7 +980,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "proudfoot",
       "lawsuit",
@@ -834,7 +1020,14 @@
       "nhtsa_26v188",
       "nissan_ntb18_039"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "buyback",
       "lemon",

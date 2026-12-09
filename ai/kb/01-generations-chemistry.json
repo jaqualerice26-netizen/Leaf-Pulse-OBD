@@ -10,9 +10,14 @@
     "sourceIds": [
       "nissan_ze0_fsm"
     ],
-    "triggers": [
-      "frameLen==41"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": 41
+    },
     "keywords": [
       "ze0",
       "24kwh",
@@ -44,9 +49,14 @@
     "sourceIds": [
       "nissan_aze0_fsm"
     ],
-    "triggers": [
-      "frameLen==41"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": 41
+    },
     "keywords": [
       "aze0",
       "lizard",
@@ -79,9 +89,14 @@
       "nissan_aze0_fsm",
       "nissan_ntb18_039"
     ],
-    "triggers": [
-      "frameLen==43"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": 43
+    },
     "keywords": [
       "30kwh",
       "2016",
@@ -112,9 +127,14 @@
     "sourceIds": [
       "nissan_ze1_fsm"
     ],
-    "triggers": [
-      "frameLen==53"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": 53
+    },
     "keywords": [
       "ze1",
       "40kwh",
@@ -145,10 +165,14 @@
     "sourceIds": [
       "nissan_ze1_fsm"
     ],
-    "triggers": [
-      "frameLen==53",
-      "ah>122"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": 53
+    },
     "keywords": [
       "62kwh",
       "plus",
@@ -180,9 +204,14 @@
     "sourceIds": [
       "nhtsa_26v188"
     ],
-    "triggers": [
-      "year==2026"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "2026",
       "26v-188",
@@ -213,7 +242,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "ze0",
@@ -245,7 +281,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "aze0",
@@ -277,7 +320,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "cell",
@@ -312,7 +362,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "ah",
@@ -343,7 +400,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "ze1",
@@ -378,7 +442,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "vin",
@@ -410,7 +481,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "24kwh",
@@ -441,7 +519,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "40kwh",
@@ -475,7 +560,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "passive",
@@ -508,7 +600,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "pack",
@@ -543,7 +642,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "hx",
@@ -577,7 +683,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "gids",
@@ -610,7 +723,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "2013",
@@ -642,7 +762,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "30kwh",
@@ -674,7 +801,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "ze1",
@@ -704,7 +838,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "ze0",
@@ -739,7 +880,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "12v",
@@ -774,7 +922,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "smyrna",
@@ -809,7 +964,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "motor",
@@ -844,7 +1006,14 @@
       "nissan_aze0_fsm",
       "nissan_ze1_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gen",
       "ntb12",

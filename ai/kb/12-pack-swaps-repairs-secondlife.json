@@ -11,7 +11,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "hv",
       "safety",
@@ -41,7 +48,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "donor",
       "module",
@@ -71,7 +85,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "40kwh",
       "swap",
@@ -101,7 +122,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "62kwh",
       "springs",
@@ -131,7 +159,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "busbar",
       "torque",
@@ -161,7 +196,16 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P0AA6"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "gasket",
       "seal",
@@ -191,7 +235,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "7s",
       "24v",
@@ -222,7 +273,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "14s",
       "48v",
@@ -253,7 +311,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "compression",
       "pouch",
@@ -283,7 +348,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "pairing",
       "lbc",
@@ -313,7 +385,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "balance",
       "bench",
@@ -343,7 +422,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": 45,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "rear stack",
       "48",
@@ -373,7 +459,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "24l",
       "24r",
@@ -403,7 +496,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "weight",
       "lift",
@@ -433,7 +533,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ze0",
       "lizard",
@@ -463,7 +570,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "megger",
       "500v",
@@ -493,7 +607,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "junction",
       "relay",
@@ -523,7 +644,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "sense",
       "harness",
@@ -553,7 +681,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "catl",
       "aftermarket",
@@ -583,7 +718,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "bleed",
       "coolant",
@@ -613,7 +755,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "salvage",
       "bench",
@@ -643,7 +792,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "hazmat",
       "un3480",
@@ -673,7 +829,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "fire",
       "thermal",
@@ -703,7 +866,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "recycle",
       "core",
@@ -733,7 +903,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "verify",
       "post-swap",
@@ -763,7 +940,14 @@
       "electrochem_ic_lit",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "emulator",
       "bridge",

@@ -10,9 +10,14 @@
     "sourceIds": [
       "sae_j1772_chademo"
     ],
-    "triggers": [
-      "speedMph>55"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "aero",
       "drag",
@@ -44,9 +49,14 @@
     "sourceIds": [
       "geotab_2026_ev"
     ],
-    "triggers": [
-      "speedMph>30"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "35mph",
       "45mph",
@@ -55,7 +65,7 @@
       "75mph",
       "mi/kwh"
     ],
-    "gist": "Steady flat-road Leaf efficiency peaks near 35 mph (~5.2 mi/kWh) and drops to ~2.7 mi/kWh at 75 mph.",
+    "gist": "Freeway cruising speed dominates energy burn: flat-road efficiency drops from 5.2 mi/kWh at 35 mph to 2.7 mi/kWh at 75 mph.",
     "facts": [
       "35 mph: ~5.2 mi/kWh (192 Wh/mi); 45 mph: ~4.6 mi/kWh (217 Wh/mi).",
       "55 mph: ~4.0 mi/kWh (250 Wh/mi); 60 mph: ~3.7 mi/kWh (270 Wh/mi).",
@@ -78,9 +88,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [
-      "gradePct>2"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "grade",
       "hill",
@@ -112,7 +127,14 @@
     "sourceIds": [
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "rain",
       "wet",
@@ -143,9 +165,14 @@
     "sourceIds": [
       "nissan_ze1_fsm"
     ],
-    "triggers": [
-      "tpmsLow"
-    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "tpms",
       "psi",
@@ -176,7 +203,14 @@
     "sourceIds": [
       "sae_j1772_chademo"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "headwind",
       "wind",
@@ -207,7 +241,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "eco",
@@ -238,7 +279,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "regen",
@@ -269,14 +317,21 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "regen",
       "clamping",
       "cold"
     ],
-    "gist": "Below 40 F, LBC limits regen kW to prevent lithium plating on cold graphite anodes.",
+    "gist": "Below 40 F on freezing mornings, the LBC clamps regenerative braking kW and dash regen dots to prevent anode lithium plating.",
     "facts": [
       "At 32 F pack temp, peak regen drops from 30 kW to ~10-15 kW.",
       "Below 15 F, regen can clamp under 5 kW until pack self-heats.",
@@ -300,7 +355,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "aux",
@@ -331,7 +393,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "roof",
@@ -362,7 +431,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "city",
@@ -393,7 +469,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "drafting",
@@ -423,7 +506,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "wh",
@@ -455,7 +545,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "air",
@@ -486,7 +583,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "payload",
@@ -516,7 +620,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "corridor",
@@ -546,7 +657,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "rolling",
@@ -576,7 +694,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "window",
@@ -607,7 +732,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "drivetrain",
@@ -637,7 +769,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "gom",
@@ -669,7 +808,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "reserve",
@@ -700,7 +846,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "preheat",
@@ -731,7 +884,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "gps",
@@ -763,7 +923,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "red",
@@ -794,7 +961,14 @@
       "leafspy_pro_can",
       "geotab_2026_ev"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "phy",
       "winding",

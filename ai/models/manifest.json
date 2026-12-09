@@ -1,38 +1,80 @@
 {
-  "kbVersion": "11.0-p1",
-  "modelRepo": "minishlab/blink-8M",
-  "modelRevision": "ba7762055430a762ddaa820f27ce1595a8832783",
-  "vocabSize": 30000,
-  "dim": 256,
+  "kbVersion": "10.2.0-max",
+  "modelRepo": "minishlab/potion-retrieval-32M",
+  "modelRevision": "6fc8051fab2a1e0ee76689cf08c853792ac285e7",
+  "vocabSize": 63091,
+  "dim": 512,
+  "numShards": 4,
+  "rowsPerShard": 15773,
+  "shards": [
+    {
+      "file": "emb_00.int8.bin",
+      "rowStart": 0,
+      "rowEnd": 15773,
+      "rows": 15773
+    },
+    {
+      "file": "emb_01.int8.bin",
+      "rowStart": 15773,
+      "rowEnd": 31546,
+      "rows": 15773
+    },
+    {
+      "file": "emb_02.int8.bin",
+      "rowStart": 31546,
+      "rowEnd": 47319,
+      "rows": 15773
+    },
+    {
+      "file": "emb_03.int8.bin",
+      "rowStart": 47319,
+      "rowEnd": 63091,
+      "rows": 15772
+    }
+  ],
   "cardCount": 312,
-  "intentCount": 12,
+  "intentPrototypeCount": 162,
   "quantDensity": 0.9135,
-  "int8CosineParityAvg": 0.99998,
-  "totalBytes": 8550063,
+  "maxPairwiseCosine": 0.8541,
+  "int8CosineParityAvg": 0.99997,
+  "int8CosineParityMin": 0.99995,
+  "totalBytes": 34053971,
   "files": {
     "vocab.json": {
-      "bytes": 452992,
-      "sha256": "ac444d39087f958c4534c123d70f1fe198c3c30e2dc7b873d9219f4dad1e01a8"
+      "bytes": 992969,
+      "sha256": "55dbae051039e83a45581efa879e4f23c6f4c26b18041ea4c590fdd5e6213f07"
     },
-    "blink8m.int8.bin": {
-      "bytes": 7680000,
-      "sha256": "4af95a98851e7db6698cc9e317a01b367ecca2fd0cd50b499a6851e21027ecdb"
+    "emb_00.int8.bin": {
+      "bytes": 8075776,
+      "sha256": "1d4ad78e29b98eb292edf34178b3da98d30ff001c29705453ac4e0fc90f83d4c"
     },
-    "blink8m_scales.f32.bin": {
-      "bytes": 120000,
-      "sha256": "542760d3ce063b37358e0a4a8a10cacc895a505bff3e1331e67b4101b8b74f1d"
+    "emb_01.int8.bin": {
+      "bytes": 8075776,
+      "sha256": "37e2688cbb99dda82742316b099619f5acf35f51571f59c8f8b24916a050d1ff"
+    },
+    "emb_02.int8.bin": {
+      "bytes": 8075776,
+      "sha256": "1a4e13b4e91755a4a107a2949eb9e9426f92e6ab2cd8c390562b5caa36675519"
+    },
+    "emb_03.int8.bin": {
+      "bytes": 8075264,
+      "sha256": "7b7b2606871c941dd672670966bf1e76945bc023271d0471486d43dc71be3043"
+    },
+    "emb_scales.f32.bin": {
+      "bytes": 252364,
+      "sha256": "fcfd2beba215eb03f775689daa8740029936d2127e5cb970be304bc4f0325414"
     },
     "kb-vectors.int8.bin": {
-      "bytes": 79872,
-      "sha256": "55628c9b6f0503e0dee4285cb2f11d912edca4cb0dc5562d80e09a419518c755"
+      "bytes": 159744,
+      "sha256": "9a54123529c39b94e5299bb3b0802e2cdd4068c62a3ed4f9ad395ffdfd7ed5bb"
     },
     "intent-prototypes.int8.bin": {
-      "bytes": 3072,
-      "sha256": "bedb98ff3dd54e271aae5b3a3db99c964a5a1564117c5105cb406f7017549ac4"
+      "bytes": 82944,
+      "sha256": "2a2ab38cd276aa04cb96ea9af506bf02b1e07b4e76439c5f2b7fe18a380dfd7d"
     },
     "kb-bundle.json": {
-      "bytes": 214127,
-      "sha256": "324c2bcbee0647dda823396b92c3beb3595d592bd834384d5515d24317d30364"
+      "bytes": 263358,
+      "sha256": "b4740b37f48c97b4e6ef4f0873e55b4e3014dc14b9bab04b9d35be1d08354d7f"
     }
   }
 }

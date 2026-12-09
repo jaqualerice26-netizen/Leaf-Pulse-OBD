@@ -11,7 +11,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "l1",
       "120v",
@@ -41,7 +48,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "l2",
       "3.6kw",
@@ -71,7 +85,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "l2",
       "6.6kw",
@@ -101,7 +122,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "taper",
       "cc-cv",
@@ -131,7 +159,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "chademo",
       "46kw",
@@ -161,7 +196,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "chademo",
       "100kw",
@@ -191,7 +233,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": 95,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "rapidgate",
       "115f",
@@ -221,7 +270,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "j1772",
       "pilot",
@@ -251,7 +307,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ccs",
       "adapter",
@@ -281,7 +344,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "added",
       "kwh",
@@ -311,7 +381,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "12v",
       "charging",
@@ -341,7 +418,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "timer",
       "override",
@@ -371,7 +455,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "gfci",
       "ground",
@@ -401,7 +492,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "208v",
       "commercial",
@@ -431,7 +529,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "nema",
       "14-50",
@@ -461,7 +566,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "obd",
       "sleep",
@@ -491,7 +603,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "l1",
       "cold",
@@ -521,7 +640,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "chademo",
       "lock",
@@ -551,7 +677,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "80%",
       "90%",
@@ -581,7 +714,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "contactor",
       "precharge",
@@ -611,7 +751,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "rain",
       "snow",
@@ -641,7 +788,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "v2g",
       "v2h",
@@ -671,7 +825,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "outage",
       "resume",
@@ -701,7 +862,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "shared",
       "chargepoint",
@@ -731,7 +899,16 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3171"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "obc",
       "pump",
@@ -761,7 +938,14 @@
       "sae_j1772_chademo",
       "nissan_aze0_fsm"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "debounce",
       "-2.2a",

@@ -10,13 +10,20 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ze0",
       "ev-can",
       "pins 12 13"
     ],
-    "gist": "2011-2012 ZE0 puts LBC/CHG on pins 12/13 (EV-CAN) and VCM/ABS/BCM on pins 6/14 (CAR-CAN).",
+    "gist": "2011-2012 ZE0 models wire the LBC battery controller onto separate OBD diagnostic pins 12/13 (EV-CAN) instead of standard pins 6/14 (CAR-CAN).",
     "facts": [
       "Standard dongles only connect pins 6/14.",
       "EV-CAN-only dongles read 2101/2102 while CAR-CAN frames time out cleanly.",
@@ -39,7 +46,16 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "CAF1"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "init",
       "at st ff",
@@ -68,7 +84,16 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "CAF1"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "isotp",
       "caf1",
@@ -97,7 +122,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "stn",
       "vlinker",
@@ -127,7 +159,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "lelink",
       "zero power",
@@ -156,7 +195,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "mutex",
       "withbuslock",
@@ -185,7 +231,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "at ma",
       "sniff",
@@ -214,7 +267,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ble",
       "gatt",
@@ -244,7 +304,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "0x11a",
       "ready",
@@ -273,7 +340,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "0x284",
       "speed",
@@ -302,7 +376,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "0x54f",
       "acw",
@@ -331,7 +412,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "0x54c",
       "ambient",
@@ -360,7 +448,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "0x5bc",
       "gids",
@@ -389,7 +484,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "0x5c5",
       "odometer",
@@ -418,7 +520,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "0x385",
       "tpms",
@@ -447,7 +556,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "2101",
       "41b",
@@ -477,7 +593,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "2161",
       "soh",
@@ -506,7 +629,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "221203",
       "221205",
@@ -535,7 +665,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "console",
       "raw",
@@ -564,7 +701,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "v2.1",
       "clone",
@@ -593,7 +737,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "wifi",
       "tcp",
@@ -622,7 +773,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "classic",
       "spp",
@@ -651,7 +809,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "abrp",
       "iternio",
@@ -680,7 +845,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "no lbc",
       "car off",
@@ -709,7 +881,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "vin",
       "isolation",
@@ -738,7 +917,14 @@
     "sourceIds": [
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "wakelock",
       "screen",

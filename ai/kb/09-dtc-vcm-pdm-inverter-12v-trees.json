@@ -11,13 +11,22 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "U1000"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "u1000",
       "12v",
       "brownout"
     ],
-    "gist": "U1000 across VCM/ABS/BCM/LBC is almost always a weak 12V battery causing staggered ECU boot.",
+    "gist": "A weak 12V lead-acid auxiliary battery under the hood (<11.8 V) causes U1000 bogus CAN network errors across multiple controllers.",
     "facts": [
       "Resting 12V <11.8 V or load <10.5 V triggers U1000 + C1109.",
       "Replace with Group 51R AGM and clear all 6 ECUs.",
@@ -41,7 +50,16 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "C1109"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "c1109",
       "abs",
@@ -71,7 +89,18 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2801",
+        "B2802",
+        "B2803"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2801",
       "b2802",
@@ -102,7 +131,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2813",
+        "B2814"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2813",
       "b2814",
@@ -132,7 +171,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2820",
+        "B2821"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2820",
       "b2821",
@@ -162,7 +211,16 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2827"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2827",
       "pfc",
@@ -192,7 +250,16 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2830"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2830",
       "dcdc",
@@ -222,7 +289,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2840",
+        "B2850"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2840",
       "b2850",
@@ -252,7 +329,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2880",
+        "B29C1"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2880",
       "b29c1",
@@ -282,7 +369,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2900",
+        "B2902"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2900",
       "b2902",
@@ -312,7 +409,16 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2980"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b2980",
       "lock",
@@ -342,7 +448,16 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B29A0"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "b29a0",
       "interlock",
@@ -372,7 +487,16 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "C1711"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "c1711",
       "tpms",
@@ -402,7 +526,19 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "U1908",
+        "U190A",
+        "U190B",
+        "U1910"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "u1908",
       "u190a",
@@ -432,7 +568,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3170",
+        "P3173"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3170",
       "p3173",
@@ -462,7 +608,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P0A90",
+        "P0A94"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p0a90",
       "p0a94",
@@ -492,7 +648,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "51r",
       "agm",
@@ -522,7 +685,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "vcm",
       "797",
@@ -552,7 +722,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "inv",
       "784",
@@ -582,7 +759,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "abs",
       "740",
@@ -612,7 +796,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "bcm",
       "745",
@@ -642,7 +833,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "jumpstart",
       "12v",
@@ -672,7 +870,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "at rv",
       "12.6v",
@@ -702,7 +907,17 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3196",
+        "P3197"
+      ],
+      "frameLen": null
+    },
     "keywords": [
       "p3196",
       "p3197",
@@ -732,7 +947,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "keyfob",
       "cr2025",
@@ -762,7 +984,14 @@
       "nissan_aze0_fsm",
       "leafspy_pro_can"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "6-ecu",
       "scan",

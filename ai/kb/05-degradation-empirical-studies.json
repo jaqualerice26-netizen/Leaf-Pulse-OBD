@@ -11,7 +11,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "geotab",
       "2026",
@@ -41,7 +48,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "80%",
       "storage",
@@ -71,7 +85,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "arrhenius",
       "sei",
@@ -101,7 +122,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "sei",
       "first year",
@@ -131,7 +159,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "lli",
       "lithium",
@@ -161,7 +196,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "lam",
       "cathode",
@@ -192,7 +234,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ori",
       "r0",
@@ -223,7 +272,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": 75,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "plating",
       "cold",
@@ -253,13 +309,20 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "dcfc",
       "chademo",
       "frequency"
     ],
-    "gist": "Vehicles using >40% high-power DCFC degrade at ~3.0%/yr vs 1.5%/yr for <12% DCFC.",
+    "gist": "Frequent high-power DC fast charging stations (>40% DCFC share) accelerate annual battery wear to 3.0%/yr vs 1.5%/yr.",
     "facts": [
       "VCM 221203 (QC) and 221205 (L1/L2) reveal exact lifetime fast-charge ratio.",
       "Air-cooled Leaf packs retain DCFC heat for 6-12 hours afterward.",
@@ -283,7 +346,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "dod",
       "shallow",
@@ -313,7 +383,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "ze0",
       "canary",
@@ -343,7 +420,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "lizard",
       "2015",
@@ -373,7 +457,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "30kwh",
       "fade",
@@ -403,7 +494,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "40kwh",
       "plateau",
@@ -433,7 +531,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "62kwh",
       "crate",
@@ -463,7 +568,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "2161",
       "soh",
@@ -493,7 +605,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "quarterly",
       "step",
@@ -523,7 +642,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "age",
       "miles",
@@ -553,7 +679,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "75mph",
       "heat",
@@ -583,7 +716,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "cool",
       "storage",
@@ -613,7 +753,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "l1",
       "l2",
@@ -643,7 +790,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "hx",
       "45%",
@@ -673,7 +827,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "regen",
       "wear",
@@ -703,7 +864,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "swelling",
       "pouch",
@@ -734,7 +902,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "warranty",
       "9 bars",
@@ -764,7 +939,14 @@
       "geotab_2026_ev",
       "electrochem_ic_lit"
     ],
-    "triggers": [],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
     "keywords": [
       "dqdv",
       "ic",
