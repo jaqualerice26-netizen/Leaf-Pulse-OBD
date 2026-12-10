@@ -10,6 +10,7 @@ import {
   analyzeLiveState,
   recordCompletedTrip,
   getLeafMindInspectorStats,
+  getPureTextCorpusStats,
   searchKnowledgeVault,
   probeOnlineSources,
   getOnlineBrainState,
@@ -28,7 +29,9 @@ import {
   setRamBoostPref,
   getLatestLlmRuntimeStats,
   prewarmLocalLlm,
+  cancelLocalLlmGeneration,
   computeAdaptiveRamBudget,
+  getRecommendedVoiceModelId,
   isLocalLlmReady
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
@@ -3508,6 +3511,7 @@ Object.assign(window, {
   openCopilotModal,
   closeCopilotModal,
   sendCopilotPrompt,
+  stopCopilotGeneration,
   sendTripCopilotPrompt,
   runCopilotAction,
   toggleCopilotVoiceInput,
@@ -3517,6 +3521,7 @@ Object.assign(window, {
   setInspectorTab,
   refreshInspectorRuntime,
   downloadInspectorLlm,
+  prewarmInspectorLlm,
   deleteInspectorLlm,
   setLlmRamBoost,
   setLlmReasoningLevel,
@@ -3677,23 +3682,81 @@ export async function reconnectOnlineBrain() {
   }
 }
 
+function formatReasoningLabel(level = 'balanced', casualBypass = false) {
+  if (casualBypass) return 'Instant Chat';
+  if (level === 'instant') return 'Instant';
+  if (level === 'high') return 'High Reasoning';
+  return 'Balanced';
+}
+
+function buildCopilotMetaStripHtml(ans) {
+  const parts = [];
+  const metrics = ans?.llmMetrics || null;
+  if (ans?.dualBrainCoordinated) {
+    const modelName = String(ans.tool || '').replace(/^Dual-Brain\s*\((.+)\)$/i, '$1').trim()
+      || getSelectedInspectorModelSpec(latestHwProfile)?.shortLabel
+      || 'Qwen3';
+    parts.push(modelName);
+    parts.push(formatReasoningLabel(ans.reasoningLevel, ans.casualBypass));
+    if (metrics?.tokPerSec > 0) parts.push(`${Number(metrics.tokPerSec).toFixed(1)} tok/s`);
+    if (metrics?.kvHitRatePct > 0) parts.push(`KV ${Math.round(metrics.kvHitRatePct)}% hit`);
+    if (metrics?.ttftMs > 0) parts.push(`${Math.round(metrics.ttftMs)}ms TTFT`);
+  } else {
+    parts.push(ans?.tool ? String(ans.tool) : 'LeafMind Core');
+    if (Number.isFinite(ans?.latencyMs) && ans.latencyMs > 0) {
+      parts.push(`${Math.round(ans.latencyMs)}ms`);
+    }
+  }
+  if (!parts.length) return '';
+  return `<div class="cp-meta-strip">${escHtml(parts.join(' · '))}</div>`;
+}
+
+function renderStreamingBubbleHtml({ phase = 'thinking', text = '', elapsedSec = 0, reasoningLabel = 'Balanced', modelLabel = 'Qwen3' } = {}) {
+  const elapsedTxt = `${elapsedSec.toFixed(1)}s`;
+  if (phase === 'thinking') {
+    return `<div class="cp-stream-status thinking" role="status" aria-live="polite">`
+      + `<span class="cp-stream-dot" aria-hidden="true"></span>`
+      + `<span class="cp-stream-lbl">Thinking · ${escHtml(reasoningLabel)}</span>`
+      + `<span class="cp-stream-elapsed">${escHtml(elapsedTxt)}</span>`
+      + `</div>`
+      + `<div class="cp-stream-bar" aria-hidden="true"><div class="cp-stream-bar-fill"></div></div>`;
+  }
+  const cleanText = String(text || '').trim();
+  const lines = cleanText ? cleanText.split(/\n+/).map(l => l.trim()).filter(Boolean) : [];
+  const head = lines[0] || '';
+  const rest = lines.slice(1).map(l => `<li>${escHtml(l.replace(/^[-*•]\s*/, ''))}</li>`).join('');
+  const statusHtml = `<div class="cp-stream-status answering" role="status" aria-live="polite">`
+    + `<span class="cp-stream-dot" aria-hidden="true"></span>`
+    + `<span class="cp-stream-lbl">Answering · ${escHtml(modelLabel)}</span>`
+    + `<span class="cp-stream-elapsed">${escHtml(elapsedTxt)}</span>`
+    + `</div>`;
+  if (!head) {
+    return `${statusHtml}<div class="cp-stream-bar" aria-hidden="true"><div class="cp-stream-bar-fill"></div></div>`;
+  }
+  return `${statusHtml}<div class="cp-headline">${escHtml(head)}<span class="cp-stream-caret" aria-hidden="true">▍</span></div>${rest ? `<ul class="cp-bullets">${rest}</ul>` : ''}`;
+}
+
 function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   const tripEngPill = document.getElementById('tripCpEnginePill');
   const ver = 'v18.0';
   const llmReady = isLocalLlmReady();
+  const spec = getSelectedInspectorModelSpec(latestHwProfile);
+  const rt = getLatestLlmRuntimeStats();
+  const modelTag = spec?.shortLabel || 'Qwen3-1.7B';
   if (tripEngPill) {
-    tripEngPill.textContent = llmReady ? `Dual-Brain ${ver}` : (isCopilotVectorReady() ? `LeafMind ${ver}` : `Core ${ver}`);
+    tripEngPill.textContent = llmReady ? `${modelTag} ${ver}` : (isCopilotVectorReady() ? `LeafMind ${ver}` : `Core ${ver}`);
   }
   if (strip) {
+    const tpsTag = llmReady && rt?.tokPerSec > 0 ? ` · ${Number(rt.tokPerSec).toFixed(1)} tok/s` : '';
     const modeTag = llmReady
-      ? `Dual-Brain ${ver} · Qwen3+Core`
+      ? `${modelTag} ${ver}${tpsTag}`
       : (isCopilotVectorReady() ? `LeafMind ${ver}` : `Core ${ver}`);
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · RLVR Critic + Self-Learning`;
+      strip.textContent = `${modeTag} · Dual-Brain + Manual Corpus`;
     }
   }
   renderOnlineBrainStatus(getOnlineBrainState());
@@ -3760,11 +3823,12 @@ function renderLeafMindBotInnerHtml(ans) {
   const srcHtml = (proofCount > 0 || pmLine)
     ? `<details class="cp-proof"><summary>Technical Breakdown &amp; Sources (${srcCountTxt} · ${safeLatency} ms)</summary>${techLine}${pmLine}${hypLine}${bridgesLine}${cardsLine}${webCiteLine}</details>`
     : '';
+  const metaStripHtml = buildCopilotMetaStripHtml(ans);
 
   const toolHtml = ans.tool
     ? `<div class="cp-tool-pill"><svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>${escHtml(ans.tool)}</span></div>`
     : '';
-  return `${toolHtml}<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${evHtml}${actHtml}${citeHtml}${srcHtml}`;
+  return `${toolHtml}<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${evHtml}${actHtml}${citeHtml}${metaStripHtml}${srcHtml}`;
 }
 
 export async function sendTripCopilotPrompt(presetText = null) {
@@ -3775,8 +3839,13 @@ export async function sendTripCopilotPrompt(presetText = null) {
   haptic('light');
 
   const outEl = document.getElementById('tripCpOut');
+  const pref = getRamBoostPref(latestHwProfile);
+  const spec = getSelectedInspectorModelSpec(latestHwProfile);
+  const rLbl = formatReasoningLabel(pref.reasoningLevel || 'high', false);
+  const mLbl = spec?.shortLabel || 'Qwen3-1.7B';
+  const startedAt = Date.now();
   if (outEl) {
-    outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline" style="opacity:0.75;">Qwen + LeafMind cross-checking...</div></div>`;
+    outEl.innerHTML = `<div class="cp-msg bot">${renderStreamingBubbleHtml({ phase: 'thinking', elapsedSec: 0, reasoningLabel: rLbl, modelLabel: mLbl })}</div>`;
   }
 
   if (!isCopilotVectorReady()) {
@@ -3788,16 +3857,14 @@ export async function sendTripCopilotPrompt(presetText = null) {
     hwProfile: latestHwProfile,
     onToken: ({ phase, text }) => {
       if (!outEl) return;
-      if (phase === 'thinking') {
-        outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline" style="opacity:0.78;">Qwen reasoning deeply...</div></div>`;
-      } else if (text) {
-        outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">${escHtml(text)}<span style="opacity:0.55;">▍</span></div></div>`;
-      }
+      const elapsedSec = Math.max(0, (Date.now() - startedAt) / 1000);
+      outEl.innerHTML = `<div class="cp-msg bot">${renderStreamingBubbleHtml({ phase, text, elapsedSec, reasoningLabel: rLbl, modelLabel: mLbl })}</div>`;
     }
   });
   if (outEl) {
     outEl.innerHTML = `<div class="cp-msg bot">${renderLeafMindBotInnerHtml(ans)}</div>`;
   }
+  updateCopilotChrome();
 }
 
 export function setInspectorTab(tab = 'engine') {
@@ -3813,9 +3880,9 @@ export function setInspectorTab(tab = 'engine') {
 let llmDownloadInFlight = false;
 let latestHwProfile = null;
 
-function getSelectedInspectorModelSpec() {
-  const pref = getRamBoostPref();
-  return LOCAL_VOICE_MODELS[pref.selectedModelId] || LOCAL_VOICE_MODELS.qwen3_06b_q4;
+function getSelectedInspectorModelSpec(hw = null) {
+  const pref = getRamBoostPref(hw || latestHwProfile);
+  return LOCAL_VOICE_MODELS[pref.selectedModelId] || LOCAL_VOICE_MODELS.qwen3_1_7b_q4;
 }
 
 function isSpecInstalledInCaps(specId, llmStat = {}, stored = null) {
@@ -3828,17 +3895,21 @@ function isSpecInstalledInCaps(specId, llmStat = {}, stored = null) {
 function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
   const modelEl = document.getElementById('lmInspLlmModel');
   const dlBtn = document.getElementById('lmDownloadLlmBtn');
+  const warmBtn = document.getElementById('lmPrewarmLlmBtn');
   const delBtn = document.getElementById('lmDeleteLlmBtn');
   const progWrap = document.getElementById('lmLlmProgWrap');
   const selEl = document.getElementById('lmModelSelect');
   const ramEl = document.getElementById('lmInspRamBudget');
   const boostRow = document.getElementById('lmRamBoostRow');
 
-  const pref = getRamBoostPref();
-  const spec = getSelectedInspectorModelSpec();
+  const activeHw = hw || latestHwProfile;
+  const pref = getRamBoostPref(activeHw);
+  const spec = getSelectedInspectorModelSpec(activeHw);
   const stored = getStoredVoiceModelMeta();
   const isInstalled = isSpecInstalledInCaps(spec.id, llmStat, stored);
   const canNativeDownload = Boolean(llm && typeof llm.downloadModel === 'function');
+  const recommendedId = getRecommendedVoiceModelId(activeHw || {}, pref);
+  const recommendedSpec = LOCAL_VOICE_MODELS[recommendedId] || LOCAL_VOICE_MODELS.qwen3_1_7b_q4;
 
   if (selEl && selEl.value !== spec.id) selEl.value = spec.id;
 
@@ -3862,26 +3933,29 @@ function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
     const runtimeStats = getLatestLlmRuntimeStats();
     const totalGb = Number.isFinite(llmStat?.totalRamMb) && llmStat.totalRamMb > 0
       ? llmStat.totalRamMb / 1024
-      : (hw?.ramGb ?? latestHwProfile?.ramGb ?? (runtimeStats.totalRamMb > 0 ? runtimeStats.totalRamMb / 1024 : 6));
+      : (activeHw?.ramGb ?? (runtimeStats.totalRamMb > 0 ? runtimeStats.totalRamMb / 1024 : 6));
     const availGb = Number.isFinite(llmStat?.availRamMb) && llmStat.availRamMb > 0
       ? llmStat.availRamMb / 1024
-      : (hw?.availRamGb ?? (runtimeStats.availRamMb > 0 ? runtimeStats.availRamMb / 1024 : null));
+      : (activeHw?.availRamGb ?? (runtimeStats.availRamMb > 0 ? runtimeStats.availRamMb / 1024 : null));
     const budget = computeAdaptiveRamBudget({
       totalRamGb: totalGb,
       availRamGb: availGb,
       requestedGb: pref.targetGb,
       boostEnabled: pref.enabled
     });
-    const mlockTxt = (llmStat?.mlockActive || budget.useMlock) ? 'mlock ON' : 'mmap';
-    const speedTxt = (llmStat?.lastTokPerSec || runtimeStats.tokPerSec)
-      ? ` · ${Number(llmStat?.lastTokPerSec || runtimeStats.tokPerSec).toFixed(1)} tok/s`
-      : '';
-    ramEl.textContent = `${budget.budgetGb.toFixed(2)} GB allocated (max ${budget.maxAllowedGb.toFixed(2)} GB / ${budget.totalRamGb.toFixed(1)} GB RAM) · ctx ${budget.nCtx} · ${mlockTxt}${speedTxt}`;
+    const mlockTxt = (llmStat?.mlockActive || runtimeStats.mlockActive || budget.useMlock) ? 'mlock ON' : 'mmap';
+    const warmedToks = Number(llmStat?.warmedPrefixTokens || runtimeStats.warmedPrefixTokens || 0);
+    const warmTxt = warmedToks > 0 ? ` · KV warm ${warmedToks} tok` : '';
+    const tpsVal = llmStat?.tokPerSec || llmStat?.lastTokPerSec || runtimeStats.tokPerSec;
+    const speedTxt = tpsVal ? ` · ${Number(tpsVal).toFixed(1)} tok/s` : '';
+    const kvHit = llmStat?.kvHitRatePct || runtimeStats.kvHitRatePct || 0;
+    const kvTxt = kvHit > 0 ? ` · KV ${Math.round(kvHit)}% hit` : '';
+    ramEl.textContent = `${budget.budgetGb.toFixed(2)} GB / ${budget.maxAllowedGb.toFixed(2)} GB cap (${budget.totalRamGb.toFixed(1)} GB RAM) · ctx ${budget.nCtx} · ${mlockTxt}${warmTxt}${speedTxt}${kvTxt}`;
     if (selEl) {
       Array.from(selEl.options || []).forEach((opt) => {
         const base = LOCAL_VOICE_MODELS[opt.value]?.label;
         if (!base) return;
-        opt.textContent = opt.value === budget.recommendedModelId ? `${base} ★ Recommended` : base;
+        opt.textContent = opt.value === recommendedId ? `${base} ★ Recommended` : base;
       });
     }
   }
@@ -3892,6 +3966,7 @@ function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
       dlBtn.disabled = true;
       dlBtn.textContent = `Downloading ${spec.shortLabel || 'Qwen3'}...`;
     }
+    if (warmBtn) warmBtn.style.display = 'none';
     if (delBtn) delBtn.style.display = 'none';
     return;
   }
@@ -3899,27 +3974,33 @@ function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
   if (progWrap) progWrap.style.display = 'none';
 
   if (modelEl) {
+    const recNote = spec.id === recommendedId
+      ? ' · Device Match'
+      : ` · Recommended: ${recommendedSpec.shortLabel}`;
     if (isInstalled) {
       const mb = (stored?.id === spec.id && stored?.bytes) ? Math.round(stored.bytes / (1024 * 1024)) : spec.sizeMb;
       const ramBadge = llmStat.loaded
         ? ' · Warm in llama.cpp'
         : (llmStat.jniAvailable ? ' · llama.cpp SIMD Ready' : ' · Ready');
-      modelEl.textContent = `${spec.label} — Installed (${mb} MB)${ramBadge}`;
+      modelEl.textContent = `${spec.label} — Installed (${mb} MB)${ramBadge}${recNote}`;
     } else if (!canNativeDownload) {
-      modelEl.textContent = `${spec.label} — Android APK required for native download`;
+      modelEl.textContent = `${spec.label} — Android APK required for native download${recNote}`;
     } else {
-      modelEl.textContent = `${spec.label} — Not downloaded`;
+      modelEl.textContent = `${spec.label} — Not downloaded${recNote}`;
     }
   }
   if (dlBtn) {
     dlBtn.disabled = false;
-    dlBtn.style.display = isInstalled ? 'none' : 'inline-block';
+    dlBtn.style.display = isInstalled ? 'none' : 'inline-flex';
     dlBtn.textContent = canNativeDownload
       ? `Download ${spec.shortLabel || 'Qwen3'} (${spec.sizeMb} MB)`
       : `Download ${spec.shortLabel || 'Qwen3'} (APK Only)`;
   }
+  if (warmBtn) {
+    warmBtn.style.display = isInstalled ? 'inline-flex' : 'none';
+  }
   if (delBtn) {
-    delBtn.style.display = isInstalled ? 'inline-block' : 'none';
+    delBtn.style.display = isInstalled ? 'inline-flex' : 'none';
   }
 }
 
@@ -3930,8 +4011,8 @@ export async function setLlmRamBoost(targetGb = 0) {
   const noteEl = document.getElementById('lmInspEngineNote');
   if (noteEl) {
     noteEl.textContent = gb > 0
-      ? `Optional RAM Boost set to ${gb} GB target (strictly hard-capped at <=50% of live available RAM). Re-warming Qwen engine...`
-      : 'RAM Allocation returned to Auto Safe mode (still using ARMv8.2 SIMD, Flash Attention & KV prefix cache).';
+      ? `RAM Boost set to ${gb} GB target (hard-capped <=50% of live available RAM) — unlocks Qwen3-4B & larger KV cache. Re-warming engine...`
+      : 'RAM Allocation returned to Auto Safe mode (Qwen3-1.7B primary on 8 GB+ devices, ARMv8.2 SIMD & Turn-1 KV prefix cache).';
   }
   await refreshInspectorRuntime().catch(() => {});
   prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
@@ -3945,21 +4026,55 @@ export async function setLlmReasoningLevel(level = 'high') {
   if (noteEl) {
     const labels = {
       instant: 'Instant mode: /no_think fastest response speed (skips internal chain-of-thought).',
-      balanced: 'Balanced Reasoning: Qwen3 /think enabled with concise verification before answering.',
-      high: 'High Reasoning: Qwen3 deep step-by-step /think enabled for maximum cross-check accuracy.'
+      balanced: 'Balanced Reasoning: Qwen3 /think enabled with concise verification + casual instant fast-path.',
+      high: 'High Reasoning: Qwen3 deep step-by-step /think for complex diagnostics + adaptive fast-path for casual chat.'
     };
     noteEl.textContent = labels[clean];
   }
   await refreshInspectorRuntime().catch(() => {});
 }
 
-export async function selectInspectorLlmModel(specId = 'qwen3_06b_q4') {
+export async function selectInspectorLlmModel(specId = 'qwen3_1_7b_q4') {
   haptic('tick');
   if (!LOCAL_VOICE_MODELS[specId]) return;
   setRamBoostPref({ selectedModelId: specId });
   await refreshInspectorRuntime().catch(() => {});
   if (isLocalLlmReady()) {
     prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
+  }
+}
+
+export async function prewarmInspectorLlm() {
+  haptic('select');
+  const noteEl = document.getElementById('lmInspEngineNote');
+  const warmBtn = document.getElementById('lmPrewarmLlmBtn');
+  if (warmBtn) {
+    warmBtn.disabled = true;
+    warmBtn.textContent = 'Warming KV...';
+  }
+  if (noteEl) {
+    noteEl.textContent = 'Pre-warming Qwen3 weights and Turn-1 static KV prefix cache into RAM...';
+  }
+  try {
+    const res = await prewarmLocalLlm(latestHwProfile || {});
+    if (noteEl) {
+      if (res?.ok) {
+        const warmToks = res.warmedPrefixTokens || getLatestLlmRuntimeStats()?.warmedPrefixTokens || 0;
+        const mlockStr = res.mlockActive ? 'mlock pinned' : 'mmap';
+        noteEl.textContent = `Qwen3 warm in RAM (${mlockStr}${warmToks > 0 ? ` · ${warmToks} KV prefix tokens primed` : ''}). Ready for low-TTFT streaming.`;
+      } else {
+        noteEl.textContent = 'Native GGUF pre-warm runs on Android APK once a Qwen3 model is downloaded; LeafMind Core remains instant offline.';
+      }
+    }
+  } catch (e) {
+    if (noteEl) noteEl.textContent = `Pre-warm skipped: ${e?.message || 'model not loaded'}.`;
+  } finally {
+    if (warmBtn) {
+      warmBtn.disabled = false;
+      warmBtn.textContent = 'Pre-Warm KV';
+    }
+    await refreshInspectorRuntime().catch(() => {});
+    updateCopilotChrome();
   }
 }
 
@@ -3993,7 +4108,7 @@ export async function refreshInspectorRuntime() {
     let llmStat = { loaded: false, residentMb: 0, jniAvailable: false, thermalStatus: 'NONE' };
     const storedMeta = getStoredVoiceModelMeta();
     const hasDownloadedModel = Boolean(storedMeta?.installed || storageGet('lp_local_llm_model'));
-    const pref = getRamBoostPref();
+    const pref = getRamBoostPref(hw);
     const capFn = llm && (llm.getCapabilities || llm.getStatus);
     if (typeof capFn === 'function') {
       try {
@@ -4009,15 +4124,20 @@ export async function refreshInspectorRuntime() {
 
     renderInspectorLlmState({ llm, llmStat, hw });
 
+    const rt = getLatestLlmRuntimeStats();
     const tier = resolveHardwareTier(hw);
     if (siliconEl) {
       const modelTxt = hw.hardwareModel || (hw.isNative ? 'Android ARM64' : 'WebView / PWA');
-      const availStr = Number.isFinite(hw.availRamGb) ? ` · ${hw.availRamGb.toFixed(1)} GB reclaimable` : '';
-      siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB${availStr}`;
+      const availStr = Number.isFinite(hw.availRamGb) ? ` · ${hw.availRamGb.toFixed(1)} GB avail` : '';
+      const perfCores = Number(llmStat.perfCoreCount || rt.perfCoreCount || 0);
+      const coreStr = perfCores > 0 ? ` · ${perfCores} big cores` : '';
+      siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB${availStr}${coreStr}`;
     }
     if (tierEl) {
-      const spec = getSelectedInspectorModelSpec();
-      tierEl.textContent = `${spec.shortLabel || tier?.spec?.label || 'Qwen3'} · Higher Authority`;
+      const spec = getSelectedInspectorModelSpec(hw);
+      const recId = getRecommendedVoiceModelId(hw, pref);
+      const badge = spec.id === recId ? 'Recommended' : (pref.enabled ? 'Boost Override' : 'Custom Tier');
+      tierEl.textContent = `${spec.shortLabel || tier?.spec?.label || 'Qwen3-1.7B'} · ${badge}`;
     }
     if (guardEl) {
       const net = getOnlineBrainState();
@@ -4027,11 +4147,15 @@ export async function refreshInspectorRuntime() {
       const netTxt = (dualBrainOnlineEnabled && net.status === 'online')
         ? `Web+Dual (${net.latencyMs ?? '--'}ms)`
         : (llmStat.jniAvailable && anyInstalled
-          ? 'Qwen Authority · SIMD'
-          : 'Core Offline · Auto');
-      const speedTxt = llmStat.lastTokPerSec ? `${Number(llmStat.lastTokPerSec).toFixed(1)} tok/s` : `${llmStat.residentMb || 0} MB`;
-      const ttftTxt = llmStat.lastTtftMs ? ` · ${Math.round(llmStat.lastTtftMs)}ms TTFT` : '';
-      guardEl.textContent = `${netTxt} · ${speedTxt}${ttftTxt}`;
+          ? 'Qwen3 SIMD'
+          : 'Core Offline');
+      const tps = llmStat.tokPerSec || llmStat.lastTokPerSec || rt.tokPerSec || 0;
+      const ttft = llmStat.ttftMs || llmStat.lastTtftMs || rt.ttftMs || 0;
+      const kvHit = llmStat.kvHitRatePct || rt.kvHitRatePct || 0;
+      const speedTxt = tps > 0 ? `${Number(tps).toFixed(1)} tok/s` : `${llmStat.residentMb || 0} MB`;
+      const ttftTxt = ttft > 0 ? ` · ${Math.round(ttft)}ms TTFT` : '';
+      const kvTxt = kvHit > 0 ? ` · KV ${Math.round(kvHit)}%` : '';
+      guardEl.textContent = `${netTxt} · ${speedTxt}${ttftTxt}${kvTxt}`;
     }
 
     const webCache = getLearnedCacheStats();
@@ -4173,10 +4297,15 @@ function updateInspectorCoreStats() {
     const snap = state.latestSnap;
     const stats = getLeafMindInspectorStats(state.vehicleVin, snap);
     const encEl = document.getElementById('lmInspEncoder');
+    const corpusStats = stats.corpus || getPureTextCorpusStats();
+    const corpusKb = Number.isFinite(corpusStats?.sizeKb) ? Math.round(corpusStats.sizeKb) : 0;
+    const corpusTxt = corpusStats?.sectionCount
+      ? ` · ${corpusStats.sectionCount} manual secs${corpusKb > 0 ? ` (${corpusKb} KB)` : ''}`
+      : '';
     if (encEl) {
       encEl.textContent = stats.engine.vectorReady
-        ? `blink-8M ${stats.engine.dim}d int8 · ${stats.engine.cardCount || 434} cards`
-        : 'BM25 + Triggers (Low-Mem)';
+        ? `blink-8M ${stats.engine.dim}d · ${stats.engine.cardCount || 434} cards${corpusTxt}`
+        : `BM25 + Triggers${corpusTxt}`;
     }
     const vaultBtn = document.getElementById('lmInspVaultTabBtn');
     if (vaultBtn && stats.engine.cardCount) {
@@ -4492,12 +4621,89 @@ export function runCopilotAction(cmd) {
   else if (cmd === 'act:scan_dtcs') { switchTab('tools'); scanDtcs(); }
 }
 
+let activeCopilotGenId = 0;
+let copilotGenerating = false;
+let copilotStreamTimer = null;
+let copilotActiveBubble = null;
+let copilotLastPartialText = '';
+
+function clearCopilotStreamTimer() {
+  if (copilotStreamTimer) {
+    clearInterval(copilotStreamTimer);
+    copilotStreamTimer = null;
+  }
+}
+
+function setCopilotGeneratingUi(active) {
+  copilotGenerating = Boolean(active);
+  const askBtn = document.getElementById('cpAskBtn');
+  const stopBtn = document.getElementById('cpStopBtn');
+  const thread = document.getElementById('cpThread');
+  if (askBtn) {
+    askBtn.style.display = active ? 'none' : 'inline-flex';
+    askBtn.disabled = active;
+  }
+  if (stopBtn) {
+    stopBtn.style.display = active ? 'inline-flex' : 'none';
+  }
+  if (thread) {
+    thread.setAttribute('aria-busy', active ? 'true' : 'false');
+  }
+}
+
+function isThreadNearBottom(thread) {
+  if (!thread) return true;
+  return (thread.scrollHeight - thread.scrollTop - thread.clientHeight) < 72;
+}
+
+export async function stopCopilotGeneration() {
+  if (!copilotGenerating) return;
+  haptic('select');
+  activeCopilotGenId += 1;
+  clearCopilotStreamTimer();
+  stopCopilotAudio();
+  setCopilotGeneratingUi(false);
+
+  const bDiv = copilotActiveBubble;
+  const partial = String(copilotLastPartialText || '').trim();
+  copilotActiveBubble = null;
+  copilotLastPartialText = '';
+
+  if (bDiv) {
+    if (partial) {
+      const lines = partial.split(/\n+/).map(l => l.trim()).filter(Boolean);
+      const head = lines[0] || partial;
+      const rest = lines.slice(1).map(l => `<li>${escHtml(l.replace(/^[-*•]\s*/, ''))}</li>`).join('');
+      bDiv.innerHTML = `<div class="cp-headline">${escHtml(head)}</div>${rest ? `<ul class="cp-bullets">${rest}</ul>` : ''}<div class="cp-meta-strip">Stopped · partial response</div>`;
+    } else {
+      bDiv.innerHTML = `<div class="cp-headline">Generation stopped.</div><div class="cp-meta-strip">Cancelled by user</div>`;
+    }
+  }
+
+  try {
+    await cancelLocalLlmGeneration();
+  } catch (e) {}
+}
+
 export async function sendCopilotPrompt(presetText = null) {
   const inp = document.getElementById('cpInput');
   const q = (presetText !== null ? String(presetText) : (inp ? inp.value : '')).trim();
   if (!q) return;
   if (inp && presetText === null) inp.value = '';
   haptic('light');
+
+  if (copilotGenerating) {
+    await stopCopilotGeneration();
+  }
+
+  const genId = ++activeCopilotGenId;
+  const startedAt = Date.now();
+  const pref = getRamBoostPref(latestHwProfile);
+  const spec = getSelectedInspectorModelSpec(latestHwProfile);
+  const reasoningLabel = formatReasoningLabel(pref.reasoningLevel || 'high', false);
+  const modelLabel = spec?.shortLabel || 'Qwen3-1.7B';
+  let streamPhase = 'thinking';
+  copilotLastPartialText = '';
 
   const thread = document.getElementById('cpThread');
   let bDiv = null;
@@ -4509,40 +4715,92 @@ export async function sendCopilotPrompt(presetText = null) {
 
     bDiv = document.createElement('div');
     bDiv.className = 'cp-msg bot';
-    bDiv.innerHTML = `<div class="cp-headline" style="opacity:0.75;">Qwen + LeafMind cross-checking...</div>`;
+    bDiv.innerHTML = renderStreamingBubbleHtml({
+      phase: 'thinking',
+      elapsedSec: 0,
+      reasoningLabel,
+      modelLabel
+    });
     thread.appendChild(bDiv);
     thread.scrollTop = thread.scrollHeight;
   }
 
+  copilotActiveBubble = bDiv;
+  setCopilotGeneratingUi(true);
+  clearCopilotStreamTimer();
+  copilotStreamTimer = setInterval(() => {
+    if (genId !== activeCopilotGenId || !bDiv) {
+      clearCopilotStreamTimer();
+      return;
+    }
+    const elapsedEl = bDiv.querySelector('.cp-stream-elapsed');
+    if (elapsedEl) {
+      elapsedEl.textContent = `${Math.max(0, (Date.now() - startedAt) / 1000).toFixed(1)}s`;
+    }
+  }, 200);
+
   if (!isCopilotVectorReady()) {
     await ensureCopilotReadyNonBlocking(1200);
+    if (genId !== activeCopilotGenId) return;
     updateCopilotChrome();
   }
 
-  const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
-    allowOnline: dualBrainOnlineEnabled,
-    hwProfile: latestHwProfile,
-    onToken: ({ phase, text }) => {
-      if (!thread || !bDiv) return;
-      if (phase === 'thinking') {
-        bDiv.innerHTML = `<div class="cp-headline" style="opacity:0.78;">Qwen reasoning deeply...</div>`;
-        thread.scrollTop = thread.scrollHeight;
-        return;
+  let ans = null;
+  try {
+    ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
+      allowOnline: dualBrainOnlineEnabled,
+      hwProfile: latestHwProfile,
+      onToken: ({ phase, text }) => {
+        if (genId !== activeCopilotGenId || !thread || !bDiv) return;
+        const shouldFollow = isThreadNearBottom(thread);
+        const elapsedSec = Math.max(0, (Date.now() - startedAt) / 1000);
+        if (phase === 'thinking') {
+          if (streamPhase !== 'thinking') {
+            streamPhase = 'thinking';
+            bDiv.innerHTML = renderStreamingBubbleHtml({
+              phase: 'thinking',
+              elapsedSec,
+              reasoningLabel,
+              modelLabel
+            });
+          }
+          if (shouldFollow) thread.scrollTop = thread.scrollHeight;
+          return;
+        }
+        if (text) {
+          streamPhase = 'answering';
+          copilotLastPartialText = text;
+          bDiv.innerHTML = renderStreamingBubbleHtml({
+            phase: 'answering',
+            text,
+            elapsedSec,
+            reasoningLabel,
+            modelLabel
+          });
+          if (shouldFollow) thread.scrollTop = thread.scrollHeight;
+        }
       }
-      if (text) {
-        const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
-        const head = lines[0] || text;
-        const rest = lines.slice(1).map(l => `<li>${escHtml(l.replace(/^[-*•]\s*/, ''))}</li>`).join('');
-        bDiv.innerHTML = `<div class="cp-headline">${escHtml(head)}<span style="opacity:0.55;">▍</span></div>${rest ? `<ul class="cp-bullets">${rest}</ul>` : ''}`;
-        thread.scrollTop = thread.scrollHeight;
-      }
+    });
+  } finally {
+    if (genId === activeCopilotGenId) {
+      clearCopilotStreamTimer();
+      setCopilotGeneratingUi(false);
+      copilotActiveBubble = null;
+      copilotLastPartialText = '';
     }
-  });
-  if (thread && bDiv) {
-    bDiv.innerHTML = renderLeafMindBotInnerHtml(ans);
-    const uPrev = bDiv.previousElementSibling;
-    thread.scrollTo({ top: Math.max(0, (uPrev ? uPrev.offsetTop : bDiv.offsetTop) - thread.offsetTop - 6), behavior: 'smooth' });
   }
+
+  if (genId !== activeCopilotGenId || !ans) return;
+
+  if (thread && bDiv) {
+    const shouldFollow = isThreadNearBottom(thread);
+    bDiv.innerHTML = renderLeafMindBotInnerHtml(ans);
+    if (shouldFollow) {
+      const uPrev = bDiv.previousElementSibling;
+      thread.scrollTo({ top: Math.max(0, (uPrev ? uPrev.offsetTop : bDiv.offsetTop) - thread.offsetTop - 6), behavior: 'smooth' });
+    }
+  }
+  updateCopilotChrome();
 
   if (copilotSpeakEnabled) {
     const firstBullet = (ans.bullets && ans.bullets[0]) || '';

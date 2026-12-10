@@ -7,7 +7,7 @@
 //   4. MMR Cross-Document Deduplication (suppresses overlapping facts across multiple cards)
 //   5. Query-Focused Evidence Stitching (natural fused summary + compact Qwen evidence nuggets)
 
-import { searchPureTextCorpus, isPureTextCorpusReady } from './corpus-engine.js';
+import { searchPureTextCorpus, isPureTextCorpusReady, stemCorpusToken } from './corpus-engine.js';
 
 const SEARCH_STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'but', 'if', 'of', 'in', 'on', 'at', 'to', 'for', 'from', 'with',
@@ -25,17 +25,33 @@ const DOMAIN_EXPANSIONS = {
   lbc: ['bms', 'battery', 'controller', 'soh'],
   bms: ['lbc', 'battery', 'reset', 'tamper'],
   obc: ['charger', 'pdm', 'charging', 'j1772'],
+  pdm: ['charger', 'obc', 'dcdc', 'inverter'],
   hx: ['conductance', 'resistance', 'sag', 'impedance'],
   bars: ['capacity', 'soh', 'degradation'],
-  ptc: ['heater', 'winter', 'cabin', 'heat'],
-  regen: ['braking', 'cold', 'bubbles', 'eco'],
+  ptc: ['heater', 'winter', 'cabin', 'heat', 'b2775'],
+  regen: ['braking', 'cold', 'bubbles', 'eco', 'epedal'],
   shunt: ['balance', 'imbalance', 'spread', 'cell'],
-  '12v': ['auxiliary', '51r', 'brownout', 'u1000', 'agm'],
-  chademo: ['dcfc', 'fast', 'rapidgate', 'charging']
+  '12v': ['auxiliary', '51r', 'brownout', 'u1000', 'c1109', 'agm'],
+  chademo: ['dcfc', 'fast', 'rapidgate', 'charging', 'ccs'],
+  ccs: ['adapter', 'chademo', 'a2z', 'electway', 'plc'],
+  nacs: ['tesla', 'supercharger', 'adapter', 'ccs'],
+  lug: ['wheel', 'torque', '83', '114.3'],
+  msd: ['disconnect', 'service', 'plug', 'orange', 'hvil'],
+  isolation: ['p312f', 'p0aa6', 'ground', 'leakage'],
+  v2h: ['v2l', 'bidirectional', 'outage', 'blackout', 'backup'],
+  nema: ['14-50', 'outlet', 'hubbell', 'bryant', 'evse'],
+  poe: ['oil', 'pag', 'compressor', 'nd-11', 'isolation'],
+  click: ['clack', 'axle', 'hub', 'spline', 'molykote', 'ntb12'],
+  gearbox: ['reduction', 'atf', 'matic', 'fluid'],
+  fob: ['key', 'cr2025', 'cr2032', 'fcc'],
+  tpms: ['tire', 'pressure', 'sensor', '315'],
+  window: ['auto-up', 'reset', 'pinch'],
+  strut: ['rust', 'cap', '54330', 'mount']
 };
 
 function tokenizeClean(text = '') {
-  return (String(text || '').toLowerCase().match(/[a-z0-9]+(?:\.[0-9]+)?/g) || [])
+  return (String(text || '').toLowerCase().match(/[a-z0-9]+(?:[.-][a-z0-9]+)?/g) || [])
+    .flatMap(t => (t.includes('-') && t.length >= 4 ? [t, ...t.split('-').filter(p => p.length >= 2)] : [t]))
     .filter(t => t.length >= 2 && !SEARCH_STOPWORDS.has(t));
 }
 
@@ -43,7 +59,7 @@ export function expandSearchTerms(query = '') {
   const base = tokenizeClean(query);
   const expanded = new Set(base);
   for (const t of base) {
-    const syns = DOMAIN_EXPANSIONS[t];
+    const syns = DOMAIN_EXPANSIONS[t] || DOMAIN_EXPANSIONS[stemCorpusToken(t)];
     if (syns) {
       for (const s of syns) expanded.add(s);
     }
@@ -78,46 +94,61 @@ function tokenJaccard(setA, setB) {
 }
 
 function inferQueryNeed(ql = '') {
-  if (/\b(how do i|how to|fix|solve|prevent|avoid|should i|what to do|improve|extend|save|tip|tips)\b/.test(ql)) {
+  if (/\b(how do i|how to|fix|solve|prevent|avoid|should i|what to do|improve|extend|save|tip|tips|reset|replace|change|bleed|jack|lift)\b/.test(ql)) {
     return 'action';
   }
   if (/\b(why|cause|happen|how does|work|difference|vs|versus|compare)\b/.test(ql)) {
     return 'mechanism';
   }
-  if (/\b(how much|how many|how long|what voltage|what temp|spec|specs|kwh|kw|mv|ah|psi)\b/.test(ql)) {
+  if (/\b(how much|how many|how long|what voltage|what temp|spec|specs|torque|capacity|size|kwh|kw|mv|ah|psi|ft-lb|nm)\b/.test(ql)) {
     return 'metric';
   }
   return 'general';
 }
 
-function scoreAtomicPassage(passage, { baseTerms, expandedTerms, bigrams, queryNeed, parentAuthority }) {
+function scoreAtomicPassage(passage, { baseTerms, expandedTerms, bigrams, queryNeed, parentAuthority, rrfAuthority = 0 }) {
   const lower = passage.text.toLowerCase();
+  const titleLower = String(passage.cardTitle || '').toLowerCase();
   const pTokens = tokenizeClean(lower);
   const pSet = new Set(pTokens);
-  if (!pSet.size) return { score: 0, tokenSet: pSet, directHits: 0 };
+  const pStemSet = new Set(pTokens.map(stemCorpusToken));
+  const titleTokens = tokenizeClean(titleLower);
+  const titleStemSet = new Set(titleTokens.map(stemCorpusToken));
+  if (!pSet.size) return { score: 0, tokenSet: pSet, directHits: 0, directCoverage: 0 };
 
   let directHits = 0;
+  let titleHits = 0;
   for (const bt of baseTerms) {
-    if (pSet.has(bt) || lower.includes(bt) || (bt.length >= 5 && pTokens.some(pt => pt.startsWith(bt.slice(0, 5))))) {
+    const btStem = stemCorpusToken(bt);
+    const bodyMatch = pSet.has(bt)
+      || pStemSet.has(btStem)
+      || lower.includes(bt)
+      || (bt.length >= 5 && pTokens.some(pt => pt.startsWith(bt.slice(0, 5))));
+    if (bodyMatch) {
       directHits++;
+    } else if (titleStemSet.has(btStem) || titleLower.includes(bt)) {
+      titleHits++;
     }
   }
   let expandedHits = 0;
   for (const et of expandedTerms) {
-    if (pSet.has(et) || lower.includes(et)) expandedHits++;
+    const etStem = stemCorpusToken(et);
+    if (pSet.has(et) || pStemSet.has(etStem) || lower.includes(et)) expandedHits++;
   }
 
   let bigramHits = 0;
   for (const bg of bigrams) {
-    if (lower.includes(bg)) bigramHits++;
+    if (lower.includes(bg) || titleLower.includes(bg)) bigramHits++;
   }
 
-  const coverage = baseTerms.length > 0 ? (directHits / baseTerms.length) : 0;
+  const effectiveHits = directHits + titleHits * 0.45;
+  const coverage = baseTerms.length > 0 ? Math.min(1, effectiveHits / baseTerms.length) : 0;
+  const directCoverage = baseTerms.length > 0 ? (directHits / baseTerms.length) : 0;
   const expandedCov = expandedTerms.length > 0 ? (expandedHits / expandedTerms.length) : 0;
   const bigramBoost = bigrams.length > 0 ? Math.min(0.22, (bigramHits / bigrams.length) * 0.25) : 0;
 
-  // Quantitative density (concrete numbers, voltages, percentages, temperatures, model years)
-  const quantMatches = (passage.text.match(/\b\d+(?:\.\d+)?(?:\s*(?:%|v|mv|kw|kwh|w|a|ah|mph|mi|°f|°c|min|hr|hrs|years?|yr|bars?|psi|mω))?\b/gi) || []).length;
+  // Quantitative density (concrete numbers, voltages, percentages, temperatures, torques, model years)
+  const quantMatches = (passage.text.match(/\b\d+(?:\.\d+)?(?:\s*(?:%|v|mv|kw|kwh|w|a|ah|mph|mi|°f|°c|deg|min|hr|hrs|years?|yr|bars?|psi|mω|ft-lbs?|nm|mm|qt|l|ohm|mohm))?\b/gi) || []).length;
   const quantBoost = Math.min(0.14, quantMatches * 0.035);
 
   // Role alignment with query intent
@@ -128,27 +159,35 @@ function scoreAtomicPassage(passage, { baseTerms, expandedTerms, bigrams, queryN
   else if (passage.role === 'gist') roleBoost = 0.06;
 
   // Prefer crisp, information-dense passages over overly verbose boilerplate
-  const lenPenalty = passage.text.length > 230 ? -0.06 : 0;
+  const lenPenalty = passage.text.length > 240 ? -0.06 : 0;
 
-  const score =
-    0.42 * coverage +
-    0.16 * expandedCov +
-    0.26 * Math.min(1, parentAuthority) +
+  let score =
+    0.40 * coverage +
+    0.15 * expandedCov +
+    0.22 * Math.min(1, parentAuthority) +
+    0.09 * Math.min(1, rrfAuthority) +
     bigramBoost +
     quantBoost +
     roleBoost +
     lenPenalty;
 
+  // Anti-chimera precision penalty: passages with ZERO direct query-term matches in body cannot dominate multi-term queries
+  if (baseTerms.length >= 2 && directHits === 0) {
+    score *= 0.58;
+  }
+
   return {
     score: Math.max(0, Math.round(score * 1000) / 1000),
     tokenSet: pSet,
-    directHits
+    directHits,
+    directCoverage: Math.round(directCoverage * 1000) / 1000
   };
 }
 
 function cleanPassageText(text = '') {
   return String(text || '')
     .replace(/\s+/g, ' ')
+    .replace(/^(?:[-*•]\s*)+/, '')
     .replace(/^(?:note|tip|fact|action):\s*/i, '')
     .trim();
 }
@@ -160,14 +199,14 @@ function ensureSentenceEnd(text = '') {
 }
 
 /**
- * Multi-Document Google-Style Passage Extraction & Evidence Stitching (v18.0).
- * Fuses BOTH the 434-card Vector Vault AND the Pure-Text Nissan Leaf Manual/Article Encyclopedia.
- * Never returns a whole card verbatim; extracts, ranks, deduplicates, and weaves atomic facts.
+ * Multi-Document Google-Style Passage Extraction & Evidence Stitcher (v19.0).
+ * Fuses BOTH the 434-card Vector Vault AND the Pure-Text Nissan Leaf Manual/Article Encyclopedia
+ * via Reciprocal Rank Fusion (RRF) + MMR deduplication + strict Anti-Chimera Headline Coherence Gating.
  */
 export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, maxBullets = 3, chassis = null, dtcCodes = [] } = {}) {
   const safeHits = Array.isArray(hits) ? hits : [];
   const corpusHits = isPureTextCorpusReady()
-    ? searchPureTextCorpus(query, { topK: 6, chassis, dtcCodes })
+    ? searchPureTextCorpus(query, { topK: 8, chassis, dtcCodes })
     : [];
 
   if (!safeHits.length && !corpusHits.length) {
@@ -178,7 +217,11 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
       compactQwenLines: [],
       contributingCardIds: [],
       contributingSources: [],
-      topPassageScore: 0
+      topPassageScore: 0,
+      primaryDirectCoverage: 0,
+      vaultCardCount: 0,
+      corpusPassageCount: 0,
+      chimeraBlocked: false
     };
   }
 
@@ -187,6 +230,8 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
   const queryNeed = inferQueryNeed(ql);
 
   const rawPassages = [];
+  const K_RRF = 30;
+  const maxRrfUnit = 1 / (K_RRF + 1);
 
   // 1) Decompose top 6 Vector Vault cards into atomic passages
   const topCards = safeHits.slice(0, 6);
@@ -195,6 +240,7 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
     const card = h?.card;
     if (!card) continue;
     const parentAuthority = Number(h.score || 0);
+    const rrfAuthority = (1 / (K_RRF + rank + 1)) / maxRrfUnit;
 
     for (const s of splitIntoAtomicSentences(card.gist || '')) {
       rawPassages.push({
@@ -202,9 +248,11 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
         cardTitle: card.title,
         category: card.category || 'Vault',
         sourceBadge: card.category || 'Vault',
+        origin: 'vault',
         role: 'gist',
         rank,
         parentAuthority,
+        rrfAuthority,
         text: cleanPassageText(s)
       });
     }
@@ -216,9 +264,11 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
           cardTitle: card.title,
           category: card.category || 'Vault',
           sourceBadge: card.category || 'Vault',
+          origin: 'vault',
           role: 'fact',
           rank,
           parentAuthority,
+          rrfAuthority,
           text: cleaned
         });
       }
@@ -231,9 +281,11 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
           cardTitle: card.title,
           category: card.category || 'Vault',
           sourceBadge: card.category || 'Vault',
+          origin: 'vault',
           role: 'action',
           rank,
           parentAuthority,
+          rrfAuthority,
           text: cleaned
         });
       }
@@ -245,6 +297,7 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
     const ch = corpusHits[rank];
     const sents = splitIntoAtomicSentences(ch.text || '');
     const items = sents.length ? sents : [cleanPassageText(ch.text || '')];
+    const rrfAuthority = (1 / (K_RRF + rank + 1)) / maxRrfUnit;
     for (const s of items) {
       const cleaned = cleanPassageText(s);
       if (cleaned.length < 18) continue;
@@ -253,9 +306,11 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
         cardTitle: ch.sectionTitle,
         category: ch.sourceBadge,
         sourceBadge: ch.sourceBadge,
-        role: /^(fix|check|verify|always|never|replace|remove|torque|unplug|test|press|drop|slow|stop|use)\b/i.test(cleaned) ? 'action' : 'fact',
+        origin: 'corpus',
+        role: /^(fix|check|verify|always|never|replace|remove|torque|unplug|test|press|drop|slow|stop|use|raise|disconnect|install|turn)\b/i.test(cleaned) ? 'action' : 'fact',
         rank,
         parentAuthority: Math.min(1, Number(ch.score || 0) * 1.04),
+        rrfAuthority,
         text: cleaned
       });
     }
@@ -268,7 +323,8 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
       expandedTerms,
       bigrams,
       queryNeed,
-      parentAuthority: p.parentAuthority
+      parentAuthority: p.parentAuthority,
+      rrfAuthority: p.rrfAuthority
     });
     return { ...p, ...res };
   }).filter(p => p.score >= 0.16);
@@ -306,13 +362,25 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
       compactQwenLines: [],
       contributingCardIds: [],
       contributingSources: [],
-      topPassageScore: 0
+      topPassageScore: 0,
+      primaryDirectCoverage: 0,
+      vaultCardCount: topCards.length,
+      corpusPassageCount: corpusHits.length,
+      chimeraBlocked: false
     };
   }
 
-  // Weave a natural Google-AI-Overview-style stitched headline from the top 1-2 distinct facts
+  // Anti-Chimera Coherence Gate:
+  // Only fuse a secondary sentence into stitchedHeadline if it is genuinely high-scoring AND
+  // shares direct query relevance (never graft a weak/unrelated passage onto a precise fact!).
   const primary = selected[0];
-  const secondary = selected.find(n => n.cardId !== primary.cardId && n.role !== 'action' && (primary.text.length + n.text.length) <= 235);
+  const minSecondaryScore = Math.max(0.42, primary.score * 0.74);
+  const rawSecondaryCand = selected.find(n => n.cardId !== primary.cardId && n.role !== 'action' && (primary.text.length + n.text.length) <= 235);
+  const secondary = rawSecondaryCand && rawSecondaryCand.score >= minSecondaryScore && (baseTerms.length === 0 || rawSecondaryCand.directHits >= 1)
+    ? rawSecondaryCand
+    : null;
+  const chimeraBlocked = Boolean(rawSecondaryCand && !secondary);
+
   const stitchedHeadline = secondary
     ? `${ensureSentenceEnd(primary.text)} ${ensureSentenceEnd(secondary.text)}`
     : ensureSentenceEnd(primary.text);
@@ -337,8 +405,11 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
       cardId: n.cardId,
       cardTitle: n.cardTitle,
       sourceBadge: n.sourceBadge,
+      origin: n.origin,
       role: n.role,
       score: n.score,
+      directHits: n.directHits,
+      directCoverage: n.directCoverage,
       text: ensureSentenceEnd(n.text)
     })),
     stitchedHeadline,
@@ -346,6 +417,10 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
     compactQwenLines,
     contributingCardIds: [...new Set(selected.map(n => n.cardId))],
     contributingSources: [...new Set(selected.map(n => n.sourceBadge).filter(Boolean))],
-    topPassageScore: selected[0].score
+    topPassageScore: selected[0].score,
+    primaryDirectCoverage: selected[0].directCoverage || 0,
+    vaultCardCount: topCards.length,
+    corpusPassageCount: corpusHits.length,
+    chimeraBlocked
   };
 }

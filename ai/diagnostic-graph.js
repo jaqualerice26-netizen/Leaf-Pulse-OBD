@@ -567,7 +567,247 @@ export function evaluateDiagnosticGraph(ctx = {}) {
     );
   }
 
+  // 37. NHTSA Recall Pack-Replacement Trigger DTCs (P4A38 / P5A22)
+  if (hasDtc('P4A38') || hasDtc('P5A22')) {
+    const trigCodes = dtcs.filter(c => c.startsWith('P4A38') || c.startsWith('P5A22')).join(', ');
+    pushHyp(
+      'recall_pack_trigger_p4a38',
+      'NHTSA Recall Warranty Pack Trigger (P4A38/P5A22)',
+      'CRITICAL',
+      5.0,
+      `Active recall diagnostic code (${trigCodes}) flags internal lithium-deposit overheat signature under NHTSA 24V-700 / 25V-655 — DO NOT CLEAR before Nissan dealer inspection (qualifies for free warranty battery replacement).`,
+      [`Active recall trigger DTC: ${trigCodes}`],
+      ['DO NOT clear DTCs — clearing erases freeze-frame proof required for free dealer pack replacement', 'Avoid CHAdeMO fast charging and schedule Nissan recall service immediately'],
+      ['rec_25v655', 'rec_p4a38_trigger', 'rec_24v700']
+    );
+  }
+
+  // 38. Masked / Open 96-Cell Sense Tap (0xFFFF / out-of-range cell channel)
+  if (Number(ctx.maskedCellCount || 0) > 0) {
+    pushHyp(
+      'cell_sense_tap_masked',
+      'LBC Cell-Sense Tap Open / Masked (0xFFFF)',
+      'CRITICAL',
+      4.55,
+      `${ctx.maskedCellCount} cell voltage channel(s) returned out-of-range/0xFFFF values, indicating an open balance fuse, corroded tap pin, or failed LBC sense ASIC rather than normal aging.`,
+      [`${ctx.maskedCellCount} masked/invalid cell channel(s) in 96-cell scan`],
+      ['Check for paired P3049-P3062 LBC sense codes', 'Inspect cell-sense harness connector and tap fuses before condemning cells'],
+      ['dtc_p3049_asic1', 'dtc_p3061_sense']
+    );
+  }
+
   // Legacy short-ID aliases preserved in sort tie-break; sort descending by log-odds score
   hyps.sort((a, b) => b.score - a.score);
   return hyps;
+}
+
+const DO_NOT_CLEAR_PATTERNS = [
+  { re: /^(?:P4A38|P5A22)/, reason: 'NHTSA 24V-700 / 25V-655 warranty pack-replacement proof — do NOT clear before dealer visit' },
+  { re: /^(?:P0AA6|P312F)/, reason: 'HV chassis isolation leakage — isolate leaking HV load (PTC/AC/harness) before clearing' },
+  { re: /^P31E7|^P31E8/, reason: 'HV safety interlock open — verify orange MSD plug / PDM cover latch first' }
+];
+
+const BROWNOUT_GHOST_RE = /^(?:U1000|U1001|U0100|U0101|U0111|C1109|C118C|B29C0)/;
+
+/**
+ * Multi-ECU DTC Root-Cause Cascade Triage:
+ * Separates primary root-cause faults from 12V low-voltage CAN cascade ghosts (U1000 / C1109)
+ * and flags do-not-clear warranty/safety codes (P4A38, P5A22, P0AA6, P312F).
+ */
+export function triageMultiEcuDtcs(activeDtcs = [], ctx = {}) {
+  const list = (Array.isArray(activeDtcs) ? activeDtcs : [])
+    .map((d) => {
+      if (typeof d === 'string') {
+        const code = d.trim().toUpperCase();
+        return code ? { code, baseCode: code.split('-')[0], ecu: 'ECU', status: 'ACTIVE', desc: '' } : null;
+      }
+      const code = String(d?.code || '').trim().toUpperCase();
+      if (!code) return null;
+      return {
+        code,
+        baseCode: String(d?.baseCode || code.split('-')[0]).toUpperCase(),
+        ecu: String(d?.ecu || 'ECU'),
+        status: String(d?.status || 'ACTIVE'),
+        desc: String(d?.desc || '')
+      };
+    })
+    .filter(Boolean);
+
+  if (list.length === 0) {
+    return {
+      totalCount: 0,
+      severity: 'CLEAR',
+      affectedEcus: [],
+      is12vCascade: false,
+      rootCauses: [],
+      secondaryGhosts: [],
+      doNotClearCodes: [],
+      summary: 'No active DTCs stored.'
+    };
+  }
+
+  const volt12V = ctx.volt12V !== null && ctx.volt12V !== undefined && Number.isFinite(Number(ctx.volt12V))
+    ? Number(ctx.volt12V)
+    : null;
+  const affectedEcus = [...new Set(list.map(d => d.ecu))];
+  const doNotClearCodes = [];
+  const rootCauses = [];
+  const secondaryGhosts = [];
+
+  const ghostCandidates = list.filter(d => BROWNOUT_GHOST_RE.test(d.baseCode));
+  const nonGhostHard = list.filter(d => !BROWNOUT_GHOST_RE.test(d.baseCode));
+  const is12vCascade = Boolean(
+    (volt12V !== null && volt12V < 12.1 && ghostCandidates.length >= 1) ||
+    (ghostCandidates.length >= 2 && (volt12V === null || volt12V < 12.4))
+  );
+
+  for (const d of list) {
+    for (const rule of DO_NOT_CLEAR_PATTERNS) {
+      if (rule.re.test(d.baseCode)) {
+        doNotClearCodes.push({ code: d.code, ecu: d.ecu, reason: rule.reason });
+        break;
+      }
+    }
+    if (is12vCascade && BROWNOUT_GHOST_RE.test(d.baseCode)) {
+      secondaryGhosts.push(d);
+    } else {
+      rootCauses.push(d);
+    }
+  }
+
+  if (is12vCascade) {
+    rootCauses.unshift({
+      code: '12V-AUX',
+      baseCode: '12V-AUX',
+      ecu: '12V Bus',
+      status: 'ROOT_CAUSE',
+      desc: volt12V !== null
+        ? `12V auxiliary brownout (${volt12V.toFixed(1)} V < 12.1 V) triggering ${secondaryGhosts.length} CAN/ABS ghost code(s)`
+        : `Probable 12V auxiliary sag triggering ${secondaryGhosts.length} multi-ECU U1000/C1109 ghost code(s)`
+    });
+  }
+
+  let severity = 'CAUTION';
+  if (doNotClearCodes.length > 0 || nonGhostHard.some(d => /^P(?:0AA6|312F|31E[78]|33E[78]|3102|30FD|0A9[04]|4A38|5A22)/.test(d.baseCode))) {
+    severity = 'CRITICAL';
+  } else if (is12vCascade || nonGhostHard.length > 0) {
+    severity = 'ALERT';
+  }
+
+  const parts = [];
+  if (doNotClearCodes.length > 0) {
+    parts.push(`DO NOT CLEAR ${doNotClearCodes.map(x => x.code).join(', ')} (${doNotClearCodes[0].reason})`);
+  }
+  if (is12vCascade) {
+    parts.push(`12V brownout root cause${volt12V !== null ? ` (${volt12V.toFixed(1)} V)` : ''} explains ${secondaryGhosts.length} ghost code(s): ${secondaryGhosts.map(g => `${g.code}/${g.ecu}`).slice(0, 4).join(', ')}`);
+  } else {
+    parts.push(`Primary DTC(s): ${rootCauses.map(r => `${r.code} (${r.ecu})`).slice(0, 4).join(', ')}`);
+  }
+
+  return {
+    totalCount: list.length,
+    severity,
+    affectedEcus,
+    is12vCascade,
+    rootCauses,
+    secondaryGhosts,
+    doNotClearCodes,
+    summary: parts.join('; ')
+  };
+}
+
+/**
+ * Composite 0-100 BMS Tamper & Used-Buyer Forensic Audit Scorer:
+ * Combines SOH-vs-Hx divergence, Peak Load Sag vs SOH, Odometer-vs-Charge-Count ratio,
+ * VIN-vs-FrameLen pack swap verification, and active recall/pack fault codes.
+ */
+export function evaluateBmsFraudAudit(ctx = {}) {
+  const soh = ctx.soh !== null && ctx.soh !== undefined && Number.isFinite(Number(ctx.soh)) ? Number(ctx.soh) : null;
+  const hx = ctx.hx !== null && ctx.hx !== undefined && Number.isFinite(Number(ctx.hx)) ? Number(ctx.hx) : null;
+  const spread = Math.max(Number(ctx.spread || 0), Number(ctx.peakSpread || 0));
+  const peakAmps = Number(ctx.peakSpreadAmps ?? Math.abs(ctx.amps ?? 0));
+  const odoKm = ctx.odoKm !== null && ctx.odoKm !== undefined && Number.isFinite(Number(ctx.odoKm)) ? Number(ctx.odoKm) : null;
+  const qc = ctx.qc !== null && ctx.qc !== undefined && Number.isFinite(Number(ctx.qc)) ? Number(ctx.qc) : null;
+  const l1l2 = ctx.l1l2 !== null && ctx.l1l2 !== undefined && Number.isFinite(Number(ctx.l1l2)) ? Number(ctx.l1l2) : null;
+  const yr = ctx.vehicleYear ? Number(ctx.vehicleYear) : null;
+  const frameLen = ctx.frameLen ? Number(ctx.frameLen) : null;
+  const dtcs = (ctx.activeDtcs || []).map(d => String(typeof d === 'string' ? d : d?.code || '').toUpperCase());
+
+  let riskScore = 0;
+  const flags = [];
+
+  // Vector 1: SOH vs Hx Conductance Divergence (strongest BMS reset signature)
+  if (soh !== null && hx !== null) {
+    const gap = Math.round((soh - hx) * 10) / 10;
+    if ((soh > 85 && hx < 65) || (soh >= 80 && gap >= 28)) {
+      riskScore += 45;
+      flags.push({ id: 'soh_hx_tamper', severity: 'CRITICAL', points: 45, detail: `SOH ${soh}% vs Hx ${hx}% (+${gap} pt divergence — classic BMS capacity reset)` });
+    } else if (soh >= 78 && gap >= 18) {
+      riskScore += 24;
+      flags.push({ id: 'soh_hx_elevated_gap', severity: 'ALERT', points: 24, detail: `SOH ${soh}% outpaces Hx ${hx}% by +${gap} pts (elevated internal resistance)` });
+    }
+  }
+
+  // Vector 2: High Reported SOH + Heavy Load Voltage Sag
+  if (soh !== null && soh >= 80 && spread >= 80 && (peakAmps === 0 || peakAmps <= 95)) {
+    riskScore += 32;
+    flags.push({ id: 'hidden_weak_cell_sag', severity: 'CRITICAL', points: 32, detail: `${spread} mV cell sag despite ${soh}% reported SOH (hidden weak module)` });
+  } else if (soh !== null && soh >= 82 && spread >= 50) {
+    riskScore += 18;
+    flags.push({ id: 'moderate_sag_high_soh', severity: 'CAUTION', points: 18, detail: `${spread} mV cell spread is high for ${soh}% SOH` });
+  }
+
+  // Vector 3: Odometer vs Lifetime Charge Counter Reset
+  if (odoKm !== null && odoKm >= 25000 && (qc !== null || l1l2 !== null)) {
+    const totalChg = (qc || 0) + (l1l2 || 0);
+    const minExpected = Math.floor(odoKm / 350);
+    if (totalChg < minExpected) {
+      riskScore += 24;
+      flags.push({ id: 'odo_charge_reset', severity: 'ALERT', points: 24, detail: `Only ${totalChg} charges at ${Math.round(odoKm).toLocaleString()} km (expected >=${minExpected})` });
+    }
+  }
+
+  // Vector 4: Pack Transplant / Frame Length Mismatch (advisory — verify paperwork & CAN bridge)
+  if (yr && yr <= 2017 && frameLen === 53) {
+    riskScore += 12;
+    flags.push({ id: 'pack_swap_ze1', severity: 'INFO', points: 12, detail: `MY ${yr} VIN with 53-byte ZE1 (40/62 kWh) LBC frame — verify swap documentation & CAN bridge` });
+  } else if (yr && yr <= 2015 && frameLen === 43) {
+    riskScore += 10;
+    flags.push({ id: 'pack_swap_30kwh', severity: 'INFO', points: 10, detail: `MY ${yr} VIN with 43-byte 30 kWh LBC frame — verify donor pack & NTB18-039 firmware` });
+  }
+
+  // Vector 5: Severe Pack/Recall Fault Codes
+  const severeFaults = dtcs.filter(c => /^(?:P33E7|P33E8|P0AA6|P312F|P4A38|P5A22)/.test(c));
+  if (severeFaults.length > 0) {
+    riskScore += 35;
+    flags.push({ id: 'severe_hv_dtc', severity: 'CRITICAL', points: 35, detail: `Active HV/pack fault code(s): ${severeFaults.join(', ')}` });
+  } else if (yr && yr >= 2019 && yr <= 2022) {
+    riskScore += 10;
+    flags.push({ id: 'open_recall_check', severity: 'CAUTION', points: 10, detail: `MY ${yr} falls in NHTSA 24V-700 / 25V-655 window — confirm dealer software remedy by VIN` });
+  }
+
+  riskScore = Math.max(0, Math.min(100, Math.round(riskScore)));
+  const verdict = riskScore >= 65
+    ? 'LIKELY_TAMPERED'
+    : (riskScore >= 40 ? 'HIGH_RISK' : (riskScore >= 20 ? 'CAUTION' : 'PASS'));
+
+  const fairPriceAdvice = verdict === 'LIKELY_TAMPERED'
+    ? 'Walk away or price strictly by Hx & load-sag condition (expect a 15-30% true-SOH drop within 2-4 weeks of driving).'
+    : (verdict === 'HIGH_RISK'
+      ? 'Perform a 30 A acceleration pull at <=35% SOC and verify dealer records before buying.'
+      : (verdict === 'CAUTION'
+        ? 'Verify flagged item(s) and check full 6-ECU DTC scan before closing.'
+        : 'Pack telemetry is consistent across SOH, Hx, cell balance, and counters.'));
+
+  const summary = flags.length > 0
+    ? `BMS Audit ${verdict} (${riskScore}/100): ${flags.slice(0, 3).map(f => f.detail).join('; ')}`
+    : `BMS Audit PASS (0/100): Telemetry consistent across SOH, Hx, and cell balance.`;
+
+  return {
+    riskScore,
+    verdict,
+    flags,
+    summary,
+    fairPriceAdvice
+  };
 }

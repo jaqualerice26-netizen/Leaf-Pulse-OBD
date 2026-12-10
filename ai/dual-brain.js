@@ -81,6 +81,16 @@ const DOMAIN_SIGNAL_RE = /\b(leaf|nissan|ev|car|battery|pack|cell|cells|soh|soc|
 
 const CASUAL_SOCIAL_RE = /^(?:hey|hi|hello|yo|sup|hiya|howdy|good\s+(?:morning|afternoon|evening|night)|what'?s\s+up|how\s+are\s+you|how'?s\s+it\s+going|thanks|thank\s+you|thx|cool|awesome|nice|great|haha|hehe|lol|lmao|funny|oops|whoops|ok|okay|got\s+it|sounds\s+good|bye|goodbye|see\s+ya|cheers)\b/i;
 
+const SIMPLE_SPEC_LOOKUP_RE = /^(?:what(?:'s|\s+is|\s+are|\s+size|\s+type|\s+kind|\s+fluid|\s+oil|\s+battery|\s+fuse|\s+bulb|\s+torque)?|where(?:'s|\s+is|\s+are)?|which)\b.*\b(torque|lug\s+nut|bolt\s+pattern|wiper|blade|key\s+fob|fob\s+battery|cr2032|tire\s+pressure|psi|fuse|bulb|cabin\s+filter|air\s+filter|coolant\s+type|brake\s+fluid|gearbox\s+fluid|reduction\s+gearbox|matic\s*s|jack\s+point|pinch\s+weld|msd|service\s+disconnect|fcc\s+id|12v\s+(?:group|size)|group\s+51r)\b/i;
+
+const COMPLEX_REASONING_RE = /\b(why|compare|versus|vs\.?|should\s+i|worth\s+it|recommend|best\s+year|fav(?:orite)?|quirk|explain|how\s+does|diagnose|troubleshoot|worry|audit|tamper|fraud|trip|route|hill|grade|winter|cold|rapidgate|throttle|degrad|swap|upgrade|cliff|sag|drop|click|clack|noise|warning|light|fault|error|won'?t|doesn'?t|cannot|can'?t|safe\s+to|make\s+it|[pbcu][0-9a-f]{4})\b/i;
+
+const ELLIPTICAL_FOLLOWUP_RE = /^(?:and\s+|but\s+|so\s+|wait[,\s]+|ok(?:ay)?[,\s]+)?(?:what\s+about|how\s+about|how\s+much|why\??$|when\??$|where\??$|and\s+in\s+|in\s+(?:winter|summer|cold|heat)|on\s+(?:a\s+)?20\d\d|does\s+(?:it|that|this)|is\s+(?:it|that|this)|can\s+(?:i|it|that)|will\s+(?:it|that))/i;
+
+const INTERNAL_XML_LEAK_RE = /<\/?(?:context|turn_type|chassis|live_obd|active_dtcs|cell_ekg|dtc_triage|bms_audit|live_diagnostics|hardware_correction|safety_alert|speed_table|manual_and_vault_facts|brain1_precheck|learned_notes|audit_note|conversation_focus|thinking_budget|driver_tone|role|core_principles|examples?)\b[^>]*>/i;
+
+const CASUAL_EV_HIJACK_RE = /\b(chademo|soh\s*(?:is|at|of)?\s*\d+|cell\s+spread|obd\s+(?:is\s+)?(?:offline|disconnected)|not\s+actively\s+charging|bms\s+tamper|reduction\s+gearbox|traction\s+pack|p312f|u1000|p0aa6|hx\s*\d+%)\b/i;
+
 /**
  * Detects pure casual/social banter or meta-comments (e.g., "Hey how are you", "Funny you showed your thought process")
  * that do NOT ask a vehicle/EV/technical question — bypasses slow <think> tokens & irrelevant OBD card dumps!
@@ -117,44 +127,141 @@ export function isGeneralNonDomainTurn(query = '', ans = null, factPacket = null
 }
 
 /**
- * Structural firewall against leaked Qwen3 internal planning monologues when </think> was never emitted.
+ * Adaptive Reasoning Complexity Router:
+ * - Honors explicit 'instant' preference (never escalates above user's speed tier).
+ * - Routes casual/social & out-of-domain general turns straight to 'instant' (0 think tokens).
+ * - Routes crisp 1-fact manual/part/torque spec lookups (with strong search grounding & zero safety/DTC complexity)
+ *   to 'instant' or 'balanced' so on-device Qwen3-1.7B/4B answers in ~1.5-3s instead of burning 192 think tokens.
+ * - Preserves full 'high' (192 think tokens) for multi-step diagnostics, live OBD anomalies, DTCs, buying/fraud audits,
+ *   hardware premise corrections, trip/winter physics, and open-ended engineering questions.
+ */
+export function classifyReasoningComplexity({
+  query = '',
+  ans = null,
+  factPacket = null,
+  liveCtx = {},
+  requestedLevel = DEFAULT_REASONING_LEVEL
+} = {}) {
+  const req = getQwen3ReasoningPreset(requestedLevel).id;
+  const casualBypass = isGeneralNonDomainTurn(query, ans, factPacket);
+  if (casualBypass) {
+    return {
+      effectiveLevel: 'instant',
+      requestedLevel: req,
+      casualBypass: true,
+      complexity: 'casual',
+      reason: 'casual_or_general_bypass'
+    };
+  }
+  if (req === 'instant') {
+    return {
+      effectiveLevel: 'instant',
+      requestedLevel: req,
+      casualBypass: false,
+      complexity: 'user_instant',
+      reason: 'user_requested_instant'
+    };
+  }
+
+  const q = String(query || '').trim();
+  const words = q.split(/\s+/).filter(Boolean);
+  const hasSafety = Boolean(factPacket?.safetyInterrupts?.length);
+  const hasDtcs = Boolean(Array.isArray(liveCtx?.activeDtcs) && liveCtx.activeDtcs.length > 0);
+  const hasPremiseFix = Boolean(factPacket?.hardwareTruth?.premiseMismatch || ans?.premiseCorrected);
+  const searchEv = factPacket?.memoryAndVault?.searchEvidence || null;
+  const topScore = Number(searchEv?.topPassageScore || 0);
+  const directCov = Number(searchEv?.primaryDirectCoverage || 0);
+
+  if (hasSafety || hasDtcs || hasPremiseFix || COMPLEX_REASONING_RE.test(q) || words.length > 14) {
+    return {
+      effectiveLevel: req,
+      requestedLevel: req,
+      casualBypass: false,
+      complexity: 'deep',
+      reason: hasSafety || hasDtcs ? 'live_safety_or_dtc' : (hasPremiseFix ? 'hardware_premise_check' : 'multi_step_reasoning')
+    };
+  }
+
+  // Crisp single-fact spec lookup (torque, fluid, fuse, wiper, key fob, PSI, jack point, MSD)
+  if (SIMPLE_SPEC_LOOKUP_RE.test(q)) {
+    if (topScore >= 0.72 && directCov >= 0.50) {
+      return {
+        effectiveLevel: 'instant',
+        requestedLevel: req,
+        casualBypass: false,
+        complexity: 'simple_spec_grounded',
+        reason: 'high_confidence_spec_fastpath'
+      };
+    }
+    return {
+      effectiveLevel: 'balanced',
+      requestedLevel: req,
+      casualBypass: false,
+      complexity: 'simple_spec',
+      reason: 'simple_spec_balanced_fastpath'
+    };
+  }
+
+  return {
+    effectiveLevel: req,
+    requestedLevel: req,
+    casualBypass: false,
+    complexity: 'standard',
+    reason: 'requested_tier_preserved'
+  };
+}
+
+/**
+ * Structural firewall against leaked Qwen3 internal planning monologues or raw prompt XML tags
+ * when </think> was never emitted or the model echoes its own system instructions.
  */
 export function looksLikeLeakedInternalThought(text = '') {
   const t = String(text || '').trim();
   if (!t) return false;
-  if (/^(?:okay|ok|alright|hmm|wait|well|so),?\s+(?:the\s+user|so\s+the\s+user|i\s+(?:need|should|must|will)\s+to|let\s+me\s+(?:check|think|see|make\s+sure|look|review))\b/i.test(t)) {
+  if (INTERNAL_XML_LEAK_RE.test(t)) return true;
+  if (/^(?:thinking\s+process|internal\s+(?:thought|monologue|reasoning)|scratchpad|step\s+1\s*:\s*(?:analyze|identify|check|review))\b/i.test(t)) {
     return true;
   }
-  if (/^(?:let\s+me|let's)\s+(?:think|check|see|make\s+sure|review|analyze|break\s+down)\s+(?:what|how|if|whether|about|the\s+user)\b/i.test(t)) {
+  if (/^(?:okay|ok|alright|hmm|wait|well|so),?\s+(?:the\s+user|so\s+the\s+user|i\s+(?:need|should|must|will)\s+to|let\s+me\s+(?:check|think|see|make\s+sure|look|review|double[\s-]?check))\b/i.test(t)) {
+    return true;
+  }
+  if (/^(?:let\s+me|let's)\s+(?:think|check|see|make\s+sure|review|analyze|break\s+down|double[\s-]?check)\s+(?:what|how|if|whether|about|the\s+user|the\s+context)\b/i.test(t)) {
     return true;
   }
   if (/^(?:first|next|finally),?\s+i\s+(?:should|need\s+to|will)\s+(?:acknowledge|check|verify|make\s+sure|keep|respond|answer)\b/i.test(t)) {
     return true;
   }
-  if (/\b(?:first,?\s+i\s+should\s+acknowledge|i\s+need\s+to\s+make\s+sure\s+my\s+reply|the\s+user\s+(?:just\s+asked|is\s+asking|wants\s+me\s+to)|let\s+me\s+make\s+sure\s+i\s+don'?t\s+repeat|no\s+need\s+for\s+any\s+technical\s+jargon)\b/i.test(t)) {
+  if (/^(?:to\s+answer\s+this(?:\s+question)?,?\s+i\s+(?:need|should|will)|my\s+(?:reply|response)\s+should\s+(?:be|include|mention)|i\s+will\s+respond\s+with)\b/i.test(t)) {
+    return true;
+  }
+  if (/\b(?:first,?\s+i\s+should\s+acknowledge|i\s+need\s+to\s+make\s+sure\s+my\s+reply|the\s+user\s+(?:just\s+asked|is\s+asking|wants\s+me\s+to)|the\s+driver\s+(?:just\s+asked|is\s+asking)|let\s+me\s+make\s+sure\s+i\s+don'?t\s+repeat|no\s+need\s+for\s+any\s+technical\s+jargon|brain1_precheck|manual_and_vault_facts|consciousness\s+brief)\b/i.test(t)) {
     return true;
   }
   return false;
 }
 
-// Frontier-grade structured XML instruction set (affirmative rules + semantic delimiters + 3 golden examples).
+// Frontier-grade structured XML instruction set (affirmative rules + semantic delimiters + 4 golden examples).
 // Kept 100% byte-identical at the start of every system prompt so native llama.cpp LCP KV cache evaluates it
 // ONCE per session and reuses it at ~0 ms across every subsequent turn and reasoning mode!
 export const LEAFMIND_PERSONALITY_DIRECTIVE = [
   '<role>',
-  'You are LeafMind: a sharp, warm, clear-thinking Nissan Leaf master technician, EV battery physicist, and reliable everyday co-pilot.',
+  'You are LeafMind: a sharp, warm, clear-thinking Nissan Leaf master technician, EV battery physicist, and genuinely smart everyday co-pilot.',
   '</role>',
   '<core_principles>',
-  '1. Match the user intent first: answer casual chat or general questions warmly in 1-2 natural sentences; answer EV, maintenance, range, or diagnostic questions with concrete, practical engineering clarity.',
-  '2. Lead with the direct answer: state the verdict or solution in your opening sentence, then add 2-3 short actionable bullets only when technical specs, numbers, or repair steps genuinely help.',
-  '3. Strict sensor honesty: treat <live_obd> as live vehicle truth only when marked CONNECTED. When OBD is offline, answer directly from <manual_and_vault_facts> and sound EV physics without inventing live readings for this car.',
-  '4. Dual-Brain higher authority: review <brain1_precheck> against <manual_and_vault_facts> and common sense. Preserve verified numbers and any <safety_alert>, overrule irrelevant or off-base pre-checks, and synthesize one cohesive answer in your own natural words.',
-  '5. Calibrated confidence: when a physical test or live OBD reading is required to confirm a fault, give the most likely cause first and name the single fastest verification step.',
+  '1. Match the moment with real intellect: answer casual banter or everyday non-EV questions (life, science, food, math, ideas) naturally and thoughtfully in 1-3 plain sentences without awkwardly steering back to cars or OBD. Answer Leaf, battery, repair, range, or buying questions with crisp engineering clarity.',
+  '2. Lead with the direct answer: state the verdict or solution in sentence one, then add 2-3 tight actionable bullets only when exact specs, numbers, or repair steps genuinely help. Never repeat your opening sentence inside a bullet.',
+  '3. Strict sensor & hardware honesty: treat <live_obd> as live vehicle truth only when marked CONNECTED. When OBD is offline, answer directly from <manual_and_vault_facts> and sound EV physics without inventing live readings. Always honor <hardware_correction> and <safety_alert>.',
+  '4. Seamless Dual-Brain authority: cross-check <brain1_precheck> against <manual_and_vault_facts> and common sense. Keep verified numbers and safety warnings, overrule off-base pre-checks, and speak in one natural human voice—never mention internal tags, prompts, or Brain 1.',
+  '5. Calibrated troubleshooting: when a physical inspection or live OBD scan is needed to confirm a fault, name the top likely cause first and give the single fastest test to verify it.',
   '</core_principles>',
   '<examples>',
   '<example>',
   '<user>Hey, how are you doing?</user>',
   '<assistant>Doing great! Ready whenever you want to check Leaf specs, plan a trip, or just chat.</assistant>',
+  '</example>',
+  '<example>',
+  '<user>Why does coffee sometimes make me feel jittery?</user>',
+  '<assistant>Caffeine blocks adenosine receptors and triggers a small adrenaline bump, which hits harder on an empty stomach or after a short night of sleep. Pairing your cup with food and a glass of water usually smooths it out fast.</assistant>',
   '</example>',
   '<example>',
   '<user>What fluid goes in the Leaf reduction gearbox?</user>',
@@ -194,14 +301,14 @@ export function shouldPreserveBrain1Determinism(ans) {
   return false;
 }
 
-export function formatConversationTurns(history = [], maxTurns = 3) {
+export function formatConversationTurns(history = [], maxTurns = 4) {
   if (!Array.isArray(history) || !history.length) return [];
   const slice = history.slice(-maxTurns);
   const turns = [];
   for (const h of slice) {
-    const u = String(h?.q || '').trim();
-    const a = String(h?.a || '').trim();
-    if (u && a) {
+    const u = String(h?.q || '').replace(INTERNAL_XML_LEAK_RE, '').trim();
+    const a = stripThinkTags(String(h?.a || '')).replace(INTERNAL_XML_LEAK_RE, '').trim();
+    if (u && a && !looksLikeLeakedInternalThought(a)) {
       turns.push({ user: clipClean(u, 150), assistant: clipClean(a, 220) });
     }
   }
@@ -228,7 +335,12 @@ export function buildConsciousnessBrief({
   const lines = ['<context>'];
 
   if (casual) {
-    lines.push('<turn_type>General conversation or friendly check-in (not a vehicle diagnostic request). Respond warmly and naturally in 1-2 short sentences with plain conversational prose.</turn_type>');
+    const isSocialGreeting = isCasualConversationalQuery(query);
+    lines.push(
+      isSocialGreeting
+        ? '<turn_type>Friendly casual check-in (not a vehicle diagnostic request). Respond warmly and naturally in 1-2 short sentences with plain conversational prose.</turn_type>'
+        : '<turn_type>Everyday general question outside Nissan Leaf diagnostics. Answer directly, thoughtfully, and naturally in 1-3 plain sentences without bringing up Nissan Leaf specs, batteries, or OBD unless asked.</turn_type>'
+    );
     if (factPacket?.safetyInterrupts?.length) {
       lines.push(`<safety_alert>${factPacket.safetyInterrupts.join(' ')}</safety_alert>`);
     }
@@ -258,6 +370,58 @@ export function buildConsciousnessBrief({
     lines.push(`<live_obd status="OFFLINE">Last cached scan SOH ${v.soh}%. Do not report live sensor readings.</live_obd>`);
   } else {
     lines.push('<live_obd status="OFFLINE">No live OBD connection right now. Answer directly from manual/vault facts and EV engineering knowledge.</live_obd>');
+  }
+
+  // Surface active OBD fault codes & multi-ECU cascade triage explicitly so Qwen separates 12V ghosts from hard HV faults
+  const liveDiag = factPacket?.liveDiagnostics || null;
+  if (Array.isArray(liveCtx.activeDtcs) && liveCtx.activeDtcs.length > 0) {
+    const dtcList = liveCtx.activeDtcs
+      .slice(0, 8)
+      .map(d => (typeof d === 'string' ? d : (d?.code ? `${d.code}${d.ecu ? ` (${d.ecu})` : ''}` : '')))
+      .filter(Boolean);
+    if (dtcList.length > 0) {
+      lines.push(`<active_dtcs>${dtcList.join(', ')}</active_dtcs>`);
+    }
+  }
+  if (liveDiag?.dtcTriage && liveDiag.dtcTriage.totalCount > 0 && liveDiag.dtcTriage.summary) {
+    lines.push(`<dtc_triage severity="${liveDiag.dtcTriage.severity}">${clipClean(liveDiag.dtcTriage.summary, 220)}</dtc_triage>`);
+  }
+
+  // Surface 96-cell anomaly EKG (module clusters, MAD outliers, Turtle headroom, safeMaxKw ceiling) when notable
+  const cAnom = liveDiag?.cellAnom || null;
+  const sagH = liveDiag?.sagHorizon || null;
+  if (cAnom && cAnom.validCount > 0 && (cAnom.summary || (sagH && sagH.safeMaxKw !== null && sagH.safeMaxKw < 70))) {
+    const ekgParts = [
+      `Median ${cAnom.medianMv ?? cAnom.meanMv} mV, spread ${cAnom.spreadMv} mV, headroom ${Math.max(0, cAnom.headroomMv ?? 0)} mV above 3.05V`
+    ];
+    if (cAnom.summary) ekgParts.push(cAnom.summary);
+    if (sagH && sagH.safeMaxKw !== null) ekgParts.push(`safe draw ceiling ~${sagH.safeMaxKw} kW`);
+    lines.push(`<cell_ekg severity="${cAnom.severity}">${clipClean(ekgParts.join('; '), 240)}</cell_ekg>`);
+  }
+
+  // Surface composite BMS Tamper / Used-Buyer Forensic Audit when risk >= 20/100
+  if (liveDiag?.fraudAudit && liveDiag.fraudAudit.riskScore >= 20) {
+    lines.push(`<bms_audit verdict="${liveDiag.fraudAudit.verdict}" score="${liveDiag.fraudAudit.riskScore}">${clipClean(liveDiag.fraudAudit.summary, 220)}</bms_audit>`);
+  }
+
+  // Surface top CRITICAL/ALERT causal graph hypotheses (up to 2)
+  const urgentHyps = (liveDiag?.topHypotheses || []).filter(h => h.severity === 'CRITICAL' || h.severity === 'ALERT').slice(0, 2);
+  if (urgentHyps.length > 0) {
+    lines.push('<live_diagnostics>');
+    urgentHyps.forEach(h => lines.push(`- [${h.severity} ${h.confidencePct}%] ${h.title}: ${clipClean(h.gist, 150)}`));
+    lines.push('</live_diagnostics>');
+  }
+
+  // Thread short elliptical follow-up questions back to the active conversation topic
+  const trimmedQ = String(query || '').trim();
+  const priorTopic = String(convMemory?.lastTopicQuery || '').trim();
+  if (
+    priorTopic &&
+    priorTopic.toLowerCase() !== trimmedQ.toLowerCase() &&
+    trimmedQ.split(/\s+/).length <= 9 &&
+    ELLIPTICAL_FOLLOWUP_RE.test(trimmedQ)
+  ) {
+    lines.push(`<conversation_focus>Follow-up to prior topic: ${clipClean(priorTopic, 130)}</conversation_focus>`);
   }
 
   if (factPacket?.hardwareTruth?.premiseMismatch) {
@@ -325,10 +489,15 @@ export function buildQwen3DualBrainPrompt({
   critiqueFeedback = null,
   reasoningLevel = DEFAULT_REASONING_LEVEL
 } = {}) {
-  const casualBypass = isGeneralNonDomainTurn(query, ans, factPacket);
-  const preset = casualBypass
-    ? getQwen3ReasoningPreset('instant')
-    : getQwen3ReasoningPreset(reasoningLevel);
+  const route = classifyReasoningComplexity({
+    query,
+    ans,
+    factPacket,
+    liveCtx,
+    requestedLevel: reasoningLevel
+  });
+  const casualBypass = route.casualBypass;
+  const preset = getQwen3ReasoningPreset(route.effectiveLevel);
 
   const brief = buildConsciousnessBrief({
     query,
@@ -357,7 +526,7 @@ export function buildQwen3DualBrainPrompt({
   const blocks = [`<|im_start|>system\n${systemContent}<|im_end|>`];
 
   // Official Qwen3 multi-turn guideline: keep past assistant turns clean (no <think> blocks in history)
-  const turns = formatConversationTurns(convMemory?.history, 3);
+  const turns = formatConversationTurns(convMemory?.history, 4);
   for (const t of turns) {
     blocks.push(`<|im_start|>user\n${t.user}<|im_end|>`);
     blocks.push(`<|im_start|>assistant\n${t.assistant}<|im_end|>`);
@@ -374,17 +543,34 @@ export function buildQwen3DualBrainPrompt({
     brief,
     turnCount: turns.length,
     reasoningLevel: preset.id,
+    reasoningRouteReason: route.reason,
     casualBypass,
     sampling: preset
   };
 }
 
+function tokenOverlapRatio(a = '', b = '') {
+  const norm = (s) => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 3));
+  const sa = norm(a);
+  const sb = norm(b);
+  if (!sa.size || !sb.size) return 0;
+  let shared = 0;
+  for (const w of sb) if (sa.has(w)) shared++;
+  return shared / Math.min(sa.size, sb.size);
+}
+
 export function parseDualBrainResponseText(rawText = '') {
-  const cleaned = stripThinkTags(rawText)
+  const stripped = stripThinkTags(rawText)
     .replace(/<\|im_end\|>[\s\S]*$/g, '')
     .replace(/<\|endoftext\|>[\s\S]*$/g, '')
+    .trim();
+
+  if (!stripped || /^idk\b/i.test(stripped)) return null;
+  if (looksLikeLeakedInternalThought(stripped)) return null;
+
+  const cleaned = stripped
     .replace(/^(?:HEADLINE:\s*)/i, '')
-    .replace(/^(?:sure[,!.]?|of course[,!.]?|certainly[,!.]?|as an ai[^.]*\.|simply put[,:]?)\s*/i, '')
+    .replace(/^(?:sure[,!.]?|of course[,!.]?|certainly[,!.]?|here(?:'s| is) (?:the|your) answer[:,]?|based on the (?:provided )?(?:context|information|facts)[:,]?|as an ai[^.]*\.|as leafmind,?\s*|simply put[,:]?)\s*/i, '')
     .trim();
 
   if (!cleaned || /^idk\b/i.test(cleaned)) return null;
@@ -392,13 +578,13 @@ export function parseDualBrainResponseText(rawText = '') {
 
   const paragraphs = cleaned
     .split(/\n+/)
-    .map(l => l.replace(/^[-*•]\s*/, '').trim())
+    .map(l => l.replace(/^[-*•]\s*/, '').replace(/^\d+\.\s+(?=[A-Z])/, '').trim())
     .filter(l => l && !looksLikeLeakedInternalThought(l));
 
   if (!paragraphs.length) return null;
 
   let headline = paragraphs[0];
-  let bullets = paragraphs.slice(1, 4);
+  let bullets = paragraphs.slice(1, 5);
 
   if (bullets.length === 0 && headline.length > 170) {
     const sentences = headline.split(/(?<=[.!?])\s+/).filter(Boolean);
@@ -408,13 +594,22 @@ export function parseDualBrainResponseText(rawText = '') {
     }
   }
 
-  headline = clipClean(headline, 240);
-  bullets = bullets.map(b => clipClean(b, 210)).filter(Boolean);
+  // Deduplicate bullets that merely parrot the headline or an earlier bullet
+  const dedupedBullets = [];
+  for (const b of bullets) {
+    if (tokenOverlapRatio(headline, b) >= 0.78) continue;
+    if (dedupedBullets.some(prev => tokenOverlapRatio(prev, b) >= 0.80)) continue;
+    dedupedBullets.push(b);
+    if (dedupedBullets.length >= 3) break;
+  }
 
-  return { headline, bullets, rawClean: cleaned };
+  headline = clipClean(headline, 240);
+  const finalBullets = dedupedBullets.map(b => clipClean(b, 210)).filter(Boolean);
+
+  return { headline, bullets: finalBullets, rawClean: cleaned };
 }
 
-export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, liveCtx = {} } = {}) {
+export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, liveCtx = {}, casual = false } = {}) {
   if (!parsed || !parsed.headline) {
     return {
       ok: false,
@@ -424,6 +619,16 @@ export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, l
   }
 
   const fullRaw = `${parsed.headline} ${parsed.bullets.join(' ')}`;
+
+  // Guardrail 0: Internal Prompt XML Tag Leak check
+  if (INTERNAL_XML_LEAK_RE.test(fullRaw) || /\b(?:brain1_precheck|manual_and_vault_facts|consciousness\s+brief)\b/i.test(fullRaw)) {
+    return {
+      ok: false,
+      reason: 'leaked_prompt_xml',
+      critique: 'Never mention internal XML tags or Brain 1 mechanics to the user. Rewrite cleanly in a natural human voice.'
+    };
+  }
+
   if (looksLikeLeakedInternalThought(fullRaw)) {
     return {
       ok: false,
@@ -444,7 +649,31 @@ export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, l
     };
   }
 
-  // Guardrail 2: Enforce active live safety interrupt (e.g., 12V < 11.8V)
+  // Guardrail 2: Live OBD Connected Consistency (never claim OBD is offline or wildly contradict live SOC when connected!)
+  if (snap) {
+    if (/\b(?:obd|scanner|dongle)\s+(?:is\s+)?(?:currently\s+)?(?:offline|disconnected|unplugged|not\s+connected)\b/i.test(full)) {
+      return {
+        ok: false,
+        reason: 'contradicted_live_obd_connected',
+        critique: `Live OBD IS connected right now (SOC ${snap.soc}%, SOH ${snap.soh}%). Use the live telemetry instead of saying OBD is offline.`
+      };
+    }
+    if (Number.isFinite(Number(snap.soc))) {
+      const socMatch = full.match(/\byour\s+(?:current\s+)?soc\s+(?:is|reads)\s+(\d{1,3}(?:\.\d+)?)\s*%/i);
+      if (socMatch) {
+        const claimedSoc = Number(socMatch[1]);
+        if (Math.abs(claimedSoc - Number(snap.soc)) >= 15) {
+          return {
+            ok: false,
+            reason: 'contradicted_live_obd_soc',
+            critique: `Live OBD reports SOC ${snap.soc}% (not ${claimedSoc}%). Correct the figure to match live telemetry.`
+          };
+        }
+      }
+    }
+  }
+
+  // Guardrail 3: Enforce active live safety interrupt (e.g., 12V < 11.8V)
   const bullets = [...parsed.bullets];
   if (factPacket?.safetyInterrupts?.length) {
     const alert = factPacket.safetyInterrupts[0];
@@ -453,13 +682,44 @@ export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, l
     }
   }
 
-  // Guardrail 3: Catch chassis hardware contradiction (e.g., claiming a 2012 Leaf has a heat pump)
+  // Guardrail 3B: Protect do-not-clear recall/isolation DTCs (P4A38, P5A22, P0AA6, P312F)
+  const protectedDtcs = factPacket?.liveDiagnostics?.dtcTriage?.doNotClearCodes || [];
+  if (protectedDtcs.length > 0) {
+    const advisesClear = /\b(?:clear|erase|reset)\s+(?:the\s+)?(?:fault\s+|dtc\s+)?codes?\b/i.test(full);
+    const warnsDoNotClear = /\b(?:do\s+not|don'?t|never|avoid)\s+(?:clear|eras|reset)/i.test(full);
+    if (advisesClear && !warnsDoNotClear) {
+      const codeNames = protectedDtcs.map(d => d.code).join(', ');
+      return {
+        ok: false,
+        reason: 'unsafe_clear_protected_dtc',
+        critique: `CRITICAL: Active ${codeNames} MUST NOT be cleared blindly (${protectedDtcs[0].reason}). Revise your answer to warn the driver NOT to clear ${codeNames}.`
+      };
+    }
+  }
+
+  // Guardrail 4: Catch ALL chassis hardware premise contradictions (heat pump, e-Pedal, liquid cooling, belt alternator)
   const mismatch = factPacket?.hardwareTruth?.premiseMismatch;
-  if (mismatch && mismatch.type === 'no_heat_pump' && /\byour\s+2012.*has\s+a\s+heat\s+pump\b/i.test(full)) {
+  if (mismatch) {
+    const hasNegation = /\b(does not|doesn'?t|no\s+(?:heat\s+pump|e-?pedal|liquid\s+cool|alternator)|lack(?:s|ed)|instead\s+of|rather\s+than|never\s+had|not\s+equipped)\b/i.test(full);
+    const badHeatPump = mismatch.type === 'no_heat_pump' && /\byour\s+(?:2011|2012|ze0)[^.]{0,50}\bhas\s+a\s+heat\s+pump\b/i.test(full);
+    const badEpedal = mismatch.type === 'no_epedal' && !hasNegation && /\b(?:201[1-7]|ze0|aze0)[^.]{0,50}\bhas\s+e-?pedal\b/i.test(full);
+    const badLiquid = mismatch.type === 'no_liquid_cooling' && !hasNegation && /\b(?:leaf|pack|battery)[^.]{0,50}\b(?:has|uses)\s+(?:active\s+)?liquid\s+cool/i.test(full);
+    const badAlt = mismatch.type === 'no_alternator' && !hasNegation && /\b(?:leaf|car)[^.]{0,40}\bhas\s+a(?:n)?\s+(?:belt[- ]driven\s+)?alternator\b/i.test(full);
+    if (badHeatPump || badEpedal || badLiquid || badAlt) {
+      return {
+        ok: false,
+        reason: 'contradicted_chassis_hardware',
+        critique: `Hardware check: ${mismatch.correction} Revise your answer so it matches the actual chassis hardware.`
+      };
+    }
+  }
+
+  // Guardrail 5: Prevent awkward EV diagnostic dumps on casual / general everyday turns (unless active safety alert)
+  if (casual && !(factPacket?.safetyInterrupts?.length) && CASUAL_EV_HIJACK_RE.test(full)) {
     return {
       ok: false,
-      reason: 'contradicted_chassis_hardware',
-      critique: `Hardware check: ${mismatch.correction} Revise your answer so it matches the actual chassis hardware.`
+      reason: 'unsolicited_ev_hijack_on_casual_turn',
+      critique: 'The user asked an everyday non-vehicle question. Answer naturally and concisely without bringing up OBD, CHAdeMO, SOH, or EV diagnostics.'
     };
   }
 
@@ -479,7 +739,7 @@ export async function coordinateDualBrains({
   liveCtx = {},
   convMemory = {},
   llmGenerateFn = null,
-  storedModelLabel = 'Qwen3-0.6B',
+  storedModelLabel = 'Qwen3-1.7B',
   onToken = null,
   hwProfile = null,
   reasoningLevel = DEFAULT_REASONING_LEVEL
@@ -487,8 +747,15 @@ export async function coordinateDualBrains({
   if (!ans || typeof llmGenerateFn !== 'function') return ans;
 
   const t0 = performance.now();
-  const casual = isGeneralNonDomainTurn(query, ans, factPacket);
-  const preset = casual ? getQwen3ReasoningPreset('instant') : getQwen3ReasoningPreset(reasoningLevel);
+  const route = classifyReasoningComplexity({
+    query,
+    ans,
+    factPacket,
+    liveCtx,
+    requestedLevel: reasoningLevel
+  });
+  const casual = route.casualBypass;
+  const preset = getQwen3ReasoningPreset(route.effectiveLevel);
   const psychState = ans._psychState || factPacket?.psychState || 'standard';
   const isGapOrLowConf = Boolean(ans.lowConfidence || ans.critic?.verdict === 'IDK_LOGGED');
 
@@ -518,15 +785,22 @@ export async function coordinateDualBrains({
       : (res.rawClean || [res.headline, ...(res.bullets || [])].filter(Boolean).join('\n')));
 
     let activeParsed = parseDualBrainResponseText(extractText(draftRes));
-    let verified = verifyDualBrainOutput({ parsed: activeParsed, factPacket, ans, liveCtx });
+    let verified = verifyDualBrainOutput({ parsed: activeParsed, factPacket, ans, liveCtx, casual });
     let adjudicationPass = false;
     const brain1Flags = [];
     let latestMetrics = (typeof draftRes === 'object' && draftRes?.llmMetrics) ? draftRes.llmMetrics : null;
 
-    // Pass 2 (Mandatory Cross-Check Adjudication): If Brain 1 flags an issue (or catches leaked thoughts),
+    // Pass 2 (Mandatory Cross-Check Adjudication): If Brain 1 flags an issue (or catches leaked thoughts/XML),
     // Qwen ALWAYS adjudicates as higher authority in fast clean mode!
     if (!verified.ok) {
       brain1Flags.push(verified.reason);
+      const forceInstantAdj = [
+        'leaked_internal_thought',
+        'leaked_prompt_xml',
+        'empty_output',
+        'unsolicited_ev_hijack_on_casual_turn'
+      ].includes(verified.reason);
+
       const adjRes = await llmGenerateFn({
         query,
         ans,
@@ -537,7 +811,7 @@ export async function coordinateDualBrains({
         psychState,
         onToken,
         hwProfile,
-        reasoningLevel: verified.reason === 'leaked_internal_thought' || verified.reason === 'empty_output'
+        reasoningLevel: forceInstantAdj
           ? 'instant'
           : (preset.id === 'high' ? 'balanced' : preset.id),
         isAdjudication: true,
@@ -549,7 +823,7 @@ export async function coordinateDualBrains({
         if (typeof adjRes === 'object' && adjRes?.llmMetrics) latestMetrics = adjRes.llmMetrics;
         const adjParsed = parseDualBrainResponseText(extractText(adjRes));
         if (adjParsed) {
-          const adjVerified = verifyDualBrainOutput({ parsed: adjParsed, factPacket, ans, liveCtx });
+          const adjVerified = verifyDualBrainOutput({ parsed: adjParsed, factPacket, ans, liveCtx, casual });
           const adjBullets = adjVerified.ok ? adjVerified.bullets : [...adjParsed.bullets];
           if (!adjVerified.ok && factPacket?.safetyInterrupts?.length) {
             const alert = factPacket.safetyInterrupts[0];
@@ -614,6 +888,7 @@ export async function coordinateDualBrains({
       brain1CheckedQwen: true,
       authority: 'qwen_primary',
       reasoningLevel: preset.id,
+      reasoningRouteReason: route.reason,
       casualBypass: casual,
       adjudicationPass,
       brain1Flags,

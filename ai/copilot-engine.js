@@ -8,6 +8,7 @@ import {
 } from './embedder.js';
 
 import { hybridRetrieve } from './retriever.js';
+import { getPureTextCorpusStats } from './corpus-engine.js';
 import {
   askLeafMind as askBrain,
   askLeafMindSmart as askBrainSmart,
@@ -31,7 +32,10 @@ import {
   setRamBoostPref,
   getLatestLlmRuntimeStats,
   prewarmLocalLlm,
+  cancelLocalLlmGeneration,
+  getQwen3StaticWarmPrefix,
   computeAdaptiveRamBudget,
+  getRecommendedVoiceModelId,
   stitchSearchEvidence,
   isLocalLlmReady,
   buildGgfSystemPrompt,
@@ -100,6 +104,7 @@ export {
   analyzeLiveState,
   recordCompletedTrip,
   getLeafMindInspectorStats,
+  getPureTextCorpusStats,
   searchKnowledgeVault,
   probeOnlineSources,
   getOnlineBrainState,
@@ -117,7 +122,10 @@ export {
   setRamBoostPref,
   getLatestLlmRuntimeStats,
   prewarmLocalLlm,
+  cancelLocalLlmGeneration,
+  getQwen3StaticWarmPrefix,
   computeAdaptiveRamBudget,
+  getRecommendedVoiceModelId,
   stitchSearchEvidence,
   isLocalLlmReady,
   buildGgfSystemPrompt,

@@ -293,6 +293,7 @@ export function gatherDistilledFactPacket({
   hits = [],
   psychState = 'standard',
   vinLedger = null,
+  liveAnalysis = null,
   simulateSpeedFn = null
 } = {}) {
   const cleanQl = String(ql || query || '').toLowerCase().trim();
@@ -331,6 +332,9 @@ export function gatherDistilledFactPacket({
         gradePct: slots.gradePct ?? snap?.system1?.grade?.gradePct ?? 0,
         hvacKw,
         tempF: effectiveTempF,
+        wetRoad: liveCtx.weather?.precipMm > 0.2 ? Math.min(1.5, 0.6 + liveCtx.weather.precipMm * 0.2) : 0,
+        headwindMph: Number(liveCtx.weather?.windMph || 0) > 8 ? Math.round(Number(liveCtx.weather.windMph) * 0.5) : 0,
+        spreadMv: telemetry.spread.value ?? 15,
         weights
       });
       if (Array.isArray(tbl) && tbl.length === 3 && tbl[0].whPerMi < tbl[1].whPerMi && tbl[1].whPerMi < tbl[2].whPerMi) {
@@ -416,6 +420,14 @@ export function gatherDistilledFactPacket({
     mathAssumed
   };
 
+  const liveDiagnostics = {
+    cellAnom: liveAnalysis?.cellAnom?.validCount > 0 ? liveAnalysis.cellAnom : null,
+    dtcTriage: liveAnalysis?.dtcTriage?.totalCount > 0 ? liveAnalysis.dtcTriage : null,
+    fraudAudit: (snap || (liveAnalysis?.fraudAudit?.riskScore >= 20)) ? (liveAnalysis?.fraudAudit || null) : null,
+    sagHorizon: liveCtx.system1?.sag || snap?.system1?.sag || null,
+    topHypotheses: Array.isArray(liveAnalysis?.hypotheses) ? liveAnalysis.hypotheses.slice(0, 3) : []
+  };
+
   return {
     type: scenario.isHypothetical ? 'scenario_simulation' : 'general_grounded',
     psychState,
@@ -428,6 +440,7 @@ export function gatherDistilledFactPacket({
     vehicle,
     speedRows,
     safetyInterrupts,
+    liveDiagnostics,
     memoryAndVault: {
       hasPreviousTurn: Boolean(convMemory?.lastFactPacket || convMemory?.lastAnswer),
       lastFactPacket: convMemory?.lastFactPacket || null,

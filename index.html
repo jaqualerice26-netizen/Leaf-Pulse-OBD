@@ -990,8 +990,12 @@
         <button class="cp-mic-btn" id="cpMicBtn" onclick="toggleCopilotVoiceInput()" title="Tap to speak" aria-label="Voice input">
           <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
         </button>
-        <input id="cpInput" class="console-input cp-input" type="text" placeholder="Ask your Leaf anything (range, cells, ethics, safety)..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendCopilotPrompt();}">
-        <button class="pill-btn primary cp-send-btn" onclick="sendCopilotPrompt()">Ask</button>
+        <input id="cpInput" class="console-input cp-input" type="text" placeholder="Ask your Leaf anything (range, cells, repairs, safety)..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendCopilotPrompt();}">
+        <button class="pill-btn primary cp-send-btn" id="cpAskBtn" onclick="sendCopilotPrompt()">Ask</button>
+        <button class="pill-btn danger cp-stop-btn" id="cpStopBtn" style="display:none;" onclick="stopCopilotGeneration()" title="Stop generating immediately" aria-label="Stop generating">
+          <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
+          <span>Stop</span>
+        </button>
       </div>
     </div>
   </div>
@@ -1003,7 +1007,7 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Conscious Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">Dual-Brain v18.0 · Qwen3 + Pure-Text Leaf Manuals</div>
+          <div class="cp-ctx-strip" id="lmInspSub">Dual-Brain v18.0 · Qwen3-1.7B/4B + Pure-Text Leaf Manuals</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close" aria-label="Close Inspector">
           <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1019,35 +1023,35 @@
 
       <div class="insp-pane active" id="lmPane-engine">
         <div class="svc-grid" id="lmInspGrid">
-          <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">blink-8M 256-dim int8</div></div>
-          <div class="svc-chip"><div class="k">Device Silicon</div><div class="v" id="lmInspSilicon">Probing SoC &amp; RAM...</div></div>
-          <div class="svc-chip"><div class="k">LLM Runtime Tier</div><div class="v" id="lmInspLlmTier">Qwen3 Higher Authority · Cross-Checked</div></div>
-          <div class="svc-chip"><div class="k">Dual-Brain &amp; Speed</div><div class="v" id="lmInspGuard">Offline Dual-Brain Ready</div></div>
-          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">RAM Allocation (Optional up to 6 GB · Hard Cap &le;50% Avail)</div><div class="v" id="lmInspRamBudget">Auto Safe · Calculating 50% available RAM ceiling...</div></div>
-          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">On-Device Qwen Authority Model</div><div class="v" id="lmInspLlmModel">Qwen3-0.6B Ultra-Fast (Q4_K_M · 397 MB) — Checking...</div></div>
+          <div class="svc-chip"><div class="k">Neural Encoder &amp; Corpus</div><div class="v" id="lmInspEncoder">blink-8M 256d · 434 cards · 91 manual sections</div></div>
+          <div class="svc-chip"><div class="k">Device Silicon &amp; Cores</div><div class="v" id="lmInspSilicon">Probing SoC, RAM &amp; big cores...</div></div>
+          <div class="svc-chip"><div class="k">LLM Authority Tier</div><div class="v" id="lmInspLlmTier">Qwen3-1.7B Primary · Cross-Checked</div></div>
+          <div class="svc-chip"><div class="k">Speed &amp; KV Cache</div><div class="v" id="lmInspGuard">Offline Dual-Brain Ready</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">RAM Allocation &amp; KV Prefix (Optional up to 6 GB · Cap &le;50% Avail)</div><div class="v" id="lmInspRamBudget">Auto Safe · Calculating 50% available RAM ceiling...</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">On-Device Qwen Authority Model</div><div class="v" id="lmInspLlmModel">Qwen3-1.7B Primary (Q4_K_M · 1.1 GB) — Checking...</div></div>
         </div>
-        <div style="margin:10px 0 6px;display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <label for="lmModelSelect" style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;">Qwen Model Tier</label>
-            <select id="lmModelSelect" class="console-input" style="max-width:260px;padding:6px 10px;font-size:12px;" onchange="selectInspectorLlmModel(this.value)">
-              <option value="qwen3_06b_q4">Qwen3-0.6B Ultra-Fast (397 MB)</option>
-              <option value="qwen3_1_7b_q4">Qwen3-1.7B Balanced (1.1 GB · 2+ GB RAM)</option>
-              <option value="qwen3_4b_q4">Qwen3-4B Extreme (2.5 GB · 4–6 GB RAM)</option>
+        <div class="insp-ctrl-group">
+          <div class="insp-ctrl-row">
+            <label for="lmModelSelect" class="insp-ctrl-lbl">Qwen Model Tier</label>
+            <select id="lmModelSelect" class="console-input insp-model-sel" onchange="selectInspectorLlmModel(this.value)">
+              <option value="qwen3_1_7b_q4">Qwen3-1.7B Primary (1.1 GB · 8 GB Auto)</option>
+              <option value="qwen3_4b_q4">Qwen3-4B Boost (2.5 GB · 4–6 GB RAM Boost)</option>
+              <option value="qwen3_06b_q4">Qwen3-0.6B Ultra-Fast (397 MB · &le;4 GB)</option>
               <option value="leafmind_finetuned_v1">LeafMind-v1 Custom (410 MB)</option>
             </select>
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-            <span style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;">RAM Boost (&le;50% Avail)</span>
-            <div class="insp-action-row" id="lmRamBoostRow" style="margin:0;gap:6px;">
+          <div class="insp-ctrl-row">
+            <span class="insp-ctrl-lbl">RAM Boost (&le;50% Avail)</span>
+            <div class="insp-seg-row" id="lmRamBoostRow">
               <button class="pill-btn" data-ram-gb="0" onclick="setLlmRamBoost(0)">Auto</button>
               <button class="pill-btn" data-ram-gb="2" onclick="setLlmRamBoost(2)">2 GB</button>
               <button class="pill-btn" data-ram-gb="4" onclick="setLlmRamBoost(4)">4 GB</button>
               <button class="pill-btn" data-ram-gb="6" onclick="setLlmRamBoost(6)">6 GB Max</button>
             </div>
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-            <span style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;">Qwen Reasoning</span>
-            <div class="insp-action-row" id="lmReasoningRow" style="margin:0;gap:6px;">
+          <div class="insp-ctrl-row">
+            <span class="insp-ctrl-lbl">Qwen Reasoning</span>
+            <div class="insp-seg-row" id="lmReasoningRow">
               <button class="pill-btn" data-reasoning="instant" onclick="setLlmReasoningLevel('instant')">Instant</button>
               <button class="pill-btn" data-reasoning="balanced" onclick="setLlmReasoningLevel('balanced')">Balanced</button>
               <button class="pill-btn primary" data-reasoning="high" onclick="setLlmReasoningLevel('high')">High</button>
@@ -1056,19 +1060,20 @@
         </div>
         <div id="lmLlmProgWrap" class="lm-llm-prog-wrap" style="display:none;">
           <div class="lm-llm-prog-head">
-            <span id="lmLlmProgLbl">Downloading Qwen3-0.6B-Q4_K_M.gguf...</span>
+            <span id="lmLlmProgLbl">Downloading Qwen3-1.7B-Q4_K_M.gguf...</span>
             <span id="lmLlmProgPct">0%</span>
           </div>
           <div class="lm-llm-prog-track"><div class="lm-llm-prog-fill" id="lmLlmProgFill"></div></div>
         </div>
         <div class="insp-action-row">
-          <button class="pill-btn primary" id="lmDownloadLlmBtn" onclick="downloadInspectorLlm()">Download Qwen3-0.6B (397 MB)</button>
+          <button class="pill-btn primary" id="lmDownloadLlmBtn" onclick="downloadInspectorLlm()">Download Qwen3-1.7B (1.1 GB)</button>
+          <button class="pill-btn success" id="lmPrewarmLlmBtn" onclick="prewarmInspectorLlm()">Pre-Warm KV</button>
           <button class="pill-btn danger" id="lmDeleteLlmBtn" onclick="deleteInspectorLlm()" style="display:none;">Remove LLM</button>
           <button class="pill-btn" onclick="reconnectOnlineBrain()">Toggle Online Brain</button>
           <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
           <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload LLM RAM</button>
         </div>
-        <div class="safe-note" id="lmInspEngineNote">Turbo ARMv8.2 SIMD + Flash Attention + KV Prefix Cache + Q8 KV quantization. Optional RAM Boost unlocks up to 6 GB (strictly clamped to &le;50% live available RAM) with weight pinning (mlock) and live token streaming.</div>
+        <div class="safe-note" id="lmInspEngineNote">ARMv8.2 SIMD + Flash Attention + Turn-1 Static KV Prefix Cache + Q8 KV quantization. Qwen3-1.7B runs as the primary 8 GB Auto tier; RAM Boost unlocks Qwen3-4B (strictly capped &le;50% live available RAM) with weight pinning (mlock) and instant Stop control.</div>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">

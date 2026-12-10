@@ -130,6 +130,22 @@ export function computeAdaptiveRamBudget({
   };
 }
 
+/**
+ * Recommends the optimal on-device Qwen3 model for a device profile:
+ * - Qwen3-4B (2.5 GB) when RAM Boost unlocks >= 3.5 GB (e.g. 8 GB Pixel on 4 GB Boost, or 12-16 GB flagship)
+ * - Qwen3-1.7B (1.1 GB) as PRIMARY default on 6-8 GB+ phones (including Pixel 8 GB Auto mode -> 2.5 GB budget)
+ * - Qwen3-0.6B (397 MB) as lightweight fallback for <= 4-5 GB devices
+ */
+export function getRecommendedVoiceModelId(hwProfile = {}, ramBoostPref = {}) {
+  const budget = computeAdaptiveRamBudget({
+    totalRamGb: hwProfile?.ramGb ?? 6,
+    availRamGb: hwProfile?.availRamGb ?? null,
+    requestedGb: ramBoostPref?.targetGb ?? 0,
+    boostEnabled: Boolean(ramBoostPref?.enabled)
+  });
+  return budget.recommendedModelId;
+}
+
 export function resolveHardwareTier({ ramGb = 4, socClass = 'midrange', freeDiskMb = 4096, isNative = true, isArm64 = true, manualTier = null } = {}) {
   if (!isNative || !isArm64) {
     return { autoTier: 0, effectiveTier: 0, spec: LLM_TIERS[0], reason: 'web_or_non_arm64' };

@@ -44,6 +44,7 @@ public class LocalLlmPlugin extends Plugin {
     private static volatile int activeRamBudgetMb = 1024;
     private static volatile int activeNCtx = 2048;
     private static volatile boolean activeMlock = false;
+    private static volatile int cachedPerfCoreCount = -1;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     public interface TokenCallback {
@@ -69,6 +70,9 @@ public class LocalLlmPlugin extends Plugin {
             int ramBudgetMb,
             boolean useMlock);
 
+    private static native int nativeWarmPrefix(long ctxPtr, String prefix);
+    private static native void nativeCancel();
+
     private static native String nativeInfer(
             long ctxPtr,
             String prompt,
@@ -84,6 +88,9 @@ public class LocalLlmPlugin extends Plugin {
     private static native void nativeUnload(long ctxPtr);
 
     public static void forceUnloadStatic() {
+        if (jniLoaded) {
+            try { nativeCancel(); } catch (Throwable ignored) {}
+        }
         if (nativeCtxPtr != 0L && jniLoaded) {
             try { nativeUnload(nativeCtxPtr); } catch (Throwable ignored) {}
             nativeCtxPtr = 0L;
@@ -163,17 +170,42 @@ public class LocalLlmPlugin extends Plugin {
         return Math.max(512, Math.min(ceilingMb, targetMb));
     }
 
+    private static int detectPerformanceCoreCount() {
+        if (cachedPerfCoreCount > 0) return cachedPerfCoreCount;
+        int totalCores = Math.max(2, Runtime.getRuntime().availableProcessors());
+        int perfCores = 0;
+        for (int i = 0; i < totalCores; i++) {
+            File freqFile = new File("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq");
+            if (!freqFile.exists()) continue;
+            try (BufferedReader br = new BufferedReader(new FileReader(freqFile))) {
+                String line = br.readLine();
+                if (line != null) {
+                    long khz = Long.parseLong(line.trim());
+                    // Big + medium performance cores (>= 2.0 GHz); skips slow efficiency cores (e.g. A520)
+                    if (khz >= 2_000_000L) perfCores++;
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (perfCores <= 0) {
+            perfCores = totalCores >= 6 ? 4 : Math.max(2, totalCores - 1);
+        }
+        cachedPerfCoreCount = perfCores;
+        return perfCores;
+    }
+
     private int resolveDecodeThreads(int requested) {
-        int cores = Math.max(2, Runtime.getRuntime().availableProcessors());
         if (requested > 0) return Math.max(2, Math.min(6, requested));
-        // On 8-core big.LITTLE ARM64 (Pixel Tensor G4 = 1x X4 + 3x A720 + 4x A520), 4 threads stays on fast performance cores!
-        return Math.max(2, Math.min(4, cores >= 6 ? 4 : Math.max(2, cores - 1)));
+        // Pin autoregressive decode strictly to big/medium performance cores (2..4 threads)
+        // Tensor G4 (1x X4 + 3x A720 + 4x A520) -> 4 perf cores; avoids slow A520 synchronization stalls!
+        int perfCores = detectPerformanceCoreCount();
+        return Math.max(2, Math.min(4, perfCores));
     }
 
     private int resolveBatchThreads(int requested, int decodeThreads) {
         int cores = Math.max(2, Runtime.getRuntime().availableProcessors());
         if (requested > 0) return Math.max(decodeThreads, Math.min(8, requested));
-        return Math.max(decodeThreads, Math.min(6, cores >= 8 ? 6 : cores));
+        int perfCores = detectPerformanceCoreCount();
+        return Math.max(decodeThreads, Math.min(6, Math.max(perfCores, cores >= 8 ? 6 : cores)));
     }
 
     private File resolveModelFile(String requestedFilename) {
@@ -224,15 +256,32 @@ public class LocalLlmPlugin extends Plugin {
         ret.put("ramBudgetMb", activeRamBudgetMb);
         ret.put("nCtx", activeNCtx);
         ret.put("mlockActive", activeMlock);
+        ret.put("perfCoreCount", detectPerformanceCoreCount());
+        ret.put("activeFilename", loadedFilename);
+        ret.put("loadedModel", loadedFilename);
         if (nativeCtxPtr != 0L && jniLoaded) {
             try {
                 double[] m = nativeGetMetrics(nativeCtxPtr);
                 if (m != null && m.length >= 5) {
-                    ret.put("lastTtftMs", Math.round(m[0] * 10.0) / 10.0);
-                    ret.put("lastTokPerSec", Math.round(m[1] * 10.0) / 10.0);
+                    double ttft = Math.round(m[0] * 10.0) / 10.0;
+                    double tps = Math.round(m[1] * 10.0) / 10.0;
+                    ret.put("lastTtftMs", ttft);
+                    ret.put("ttftMs", ttft);
+                    ret.put("lastTokPerSec", tps);
+                    ret.put("tokPerSec", tps);
                     ret.put("nCtx", (int) m[2]);
                     ret.put("mlockActive", m[3] > 0.5);
                     ret.put("kvCachedTokens", (int) m[4]);
+                    if (m.length >= 7) {
+                        int reused = (int) m[5];
+                        int promptTok = (int) m[6];
+                        double hitPct = promptTok > 0
+                                ? Math.round((reused * 1000.0) / promptTok) / 10.0
+                                : 0.0;
+                        ret.put("kvReusedTokens", reused);
+                        ret.put("promptTokens", promptTok);
+                        ret.put("kvHitRatePct", hitPct);
+                    }
                 }
             } catch (Throwable ignored) {}
         }
@@ -334,6 +383,7 @@ public class LocalLlmPlugin extends Plugin {
         }
         String filename = call.getString("filename", "");
         String pathArg = call.getString("path", "");
+        String warmPrefix = call.getString("warmPrefix", "");
         int nCtx = call.getInt("nCtx", 4096);
         int nThreads = call.getInt("nThreads", 0);
         int nThreadsBatch = call.getInt("nThreadsBatch", 0);
@@ -353,11 +403,19 @@ public class LocalLlmPlugin extends Plugin {
                     call.reject("Failed to mmap GGUF model: " + f.getName());
                     return;
                 }
+                int warmedPrefixTokens = 0;
+                if (warmPrefix != null && !warmPrefix.isEmpty() && nativeCtxPtr != 0L) {
+                    try {
+                        warmedPrefixTokens = nativeWarmPrefix(nativeCtxPtr, warmPrefix);
+                    } catch (Throwable ignored) {}
+                }
                 JSObject ret = new JSObject();
                 ret.put("ok", true);
                 ret.put("loaded", true);
                 ret.put("filename", loadedFilename);
+                ret.put("loadedModel", loadedFilename);
                 ret.put("path", f.getAbsolutePath());
+                ret.put("warmedPrefixTokens", warmedPrefixTokens);
                 appendRuntimeMetrics(ret);
                 call.resolve(ret);
             } catch (Throwable t) {
@@ -560,8 +618,10 @@ public class LocalLlmPlugin extends Plugin {
                 String clean;
                 if (raw == null) {
                     clean = "";
-                } else if (maxThinkTokens > 0 && !raw.contains("</think>")) {
-                    // Unclosed thought firewall: NEVER leak internal reasoning monologue to user!
+                } else if (raw.contains("<think>") && !raw.contains("</think>")) {
+                    // Defense-in-depth unclosed thought firewall:
+                    // C++ already strips closed </think> blocks and returns clean post-</think> text
+                    // (or "" if in_think never closed), so only reject literal unclosed <think> tags!
                     clean = "";
                     Log.w(TAG, "Suppressed unclosed <think> monologue (len=" + raw.length() + ")");
                 } else {
@@ -578,6 +638,7 @@ public class LocalLlmPlugin extends Plugin {
                 JSObject ret = new JSObject();
                 ret.put("text", clean);
                 ret.put("filename", loadedFilename);
+                ret.put("loadedModel", loadedFilename);
                 appendRuntimeMetrics(ret);
                 call.resolve(ret);
             } catch (Throwable t) {
@@ -586,6 +647,17 @@ public class LocalLlmPlugin extends Plugin {
                 call.reject("Inference error: " + t.getMessage());
             }
         });
+    }
+
+    @PluginMethod
+    public void cancelGeneration(PluginCall call) {
+        if (jniLoaded) {
+            try { nativeCancel(); } catch (Throwable ignored) {}
+        }
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("cancelled", true);
+        if (call != null) call.resolve(ret);
     }
 
     @PluginMethod

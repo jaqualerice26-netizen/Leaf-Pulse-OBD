@@ -202,7 +202,7 @@ export function buildHonestIdkResponse(query = '', factPacket = null, liveCtx = 
     bullets.push(`I know your ${chassis.label} hardware specs, but I don't have enough verified offline info on "${missingStr}" to give you a confident answer.`);
   }
 
-  bullets.push('I logged this question so LeafMind can resolve it with its local Qwen3-0.6B co-brain and remember the verified answer offline.');
+  bullets.push('I logged this question so LeafMind can resolve it with its local Qwen3 co-brain and remember the verified answer offline.');
 
   if (factPacket?.safetyInterrupts?.length) {
     bullets.push(factPacket.safetyInterrupts[0]);
@@ -471,7 +471,7 @@ export async function evaluateAndRefineAsync({
       });
       return {
         ...verified,
-        tool: `Learned & Verified (${escalated.provider === 'local_gguf' ? 'Qwen3-0.6B' : 'LLM Helper'})`
+        tool: `Learned & Verified (${escalated.provider === 'local_gguf' ? 'Qwen3' : 'LLM Helper'})`
       };
     }
   }

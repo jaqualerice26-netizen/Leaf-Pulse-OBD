@@ -13,6 +13,7 @@ import {
 
 import { classifyIntent } from './intent-router.js';
 import { hybridRetrieve } from './retriever.js';
+import { getPureTextCorpusStats } from './corpus-engine.js';
 import {
   buildMlpFeatures14,
   predictPhysicsGuidedWhPerMi,
@@ -20,7 +21,11 @@ import {
   simulateSpeedStepTable
 } from './physics-net.js';
 import { evaluateCellAnomalies } from './cell-anomaly-net.js';
-import { evaluateDiagnosticGraph } from './diagnostic-graph.js';
+import {
+  evaluateDiagnosticGraph,
+  triageMultiEcuDtcs,
+  evaluateBmsFraudAudit
+} from './diagnostic-graph.js';
 import {
   getVinLedgerSync,
   loadVinLedger,
@@ -59,9 +64,11 @@ import {
   getRamBoostPref,
   setRamBoostPref,
   getLatestLlmRuntimeStats,
-  prewarmLocalLlm
+  prewarmLocalLlm,
+  cancelLocalLlmGeneration,
+  getQwen3StaticWarmPrefix
 } from './local-llm-wasm.js';
-import { computeAdaptiveRamBudget } from './models-registry.js';
+import { computeAdaptiveRamBudget, getRecommendedVoiceModelId } from './models-registry.js';
 import { stitchSearchEvidence } from './search-stitcher.js';
 import { coordinateDualBrains } from './dual-brain.js';
 import {
@@ -162,7 +169,7 @@ export function analyzeLiveState(liveCtx = {}, { recordToLedger = false } = {}) 
     snap?.soh ?? liveCtx.soh ?? null
   );
 
-  const hypotheses = evaluateDiagnosticGraph({
+  const diagInput = {
     soh: snap?.soh ?? liveCtx.soh ?? null,
     hx: snap?.hx ?? liveCtx.hx ?? null,
     soc: snap?.soc ?? liveCtx.soc ?? null,
@@ -189,14 +196,21 @@ export function analyzeLiveState(liveCtx = {}, { recordToLedger = false } = {}) 
     tpmsPsi: liveCtx.tpmsPsi || null,
     activeDtcs: liveCtx.activeDtcs || [],
     persistentWeakCells: cellAnom.persistentWeakCells,
+    maskedCellCount: cellAnom.maskedCount,
     sohSlope,
     vcmSilent: Boolean(liveCtx.vcmSilent),
     attemptingClear: Boolean(liveCtx.attemptingClear)
-  });
+  };
+
+  const hypotheses = evaluateDiagnosticGraph(diagInput);
+  const dtcTriage = triageMultiEcuDtcs(diagInput.activeDtcs, { volt12V: diagInput.volt12V });
+  const fraudAudit = evaluateBmsFraudAudit(diagInput);
 
   return {
     vin: ledger.vin,
     cellAnom,
+    dtcTriage,
+    fraudAudit,
     sohSlope,
     hypotheses,
     ledger
@@ -343,15 +357,27 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     hits,
     psychState,
     vinLedger: analysis.ledger,
+    liveAnalysis: analysis,
     simulateSpeedFn: simulateSpeedStepTable
   });
 
   const snap = liveCtx.snap || null;
+  const minTirePsi = liveCtx.tpmsPsi
+    ? [liveCtx.tpmsPsi.fl, liveCtx.tpmsPsi.fr, liveCtx.tpmsPsi.rl, liveCtx.tpmsPsi.rr]
+        .filter(v => Number.isFinite(v) && v > 10)
+        .reduce((m, v) => Math.min(m, v), 36)
+    : 36;
+  const wetRoad = liveCtx.weather?.precipMm > 0.2 ? Math.min(1.5, 0.6 + liveCtx.weather.precipMm * 0.2) : (/\b(rain|wet|snow|slush)\b/i.test(ql) ? 0.8 : 0);
+  const headwindMph = Number(liveCtx.weather?.windMph || 0) > 8 ? Math.round(Number(liveCtx.weather.windMph) * 0.5) : 0;
+
   const physInputs = {
     speedMph: slots.speedMph || liveCtx.speedMph || 55,
     gradePct: slots.gradePct ?? snap?.system1?.grade?.gradePct ?? 0,
     hvacKw: snap?.pwr ? ((snap.pwr.heaterW + snap.pwr.acW) / 1000) : (slots.tempF !== null && slots.tempF < 42 ? 1.8 : 0.3),
-    tempF: slots.tempF ?? snap?.avgF ?? 65
+    tempF: slots.tempF ?? snap?.avgF ?? 65,
+    headwindMph,
+    wetRoad,
+    tirePsi: minTirePsi
   };
   const physicsMath = predictPhysicsGuidedWhPerMi(weights, physInputs);
 
@@ -369,6 +395,10 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
       gradePct: physInputs.gradePct,
       hvacKw: physInputs.hvacKw,
       tempF: physInputs.tempF,
+      headwindMph,
+      wetRoad,
+      tirePsi: minTirePsi,
+      spreadMv: snap?.spread ?? 15,
       weights
     });
   }
@@ -947,7 +977,7 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
       liveCtx,
       convMemory,
       llmGenerateFn: opts.llmGenerateFn || generateGroundedLocalLlmReply,
-      storedModelLabel: stored?.shortLabel || stored?.label?.split(' ')[0] || 'Qwen3-0.6B',
+      storedModelLabel: stored?.shortLabel || stored?.label?.split(' ')[0] || 'Qwen3-1.7B',
       onToken: typeof opts.onToken === 'function' ? opts.onToken : null,
       hwProfile: opts.hwProfile || null,
       reasoningLevel: opts.reasoningLevel || boostPref.reasoningLevel || 'high'
@@ -1059,7 +1089,10 @@ export {
   setRamBoostPref,
   getLatestLlmRuntimeStats,
   prewarmLocalLlm,
+  cancelLocalLlmGeneration,
+  getQwen3StaticWarmPrefix,
   computeAdaptiveRamBudget,
+  getRecommendedVoiceModelId,
   stitchSearchEvidence,
   buildGgfSystemPrompt,
   runRepetitiveReplay,
@@ -1083,8 +1116,10 @@ export function searchKnowledgeVault(rawQuery, topK = 8) {
 export function getLeafMindInspectorStats(vin = 'DEFAULT_LEAF', liveSnap = null) {
   const emb = getEmbedderStatus();
   const analysis = analyzeLiveState({ snap: liveSnap, vehicleVin: vin }, { recordToLedger: false });
+  const corpus = getPureTextCorpusStats();
   return {
     engine: emb,
+    corpus,
     vin: analysis.vin,
     mlpStats: analysis.ledger.mlpStats,
     sessionCount: analysis.ledger.sessionCount,

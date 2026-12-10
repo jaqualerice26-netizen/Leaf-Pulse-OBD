@@ -55,15 +55,28 @@ export function buildMlpFeatures14({
   return f;
 }
 
-export function computePhysicsBaselineWhPerMi({ speedMph = 40, gradePct = 0, hvacKw = 0, tempF = 65, massKg = 1580 } = {}) {
-  const v = Math.max(5, speedMph) * 0.44704; // m/s
+export function computePhysicsBaselineWhPerMi({
+  speedMph = 40,
+  gradePct = 0,
+  hvacKw = 0,
+  tempF = 65,
+  massKg = 1580,
+  headwindMph = 0,
+  wetRoad = 0,
+  tirePsi = 36
+} = {}) {
+  const v = Math.max(5, speedMph) * 0.44704; // m/s ground speed
+  const vAir = Math.max(0, v + (Number(headwindMph) || 0) * 0.44704); // true airspeed (headwind positive)
   const rho = 1.225 * (288.15 / Math.max(230, ((tempF - 32) * 5 / 9) + 273.15));
   const cdA = 0.65; // Nissan Leaf Cd ~0.285 * A 2.27 m^2
-  const crr = 0.0085 * (tempF < 35 ? 1.12 : 1.0);
+  const wetMult = 1.0 + 0.14 * Math.max(0, Math.min(1.5, Number(wetRoad) || 0));
+  const psiVal = Number.isFinite(Number(tirePsi)) ? Number(tirePsi) : 36;
+  const psiMult = psiVal < 35 ? (1.0 + Math.min(0.25, (35 - psiVal) * 0.012)) : 1.0;
+  const crr = 0.0085 * (tempF < 35 ? 1.12 : 1.0) * wetMult * psiMult;
   const g = 9.81;
   const sinTheta = Math.max(-0.25, Math.min(0.25, gradePct / 100.0));
 
-  const pAeroW = 0.5 * rho * cdA * v * v * v;
+  const pAeroW = 0.5 * rho * cdA * vAir * vAir * v;
   const pRollW = crr * massKg * g * v;
   const pGradeW = massKg * g * sinTheta * v;
   const regenEff = tempF < 38 ? 0.44 : 0.62;
@@ -196,23 +209,55 @@ export function simulateSpeedStepTable({
   reserveKwh = 1.3,
   socPct = 70,
   gradePct = 0,
+  elevationGainFt = 0,
   hvacKw = 0.4,
   tempF = 65,
+  headwindMph = 0,
+  wetRoad = 0,
+  tirePsi = 36,
+  spreadMv = 15,
   r0Mohm = 85,
   weights = null
 } = {}) {
   const cap = Math.max(4.0, Number(healthCapKwh) || 20.0);
   const rem = Number.isFinite(remainKwh) ? remainKwh : cap * (socPct / 100);
   const dist = Math.max(1, Number(distanceMi) || 25);
+  const elevGradePct = Number.isFinite(Number(elevationGainFt)) && Number(elevationGainFt) !== 0
+    ? (Number(elevationGainFt) / (dist * 5280)) * 100
+    : 0;
+  const effectiveGradePct = Math.max(-15, Math.min(15, (Number(gradePct) || 0) + elevGradePct));
+  // High cell voltage spread reduces usable bottom energy before weakest cell hits 3.05 V Turtle floor
+  const sagPenaltyKwh = Number(spreadMv) >= 65
+    ? Math.round(Math.min(1.8, ((Number(spreadMv) - 55) / 100) * 1.1) * 100) / 100
+    : 0;
+  const effectiveReserveKwh = Math.round((Number(reserveKwh || 1.3) + sagPenaltyKwh) * 100) / 100;
 
   return [45, 55, 65].map((mph) => {
-    const physIn = { speedMph: mph, gradePct, hvacKw, tempF };
-    const f14 = buildMlpFeatures14({ speedMph: mph, gradePct, tempF, hvacKw, socPct, r0Mohm });
+    const physIn = {
+      speedMph: mph,
+      gradePct: effectiveGradePct,
+      hvacKw,
+      tempF,
+      headwindMph,
+      wetRoad,
+      tirePsi
+    };
+    const f14 = buildMlpFeatures14({
+      speedMph: mph,
+      gradePct: effectiveGradePct,
+      tempF,
+      hvacKw,
+      socPct,
+      r0Mohm,
+      spreadMv,
+      tirePsi,
+      wetRoad
+    });
     const pred = predictPhysicsGuidedWhPerMi(weights, physIn, f14);
     const tripKwh = Math.round(((pred.predWhPerMi * dist) / 1000) * 100) / 100;
     const endKwh = rem - tripKwh;
     const arrivalSocPct = Math.max(-25, Math.min(100, Math.round((endKwh / cap) * 100)));
-    const turtleBufferKwh = Math.round((endKwh - reserveKwh) * 100) / 100;
+    const turtleBufferKwh = Math.round((endKwh - effectiveReserveKwh) * 100) / 100;
     return {
       speedMph: mph,
       whPerMi: pred.predWhPerMi,
@@ -220,6 +265,7 @@ export function simulateSpeedStepTable({
       tripKwh,
       arrivalSocPct,
       turtleBufferKwh,
+      effectiveReserveKwh,
       reachable: turtleBufferKwh >= 0
     };
   });
