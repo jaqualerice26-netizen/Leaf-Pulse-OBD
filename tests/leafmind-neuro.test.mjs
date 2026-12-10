@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = '/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { createSystem1State, tickSystem1 } = await import(path.join(root, 'ai/system1.js'));
 const { createGradeFusionState, updateGradeFusion } = await import(path.join(root, 'ai/grade-fusion.js'));
 const { createConformalState, updateConformalAci, predictArrivalBandAndCvar } = await import(path.join(root, 'ai/conformal-risk.js'));
@@ -335,7 +336,7 @@ console.log('=== LeafPulse Phase 2-5 Native Plugins, Studio WebPs & Multi-Face U
 // === Section 11: Pack Evaluation Reasoner, Uncertainty Gate & Silent Web Grounder ===
 console.log('11. Testing Pack Opinion Reasoner, Metacognitive Gate & Silent Web Grounding...');
 {
-  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
+  const cpMod = await import(path.join(root, 'ai/copilot-engine.js'));
   const { askLeafMind, askLeafMindSmart } = cpMod;
 
   // Live ZE0 pack question must grade actual pack + flag 11.6V 12V aux instead of misfiring a cold-soak -25F card
@@ -391,8 +392,8 @@ console.log('11. Testing Pack Opinion Reasoner, Metacognitive Gate & Silent Web 
 // === Section 12: Multi-Turn Reasoning Cortex, ZE0 Chemistry, Online Probe & 10 MB Cache ===
 console.log('12. Testing Multi-Turn Reasoning Cortex, Online Probe & 10 MB Cache...');
 {
-  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
-  const wgMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/web-grounder.js');
+  const cpMod = await import(path.join(root, 'ai/copilot-engine.js'));
+  const wgMod = await import(path.join(root, 'ai/web-grounder.js'));
   const { askLeafMind, probeOnlineSources, getOnlineBrainState, getLearnedCacheStats } = cpMod;
 
   const liveZe0Ctx = {
@@ -446,7 +447,7 @@ console.log('12. Testing Multi-Turn Reasoning Cortex, Online Probe & 10 MB Cache
 // === Section 13: Conscious Core v12.0 — Human Voice, Decision Cortex & 200 MB Envelope ===
 console.log('13. Testing Conscious Core v12.0 Human Partner Voice, Decision Cortex & 200 MB Budget...');
 {
-  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
+  const cpMod = await import(path.join(root, 'ai/copilot-engine.js'));
   const { askLeafMind, getEnvelopeAllocation } = cpMod;
 
   const liveZe0Ctx = {
@@ -496,8 +497,8 @@ console.log('13. Testing Conscious Core v12.0 Human Partner Voice, Decision Cort
 // === Section 14: LeafMind v13.0 — Moral Compass, Bio-Psych, Grokipedia/Dictionary/PubMed & Experiential Learning ===
 console.log('14. Testing v13.0 Moral Compass, Bio-Psych, Multi-Source Grounding & Fire Hazard Follow-Up...');
 {
-  const cpMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/copilot-engine.js');
-  const wgMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/web-grounder.js');
+  const cpMod = await import(path.join(root, 'ai/copilot-engine.js'));
+  const wgMod = await import(path.join(root, 'ai/web-grounder.js'));
   const { askLeafMind, askLeafMindSmart } = cpMod;
 
   const liveZe0Ctx = {
@@ -612,4 +613,3 @@ console.log('14. Testing v13.0 Moral Compass, Bio-Psych, Multi-Source Grounding 
 }
 
 console.log('ALL LEAFMIND v14.0 HALLUCINATION REPLAY + NEURO-SYMBOLIC TESTS PASSED!');
-
