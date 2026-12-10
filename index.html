@@ -1021,9 +1021,30 @@
         <div class="svc-grid" id="lmInspGrid">
           <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">blink-8M 256-dim int8</div></div>
           <div class="svc-chip"><div class="k">Device Silicon</div><div class="v" id="lmInspSilicon">Probing SoC &amp; RAM...</div></div>
-          <div class="svc-chip"><div class="k">LLM Runtime Tier</div><div class="v" id="lmInspLlmTier">Tier 1 · Deterministic</div></div>
-          <div class="svc-chip"><div class="k">Dual-Brain &amp; Guard</div><div class="v" id="lmInspGuard">Offline Dual-Brain Ready</div></div>
-          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">On-Device LLM (Smallest Model)</div><div class="v" id="lmInspLlmModel">Qwen3-0.6B (Q4_K_M · 397 MB) — Checking...</div></div>
+          <div class="svc-chip"><div class="k">LLM Runtime Tier</div><div class="v" id="lmInspLlmTier">Qwen3 Higher Authority · Cross-Checked</div></div>
+          <div class="svc-chip"><div class="k">Dual-Brain &amp; Speed</div><div class="v" id="lmInspGuard">Offline Dual-Brain Ready</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">RAM Allocation (Optional up to 6 GB · Hard Cap &le;50% Avail)</div><div class="v" id="lmInspRamBudget">Auto Safe · Calculating 50% available RAM ceiling...</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">On-Device Qwen Authority Model</div><div class="v" id="lmInspLlmModel">Qwen3-0.6B Ultra-Fast (Q4_K_M · 397 MB) — Checking...</div></div>
+        </div>
+        <div style="margin:10px 0 6px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <label for="lmModelSelect" style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;">Qwen Model Tier</label>
+            <select id="lmModelSelect" class="console-input" style="max-width:260px;padding:6px 10px;font-size:12px;" onchange="selectInspectorLlmModel(this.value)">
+              <option value="qwen3_06b_q4">Qwen3-0.6B Ultra-Fast (397 MB)</option>
+              <option value="qwen3_1_7b_q4">Qwen3-1.7B Balanced (1.1 GB · 2+ GB RAM)</option>
+              <option value="qwen3_4b_q4">Qwen3-4B Extreme (2.5 GB · 4–6 GB RAM)</option>
+              <option value="leafmind_finetuned_v1">LeafMind-v1 Custom (410 MB)</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;">RAM Boost (&le;50% Avail)</span>
+            <div class="insp-action-row" id="lmRamBoostRow" style="margin:0;gap:6px;">
+              <button class="pill-btn" data-ram-gb="0" onclick="setLlmRamBoost(0)">Auto</button>
+              <button class="pill-btn" data-ram-gb="2" onclick="setLlmRamBoost(2)">2 GB</button>
+              <button class="pill-btn" data-ram-gb="4" onclick="setLlmRamBoost(4)">4 GB</button>
+              <button class="pill-btn" data-ram-gb="6" onclick="setLlmRamBoost(6)">6 GB Max</button>
+            </div>
+          </div>
         </div>
         <div id="lmLlmProgWrap" class="lm-llm-prog-wrap" style="display:none;">
           <div class="lm-llm-prog-head">
@@ -1039,7 +1060,7 @@
           <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
           <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload LLM RAM</button>
         </div>
-        <div class="safe-note" id="lmInspEngineNote">LeafMind Core + blink-8M + 434-card Knowledge Vault coordinate natively with Qwen3-0.6B (.gguf) in C++/llama.cpp for 100% offline intelligence.</div>
+        <div class="safe-note" id="lmInspEngineNote">Turbo ARMv8.2 SIMD + Flash Attention + KV Prefix Cache + Q8 KV quantization. Optional RAM Boost unlocks up to 6 GB (strictly clamped to &le;50% live available RAM) with weight pinning (mlock) and live token streaming.</div>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">

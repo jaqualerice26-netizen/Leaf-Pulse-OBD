@@ -112,12 +112,15 @@ public class DeviceProfilerPlugin extends Plugin {
                 }
             }
 
+            double maxOptionalRamBudgetGb = Math.round(Math.min(6.0, Math.max(0.5, availRamGb * 0.50)) * 100.0) / 100.0;
             ret.put("totalRamGb", totalRamGb);
             ret.put("availRamGb", availRamGb);
+            ret.put("maxOptionalRamBudgetGb", maxOptionalRamBudgetGb);
             ret.put("lowMemory", lowMem);
             ret.put("socManufacturer", socMfg);
             ret.put("socModel", socModel);
             ret.put("gpuRenderer", Build.HARDWARE != null ? Build.HARDWARE : "Android GPU");
+            ret.put("cpuCores", Runtime.getRuntime().availableProcessors());
             ret.put("bigCoreCount", countBigCores());
             ret.put("freeDiskGb", freeDiskGb);
             ret.put("thermalStatus", thermalStatus);

@@ -3,6 +3,7 @@
 // Proof: physics/MLP math delta, causal log-odds/confidence, hybrid retrieval scores, KB facts & primary citations.
 
 import { estimateLeafCapacityBars } from './intent-router.js';
+import { stitchSearchEvidence } from './search-stitcher.js';
 
 const DEGRADATION_PLAYBOOK = [
   {
@@ -161,6 +162,7 @@ export function composeZeroFluffResponse({
   let lowConfidence = false;
   let needsWebGrounding = false;
   const extraSourceIds = [];
+  const stitched = stitchSearchEvidence(query, hits, { maxNuggets: 6, maxBullets: 3 });
 
   // Branch A: Specific / Hypothetical Model + SOH Math (or follow-up memory)
   if (
@@ -339,8 +341,10 @@ export function composeZeroFluffResponse({
     } else if (v12 !== null && v12 < 12.1) {
       headline = `12V auxiliary bus low at ${v12.toFixed(1)} V — high risk of U1000/C1109 brownout faults.`;
       bullets.push('Load-test or replace Group 51R 12V battery before diagnosing HV/ABS modules.');
-    } else if (slots.dtcCodes.length > 0 && hits.length > 0) {
-      headline = hits[0].card.gist;
+    } else if (slots.dtcCodes.length > 0 && stitched.stitchedHeadline) {
+      headline = stitched.stitchedHeadline;
+      bullets.push(...stitched.stitchedBullets.slice(0, 2));
+      skipKbAppend = true;
     } else {
       headline = '0 active DTCs cached. Run 6-ECU scan (LBC, VCM, CHG, INV, ABS, BCM) to confirm clean bus.';
     }
@@ -360,7 +364,11 @@ export function composeZeroFluffResponse({
         bullets.push(`Z-Score Outlier: Cell #${o0.cell} at ${o0.zScore}σ (${o0.deltaMv} mV vs mean).`);
       }
     } else {
-      headline = hits[0] ? hits[0].card.gist : 'OBD offline — connect scanner to inspect 96 cell voltages, Z-score outliers, and 2106 shunts.';
+      headline = stitched.stitchedHeadline || 'OBD offline — connect scanner to inspect 96 cell voltages, Z-score outliers, and 2106 shunts.';
+      if (stitched.stitchedBullets.length) {
+        bullets.push(...stitched.stitchedBullets.slice(0, 2));
+        skipKbAppend = true;
+      }
     }
     actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
   }
@@ -374,14 +382,18 @@ export function composeZeroFluffResponse({
       headline = `Charging +${snap.kw} kW (${snap.chg.charge_type}): ~${snap.chg.curve_label} to 100%, +${snap.chargeAddedKwh || 0} kWh added.`;
       if (snap.avgF !== null) bullets.push(`Pack Temp: ${snap.avgF}°F${snap.avgF >= 115 ? ' (Rapidgate throttling active >=115°F)' : ' (nominal thermal band)'}.`);
     } else {
-      headline = hits[0] ? hits[0].card.gist : 'Not actively charging. Plug into L1/L2 or CHAdeMO for live +kWh and taper ETA.';
+      headline = stitched.stitchedHeadline || 'Not actively charging. Plug into L1/L2 or CHAdeMO for live +kWh and taper ETA.';
+      if (stitched.stitchedBullets.length) {
+        bullets.push(...stitched.stitchedBullets.slice(0, 2));
+        skipKbAppend = true;
+      }
     }
     if (s1?.electrochem?.peakMv) {
       bullets.push(`Passive AC dQ/dV phase peak: ${s1.electrochem.peakMv} mV.`);
     }
     actions.push({ label: 'Open Power Flow', cmd: 'tab:power' });
   }
-  // Branch H: Direct Distilled Knowledge Vault Answer (with Metacognitive Low-Confidence Gate)
+  // Branch H: Google-Style Stitched Multi-Source Knowledge Synthesis (NEVER dumps whole raw cards)
   else if (hits.length > 0) {
     const STOP_OR_GENERIC = new Set([
       'the', 'and', 'for', 'are', 'but', 'not', 'you', 'your', 'with', 'this', 'that', 'from',
@@ -400,11 +412,13 @@ export function composeZeroFluffResponse({
     const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define )\b/.test(ql) && !hasTechTerm;
     const isConfident = !isExplicitWorldQ && (
       tokenMatches >= 2 ||
-      (hasTechTerm && (tokenMatches >= 1 || hits[0].bm25 >= 0.22) && hits[0].score >= 0.30)
+      (hasTechTerm && (tokenMatches >= 1 || hits[0].bm25 >= 0.22) && hits[0].score >= 0.28)
     );
 
-    if (isConfident) {
-      headline = topCard.gist;
+    if (isConfident && stitched.stitchedHeadline) {
+      headline = stitched.stitchedHeadline;
+      bullets.push(...stitched.stitchedBullets.slice(0, 3));
+      skipKbAppend = true;
     } else {
       lowConfidence = true;
       needsWebGrounding = true;
@@ -420,16 +434,11 @@ export function composeZeroFluffResponse({
     headline = 'Ask me anything about your Leaf, a driving decision, or a real-world check.';
   }
 
-  // Append high-confidence distilled KB facts when slots remain open (never inject unrelated telemetry-boosted cards)
-  if (!skipKbAppend && hits.length > 0) {
-    const topCategory = hits[0]?.card?.category;
-    for (let hi = 0; hi < hits.length; hi++) {
+  // Append only deduplicated atomic nuggets (never dump raw card blocks)
+  if (!skipKbAppend && stitched.stitchedBullets.length > 0) {
+    for (const nugget of stitched.stitchedBullets) {
       if (bullets.length >= 3) break;
-      const h = hits[hi];
-      const lexicallyRelevant = hi === 0 || (h.bm25 >= 0.14 && (h.card.category === topCategory || h.score >= 0.35));
-      if (lexicallyRelevant && h.score >= 0.22 && h.card.facts?.[0] && !bullets.includes(h.card.facts[0])) {
-        bullets.push(h.card.facts[0]);
-      }
+      if (!bullets.includes(nugget)) bullets.push(nugget);
     }
   }
   const isHealthOrDiagQuery = /\b(health|status|pack|fault|dtc|code|tamper|buy|inspect|safe|12v|cell|spread|sag|turtle|error|issue|problem|diagnos|check)\b/.test(ql);

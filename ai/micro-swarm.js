@@ -5,6 +5,7 @@
 import { estimateLeafCapacityBars } from './intent-router.js';
 import { extractHypotheticalScenario } from './psych-narrator.js';
 import { retrieveLearnedFacts } from './gap-learner.js';
+import { stitchSearchEvidence } from './search-stitcher.js';
 
 export const CHASSIS_TRUTH = {
   ze0_24: {
@@ -367,10 +368,10 @@ export function gatherDistilledFactPacket({
     safetyInterrupts.push(`Heads-up: One battery cell group is lagging (${telemetry.spread.value} mV spread) — avoid hard highway acceleration.`);
   }
 
-  // Slice 5: Base Vault + Learned Real-World Facts + Toggle Budget
+  // Slice 5: Google-Style Stitched Atomic Evidence + Learned Real-World Facts + Toggle Budget
   const topVaultHits = (hits || [])
-    .filter(h => h && h.score >= 0.32 && h.card)
-    .slice(0, 3)
+    .filter(h => h && h.score >= 0.26 && h.card)
+    .slice(0, 6)
     .map(h => ({
       id: h.card.id,
       title: h.card.title,
@@ -378,6 +379,11 @@ export function gatherDistilledFactPacket({
       role: classifyCardRole(h.card),
       score: Math.round(h.score * 100) / 100
     }));
+
+  const searchEvidence = stitchSearchEvidence(query, (hits || []).filter(h => h && h.score >= 0.22), {
+    maxNuggets: 6,
+    maxBullets: 3
+  });
 
   const learnedMatches = retrieveLearnedFacts(query, chassis.id);
   const toggleBudget = computeToggleBudget(psychState);
@@ -422,6 +428,7 @@ export function gatherDistilledFactPacket({
       lastFactPacket: convMemory?.lastFactPacket || null,
       lastTopicQuery: convMemory?.lastTopicQuery || '',
       topVaultHits,
+      searchEvidence,
       learnedMatches
     }
   };

@@ -24,6 +24,11 @@ import {
   getStoredVoiceModelMeta,
   syncVoiceModelStateFromCapabilities,
   syncLocalLlmCapabilities,
+  getRamBoostPref,
+  setRamBoostPref,
+  getLatestLlmRuntimeStats,
+  prewarmLocalLlm,
+  computeAdaptiveRamBudget,
   isLocalLlmReady
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
@@ -3506,6 +3511,8 @@ Object.assign(window, {
   refreshInspectorRuntime,
   downloadInspectorLlm,
   deleteInspectorLlm,
+  setLlmRamBoost,
+  selectInspectorLlmModel,
   purgeLocalLlmRam,
   runInspectorSleepConsolidation,
   renderVaultSearchResults,
@@ -3761,15 +3768,22 @@ export async function sendTripCopilotPrompt(presetText = null) {
 
   const outEl = document.getElementById('tripCpOut');
   if (outEl) {
-    outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline" style="opacity:0.75;">Dual-Brain thinking...</div></div>`;
+    outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline" style="opacity:0.75;">Qwen + LeafMind cross-checking...</div></div>`;
   }
 
   if (!isCopilotVectorReady()) {
-    await ensureCopilotReadyNonBlocking(2000);
+    await ensureCopilotReadyNonBlocking(1200);
     updateCopilotChrome();
   }
-  await syncLocalLlmCapabilities().catch(() => {});
-  const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), { allowOnline: dualBrainOnlineEnabled });
+  const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
+    allowOnline: dualBrainOnlineEnabled,
+    hwProfile: latestHwProfile,
+    onToken: ({ text }) => {
+      if (outEl && text) {
+        outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">${escHtml(text)}<span style="opacity:0.55;">▍</span></div></div>`;
+      }
+    }
+  });
   if (outEl) {
     outEl.innerHTML = `<div class="cp-msg bot">${renderLeafMindBotInnerHtml(ans)}</div>`;
   }
@@ -3786,24 +3800,68 @@ export function setInspectorTab(tab = 'engine') {
 }
 
 let llmDownloadInFlight = false;
+let latestHwProfile = null;
 
-function renderInspectorLlmState({ llm = null, llmStat = {} } = {}) {
+function getSelectedInspectorModelSpec() {
+  const pref = getRamBoostPref();
+  return LOCAL_VOICE_MODELS[pref.selectedModelId] || LOCAL_VOICE_MODELS.qwen3_06b_q4;
+}
+
+function isSpecInstalledInCaps(specId, llmStat = {}, stored = null) {
+  if (specId === 'qwen3_4b_q4') return Boolean(llmStat?.qwen3_4b_installed || (stored?.installed && stored?.id === 'qwen3_4b_q4'));
+  if (specId === 'qwen3_1_7b_q4') return Boolean(llmStat?.qwen3_1_7b_installed || (stored?.installed && stored?.id === 'qwen3_1_7b_q4'));
+  if (specId === 'leafmind_finetuned_v1') return Boolean(llmStat?.leafmind_v1_installed || (stored?.installed && stored?.id === 'leafmind_finetuned_v1'));
+  return Boolean(llmStat?.qwen3_06b_installed || (stored?.installed && stored?.id === 'qwen3_06b_q4'));
+}
+
+function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
   const modelEl = document.getElementById('lmInspLlmModel');
   const dlBtn = document.getElementById('lmDownloadLlmBtn');
   const delBtn = document.getElementById('lmDeleteLlmBtn');
   const progWrap = document.getElementById('lmLlmProgWrap');
-  const spec = LOCAL_VOICE_MODELS.qwen3_06b_q4;
+  const selEl = document.getElementById('lmModelSelect');
+  const ramEl = document.getElementById('lmInspRamBudget');
+  const boostRow = document.getElementById('lmRamBoostRow');
+
+  const pref = getRamBoostPref();
+  const spec = getSelectedInspectorModelSpec();
   const stored = getStoredVoiceModelMeta();
-  const customInstalled = Boolean(llmStat?.leafmind_v1_installed);
-  const qwenInstalled = Boolean(stored?.installed || llmStat?.qwen3_06b_installed);
-  const isInstalled = Boolean(customInstalled || qwenInstalled);
+  const isInstalled = isSpecInstalledInCaps(spec.id, llmStat, stored);
   const canNativeDownload = Boolean(llm && typeof llm.downloadModel === 'function');
+
+  if (selEl && selEl.value !== spec.id) selEl.value = spec.id;
+
+  if (boostRow) {
+    const activeTarget = pref.enabled ? pref.targetGb : 0;
+    boostRow.querySelectorAll('button[data-ram-gb]').forEach((btn) => {
+      const val = Number(btn.dataset.ramGb || 0);
+      btn.classList.toggle('primary', val === activeTarget);
+    });
+  }
+
+  if (ramEl) {
+    const runtimeStats = getLatestLlmRuntimeStats();
+    const availGb = Number.isFinite(llmStat?.availRamMb) && llmStat.availRamMb > 0
+      ? llmStat.availRamMb / 1024
+      : (hw?.availRamGb ?? (runtimeStats.availRamMb > 0 ? runtimeStats.availRamMb / 1024 : null));
+    const budget = computeAdaptiveRamBudget({
+      totalRamGb: hw?.ramGb ?? latestHwProfile?.ramGb ?? 6,
+      availRamGb: availGb,
+      requestedGb: pref.targetGb,
+      boostEnabled: pref.enabled
+    });
+    const mlockTxt = (llmStat?.mlockActive || budget.useMlock) ? 'mlock ON' : 'mmap';
+    const speedTxt = (llmStat?.lastTokPerSec || runtimeStats.tokPerSec)
+      ? ` · ${Number(llmStat?.lastTokPerSec || runtimeStats.tokPerSec).toFixed(1)} tok/s`
+      : '';
+    ramEl.textContent = `${budget.budgetGb.toFixed(2)} GB allocated (max ${budget.maxAllowedGb.toFixed(2)} GB = 50% of ${budget.availRamGb.toFixed(1)} GB avail) · ctx ${budget.nCtx} · ${mlockTxt}${speedTxt}`;
+  }
 
   if (llmDownloadInFlight) {
     if (progWrap) progWrap.style.display = 'block';
     if (dlBtn) {
       dlBtn.disabled = true;
-      dlBtn.textContent = 'Downloading Qwen3-0.6B...';
+      dlBtn.textContent = `Downloading ${spec.shortLabel || 'Qwen3'}...`;
     }
     if (delBtn) delBtn.style.display = 'none';
     return;
@@ -3813,12 +3871,11 @@ function renderInspectorLlmState({ llm = null, llmStat = {} } = {}) {
 
   if (modelEl) {
     if (isInstalled) {
-      const mb = stored?.bytes ? Math.round(stored.bytes / (1024 * 1024)) : spec.sizeMb;
-      const modelTitle = customInstalled ? 'LeafMind-v1 Custom (0.6B · GGUF)' : spec.label;
+      const mb = (stored?.id === spec.id && stored?.bytes) ? Math.round(stored.bytes / (1024 * 1024)) : spec.sizeMb;
       const ramBadge = llmStat.loaded
-        ? ' · Loaded in llama.cpp'
-        : (llmStat.jniAvailable ? ' · llama.cpp Native Ready' : ' · Ready');
-      modelEl.textContent = `${modelTitle} — Installed (${mb} MB)${ramBadge}`;
+        ? ' · Warm in llama.cpp'
+        : (llmStat.jniAvailable ? ' · llama.cpp SIMD Ready' : ' · Ready');
+      modelEl.textContent = `${spec.label} — Installed (${mb} MB)${ramBadge}`;
     } else if (!canNativeDownload) {
       modelEl.textContent = `${spec.label} — Android APK required for native download`;
     } else {
@@ -3829,11 +3886,35 @@ function renderInspectorLlmState({ llm = null, llmStat = {} } = {}) {
     dlBtn.disabled = false;
     dlBtn.style.display = isInstalled ? 'none' : 'inline-block';
     dlBtn.textContent = canNativeDownload
-      ? `Download Qwen3-0.6B (${spec.sizeMb} MB)`
-      : `Download Qwen3-0.6B (APK Only)`;
+      ? `Download ${spec.shortLabel || 'Qwen3'} (${spec.sizeMb} MB)`
+      : `Download ${spec.shortLabel || 'Qwen3'} (APK Only)`;
   }
   if (delBtn) {
     delBtn.style.display = isInstalled ? 'inline-block' : 'none';
+  }
+}
+
+export async function setLlmRamBoost(targetGb = 0) {
+  haptic('select');
+  const gb = Number(targetGb) || 0;
+  setRamBoostPref({ enabled: gb > 0, targetGb: gb });
+  const noteEl = document.getElementById('lmInspEngineNote');
+  if (noteEl) {
+    noteEl.textContent = gb > 0
+      ? `Optional RAM Boost set to ${gb} GB target (strictly hard-capped at <=50% of live available RAM). Re-warming Qwen engine...`
+      : 'RAM Allocation returned to Auto Safe mode (still using ARMv8.2 SIMD, Flash Attention & KV prefix cache).';
+  }
+  await refreshInspectorRuntime().catch(() => {});
+  prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
+}
+
+export async function selectInspectorLlmModel(specId = 'qwen3_06b_q4') {
+  haptic('tick');
+  if (!LOCAL_VOICE_MODELS[specId]) return;
+  setRamBoostPref({ selectedModelId: specId });
+  await refreshInspectorRuntime().catch(() => {});
+  if (isLocalLlmReady()) {
+    prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
   }
 }
 
@@ -3862,50 +3943,56 @@ export async function refreshInspectorRuntime() {
         if (p) hw = normalizeNativeHardwareProfile(p, hw);
       } catch (e) {}
     }
+    latestHwProfile = hw;
 
     let llmStat = { loaded: false, residentMb: 0, jniAvailable: false, thermalStatus: 'NONE' };
     const storedMeta = getStoredVoiceModelMeta();
     const hasDownloadedModel = Boolean(storedMeta?.installed || storageGet('lp_local_llm_model'));
+    const pref = getRamBoostPref();
     const capFn = llm && (llm.getCapabilities || llm.getStatus);
     if (typeof capFn === 'function') {
       try {
         const s = await capFn.call(llm);
         if (s) {
           llmStat = { ...llmStat, ...s };
-          syncVoiceModelStateFromCapabilities(s, 'qwen3_06b_q4');
+          syncVoiceModelStateFromCapabilities(s, pref.selectedModelId);
         }
       } catch (e) {}
     } else if (hasDownloadedModel) {
       llmStat.loaded = false;
     }
 
-    renderInspectorLlmState({ llm, llmStat });
+    renderInspectorLlmState({ llm, llmStat, hw });
 
     const tier = resolveHardwareTier(hw);
     if (siliconEl) {
       const modelTxt = hw.hardwareModel || (hw.isNative ? 'Android ARM64' : 'WebView / PWA');
-      siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB (${hw.socClass || 'std'})`;
+      const availStr = Number.isFinite(hw.availRamGb) ? ` · ${hw.availRamGb.toFixed(1)} GB avail` : '';
+      siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB${availStr}`;
     }
     if (tierEl) {
-      const label = tier?.spec?.label || tier?.label || 'Deterministic';
-      const specId = tier?.spec?.id || tier?.llmId || 'deterministic_only';
-      tierEl.textContent = `${label} (${specId})`;
+      const spec = getSelectedInspectorModelSpec();
+      tierEl.textContent = `${spec.shortLabel || tier?.spec?.label || 'Qwen3'} · Higher Authority`;
     }
     if (guardEl) {
       const net = getOnlineBrainState();
+      const anyInstalled = Boolean(
+        llmStat.qwen3_06b_installed || llmStat.qwen3_1_7b_installed || llmStat.qwen3_4b_installed || llmStat.leafmind_v1_installed
+      );
       const netTxt = (dualBrainOnlineEnabled && net.status === 'online')
         ? `Web+Dual (${net.latencyMs ?? '--'}ms)`
-        : (llmStat.jniAvailable && (llmStat.qwen3_06b_installed || llmStat.leafmind_v1_installed)
-          ? 'Dual-Brain · llama.cpp Offline'
+        : (llmStat.jniAvailable && anyInstalled
+          ? 'Qwen Authority · SIMD'
           : 'Core Offline · Auto');
-      const resMb = llmStat.residentMb ? `${llmStat.residentMb} MB` : '0 MB';
-      guardEl.textContent = `${netTxt} · ${resMb} · ${llmStat.thermalStatus || hw.thermalStatus || 'NONE'}`;
+      const speedTxt = llmStat.lastTokPerSec ? `${Number(llmStat.lastTokPerSec).toFixed(1)} tok/s` : `${llmStat.residentMb || 0} MB`;
+      const ttftTxt = llmStat.lastTtftMs ? ` · ${Math.round(llmStat.lastTtftMs)}ms TTFT` : '';
+      guardEl.textContent = `${netTxt} · ${speedTxt}${ttftTxt}`;
     }
 
     const webCache = getLearnedCacheStats();
-    const envAlloc = getEnvelopeAllocation({ webCacheMb: webCache.mb, coreMb: 8.3 });
+    const envAlloc = getEnvelopeAllocation({ webCacheMb: webCache.mb, coreMb: 8.3, hwProfile: hw });
     if (vaultEl) {
-      vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Web · ${envAlloc.usedMb.toFixed(1)} / 200 MB`;
+      vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Web · ${envAlloc.usedMb.toFixed(1)} / 512 MB`;
     }
     const replayEl = document.getElementById('lmInspReplay');
     if (replayEl) {
@@ -3921,7 +4008,7 @@ export async function refreshInspectorRuntime() {
         if (vs) {
           const totalBytes = (vs.backlogBytes || 0) + (vs.reflectionsBytes || 0) + (vs.stateBytes || 0) + (vs.historyBytes || 0);
           const totalMb = Number.isFinite(vs.totalMb) ? vs.totalMb : (totalBytes / (1024 * 1024));
-          vaultEl.textContent = `${webCache.mb.toFixed(2)} / 15 MB Web · ${(envAlloc.usedMb + totalMb).toFixed(1)} / 200 MB`;
+          vaultEl.textContent = `${webCache.mb.toFixed(2)} / 15 MB Web · ${(envAlloc.usedMb + totalMb).toFixed(1)} / 512 MB`;
         }
       } catch (e) {}
     }
@@ -3939,11 +4026,11 @@ export async function downloadInspectorLlm() {
   const progFill = document.getElementById('lmLlmProgFill');
   const modelEl = document.getElementById('lmInspLlmModel');
   const llm = getCapPlugin('LocalLlm');
-  const spec = LOCAL_VOICE_MODELS.qwen3_06b_q4;
+  const spec = getSelectedInspectorModelSpec();
 
   if (!llm || typeof llm.downloadModel !== 'function') {
     if (noteEl) {
-      noteEl.textContent = 'Native GGUF download runs inside the Android APK (LocalLlmPlugin). In browser mode, LeafMind runs blink-8M + full offline Knowledge Vault.';
+      noteEl.textContent = 'Native GGUF download runs inside the Android APK (LocalLlmPlugin). In browser mode, LeafMind runs blink-8M + Google-style Vault search stitching.';
     }
     return;
   }
@@ -3952,11 +4039,11 @@ export async function downloadInspectorLlm() {
   if (progPct) progPct.textContent = '0%';
   if (progFill) progFill.style.width = '0%';
   if (progLbl) progLbl.textContent = `Downloading ${spec.filename} (${spec.sizeMb} MB)...`;
-  if (noteEl) noteEl.textContent = `Downloading ${spec.filename} directly (no zip). You can leave this open while it saves...`;
-  renderInspectorLlmState({ llm });
+  if (noteEl) noteEl.textContent = `Downloading ${spec.filename} directly (no zip). Leave this open while it saves...`;
+  renderInspectorLlmState({ llm, hw: latestHwProfile });
 
   try {
-    await downloadLocalVoiceModel('qwen3_06b_q4', {
+    await downloadLocalVoiceModel(spec.id, {
       allowCellular: true,
       onProgress: ({ downloadedBytes, totalBytes, pct }) => {
         const doneMb = Math.round(downloadedBytes / (1024 * 1024));
@@ -3964,10 +4051,11 @@ export async function downloadInspectorLlm() {
         if (progPct) progPct.textContent = `${pct}%`;
         if (progFill) progFill.style.width = `${pct}%`;
         if (progLbl) progLbl.textContent = `Downloading ${doneMb} / ${totMb} MB...`;
-        if (modelEl) modelEl.textContent = `Downloading Qwen3-0.6B — ${pct}% (${doneMb}/${totMb} MB)`;
+        if (modelEl) modelEl.textContent = `Downloading ${spec.shortLabel} — ${pct}% (${doneMb}/${totMb} MB)`;
       }
     });
-    if (noteEl) noteEl.textContent = `Qwen3-0.6B (${spec.sizeMb} MB) downloaded and verified on device.`;
+    if (noteEl) noteEl.textContent = `${spec.shortLabel} (${spec.sizeMb} MB) downloaded and pre-warming into RAM.`;
+    prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
   } catch (err) {
     if (noteEl) noteEl.textContent = `Download paused/failed: ${err?.message || 'Check internet connection and retry'}.`;
   } finally {
@@ -3980,9 +4068,10 @@ export async function deleteInspectorLlm() {
   if (llmDownloadInFlight) return;
   haptic('select');
   const noteEl = document.getElementById('lmInspEngineNote');
+  const spec = getSelectedInspectorModelSpec();
   try {
-    await deleteLocalVoiceModel('qwen3_06b_q4');
-    if (noteEl) noteEl.textContent = 'Qwen3-0.6B weights removed from device storage; LeafMind blink-8M core remains active.';
+    await deleteLocalVoiceModel(spec.id);
+    if (noteEl) noteEl.textContent = `${spec.shortLabel} weights removed from device storage; LeafMind Core remains active.`;
   } catch (e) {}
   await refreshInspectorRuntime().catch(() => {});
 }
@@ -4175,14 +4264,18 @@ export function openCopilotModal() {
   bindKeyboardInsetSync();
   document.body.classList.add('copilot-open');
   initCopilotEngine('./ai/models').then(() => updateCopilotChrome()).catch(() => {});
-  syncLocalLlmCapabilities().then(() => updateCopilotChrome()).catch(() => {});
+  syncLocalLlmCapabilities().then(() => {
+    updateCopilotChrome();
+    // Background pre-warm Qwen weights & KV cache as soon as Co-Pilot opens for near-instant first token!
+    if (isLocalLlmReady()) prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
+  }).catch(() => {});
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
     const llmTxt = isLocalLlmReady()
-      ? 'Dual-Brain Consciousness online (Qwen3-0.6B + LeafMind Core running 100% on-device).'
-      : '100% offline Dual-Brain Core ready — grounded in your Nissan Leaf telemetry, Knowledge Vault, and self-learning memory.';
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind v16.1 Ready</div><div>${escHtml(llmTxt)}</div></div>`;
+      ? 'Turbo Dual-Brain online — Qwen higher authority + LeafMind Core cross-checking every answer on-device.'
+      : '100% offline Dual-Brain Core ready — grounded in your Nissan Leaf telemetry and Google-style multi-source search.';
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind v17.0 Ready</div><div>${escHtml(llmTxt)}</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -4371,18 +4464,29 @@ export async function sendCopilotPrompt(presetText = null) {
 
     bDiv = document.createElement('div');
     bDiv.className = 'cp-msg bot';
-    bDiv.innerHTML = `<div class="cp-headline" style="opacity:0.75;">Dual-Brain thinking...</div>`;
+    bDiv.innerHTML = `<div class="cp-headline" style="opacity:0.75;">Qwen + LeafMind cross-checking...</div>`;
     thread.appendChild(bDiv);
     thread.scrollTop = thread.scrollHeight;
   }
 
   if (!isCopilotVectorReady()) {
-    await ensureCopilotReadyNonBlocking(2000);
+    await ensureCopilotReadyNonBlocking(1200);
     updateCopilotChrome();
   }
-  await syncLocalLlmCapabilities().catch(() => {});
 
-  const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), { allowOnline: dualBrainOnlineEnabled });
+  const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
+    allowOnline: dualBrainOnlineEnabled,
+    hwProfile: latestHwProfile,
+    onToken: ({ text }) => {
+      if (thread && bDiv && text) {
+        const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
+        const head = lines[0] || text;
+        const rest = lines.slice(1).map(l => `<li>${escHtml(l.replace(/^[-*•]\s*/, ''))}</li>`).join('');
+        bDiv.innerHTML = `<div class="cp-headline">${escHtml(head)}<span style="opacity:0.55;">▍</span></div>${rest ? `<ul class="cp-bullets">${rest}</ul>` : ''}`;
+        thread.scrollTop = thread.scrollHeight;
+      }
+    }
+  });
   if (thread && bDiv) {
     bDiv.innerHTML = renderLeafMindBotInnerHtml(ans);
     const uPrev = bDiv.previousElementSibling;
@@ -4493,7 +4597,10 @@ window.addEventListener('load', () => {
   attachStageCanvas(stageFx, document.getElementById('studioFxCanvas'));
   ensureNativeSensorFusion();
   subscribeOnlineState(renderOnlineBrainStatus);
-  syncLocalLlmCapabilities().then(() => updateCopilotChrome()).catch(() => {});
+  syncLocalLlmCapabilities().then(() => {
+    updateCopilotChrome();
+    if (isLocalLlmReady()) prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
+  }).catch(() => {});
 
   syncControls();
   const savedFace = storageGet('lp_cockpit_face');

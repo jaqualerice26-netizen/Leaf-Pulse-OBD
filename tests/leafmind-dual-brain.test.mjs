@@ -14,6 +14,8 @@ import {
   verifyDualBrainOutput,
   coordinateDualBrains
 } from '../ai/dual-brain.js';
+import { stitchSearchEvidence } from '../ai/search-stitcher.js';
+import { computeAdaptiveRamBudget } from '../ai/models-registry.js';
 
 const offlineCtx = {
   snap: null,
@@ -181,4 +183,137 @@ test('Expanded Knowledge Vault (>=420 cards) and SFT JSONL dataset exist and val
   assert.ok(Array.isArray(firstRec.messages) && firstRec.messages.length === 3);
   assert.equal(firstRec.messages[0].role, 'system');
   assert.equal(firstRec.messages[2].role, 'assistant');
+});
+
+test('Google-style search stitcher weaves atomic facts across multiple cards and never dumps whole raw cards verbatim', () => {
+  const mockHits = [
+    {
+      score: 0.88,
+      card: {
+        id: 'card_rapidgate',
+        title: '40 kWh Rapidgate Thermal Throttling',
+        gist: 'Nissan Leaf 40 kWh packs lack active liquid cooling. Above 115°F battery temperature, CHAdeMO fast charging throttles down to 18-22 kW to protect NMC pouch cells. Unrelated filler sentence about dealership brochures.',
+        facts: [
+          'Second consecutive CHAdeMO session often starts throttled when pack exceeds 115°F.',
+          '62 kWh e+ packs sustain higher kW longer due to 1.5x thermal mass.'
+        ],
+        actions: ['Keep highway speed at 58-62 mph between DC fast stops to curb heat soak.']
+      }
+    },
+    {
+      score: 0.79,
+      card: {
+        id: 'card_chademo_curve',
+        title: 'CHAdeMO Taper Curve & 80% Stop Rule',
+        gist: 'Stopping DC fast charging around 75-80% SOC avoids the steep taper and cuts heat generation dramatically.',
+        facts: [
+          'Peak 40 kWh CHAdeMO power is ~46 kW below 60% SOC when pack is 65-95°F.',
+          'Charging past 80% on CHAdeMO adds high internal heat for slow kW return.'
+        ],
+        actions: ['Unplug around 75-80% SOC on road trips and save final balancing for L2.']
+      }
+    }
+  ];
+
+  const stitched = stitchSearchEvidence('Why does my 40 kWh Leaf CHAdeMO slow down from Rapidgate heat?', mockHits);
+  assert.ok(stitched.nuggets.length >= 2, 'Should extract multiple atomic search nuggets');
+  assert.ok(stitched.contributingCardIds.length >= 2, 'Should synthesize across multiple cards, not dump one card');
+  assert.ok(stitched.stitchedHeadline && stitched.stitchedHeadline !== mockHits[0].card.gist, 'Must NOT dump raw card gist verbatim');
+  assert.ok(stitched.compactQwenLines.length >= 2, 'Must build compact atomic lines for Qwen brief');
+});
+
+test('Mandatory bidirectional cross-check always runs Qwen as higher authority even on deterministic/discrepancy turns', async () => {
+  // 1) Even when Brain 1 produces a deterministic tool answer, Qwen MUST still cross-check and hold higher authority
+  let qwenCalls = 0;
+  let sawBrain1Precheck = false;
+  const detAns = await coordinateDualBrains({
+    query: 'Should I worry about my 2012 Leaf heat pump?',
+    ans: {
+      headline: '2012 ZE0 uses a PTC resistive heater, not a heat pump.',
+      bullets: ['Preheating on 240V L2 saves range in freezing weather.'],
+      tool: 'Chassis Hardware Truth Gate',
+      premiseCorrected: true,
+      evidence: ['ZE0 Hardware'],
+      latencyMs: 3.2
+    },
+    factPacket: {
+      hardwareTruth: {
+        chassis: { label: '2012 Nissan Leaf ZE0 24 kWh', cooling: 'passive air-cooled', cabinHeater: 'PTC resistive heater' },
+        premiseMismatch: { type: 'no_heat_pump', correction: '2012 ZE0 Leaf does not have a heat pump — it uses a PTC resistive heater.' }
+      },
+      vehicle: {},
+      safetyInterrupts: [],
+      memoryAndVault: { topVaultHits: [], learnedMatches: [] }
+    },
+    liveCtx: offlineCtx,
+    llmGenerateFn: async (ctx) => {
+      qwenCalls++;
+      const built = buildQwen3DualBrainPrompt(ctx);
+      if (built.brief.includes('Brain-1 Pre-Check')) sawBrain1Precheck = true;
+      return 'Good catch checking — your 2012 ZE0 actually uses a PTC resistive heater rather than a heat pump.\n- Preheat while plugged into L2 and lean on seat and steering-wheel heaters to protect winter range.';
+    }
+  });
+
+  assert.equal(qwenCalls, 1, 'Qwen must NEVER be bypassed on deterministic Brain-1 turns');
+  assert.equal(sawBrain1Precheck, true, 'Qwen must receive Brain-1 pre-check in Consciousness Brief');
+  assert.equal(detAns.authority, 'qwen_primary');
+  assert.equal(detAns.crossChecked, true);
+  assert.equal(detAns.qwenCheckedBrain1, true);
+  assert.equal(detAns.brain1CheckedQwen, true);
+
+  // 2) If Brain 1 flags an offline OBD hallucination in Pass 1, Qwen runs Pass 2 adjudication and STILL wins as higher authority!
+  let passCount = 0;
+  let receivedCritique = '';
+  const adjAns = await coordinateDualBrains({
+    query: 'How is my battery health?',
+    ans: {
+      headline: 'OBD offline — connect scanner to read live SOH.',
+      bullets: ['Or tell me your model year and SOH for an estimate.'],
+      evidence: ['OBD Offline'],
+      latencyMs: 2.1
+    },
+    factPacket: {
+      hardwareTruth: { chassis: { label: 'Nissan Leaf', cooling: 'passive air-cooled', cabinHeater: 'PTC' } },
+      vehicle: {},
+      safetyInterrupts: [],
+      memoryAndVault: { topVaultHits: [], learnedMatches: [] }
+    },
+    liveCtx: offlineCtx,
+    llmGenerateFn: async (ctx) => {
+      passCount++;
+      if (passCount === 1) {
+        return 'Your current SOH is 84% and SOC is 61% right now.'; // triggers Brain-1 offline honesty flag
+      }
+      receivedCritique = ctx.critiqueFeedback || '';
+      return 'I cannot read your live SOH while the OBD dongle is unplugged, so I will not guess a number.\n- Tell me your Leaf year and rough dash bars, or plug in your scanner for an instant pack grade.';
+    }
+  });
+
+  assert.equal(passCount, 2, 'Brain-1 discrepancy must trigger Qwen higher-authority adjudication pass');
+  assert.ok(receivedCritique.toLowerCase().includes('offline'), 'Adjudication pass must receive Brain-1 audit note');
+  assert.equal(adjAns.adjudicationPass, true);
+  assert.equal(adjAns.authority, 'qwen_primary');
+  assert.ok(adjAns.headline.includes('unplugged'), 'Qwen adjudicated answer must win as final higher authority');
+});
+
+test('Dynamic optional RAM allocator supports up to 6 GB while strictly capping at <=50% of available RAM', () => {
+  // 4 GB phone (~2.2 GB avail) requesting 6 GB -> clamped to 50% of 2.2 GB = 1.1 GB
+  const smallPhone = computeAdaptiveRamBudget({ totalRamGb: 4, availRamGb: 2.2, requestedGb: 6, boostEnabled: true });
+  assert.equal(smallPhone.budgetGb, 1.1);
+  assert.ok(smallPhone.budgetGb <= smallPhone.availRamGb * 0.5 + 0.001);
+
+  // 8 GB phone (5.0 GB avail) requesting 6 GB -> clamped to 50% of 5.0 GB = 2.5 GB
+  const midPhone = computeAdaptiveRamBudget({ totalRamGb: 8, availRamGb: 5.0, requestedGb: 6, boostEnabled: true });
+  assert.equal(midPhone.budgetGb, 2.5);
+  assert.equal(midPhone.useMlock, true);
+
+  // 16 GB flagship (13.0 GB avail) requesting 6 GB -> hits hard 6.0 GB ceiling (still <= 50% of 13 GB)
+  const flagship = computeAdaptiveRamBudget({ totalRamGb: 16, availRamGb: 13.0, requestedGb: 6, boostEnabled: true });
+  assert.equal(flagship.budgetGb, 6.0);
+  assert.equal(flagship.nCtx, 8192);
+  assert.equal(flagship.recommendedModelId, 'qwen3_4b_q4');
+
+  // 16 GB flagship requesting 10 GB -> still hard-clamped to 6.0 GB max
+  const overReq = computeAdaptiveRamBudget({ totalRamGb: 16, availRamGb: 14.0, requestedGb: 10, boostEnabled: true });
+  assert.equal(overReq.budgetGb, 6.0);
 });

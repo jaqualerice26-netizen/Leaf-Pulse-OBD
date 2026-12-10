@@ -1,5 +1,6 @@
 package com.leafpulse.obd;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -24,17 +25,28 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * LeafPulse v16.1 — LocalLlmPlugin
- * Optional Tier 1-2 on-device GGUF downloader (HTTP Range resumable + unmetered Wi-Fi guard + SHA-256)
- * and llama.cpp JNI lifecycle host with forceUnload() on onTrimMemory / thermal / driving.
+ * LeafPulse v17.0 — Extreme LocalLlmPlugin
+ * On-device GGUF downloader (HTTP Range resumable + SHA-256) and high-throughput llama.cpp JNI host:
+ * - Dynamic RAM allocation up to 6 GB (strictly capped at <= 50% of live available RAM)
+ * - Persistent LCP KV prefix cache reuse + Flash Attention + Q8_0 KV cache
+ * - Asymmetric big-core decode / multi-core prefill threading + optional MMAP+MLOCK pinning
+ * - Real-time token streaming via Capacitor llmToken events + background pre-warming
  */
 @CapacitorPlugin(name = "LocalLlm")
 public class LocalLlmPlugin extends Plugin {
     private static final String TAG = "LocalLlmPlugin";
+    private static final int HARD_MAX_RAM_BUDGET_MB = 6144; // 6.0 GB ceiling
     private static volatile boolean jniLoaded = false;
     private static volatile long nativeCtxPtr = 0L;
     private static volatile String loadedFilename = "";
+    private static volatile int activeRamBudgetMb = 1024;
+    private static volatile int activeNCtx = 2048;
+    private static volatile boolean activeMlock = false;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    public interface TokenCallback {
+        void onToken(String chunk);
+    }
 
     static {
         try {
@@ -46,7 +58,15 @@ public class LocalLlmPlugin extends Plugin {
         }
     }
 
-    private static native long nativeLoadModel(String modelPath, int nCtx, int nThreads);
+    private static native long nativeLoadModel(
+            String modelPath,
+            int nCtx,
+            int nThreads,
+            int nThreadsBatch,
+            int nBatch,
+            int ramBudgetMb,
+            boolean useMlock);
+
     private static native String nativeInfer(
             long ctxPtr,
             String prompt,
@@ -54,7 +74,10 @@ public class LocalLlmPlugin extends Plugin {
             float temperature,
             float topP,
             int topK,
-            float presencePenalty);
+            float presencePenalty,
+            TokenCallback callback);
+
+    private static native double[] nativeGetMetrics(long ctxPtr);
     private static native void nativeUnload(long ctxPtr);
 
     public static void forceUnloadStatic() {
@@ -63,6 +86,7 @@ public class LocalLlmPlugin extends Plugin {
             nativeCtxPtr = 0L;
         }
         loadedFilename = "";
+        activeMlock = false;
     }
 
     private File getModelsDir() {
@@ -71,17 +95,62 @@ public class LocalLlmPlugin extends Plugin {
         return d;
     }
 
+    private int getAvailableRamMb() {
+        try {
+            Context ctx = getContext();
+            if (ctx != null) {
+                ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mi);
+                    return (int) Math.max(512L, mi.availMem / (1024L * 1024L));
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 2048;
+    }
+
+    /**
+     * Enforces the user's optional High-RAM Boost ceiling:
+     * Up to 6 GB (6144 MB), ALWAYS capped at <= 50% of currently available system RAM.
+     */
+    private int resolveSafeRamBudgetMb(int requestedBudgetMb) {
+        int availMb = getAvailableRamMb();
+        int halfAvailMb = Math.max(512, availMb / 2);
+        int ceilingMb = Math.min(HARD_MAX_RAM_BUDGET_MB, halfAvailMb);
+        int targetMb = requestedBudgetMb > 0 ? requestedBudgetMb : Math.min(2048, ceilingMb);
+        return Math.max(512, Math.min(ceilingMb, targetMb));
+    }
+
+    private int resolveDecodeThreads(int requested) {
+        int cores = Math.max(2, Runtime.getRuntime().availableProcessors());
+        if (requested > 0) return Math.max(2, Math.min(6, requested));
+        return Math.max(2, Math.min(6, cores >= 8 ? 4 : Math.max(2, cores - 2)));
+    }
+
+    private int resolveBatchThreads(int requested, int decodeThreads) {
+        int cores = Math.max(2, Runtime.getRuntime().availableProcessors());
+        if (requested > 0) return Math.max(decodeThreads, Math.min(8, requested));
+        return Math.max(decodeThreads, Math.min(8, cores >= 8 ? 6 : cores));
+    }
+
     private File resolveModelFile(String requestedFilename) {
         String safeName = requestedFilename == null ? "" : requestedFilename.replaceAll("[^a-zA-Z0-9._-]", "_");
         File dir = getModelsDir();
         if (!safeName.isEmpty()) {
             File exact = new File(dir, safeName);
-            if (exact.exists()) return exact;
+            if (exact.exists() && exact.length() > 1_000_000L) return exact;
         }
-        File customFineTune = new File(dir, "leafmind-v1-q4_k_m.gguf");
-        if (customFineTune.exists() && customFineTune.length() > 1_000_000L) return customFineTune;
-        File qwen = new File(dir, "Qwen3-0.6B-Q4_K_M.gguf");
-        if (qwen.exists() && qwen.length() > 1_000_000L) return qwen;
+        String[] priorityOrder = new String[] {
+                "Qwen3-4B-Q4_K_M.gguf",
+                "Qwen3-1.7B-Q4_K_M.gguf",
+                "leafmind-v1-q4_k_m.gguf",
+                "Qwen3-0.6B-Q4_K_M.gguf"
+        };
+        for (String candidate : priorityOrder) {
+            File f = new File(dir, candidate);
+            if (f.exists() && f.length() > 1_000_000L) return f;
+        }
         return new File(dir, safeName.isEmpty() ? "Qwen3-0.6B-Q4_K_M.gguf" : safeName);
     }
 
@@ -97,6 +166,87 @@ public class LocalLlmPlugin extends Plugin {
         return true;
     }
 
+    private void appendModelInfo(JSObject ret, String keyPrefix, String filename) {
+        File f = new File(getModelsDir(), filename);
+        boolean ok = f.exists() && f.length() > 1_000_000L;
+        ret.put(keyPrefix + "_installed", ok);
+        ret.put(keyPrefix + "_bytes", f.exists() ? f.length() : 0L);
+        ret.put(keyPrefix + "_path", f.exists() ? f.getAbsolutePath() : "");
+    }
+
+    private void appendRuntimeMetrics(JSObject ret) {
+        int availMb = getAvailableRamMb();
+        int maxAllowedMb = Math.min(HARD_MAX_RAM_BUDGET_MB, Math.max(512, availMb / 2));
+        ret.put("availRamMb", availMb);
+        ret.put("maxAllowedRamMb", maxAllowedMb);
+        ret.put("ramBudgetMb", activeRamBudgetMb);
+        ret.put("nCtx", activeNCtx);
+        ret.put("mlockActive", activeMlock);
+        if (nativeCtxPtr != 0L && jniLoaded) {
+            try {
+                double[] m = nativeGetMetrics(nativeCtxPtr);
+                if (m != null && m.length >= 5) {
+                    ret.put("lastTtftMs", Math.round(m[0] * 10.0) / 10.0);
+                    ret.put("lastTokPerSec", Math.round(m[1] * 10.0) / 10.0);
+                    ret.put("nCtx", (int) m[2]);
+                    ret.put("mlockActive", m[3] > 0.5);
+                    ret.put("kvCachedTokens", (int) m[4]);
+                }
+            } catch (Throwable ignored) {}
+        }
+        File activeFile = loadedFilename.isEmpty() ? null : new File(getModelsDir(), loadedFilename);
+        int residentMb = (nativeCtxPtr != 0L && activeFile != null && activeFile.exists())
+                ? (int) Math.min(activeRamBudgetMb, Math.round(activeFile.length() / (1024.0 * 1024.0)) + 160)
+                : 0;
+        ret.put("residentMb", residentMb);
+    }
+
+    private boolean ensureLoadedLocked(
+            File f,
+            int requestedCtx,
+            int requestedThreads,
+            int requestedThreadsBatch,
+            int requestedBatch,
+            int requestedRamBudgetMb,
+            boolean allowMlock) {
+        int safeBudgetMb = resolveSafeRamBudgetMb(requestedRamBudgetMb);
+        int decodeThreads = resolveDecodeThreads(requestedThreads);
+        int batchThreads = resolveBatchThreads(requestedThreadsBatch, decodeThreads);
+        int maxCtx = safeBudgetMb >= 4096 ? 8192 : (safeBudgetMb >= 2048 ? 4096 : 2048);
+        int safeCtx = requestedCtx > 0 ? Math.max(512, Math.min(maxCtx, requestedCtx)) : maxCtx;
+        int safeBatch = requestedBatch > 0
+                ? Math.max(256, Math.min(2048, requestedBatch))
+                : (safeBudgetMb >= 2048 ? 1024 : 512);
+
+        long fileMb = Math.max(1L, f.length() / (1024L * 1024L));
+        boolean shouldMlock = allowMlock && (safeBudgetMb >= (fileMb + 480L));
+
+        boolean configChanged = nativeCtxPtr != 0L && (
+                !f.getName().equals(loadedFilename)
+                || Math.abs(activeRamBudgetMb - safeBudgetMb) >= 512
+                || activeNCtx != safeCtx);
+        if (configChanged) {
+            forceUnloadStatic();
+        }
+        if (nativeCtxPtr == 0L) {
+            nativeCtxPtr = nativeLoadModel(
+                    f.getAbsolutePath(),
+                    safeCtx,
+                    decodeThreads,
+                    batchThreads,
+                    safeBatch,
+                    safeBudgetMb,
+                    shouldMlock);
+            if (nativeCtxPtr != 0L) {
+                loadedFilename = f.getName();
+                activeRamBudgetMb = safeBudgetMb;
+                activeNCtx = safeCtx;
+                activeMlock = shouldMlock;
+            }
+        }
+        return nativeCtxPtr != 0L;
+    }
+
     @PluginMethod
     public void getCapabilities(PluginCall call) {
         try {
@@ -105,16 +255,13 @@ public class LocalLlmPlugin extends Plugin {
             ret.put("loaded", nativeCtxPtr != 0L);
             ret.put("activeFilename", loadedFilename);
             ret.put("unmeteredWifi", isUnmeteredNetwork());
+            ret.put("cpuCores", Runtime.getRuntime().availableProcessors());
 
-            File qwenFile = new File(getModelsDir(), "Qwen3-0.6B-Q4_K_M.gguf");
-            ret.put("qwen3_06b_installed", qwenFile.exists() && qwenFile.length() > 1_000_000L);
-            ret.put("qwen3_06b_bytes", qwenFile.exists() ? qwenFile.length() : 0L);
-            ret.put("qwen3_06b_path", qwenFile.exists() ? qwenFile.getAbsolutePath() : "");
-
-            File leafmindFile = new File(getModelsDir(), "leafmind-v1-q4_k_m.gguf");
-            ret.put("leafmind_v1_installed", leafmindFile.exists() && leafmindFile.length() > 1_000_000L);
-            ret.put("leafmind_v1_bytes", leafmindFile.exists() ? leafmindFile.length() : 0L);
-            ret.put("leafmind_v1_path", leafmindFile.exists() ? leafmindFile.getAbsolutePath() : "");
+            appendModelInfo(ret, "qwen3_06b", "Qwen3-0.6B-Q4_K_M.gguf");
+            appendModelInfo(ret, "qwen3_1_7b", "Qwen3-1.7B-Q4_K_M.gguf");
+            appendModelInfo(ret, "qwen3_4b", "Qwen3-4B-Q4_K_M.gguf");
+            appendModelInfo(ret, "leafmind_v1", "leafmind-v1-q4_k_m.gguf");
+            appendRuntimeMetrics(ret);
 
             call.resolve(ret);
         } catch (Throwable t) {
@@ -128,7 +275,13 @@ public class LocalLlmPlugin extends Plugin {
         ret.put("jniAvailable", jniLoaded);
         ret.put("loaded", nativeCtxPtr != 0L);
         ret.put("activeFilename", loadedFilename);
+        appendRuntimeMetrics(ret);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void prewarmModel(PluginCall call) {
+        loadModel(call);
     }
 
     @PluginMethod
@@ -139,8 +292,12 @@ public class LocalLlmPlugin extends Plugin {
         }
         String filename = call.getString("filename", "");
         String pathArg = call.getString("path", "");
-        int nCtx = call.getInt("nCtx", 2048);
-        int nThreads = call.getInt("nThreads", 4);
+        int nCtx = call.getInt("nCtx", 4096);
+        int nThreads = call.getInt("nThreads", 0);
+        int nThreadsBatch = call.getInt("nThreadsBatch", 0);
+        int nBatch = call.getInt("nBatch", 0);
+        int ramBudgetMb = call.getInt("ramBudgetMb", 2048);
+        boolean useMlock = call.getBoolean("useMlock", true);
 
         executor.execute(() -> {
             try {
@@ -150,16 +307,7 @@ public class LocalLlmPlugin extends Plugin {
                     call.reject("Model weights not found in internal models directory");
                     return;
                 }
-                if (nativeCtxPtr != 0L && !f.getName().equals(loadedFilename)) {
-                    forceUnloadStatic();
-                }
-                if (nativeCtxPtr == 0L) {
-                    nativeCtxPtr = nativeLoadModel(f.getAbsolutePath(), nCtx, nThreads);
-                    if (nativeCtxPtr != 0L) {
-                        loadedFilename = f.getName();
-                    }
-                }
-                if (nativeCtxPtr == 0L) {
+                if (!ensureLoadedLocked(f, nCtx, nThreads, nThreadsBatch, nBatch, ramBudgetMb, useMlock)) {
                     call.reject("Failed to mmap GGUF model: " + f.getName());
                     return;
                 }
@@ -168,6 +316,7 @@ public class LocalLlmPlugin extends Plugin {
                 ret.put("loaded", true);
                 ret.put("filename", loadedFilename);
                 ret.put("path", f.getAbsolutePath());
+                appendRuntimeMetrics(ret);
                 call.resolve(ret);
             } catch (Throwable t) {
                 forceUnloadStatic();
@@ -183,7 +332,7 @@ public class LocalLlmPlugin extends Plugin {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
-            conn.setRequestProperty("User-Agent", "LeafPulse-OBD/16.1");
+            conn.setRequestProperty("User-Agent", "LeafPulse-OBD/17.0");
             if (rangeStart > 0) conn.setRequestProperty("Range", "bytes=" + rangeStart + "-");
             int code = conn.getResponseCode();
             if (code == HttpURLConnection.HTTP_MOVED_TEMP
@@ -245,7 +394,7 @@ public class LocalLlmPlugin extends Plugin {
                 try (InputStream in = conn.getInputStream();
                      RandomAccessFile raf = new RandomAccessFile(part, "rw")) {
                     raf.seek(existing);
-                    byte[] buf = new byte[65536];
+                    byte[] buf = new byte[131072];
                     long done = existing;
                     long lastEmit = 0L;
                     int n;
@@ -253,7 +402,7 @@ public class LocalLlmPlugin extends Plugin {
                         raf.write(buf, 0, n);
                         done += n;
                         long now = System.currentTimeMillis();
-                        if (now - lastEmit > 300) {
+                        if (now - lastEmit > 250) {
                             JSObject prog = new JSObject();
                             prog.put("downloadedBytes", done);
                             prog.put("totalBytes", total);
@@ -271,7 +420,7 @@ public class LocalLlmPlugin extends Plugin {
 
                 if (!expectedSha.isEmpty()) {
                     MessageDigest md = MessageDigest.getInstance("SHA-256");
-                    byte[] b = new byte[65536];
+                    byte[] b = new byte[131072];
                     try (FileInputStream fis = new FileInputStream(part)) {
                         int n;
                         while ((n = fis.read(b)) >= 0) md.update(b, 0, n);
@@ -320,9 +469,15 @@ public class LocalLlmPlugin extends Plugin {
         }
         String requestedFilename = call.getString("filename", "");
         String prompt = call.getString("prompt", "");
-        int nCtx = call.getInt("nCtx", 2048);
-        int nThreads = call.getInt("nThreads", 4);
-        int maxTokens = call.getInt("maxTokens", 280);
+        String streamId = call.getString("streamId", "");
+        boolean streamTokens = call.getBoolean("stream", true);
+        int nCtx = call.getInt("nCtx", 4096);
+        int nThreads = call.getInt("nThreads", 0);
+        int nThreadsBatch = call.getInt("nThreadsBatch", 0);
+        int nBatch = call.getInt("nBatch", 0);
+        int ramBudgetMb = call.getInt("ramBudgetMb", 2048);
+        boolean useMlock = call.getBoolean("useMlock", true);
+        int maxTokens = call.getInt("maxTokens", 180);
         float temperature = call.getFloat("temperature", 0.7f);
         float topP = call.getFloat("topP", 0.8f);
         int topK = call.getInt("topK", 20);
@@ -335,19 +490,20 @@ public class LocalLlmPlugin extends Plugin {
                     call.reject("Model weights not downloaded");
                     return;
                 }
-                if (nativeCtxPtr != 0L && !f.getName().equals(loadedFilename)) {
-                    forceUnloadStatic();
-                }
-                if (nativeCtxPtr == 0L) {
-                    nativeCtxPtr = nativeLoadModel(f.getAbsolutePath(), nCtx, nThreads);
-                    if (nativeCtxPtr != 0L) {
-                        loadedFilename = f.getName();
-                    }
-                }
-                if (nativeCtxPtr == 0L) {
+                if (!ensureLoadedLocked(f, nCtx, nThreads, nThreadsBatch, nBatch, ramBudgetMb, useMlock)) {
                     call.reject("Failed to mmap GGUF model");
                     return;
                 }
+
+                TokenCallback cb = streamTokens ? chunk -> {
+                    if (chunk != null && !chunk.isEmpty()) {
+                        JSObject ev = new JSObject();
+                        ev.put("streamId", streamId);
+                        ev.put("chunk", chunk);
+                        notifyListeners("llmToken", ev);
+                    }
+                } : null;
+
                 String raw = nativeInfer(
                         nativeCtxPtr,
                         prompt,
@@ -355,7 +511,8 @@ public class LocalLlmPlugin extends Plugin {
                         temperature,
                         topP,
                         topK,
-                        presencePenalty);
+                        presencePenalty,
+                        cb);
                 String clean = raw == null
                         ? ""
                         : raw.replaceFirst("^[\\s\\S]*?</think>\\s*", "")
@@ -369,6 +526,7 @@ public class LocalLlmPlugin extends Plugin {
                 JSObject ret = new JSObject();
                 ret.put("text", clean);
                 ret.put("filename", loadedFilename);
+                appendRuntimeMetrics(ret);
                 call.resolve(ret);
             } catch (Throwable t) {
                 Log.e(TAG, "Inference error", t);

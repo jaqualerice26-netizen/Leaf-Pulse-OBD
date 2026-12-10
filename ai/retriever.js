@@ -214,8 +214,9 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
   const cards = bundle.cards;
   ensureBm25Index(bundle);
 
-  const qTokens = extractQueryTokens(query);
-  const bm25Scores = computeBm25Scores(qTokens, cards.length);
+  const rawTokens = extractQueryTokens(query);
+  const qlLower = String(query || '').toLowerCase();
+  const bm25Scores = computeBm25Scores(rawTokens, cards.length);
   const qv = queryVec || embedText512(query);
   const { kbVecs, dim } = getPrecomputedKbVectors();
   const hasVec = Boolean(qv && kbVecs && qv.length === dim && kbVecs.length >= cards.length * dim);
@@ -223,8 +224,14 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
 
   const activeChassis = resolveActiveChassis(liveCtx, slots);
   const tState = evaluateTelemetryState(liveCtx, slots, query);
-  const qSubs = detectQuerySubsystems(String(query || '').toLowerCase());
+  const qSubs = detectQuerySubsystems(qlLower);
   const isCrossGenCompare = /\b(compare|difference|vs|versus|swap|upgrade|other year|all models)\b/i.test(query);
+
+  // Extract adjacent query bigrams for Google-style phrase proximity boosting
+  const qBigrams = [];
+  for (let i = 0; i < rawTokens.length - 1; i++) {
+    qBigrams.push(`${rawTokens[i]} ${rawTokens[i + 1]}`);
+  }
 
   const candidates = [];
   for (let i = 0; i < cards.length; i++) {
@@ -262,31 +269,61 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
     const bm25 = bm25Scores[i];
     const trig = (hasLive || tState.tempF !== null) ? computeTelemetryTriggerBoost(card, liveCtx, tState) : 0;
 
-    let score;
+    // Phrase proximity signal (Google bigram proximity boost on title + gist)
+    let phraseBoost = 0;
+    if (qBigrams.length > 0 && bm25 > 0.05) {
+      const headLower = `${card.title || ''} ${card.gist || ''}`.toLowerCase();
+      for (let b = 0; b < qBigrams.length; b++) {
+        if (headLower.includes(qBigrams[b])) phraseBoost += 0.04;
+      }
+      if (phraseBoost > 0.08) phraseBoost = 0.08;
+    }
+
+    let baseScore;
     if (hasVec && hasLive) {
-      score = 0.55 * Math.max(0, cos) + 0.25 * bm25 + 0.20 * trig;
+      baseScore = 0.55 * Math.max(0, cos) + 0.25 * bm25 + 0.20 * trig;
     } else if (hasVec) {
       // Pure query mode without connected telemetry: redistribute 0.20 trigger weight proportionally
-      score = (0.55 / 0.80) * Math.max(0, cos) + (0.25 / 0.80) * bm25 + (tState.tempF !== null ? 0.12 * trig : 0);
+      baseScore = (0.55 / 0.80) * Math.max(0, cos) + (0.25 / 0.80) * bm25 + (tState.tempF !== null ? 0.12 * trig : 0);
     } else if (hasLive) {
-      score = 0.72 * bm25 + 0.28 * trig;
+      baseScore = 0.72 * bm25 + 0.28 * trig;
     } else {
-      score = bm25;
+      baseScore = bm25;
     }
-    score *= subScale;
+    baseScore = (baseScore + phraseBoost) * subScale;
 
     candidates.push({
       idx: i,
       card,
-      score,
+      score: baseScore,
       cosine: Math.round(cos * 1000) / 1000,
       bm25: Math.round(bm25 * 1000) / 1000,
       triggerBoost: Math.round(trig * 1000) / 1000
     });
   }
 
+  // Reciprocal Rank Fusion (RRF, k = 60) bonus across dense & sparse rankings (Google hybrid search science)
+  if (hasVec && candidates.length > 1) {
+    const kRrf = 60;
+    const denseOrder = [...candidates].sort((a, b) => b.cosine - a.cosine);
+    const sparseOrder = [...candidates].sort((a, b) => b.bm25 - a.bm25);
+    const denseRank = new Map();
+    const sparseRank = new Map();
+    for (let r = 0; r < denseOrder.length; r++) denseRank.set(denseOrder[r].idx, r + 1);
+    for (let r = 0; r < sparseOrder.length; r++) sparseRank.set(sparseOrder[r].idx, r + 1);
+    const maxRrf = (1 / (kRrf + 1)) * 2;
+    for (const c of candidates) {
+      const rrf = (c.cosine > 0.15 ? 1 / (kRrf + denseRank.get(c.idx)) : 0) +
+                  (c.bm25 > 0.05 ? 1 / (kRrf + sparseRank.get(c.idx)) : 0);
+      const rrfNorm = rrf / maxRrf;
+      c.rrf = Math.round(rrfNorm * 1000) / 1000;
+      // Blend 85% calibrated score + 15% RRF consensus rank to reward multi-signal agreement
+      c.score = c.score * 0.85 + rrfNorm * 0.15 * Math.max(0.25, c.score + 0.15);
+    }
+  }
+
   candidates.sort((a, b) => b.score - a.score);
-  const pool = candidates.slice(0, Math.min(20, candidates.length)).filter(c => c.score > (hasVec ? 0.14 : 0.06));
+  const pool = candidates.slice(0, Math.min(24, candidates.length)).filter(c => c.score > (hasVec ? 0.14 : 0.06));
   if (!pool.length) return [];
 
   // Maximal Marginal Relevance (MMR, lambda = 0.78) diversification

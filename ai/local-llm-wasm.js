@@ -1,7 +1,7 @@
-// LeafPulse v16.1 — Direct No-Zip Qwen3-0.6B GGUF Downloader & Dual-Brain Voice Bridge
-// Downloads single-file Qwen3-0.6B-Q4_K_M.gguf (397 MB) or fine-tuned leafmind-v1-q4_k_m.gguf directly via LocalLlmPlugin.
+// LeafPulse v17.0 — Turbo Qwen3 Native Bridge, Dynamic 6 GB (<=50% Avail) RAM Allocator & Live Token Streaming
+// Zero-zip direct GGUF downloader, background pre-warming, LCP KV-cache reuse, and batched live streaming.
 
-import { stripThinkTags } from './models-registry.js';
+import { stripThinkTags, computeAdaptiveRamBudget } from './models-registry.js';
 import {
   QWEN3_OPTIMAL_SAMPLING,
   buildQwen3DualBrainPrompt,
@@ -13,32 +13,129 @@ export const TOTAL_AI_ENVELOPE_MB = 512;
 export const LOCAL_VOICE_MODELS = {
   qwen3_06b_q4: {
     id: 'qwen3_06b_q4',
-    label: 'Qwen3-0.6B Instruct (Q4_K_M · 397 MB)',
+    label: 'Qwen3-0.6B Ultra-Fast (Q4_K_M · 397 MB)',
+    shortLabel: 'Qwen3-0.6B',
     repo: 'unsloth/Qwen3-0.6B-GGUF',
     filename: 'Qwen3-0.6B-Q4_K_M.gguf',
     url: 'https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf',
     sizeMb: 397,
     fitsWithin200MbEnvelope: true,
+    minBudgetGb: 0.75,
     nCtx: 2048
+  },
+  qwen3_1_7b_q4: {
+    id: 'qwen3_1_7b_q4',
+    label: 'Qwen3-1.7B Balanced (Q4_K_M · 1.1 GB)',
+    shortLabel: 'Qwen3-1.7B',
+    repo: 'unsloth/Qwen3-1.7B-GGUF',
+    filename: 'Qwen3-1.7B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf',
+    sizeMb: 1110,
+    fitsWithin200MbEnvelope: false,
+    minBudgetGb: 1.75,
+    nCtx: 4096
+  },
+  qwen3_4b_q4: {
+    id: 'qwen3_4b_q4',
+    label: 'Qwen3-4B Extreme (Q4_K_M · 2.5 GB)',
+    shortLabel: 'Qwen3-4B',
+    repo: 'unsloth/Qwen3-4B-GGUF',
+    filename: 'Qwen3-4B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
+    sizeMb: 2497,
+    fitsWithin200MbEnvelope: false,
+    minBudgetGb: 3.5,
+    nCtx: 8192
   },
   leafmind_finetuned_v1: {
     id: 'leafmind_finetuned_v1',
     label: 'Custom LeafMind v1 Fine-Tune (Q4_K_M · 410 MB)',
+    shortLabel: 'LeafMind-v1',
     repo: 'jaqualerice26-netizen/Leaf-Pulse-OBD',
     filename: 'leafmind-v1-q4_k_m.gguf',
     url: 'https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/releases/download/leafmind-v1/leafmind-v1-q4_k_m.gguf',
     sizeMb: 410,
     fitsWithin200MbEnvelope: true,
+    minBudgetGb: 0.75,
     nCtx: 2048
   }
 };
 
 const STORAGE_PREF_KEY = 'lp_local_voice_model_state_v16';
+const RAM_BOOST_PREF_KEY = 'lp_local_llm_ram_boost_v17';
 
-export function getEnvelopeAllocation({ webCacheMb = 0, coreMb = 8.3 } = {}) {
+let _cachedCaps = null;
+let _cachedCapsTs = 0;
+let _warmModelFilename = null;
+let _warmRamBudgetMb = 0;
+let _prewarmPromise = null;
+let _lastRuntimeMetrics = {
+  ttftMs: 0,
+  tokPerSec: 0,
+  nCtx: 2048,
+  ramBudgetMb: 0,
+  availRamMb: 0,
+  maxAllowedRamMb: 0,
+  mlockActive: false,
+  kvCachedTokens: 0,
+  loadedModel: ''
+};
+
+export function getRamBoostPref() {
+  const defaults = {
+    enabled: false,
+    targetGb: 0, // 0 = Auto safe; 2, 4, 6 = optional boost clamped to <= 50% available RAM
+    selectedModelId: 'qwen3_06b_q4'
+  };
+  try {
+    if (typeof localStorage === 'undefined') return defaults;
+    const raw = localStorage.getItem(RAM_BOOST_PREF_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      enabled: Boolean(parsed.enabled),
+      targetGb: Number.isFinite(Number(parsed.targetGb)) ? Math.min(6, Math.max(0, Number(parsed.targetGb))) : 0,
+      selectedModelId: LOCAL_VOICE_MODELS[parsed.selectedModelId] ? parsed.selectedModelId : 'qwen3_06b_q4'
+    };
+  } catch (e) {
+    return defaults;
+  }
+}
+
+export function setRamBoostPref(patch = {}) {
+  const cur = getRamBoostPref();
+  const next = {
+    ...cur,
+    ...patch
+  };
+  next.enabled = Boolean(next.enabled && Number(next.targetGb) > 0);
+  next.targetGb = Math.min(6, Math.max(0, Number(next.targetGb) || 0));
+  if (!LOCAL_VOICE_MODELS[next.selectedModelId]) next.selectedModelId = cur.selectedModelId;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(RAM_BOOST_PREF_KEY, JSON.stringify(next));
+    }
+  } catch (e) {}
+  // Force next prewarm / load to pick up new RAM budget
+  _warmRamBudgetMb = 0;
+  return next;
+}
+
+export function getLatestLlmRuntimeStats() {
+  return { ..._lastRuntimeMetrics };
+}
+
+export function getEnvelopeAllocation({ webCacheMb = 0, coreMb = 8.3, hwProfile = null } = {}) {
   const voiceStored = getStoredVoiceModelMeta();
   const voiceMb = voiceStored?.installed ? (voiceStored.sizeMb || 0) : 0;
   const usedMb = Math.round((coreMb + webCacheMb + voiceMb) * 100) / 100;
+  const boostPref = getRamBoostPref();
+  const ramBudget = computeAdaptiveRamBudget({
+    totalRamGb: hwProfile?.ramGb ?? (_lastRuntimeMetrics.availRamMb > 0 ? (_lastRuntimeMetrics.availRamMb / 1024) * 1.6 : 6),
+    availRamGb: hwProfile?.availRamGb ?? (_lastRuntimeMetrics.availRamMb > 0 ? _lastRuntimeMetrics.availRamMb / 1024 : null),
+    requestedGb: boostPref.targetGb,
+    boostEnabled: boostPref.enabled
+  });
   return {
     envelopeMb: TOTAL_AI_ENVELOPE_MB,
     coreMb,
@@ -46,7 +143,9 @@ export function getEnvelopeAllocation({ webCacheMb = 0, coreMb = 8.3 } = {}) {
     voiceMb,
     usedMb,
     remainingMb: Math.max(0, Math.round((TOTAL_AI_ENVELOPE_MB - usedMb) * 100) / 100),
-    activeVoiceModel: voiceStored
+    activeVoiceModel: voiceStored,
+    ramBudget,
+    ramBoostPref: boostPref
   };
 }
 
@@ -66,8 +165,10 @@ export function markVoiceModelState(specId, installed, extra = {}) {
   const stateObj = {
     id: spec.id,
     label: spec.label,
+    shortLabel: spec.shortLabel || spec.label.split(' ')[0],
     filename: spec.filename,
     sizeMb: spec.sizeMb,
+    nCtx: spec.nCtx || 2048,
     installed: Boolean(installed),
     updatedAt: Date.now(),
     ...extra
@@ -82,28 +183,64 @@ export function markVoiceModelState(specId, installed, extra = {}) {
 
 export function syncVoiceModelStateFromCapabilities(caps = null, specId = null) {
   if (!caps || typeof caps !== 'object') return getStoredVoiceModelMeta();
-  if (caps.leafmind_v1_installed && specId !== 'qwen3_06b_q4') {
-    return markVoiceModelState('leafmind_finetuned_v1', true, {
-      path: caps.leafmind_v1_path || '',
-      bytes: caps.leafmind_v1_bytes || 0,
-      jniAvailable: Boolean(caps.jniAvailable)
-    });
+  _cachedCaps = caps;
+  _cachedCapsTs = Date.now();
+  if (Number.isFinite(caps.availRamMb)) _lastRuntimeMetrics.availRamMb = caps.availRamMb;
+  if (Number.isFinite(caps.maxAllowedRamMb)) _lastRuntimeMetrics.maxAllowedRamMb = caps.maxAllowedRamMb;
+  if (Number.isFinite(caps.ramBudgetMb) && caps.ramBudgetMb > 0) _lastRuntimeMetrics.ramBudgetMb = caps.ramBudgetMb;
+  if (Number.isFinite(caps.lastTtftMs)) _lastRuntimeMetrics.ttftMs = caps.lastTtftMs;
+  if (Number.isFinite(caps.lastTokPerSec)) _lastRuntimeMetrics.tokPerSec = caps.lastTokPerSec;
+  if (typeof caps.mlockActive === 'boolean') _lastRuntimeMetrics.mlockActive = caps.mlockActive;
+  if (Number.isFinite(caps.kvCachedTokens)) _lastRuntimeMetrics.kvCachedTokens = caps.kvCachedTokens;
+
+  const pref = getRamBoostPref();
+  const preferredId = specId || pref.selectedModelId;
+  const orderedIds = [
+    preferredId,
+    'qwen3_4b_q4',
+    'qwen3_1_7b_q4',
+    'leafmind_finetuned_v1',
+    'qwen3_06b_q4'
+  ].filter((v, i, a) => v && a.indexOf(v) === i);
+
+  const checkMap = {
+    qwen3_4b_q4: { ok: caps.qwen3_4b_installed, path: caps.qwen3_4b_path, bytes: caps.qwen3_4b_bytes },
+    qwen3_1_7b_q4: { ok: caps.qwen3_1_7b_installed, path: caps.qwen3_1_7b_path, bytes: caps.qwen3_1_7b_bytes },
+    leafmind_finetuned_v1: { ok: caps.leafmind_v1_installed, path: caps.leafmind_v1_path, bytes: caps.leafmind_v1_bytes },
+    qwen3_06b_q4: { ok: caps.qwen3_06b_installed, path: caps.qwen3_06b_path, bytes: caps.qwen3_06b_bytes }
+  };
+
+  for (const id of orderedIds) {
+    const info = checkMap[id];
+    if (info && info.ok) {
+      return markVoiceModelState(id, true, {
+        path: info.path || '',
+        bytes: info.bytes || 0,
+        jniAvailable: Boolean(caps.jniAvailable)
+      });
+    }
   }
-  if (caps.qwen3_06b_installed) {
-    return markVoiceModelState('qwen3_06b_q4', true, {
-      path: caps.qwen3_06b_path || '',
-      bytes: caps.qwen3_06b_bytes || 0,
-      jniAvailable: Boolean(caps.jniAvailable)
-    });
-  }
+
   const prev = getStoredVoiceModelMeta();
-  if (prev?.installed && caps.qwen3_06b_installed === false && caps.leafmind_v1_installed === false) {
-    return markVoiceModelState(prev.id || 'qwen3_06b_q4', false, { path: '', bytes: 0, jniAvailable: Boolean(caps.jniAvailable) });
+  const noneInstalled = caps.qwen3_06b_installed === false
+    && caps.leafmind_v1_installed === false
+    && caps.qwen3_1_7b_installed !== true
+    && caps.qwen3_4b_installed !== true;
+  if (prev?.installed && noneInstalled) {
+    return markVoiceModelState(prev.id || 'qwen3_06b_q4', false, {
+      path: '',
+      bytes: 0,
+      jniAvailable: Boolean(caps.jniAvailable)
+    });
   }
   return prev;
 }
 
-export async function syncLocalLlmCapabilities() {
+export async function syncLocalLlmCapabilities({ force = false } = {}) {
+  const now = Date.now();
+  if (!force && _cachedCaps && (now - _cachedCapsTs) < 15000) {
+    return getStoredVoiceModelMeta();
+  }
   const llm = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.LocalLlm) || null;
   if (!llm || typeof llm.getCapabilities !== 'function') return getStoredVoiceModelMeta();
   try {
@@ -112,6 +249,63 @@ export async function syncLocalLlmCapabilities() {
   } catch (e) {
     return getStoredVoiceModelMeta();
   }
+}
+
+// Background pre-warming so Qwen weights & KV cache are hot BEFORE the user submits a prompt
+export async function prewarmLocalLlm(hwProfile = {}) {
+  const llm = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.LocalLlm) || null;
+  if (!llm) return { ok: false, reason: 'no_native_plugin' };
+
+  let stored = getStoredVoiceModelMeta();
+  if (!stored?.installed) {
+    stored = await syncLocalLlmCapabilities({ force: true });
+  }
+  if (!stored?.installed) return { ok: false, reason: 'not_installed' };
+
+  const boostPref = getRamBoostPref();
+  const budget = computeAdaptiveRamBudget({
+    totalRamGb: hwProfile?.ramGb ?? 6,
+    availRamGb: hwProfile?.availRamGb ?? (_lastRuntimeMetrics.availRamMb > 0 ? _lastRuntimeMetrics.availRamMb / 1024 : null),
+    requestedGb: boostPref.targetGb,
+    boostEnabled: boostPref.enabled
+  });
+
+  if (_warmModelFilename === stored.filename && _warmRamBudgetMb === budget.budgetMb) {
+    return { ok: true, alreadyWarm: true, budget };
+  }
+  if (_prewarmPromise) return _prewarmPromise;
+
+  _prewarmPromise = (async () => {
+    try {
+      const fn = typeof llm.prewarmModel === 'function' ? llm.prewarmModel : llm.loadModel;
+      if (typeof fn !== 'function') return { ok: false, reason: 'no_loader' };
+      const res = await fn.call(llm, {
+        filename: stored.filename,
+        path: stored.path || '',
+        ramBudgetMb: budget.budgetMb,
+        nCtx: budget.nCtx,
+        nBatch: budget.nBatch,
+        useMlock: budget.useMlock
+      });
+      if (res && res.ok !== false) {
+        _warmModelFilename = stored.filename;
+        _warmRamBudgetMb = budget.budgetMb;
+        if (Number.isFinite(res.ramBudgetMb)) _lastRuntimeMetrics.ramBudgetMb = res.ramBudgetMb;
+        if (Number.isFinite(res.availRamMb)) _lastRuntimeMetrics.availRamMb = res.availRamMb;
+        if (Number.isFinite(res.maxAllowedRamMb)) _lastRuntimeMetrics.maxAllowedRamMb = res.maxAllowedRamMb;
+        if (Number.isFinite(res.nCtx)) _lastRuntimeMetrics.nCtx = res.nCtx;
+        if (typeof res.mlockActive === 'boolean') _lastRuntimeMetrics.mlockActive = res.mlockActive;
+        _lastRuntimeMetrics.loadedModel = stored.filename;
+      }
+      return { ok: Boolean(res?.ok !== false), res, budget };
+    } catch (e) {
+      return { ok: false, error: e?.message || 'prewarm_failed' };
+    } finally {
+      _prewarmPromise = null;
+    }
+  })();
+
+  return _prewarmPromise;
 }
 
 // Direct single-file GGUF download into Android app storage (no .zip archive, no unzip step)
@@ -137,7 +331,10 @@ export async function downloadLocalVoiceModel(specId = 'qwen3_06b_q4', { allowCe
         allowCellular
       });
       if (res && res.ok) {
-        return markVoiceModelState(spec.id, true, { path: res.path, bytes: res.bytes });
+        setRamBoostPref({ selectedModelId: spec.id });
+        const meta = markVoiceModelState(spec.id, true, { path: res.path, bytes: res.bytes });
+        _warmModelFilename = null;
+        return meta;
       }
       throw new Error('Model download did not complete');
     } finally {
@@ -155,6 +352,11 @@ export async function deleteLocalVoiceModel(specId = 'qwen3_06b_q4') {
       await llm.deleteModel({ filename: spec.filename });
     } catch (e) {}
   }
+  if (_warmModelFilename === spec.filename) {
+    _warmModelFilename = null;
+    _warmRamBudgetMb = 0;
+  }
+  _cachedCaps = null;
   return markVoiceModelState(spec.id, false, { path: '', bytes: 0 });
 }
 
@@ -164,7 +366,7 @@ export function isLocalLlmReady() {
   return Boolean(stored?.installed && llm);
 }
 
-// Dual-Brain Qwen3-0.6B / LeafMind-v1 Native Inference Bridge
+// Dual-Brain Turbo Qwen3 Native Inference Bridge with Live Token Streaming & Dynamic RAM Budget
 export async function generateGroundedLocalLlmReply({
   query = '',
   ans = null,
@@ -173,29 +375,65 @@ export async function generateGroundedLocalLlmReply({
   liveCtx = {},
   convMemory = {},
   psychState = 'standard',
-  critiqueFeedback = null
+  critiqueFeedback = null,
+  onToken = null,
+  hwProfile = null,
+  isAdjudication = false
 } = {}) {
   const llm = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.LocalLlm) || null;
   const stored = getStoredVoiceModelMeta();
   if (!llm || !stored?.installed) return null;
 
+  const boostPref = getRamBoostPref();
+  const budget = computeAdaptiveRamBudget({
+    totalRamGb: hwProfile?.ramGb ?? 6,
+    availRamGb: hwProfile?.availRamGb ?? (_lastRuntimeMetrics.availRamMb > 0 ? _lastRuntimeMetrics.availRamMb / 1024 : null),
+    requestedGb: boostPref.targetGb,
+    boostEnabled: boostPref.enabled
+  });
+
+  let streamHandle = null;
+  const streamId = typeof onToken === 'function'
+    ? `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    : '';
+
   try {
-    // Ensure native JNI engine is available & model weights are mapped cleanly
-    if (typeof llm.getStatus === 'function') {
-      const st = await llm.getStatus();
-      if (st && st.jniAvailable === false) return null;
-      if (st && !st.loaded && typeof llm.loadModel === 'function') {
-        await llm.loadModel({
-          filename: stored.filename,
-          path: stored.path || '',
-          nCtx: stored.nCtx || 2048,
-          nThreads: 4
-        });
+    // Only check/load if model isn't already confirmed warm in native memory
+    if (_warmModelFilename !== stored.filename || _warmRamBudgetMb !== budget.budgetMb) {
+      if (typeof llm.getStatus === 'function') {
+        const st = await llm.getStatus();
+        if (st && st.jniAvailable === false) return null;
+        if (st && (!st.loaded || st.loadedModel !== stored.filename) && typeof llm.loadModel === 'function') {
+          await llm.loadModel({
+            filename: stored.filename,
+            path: stored.path || '',
+            ramBudgetMb: budget.budgetMb,
+            nCtx: budget.nCtx,
+            nBatch: budget.nBatch,
+            useMlock: budget.useMlock
+          });
+        }
+        _warmModelFilename = stored.filename;
+        _warmRamBudgetMb = budget.budgetMb;
       }
     }
 
     const genFn = llm.generate || llm.infer || llm.complete;
     if (typeof genFn !== 'function') return null;
+
+    if (typeof onToken === 'function' && typeof llm.addListener === 'function') {
+      let accumulated = '';
+      streamHandle = await llm.addListener('llmToken', (ev) => {
+        try {
+          if (ev?.streamId && ev.streamId !== streamId) return;
+          const chunk = String(ev?.chunk || '');
+          if (!chunk) return;
+          accumulated += chunk;
+          const clean = stripThinkTags(accumulated);
+          if (clean) onToken({ chunk, text: clean, isAdjudication });
+        } catch (e) {}
+      });
+    }
 
     const { systemPrompt, prompt } = buildQwen3DualBrainPrompt({
       query,
@@ -207,25 +445,44 @@ export async function generateGroundedLocalLlmReply({
       critiqueFeedback
     });
 
-    const maxTokens = Math.max(
-      180,
-      factPacket?.toggleBudget?.maxTokens || QWEN3_OPTIMAL_SAMPLING.maxTokens
-    );
+    // Tight, snappy token budget for fast responses (deep dives get extra headroom, adjudications stay sharp)
+    const baseMax = isAdjudication
+      ? 140
+      : (psychState === 'deep_dive' ? 220 : QWEN3_OPTIMAL_SAMPLING.maxTokens);
+    const maxTokens = Math.min(240, Math.max(115, factPacket?.toggleBudget?.maxTokens
+      ? Math.min(factPacket.toggleBudget.maxTokens, baseMax)
+      : baseMax));
 
     const rawRes = await genFn.call(llm, {
       filename: stored.filename,
-      nCtx: stored.nCtx || 2048,
-      nThreads: 4,
+      ramBudgetMb: budget.budgetMb,
+      nCtx: budget.nCtx,
+      nBatch: budget.nBatch,
+      useMlock: budget.useMlock,
       prompt,
       systemPrompt,
       userPrompt: query,
       maxTokens,
-      temperature: QWEN3_OPTIMAL_SAMPLING.temperature,
+      temperature: isAdjudication ? 0.5 : QWEN3_OPTIMAL_SAMPLING.temperature,
       topP: QWEN3_OPTIMAL_SAMPLING.topP,
       topK: QWEN3_OPTIMAL_SAMPLING.topK,
       presencePenalty: QWEN3_OPTIMAL_SAMPLING.presencePenalty,
+      stream: Boolean(streamId),
+      streamId,
       stop: ['<|im_end|>', '<|endoftext|>']
     });
+
+    if (rawRes && typeof rawRes === 'object') {
+      if (Number.isFinite(rawRes.ttftMs)) _lastRuntimeMetrics.ttftMs = rawRes.ttftMs;
+      if (Number.isFinite(rawRes.tokPerSec)) _lastRuntimeMetrics.tokPerSec = rawRes.tokPerSec;
+      if (Number.isFinite(rawRes.ramBudgetMb)) _lastRuntimeMetrics.ramBudgetMb = rawRes.ramBudgetMb;
+      if (Number.isFinite(rawRes.availRamMb)) _lastRuntimeMetrics.availRamMb = rawRes.availRamMb;
+      if (Number.isFinite(rawRes.maxAllowedRamMb)) _lastRuntimeMetrics.maxAllowedRamMb = rawRes.maxAllowedRamMb;
+      if (Number.isFinite(rawRes.nCtx)) _lastRuntimeMetrics.nCtx = rawRes.nCtx;
+      if (typeof rawRes.mlockActive === 'boolean') _lastRuntimeMetrics.mlockActive = rawRes.mlockActive;
+      if (Number.isFinite(rawRes.kvCachedTokens)) _lastRuntimeMetrics.kvCachedTokens = rawRes.kvCachedTokens;
+      _lastRuntimeMetrics.loadedModel = stored.filename;
+    }
 
     const rawText = typeof rawRes === 'string'
       ? rawRes
@@ -238,12 +495,17 @@ export async function generateGroundedLocalLlmReply({
       plainEnglish: parsed.headline,
       bullets: parsed.bullets,
       rawClean: parsed.rawClean,
-      technicalBullets: [`Generated offline on-device by ${stored.label} synced with LeafMind Core.`],
-      tool: `Dual-Brain (${stored.label.split(' ')[0]})`,
+      llmMetrics: { ..._lastRuntimeMetrics },
+      technicalBullets: [
+        `On-device ${stored.shortLabel || stored.label.split(' ')[0]} · ${_lastRuntimeMetrics.tokPerSec ? `${_lastRuntimeMetrics.tokPerSec} tok/s` : 'fast SIMD'} · ${Math.round(budget.budgetGb * 10) / 10} GB RAM cap.`
+      ],
+      tool: `Dual-Brain (${stored.shortLabel || stored.label.split(' ')[0]})`,
       lowConfidence: false,
       needsWebGrounding: false
     };
   } catch (e) {
     return null;
+  } finally {
+    try { await streamHandle?.remove?.(); } catch (e) {}
   }
 }

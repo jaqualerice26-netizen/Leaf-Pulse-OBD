@@ -1,5 +1,8 @@
-// LeafPulse v16.0 — Adaptive Hardware Profiler & Direct Qwen3-0.6B GGUF Registry (No Zip)
-// Zero weights bundled in APK; downloads single-file Qwen3-0.6B Q4_K_M GGUF (~397 MB) on demand.
+// LeafPulse v17.0 — Adaptive Hardware Profiler, Dynamic 6 GB (<=50% Avail) RAM Allocator & Qwen3 GGUF Registry
+// Zero weights bundled in APK; downloads single-file Qwen3 GGUF tiers on demand.
+
+export const MAX_OPTIONAL_RAM_GB = 6.0;
+export const MAX_AVAIL_RAM_RATIO = 0.50;
 
 export const LLM_TIERS = {
   0: {
@@ -37,6 +40,89 @@ export const LLM_TIERS = {
   }
 };
 
+// Optional higher-RAM Qwen3 model specs unlocked when user allocates extra RAM (<= 6 GB & <= 50% available RAM)
+export const OPTIONAL_HIGH_RAM_MODELS = {
+  qwen3_1_7b_q4: {
+    id: 'qwen3_1_7b_q4',
+    label: 'Qwen3-1.7B Instruct (Q4_K_M · 1.1 GB)',
+    modelRepo: 'unsloth/Qwen3-1.7B-GGUF',
+    filename: 'Qwen3-1.7B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf',
+    sizeMb: 1110,
+    nCtx: 4096,
+    minBudgetGb: 1.75
+  },
+  qwen3_4b_q4: {
+    id: 'qwen3_4b_q4',
+    label: 'Qwen3-4B Instruct (Q4_K_M · 2.5 GB)',
+    modelRepo: 'unsloth/Qwen3-4B-GGUF',
+    filename: 'Qwen3-4B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
+    sizeMb: 2497,
+    nCtx: 8192,
+    minBudgetGb: 3.5
+  }
+};
+
+/**
+ * Computes the safe dynamic RAM allocation for on-device Qwen inference.
+ * Optional boost allows up to 6.0 GB, strictly hard-capped at <= 50% of live available RAM.
+ */
+export function computeAdaptiveRamBudget({
+  totalRamGb = 6,
+  availRamGb = null,
+  requestedGb = 0,
+  boostEnabled = false
+} = {}) {
+  const safeTotal = Number.isFinite(Number(totalRamGb)) && Number(totalRamGb) > 0
+    ? Number(totalRamGb)
+    : 6.0;
+  const safeAvail = Number.isFinite(Number(availRamGb)) && Number(availRamGb) > 0
+    ? Number(availRamGb)
+    : Math.max(1.0, Math.round(safeTotal * 0.55 * 100) / 100);
+
+  // Hard safety cap: NEVER exceed 6.0 GB AND NEVER exceed 50% of live available RAM
+  const maxAllowedGb = Math.round(
+    Math.min(MAX_OPTIONAL_RAM_GB, Math.max(0.5, safeAvail * MAX_AVAIL_RAM_RATIO)) * 100
+  ) / 100;
+  const maxAllowedMb = Math.floor(maxAllowedGb * 1024);
+
+  let budgetGb;
+  if (boostEnabled) {
+    const req = Number(requestedGb) > 0 ? Number(requestedGb) : maxAllowedGb;
+    budgetGb = Math.round(Math.min(req, maxAllowedGb) * 100) / 100;
+  } else {
+    // Fast default profile: up to 2.0 GB or 35% of available RAM (still strictly <= maxAllowedGb)
+    const autoGb = Math.min(2.0, Math.max(0.75, safeAvail * 0.35));
+    budgetGb = Math.round(Math.min(autoGb, maxAllowedGb) * 100) / 100;
+  }
+  const budgetMb = Math.max(512, Math.floor(budgetGb * 1024));
+
+  // Scale context window, prefill batch, RAM weight pinning (mlock), and recommended Qwen size with budget
+  const nCtx = budgetMb >= 4096 ? 8192 : (budgetMb >= 2048 ? 4096 : (budgetMb >= 1024 ? 3072 : 2048));
+  const nBatch = budgetMb >= 3072 ? 1024 : (budgetMb >= 1536 ? 512 : 384);
+  const useMlock = budgetMb >= 1024;
+  const recommendedModelId = budgetMb >= 3584
+    ? 'qwen3_4b_q4'
+    : (budgetMb >= 1792 ? 'qwen3_1_7b_q4' : 'qwen3_06b_q4');
+
+  return {
+    budgetGb,
+    budgetMb,
+    maxAllowedGb,
+    maxAllowedMb,
+    availRamGb: Math.round(safeAvail * 100) / 100,
+    totalRamGb: Math.round(safeTotal * 100) / 100,
+    capRatio: MAX_AVAIL_RAM_RATIO,
+    maxCeilingGb: MAX_OPTIONAL_RAM_GB,
+    boostEnabled: Boolean(boostEnabled),
+    nCtx,
+    nBatch,
+    useMlock,
+    recommendedModelId
+  };
+}
+
 export function resolveHardwareTier({ ramGb = 4, socClass = 'midrange', freeDiskMb = 4096, isNative = true, isArm64 = true, manualTier = null } = {}) {
   if (!isNative || !isArm64) {
     return { autoTier: 0, effectiveTier: 0, spec: LLM_TIERS[0], reason: 'web_or_non_arm64' };
@@ -64,13 +150,15 @@ export function stripThinkTags(text = '') {
   return String(text || '')
     .replace(/^[\s\S]*?<\/think>\s*/i, '')
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<\/?think>/gi, '')
     .trim();
 }
 
-// BLE & Thermal Priority Guardrails: unload LLM on idle >= 90s, hidden, thermal >= SEVERE, or driving > 8 kph with drawer closed
-export function shouldUnloadLocalLlm({ idleSec = 0, hidden = false, thermalStatus = 'NONE', speedKph = 0, drawerOpen = false } = {}) {
+// BLE & Thermal Priority Guardrails: unload LLM on idle >= 90s (180s with RAM boost), hidden, thermal >= SEVERE, or driving > 8 kph with drawer closed
+export function shouldUnloadLocalLlm({ idleSec = 0, hidden = false, thermalStatus = 'NONE', speedKph = 0, drawerOpen = false, boostEnabled = false } = {}) {
   if (hidden) return { unload: true, reason: 'visibility_hidden' };
-  if (idleSec >= 90) return { unload: true, reason: 'idle_90s' };
+  const idleLimit = boostEnabled ? 180 : 90;
+  if (idleSec >= idleLimit) return { unload: true, reason: `idle_${idleLimit}s` };
   if (thermalStatus === 'SEVERE' || thermalStatus === 'CRITICAL' || thermalStatus === 'EMERGENCY') {
     return { unload: true, reason: 'thermal_severe' };
   }
@@ -82,6 +170,9 @@ export function normalizeNativeHardwareProfile(p = {}, baseHw = {}) {
   const ramGb = Number.isFinite(p.totalRamGb)
     ? p.totalRamGb
     : (Number.isFinite(p.ramGb) ? p.ramGb : (baseHw.ramGb ?? 4));
+  const availRamGb = Number.isFinite(p.availRamGb)
+    ? p.availRamGb
+    : (Number.isFinite(baseHw.availRamGb) ? baseHw.availRamGb : Math.round(ramGb * 0.55 * 100) / 100);
   const freeDiskMb = Number.isFinite(p.freeDiskGb)
     ? Math.round(p.freeDiskGb * 1024)
     : (Number.isFinite(p.freeDiskMb) ? p.freeDiskMb : (baseHw.freeDiskMb ?? 4096));
@@ -91,11 +182,18 @@ export function normalizeNativeHardwareProfile(p = {}, baseHw = {}) {
       ? 'flagship'
       : (ramGb >= 4 ? 'midrange' : 'legacy')
   );
+  const maxOptionalRamBudgetGb = Number.isFinite(p.maxOptionalRamBudgetGb)
+    ? p.maxOptionalRamBudgetGb
+    : Math.round(Math.min(MAX_OPTIONAL_RAM_GB, Math.max(0.5, availRamGb * MAX_AVAIL_RAM_RATIO)) * 100) / 100;
+
   return {
     ...baseHw,
     ...p,
     hardwareModel: p.socModel || p.hardwareModel || baseHw.hardwareModel || 'Android ARM64',
     ramGb,
+    availRamGb,
+    maxOptionalRamBudgetGb,
+    cpuCores: Number.isFinite(p.cpuCores) ? p.cpuCores : (baseHw.cpuCores || 8),
     freeDiskMb,
     socClass,
     isArm64: p.hasArm64 !== undefined ? Boolean(p.hasArm64) : Boolean(p.isArm64 ?? baseHw.isArm64 ?? true),

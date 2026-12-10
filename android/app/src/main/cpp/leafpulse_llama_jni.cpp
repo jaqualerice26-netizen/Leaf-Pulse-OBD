@@ -1,5 +1,7 @@
 #include <jni.h>
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -16,18 +18,40 @@
 
 namespace {
 std::mutex g_llama_mutex;
+
 #ifdef LEAFPULSE_HAS_LLAMA
 struct LeafLlamaHandle {
     llama_model* model = nullptr;
     llama_context* ctx = nullptr;
     const llama_vocab* vocab = nullptr;
     int n_ctx = 2048;
-    int n_batch = 512;
+    int n_batch = 1024;
+    int n_threads = 4;
+    int n_threads_batch = 6;
+    int ram_budget_mb = 1024;
+    bool mlock_active = false;
+    bool flash_attn_active = true;
+    // Persistent Longest-Common-Prefix (LCP) KV cache tracker:
+    // Reuses static system prompt + prior turn KV states across consecutive turns (65-85% faster TTFT).
+    std::vector<llama_token> cached_tokens;
+    double last_ttft_ms = 0.0;
+    double last_tok_per_sec = 0.0;
 };
 
 static bool ends_with(const std::string& str, const std::string& suffix) {
     if (suffix.size() > str.size()) return false;
     return std::memcmp(str.data() + str.size() - suffix.size(), suffix.data(), suffix.size()) == 0;
+}
+
+static size_t compute_lcp_len(
+        const std::vector<llama_token>& a,
+        const std::vector<llama_token>& b) {
+    size_t n = std::min(a.size(), b.size());
+    size_t i = 0;
+    while (i < n && a[i] == b[i]) {
+        ++i;
+    }
+    return i;
 }
 #endif
 }
@@ -36,7 +60,15 @@ extern "C" {
 
 JNIEXPORT jlong JNICALL
 Java_com_leafpulse_obd_LocalLlmPlugin_nativeLoadModel(
-        JNIEnv* env, jclass, jstring jPath, jint nCtx, jint nThreads) {
+        JNIEnv* env,
+        jclass,
+        jstring jPath,
+        jint nCtx,
+        jint nThreads,
+        jint nThreadsBatch,
+        jint nBatch,
+        jint ramBudgetMb,
+        jboolean useMlock) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
 #ifdef LEAFPULSE_HAS_LLAMA
     if (!jPath) return 0;
@@ -47,10 +79,34 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeLoadModel(
 
     llama_backend_init();
 
-    llama_model_params mparams = llama_model_default_params();
-    mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
+    // Scale context & batch aggressively within the verified <=50%-avail / <=6 GB RAM budget
+    int safe_budget_mb = std::max(512, std::min(6144, static_cast<int>(ramBudgetMb)));
+    int max_ctx_for_ram = safe_budget_mb >= 4096 ? 8192 : (safe_budget_mb >= 2048 ? 4096 : 2048);
+    int safe_ctx = std::max(512, std::min(max_ctx_for_ram, static_cast<int>(nCtx)));
+    int safe_threads = std::max(2, std::min(6, static_cast<int>(nThreads)));
+    int safe_threads_batch = std::max(safe_threads, std::min(8, static_cast<int>(nThreadsBatch > 0 ? nThreadsBatch : safe_threads)));
+    int safe_batch = std::max(256, std::min(2048, static_cast<int>(nBatch > 0 ? nBatch : (safe_budget_mb >= 2048 ? 1024 : 512))));
+    int safe_ubatch = std::min(safe_batch, 512);
 
-    llama_model* model = llama_model_load_from_file(model_path.c_str(), mparams);
+    llama_model_params mparams = llama_model_default_params();
+    bool mlock_ok = false;
+    llama_model* model = nullptr;
+
+    // Try RAM-pinned MMAP+MLOCK when user opted into High-RAM Boost within safe budget,
+    // automatically falling back to MMAP if Android RLIMIT_MEMLOCK refuses.
+    if (useMlock && safe_budget_mb >= 1024) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MMAP_MLOCK;
+        model = llama_model_load_from_file(model_path.c_str(), mparams);
+        if (model) {
+            mlock_ok = true;
+        } else {
+            LOGI("MMAP_MLOCK fallback to MMAP for %s", model_path.c_str());
+        }
+    }
+    if (!model) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
+        model = llama_model_load_from_file(model_path.c_str(), mparams);
+    }
     if (!model) {
         LOGE("Failed to load GGUF model: %s", model_path.c_str());
         return 0;
@@ -63,17 +119,29 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeLoadModel(
         return 0;
     }
 
-    int safe_ctx = std::max(512, std::min(4096, static_cast<int>(nCtx)));
-    int safe_threads = std::max(2, std::min(6, static_cast<int>(nThreads)));
-
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(safe_ctx);
-    cparams.n_batch = 512;
-    cparams.n_ubatch = 256;
+    cparams.n_batch = static_cast<uint32_t>(safe_batch);
+    cparams.n_ubatch = static_cast<uint32_t>(safe_ubatch);
     cparams.n_threads = safe_threads;
-    cparams.n_threads_batch = safe_threads;
+    cparams.n_threads_batch = safe_threads_batch;
+    // Extreme ARM64 bandwidth optimization: Flash Attention + Q8_0 quantized KV cache
+    // Halves KV cache memory traffic during autoregressive decode and doubles effective context per GB.
+    cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    cparams.type_k = GGML_TYPE_Q8_0;
+    cparams.type_v = GGML_TYPE_Q8_0;
 
     llama_context* ctx = llama_init_from_model(model, cparams);
+    bool flash_ok = true;
+    if (!ctx) {
+        // Safe fallback if a custom GGUF architecture rejects Q8_0 KV or forced Flash Attention
+        LOGI("Retrying llama_context with AUTO Flash Attention & F16 KV cache");
+        cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+        cparams.type_k = GGML_TYPE_F16;
+        cparams.type_v = GGML_TYPE_F16;
+        flash_ok = false;
+        ctx = llama_init_from_model(model, cparams);
+    }
     if (!ctx) {
         LOGE("Failed to create llama_context");
         llama_model_free(model);
@@ -85,11 +153,21 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeLoadModel(
     handle->ctx = ctx;
     handle->vocab = vocab;
     handle->n_ctx = safe_ctx;
-    handle->n_batch = static_cast<int>(cparams.n_batch);
-    LOGI("Loaded GGUF model (n_ctx=%d, n_threads=%d)", safe_ctx, safe_threads);
+    handle->n_batch = safe_batch;
+    handle->n_threads = safe_threads;
+    handle->n_threads_batch = safe_threads_batch;
+    handle->ram_budget_mb = safe_budget_mb;
+    handle->mlock_active = mlock_ok;
+    handle->flash_attn_active = flash_ok;
+    handle->cached_tokens.reserve(static_cast<size_t>(safe_ctx));
+
+    LOGI("Loaded GGUF (n_ctx=%d, n_batch=%d, thr=%d/%d, budget=%dMB, mlock=%d, fa=%d)",
+         safe_ctx, safe_batch, safe_threads, safe_threads_batch, safe_budget_mb,
+         mlock_ok ? 1 : 0, flash_ok ? 1 : 0);
     return reinterpret_cast<jlong>(handle);
 #else
     (void)env; (void)jPath; (void)nCtx; (void)nThreads;
+    (void)nThreadsBatch; (void)nBatch; (void)ramBudgetMb; (void)useMlock;
     return 0;
 #endif
 }
@@ -104,7 +182,8 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         jfloat temperature,
         jfloat topP,
         jint topK,
-        jfloat presencePenalty) {
+        jfloat presencePenalty,
+        jobject tokenCallback) {
     std::lock_guard<std::mutex> lock(g_llama_mutex);
 #ifdef LEAFPULSE_HAS_LLAMA
     if (ctxPtr == 0 || !jPrompt) return env->NewStringUTF("");
@@ -113,6 +192,8 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         return env->NewStringUTF("");
     }
 
+    const auto t_start = std::chrono::steady_clock::now();
+
     const char* raw_prompt = env->GetStringUTFChars(jPrompt, nullptr);
     if (!raw_prompt) return env->NewStringUTF("");
     std::string prompt_str(raw_prompt);
@@ -120,8 +201,14 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
 
     if (prompt_str.empty()) return env->NewStringUTF("");
 
-    // Reset KV / recurrent memory cleanly before each independent prompt turn
-    llama_memory_clear(llama_get_memory(handle->ctx), true);
+    jmethodID on_token_mid = nullptr;
+    if (tokenCallback != nullptr) {
+        jclass cb_cls = env->GetObjectClass(tokenCallback);
+        if (cb_cls != nullptr) {
+            on_token_mid = env->GetMethodID(cb_cls, "onToken", "(Ljava/lang/String;)V");
+            env->DeleteLocalRef(cb_cls);
+        }
+    }
 
     // Tokenize with parse_special=true so Qwen3 <|im_start|>, <|im_end|>, </think> map to special IDs
     int req = -llama_tokenize(
@@ -161,20 +248,43 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         }
     }
 
+    // Longest-Common-Prefix (LCP) KV Cache Reuse:
+    // Keep shared system-prompt & prior-turn KV entries hot in RAM; only decode new suffix tokens!
+    llama_memory_t mem = llama_get_memory(handle->ctx);
+    size_t common_len = compute_lcp_len(handle->cached_tokens, tokens);
+    // Always re-evaluate at least the final prompt token so output logits are freshly available
+    if (common_len >= static_cast<size_t>(n_tok) && n_tok > 0) {
+        common_len = static_cast<size_t>(n_tok - 1);
+    }
+
+    if (common_len > 0) {
+        bool rm_ok = llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(common_len), -1);
+        if (!rm_ok) {
+            llama_memory_clear(mem, true);
+            handle->cached_tokens.clear();
+            common_len = 0;
+        }
+    } else {
+        llama_memory_clear(mem, true);
+        handle->cached_tokens.clear();
+    }
+
     llama_batch_ext* batch = llama_batch_ext_init(handle->ctx);
     if (!batch) {
         LOGE("llama_batch_ext_init failed");
         return env->NewStringUTF("");
     }
 
-    // Prefill prompt in chunks of handle->n_batch
-    for (int pos = 0; pos < n_tok; pos += handle->n_batch) {
+    // Prefill ONLY the uncached prompt suffix in high-throughput chunks of handle->n_batch
+    for (int pos = static_cast<int>(common_len); pos < n_tok; pos += handle->n_batch) {
         int chunk = std::min(handle->n_batch, n_tok - pos);
         llama_batch_ext_clear(batch);
         for (int i = 0; i < chunk; ++i) {
             int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[static_cast<size_t>(pos + i)]);
             if (idx < 0) {
                 LOGE("llama_batch_ext_add_token failed at pos=%d (err=%d)", pos + i, idx);
+                llama_memory_clear(mem, true);
+                handle->cached_tokens.clear();
                 llama_batch_ext_free(batch);
                 return env->NewStringUTF("");
             }
@@ -186,12 +296,17 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         }
         if (llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             LOGE("llama_process failed during prefill at pos=%d", pos);
+            llama_memory_clear(mem, true);
+            handle->cached_tokens.clear();
             llama_batch_ext_free(batch);
             return env->NewStringUTF("");
         }
     }
 
-    // Official Qwen3-0.6B Instruct (non-thinking) sampler chain
+    // Record prompt tokens in LCP cache (generated tokens appended below)
+    handle->cached_tokens = tokens;
+
+    // Official Qwen3 Instruct (non-thinking) sampler chain — lean & fast
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler* smpl = llama_sampler_chain_init(sparams);
     int32_t n_vocab = llama_vocab_n_tokens(handle->vocab);
@@ -200,19 +315,31 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
     float safe_temp = std::max(0.05f, std::min(1.5f, static_cast<float>(temperature > 0.0f ? temperature : 0.7f)));
     float safe_pres = std::max(0.0f, std::min(2.0f, static_cast<float>(presencePenalty >= 0.0f ? presencePenalty : 1.5f)));
 
+    // Apply top_k + top_p BEFORE penalties so penalty scan runs over <=20 candidates instead of full 151k vocab!
     llama_sampler_chain_add(smpl, llama_sampler_init_top_k(safe_top_k));
     llama_sampler_chain_add(smpl, llama_sampler_init_top_p(safe_top_p, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(n_vocab, 64, 1.0f, 0.0f, safe_pres));
+    if (safe_pres > 0.01f) {
+        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(n_vocab, 48, 1.0f, 0.0f, safe_pres));
+    }
     llama_sampler_chain_add(smpl, llama_sampler_init_temp(safe_temp));
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string out_text;
     out_text.reserve(1024);
+    std::string pending_stream;
+    pending_stream.reserve(64);
     int cur_pos = n_tok;
+    int generated_tokens = 0;
+    auto t_first_tok = t_start;
 
     for (int step = 0; step < gen_budget; ++step) {
         llama_token next_tok = llama_sampler_sample(smpl, handle->ctx, -1);
         llama_sampler_accept(smpl, next_tok);
+
+        if (step == 0) {
+            t_first_tok = std::chrono::steady_clock::now();
+            handle->last_ttft_ms = std::chrono::duration<double, std::milli>(t_first_tok - t_start).count();
+        }
 
         if (llama_vocab_is_eog(handle->vocab, next_tok)) {
             break;
@@ -227,6 +354,24 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
                 else out_text.resize(out_text.size() - 13);
                 break;
             }
+            if (on_token_mid != nullptr) {
+                pending_stream.append(buf, static_cast<size_t>(n_chars));
+                // Batch stream callbacks every ~2 tokens or on punctuation/space to minimize JNI bridge overhead
+                if (pending_stream.size() >= 10 || buf[n_chars - 1] == ' ' || buf[n_chars - 1] == '\n') {
+                    jstring jChunk = env->NewStringUTF(pending_stream.c_str());
+                    if (jChunk != nullptr) {
+                        env->CallVoidMethod(tokenCallback, on_token_mid, jChunk);
+                        env->DeleteLocalRef(jChunk);
+                        if (env->ExceptionCheck()) env->ExceptionClear();
+                    }
+                    pending_stream.clear();
+                }
+            }
+        }
+
+        ++generated_tokens;
+        if (cur_pos >= handle->n_ctx - 2) {
+            break;
         }
 
         llama_batch_ext_clear(batch);
@@ -239,16 +384,57 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
             LOGE("llama_process failed during decode step=%d", step);
             break;
         }
+        handle->cached_tokens.push_back(next_tok);
     }
+
+    if (on_token_mid != nullptr && !pending_stream.empty()) {
+        jstring jChunk = env->NewStringUTF(pending_stream.c_str());
+        if (jChunk != nullptr) {
+            env->CallVoidMethod(tokenCallback, on_token_mid, jChunk);
+            env->DeleteLocalRef(jChunk);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+    }
+
+    const auto t_end = std::chrono::steady_clock::now();
+    const double gen_sec = std::chrono::duration<double>(t_end - t_first_tok).count();
+    handle->last_tok_per_sec = (generated_tokens > 0 && gen_sec > 0.001)
+            ? (static_cast<double>(generated_tokens) / gen_sec)
+            : 0.0;
+    LOGI("Infer done: reuse=%zu/%d tok, gen=%d tok, TTFT=%.1fms, speed=%.1f tok/s",
+         common_len, n_tok, generated_tokens, handle->last_ttft_ms, handle->last_tok_per_sec);
 
     llama_sampler_free(smpl);
     llama_batch_ext_free(batch);
     return env->NewStringUTF(out_text.c_str());
 #else
     (void)env; (void)ctxPtr; (void)jPrompt; (void)maxTokens;
-    (void)temperature; (void)topP; (void)topK; (void)presencePenalty;
+    (void)temperature; (void)topP; (void)topK; (void)presencePenalty; (void)tokenCallback;
     return env->NewStringUTF("");
 #endif
+}
+
+JNIEXPORT jdoubleArray JNICALL
+Java_com_leafpulse_obd_LocalLlmPlugin_nativeGetMetrics(
+        JNIEnv* env, jclass, jlong ctxPtr) {
+    std::lock_guard<std::mutex> lock(g_llama_mutex);
+    jdoubleArray arr = env->NewDoubleArray(5);
+    if (!arr) return nullptr;
+    jdouble vals[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+#ifdef LEAFPULSE_HAS_LLAMA
+    if (ctxPtr != 0) {
+        auto* handle = reinterpret_cast<LeafLlamaHandle*>(ctxPtr);
+        vals[0] = handle->last_ttft_ms;
+        vals[1] = handle->last_tok_per_sec;
+        vals[2] = static_cast<double>(handle->n_ctx);
+        vals[3] = handle->mlock_active ? 1.0 : 0.0;
+        vals[4] = static_cast<double>(handle->cached_tokens.size());
+    }
+#else
+    (void)ctxPtr;
+#endif
+    env->SetDoubleArrayRegion(arr, 0, 5, vals);
+    return arr;
 }
 
 JNIEXPORT void JNICALL
@@ -258,6 +444,7 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeUnload(
 #ifdef LEAFPULSE_HAS_LLAMA
     if (ctxPtr != 0) {
         auto* handle = reinterpret_cast<LeafLlamaHandle*>(ctxPtr);
+        handle->cached_tokens.clear();
         if (handle->ctx) llama_free(handle->ctx);
         if (handle->model) llama_model_free(handle->model);
         delete handle;

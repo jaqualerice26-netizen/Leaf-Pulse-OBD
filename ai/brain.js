@@ -55,8 +55,14 @@ import {
   syncVoiceModelStateFromCapabilities,
   syncLocalLlmCapabilities,
   generateGroundedLocalLlmReply,
-  isLocalLlmReady
+  isLocalLlmReady,
+  getRamBoostPref,
+  setRamBoostPref,
+  getLatestLlmRuntimeStats,
+  prewarmLocalLlm
 } from './local-llm-wasm.js';
+import { computeAdaptiveRamBudget } from './models-registry.js';
+import { stitchSearchEvidence } from './search-stitcher.js';
 import { coordinateDualBrains } from './dual-brain.js';
 import {
   lookupWebKnowledge,
@@ -321,7 +327,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     /\b(winter|cold|highway|freeway|worth|buy|price|cost|sell|charg|l1|l2|bars|that|it|same)\b/.test(ql);
   const activeHyp = explicitHyp || (isFollowUp ? convMemory.lastHyp : null);
 
-  const hits = hybridRetrieve(query, liveCtx, { topK: 4, lambda: 0.78, queryVec: qVec, slots });
+  const hits = hybridRetrieve(query, liveCtx, { topK: 6, lambda: 0.78, queryVec: qVec, slots });
   const analysis = analyzeLiveState(liveCtx, { recordToLedger: false });
   const weights = getLedgerMlpWeights(analysis.ledger);
   const psychState = classifyPsychState(query, ql, liveCtx, convMemory);
@@ -929,7 +935,7 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   const ql = String(rawQuery || '').toLowerCase().trim();
   const hasLocalVoice = isLocalLlmReady() || typeof opts.llmGenerateFn === 'function';
 
-  // Phase 1: Dual-Brain Consciousness Synthesis (Brain 1 Neuro-Symbolic + Brain 2 Qwen3-0.6B)
+  // Phase 1: Mandatory Dual-Brain Cross-Check (Brain 1 Neuro-Symbolic <-> Qwen Higher Authority)
   if (hasLocalVoice) {
     const stored = getStoredVoiceModelMeta();
     const coordinated = await coordinateDualBrains({
@@ -940,7 +946,9 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
       liveCtx,
       convMemory,
       llmGenerateFn: opts.llmGenerateFn || generateGroundedLocalLlmReply,
-      storedModelLabel: stored?.label?.split(' ')[0] || 'Qwen3-0.6B'
+      storedModelLabel: stored?.shortLabel || stored?.label?.split(' ')[0] || 'Qwen3-0.6B',
+      onToken: typeof opts.onToken === 'function' ? opts.onToken : null,
+      hwProfile: opts.hwProfile || null
     });
     if (coordinated && coordinated !== ans && coordinated.critic?.verdict === 'DUAL_BRAIN_VERIFIED') {
       convMemory.lastAnswer = coordinated;
@@ -1045,6 +1053,12 @@ export {
   getStoredVoiceModelMeta,
   syncVoiceModelStateFromCapabilities,
   syncLocalLlmCapabilities,
+  getRamBoostPref,
+  setRamBoostPref,
+  getLatestLlmRuntimeStats,
+  prewarmLocalLlm,
+  computeAdaptiveRamBudget,
+  stitchSearchEvidence,
   buildGgfSystemPrompt,
   runRepetitiveReplay,
   getHallucinationEngineStats,

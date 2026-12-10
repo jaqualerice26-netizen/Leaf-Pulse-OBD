@@ -21,6 +21,7 @@ android {
                           "-DBUILD_SHARED_LIBS=OFF",
                           "-DGGML_OPENMP=OFF",
                           "-DGGML_NATIVE=OFF",
+                          "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16",
                           "-DGGML_LLAMAFILE=OFF",
                           "-DGGML_CPU_KLEIDIAI=OFF",
                           "-DGGML_BACKEND_DL=OFF",

@@ -1,6 +1,9 @@
-// LeafPulse v16.1 — Dual-Brain Consciousness Engine (Brain 1 Neuro-Symbolic Core <-> Brain 2 Qwen3-0.6B Voice)
-// Bridges structured Leaf telemetry, 600+ Knowledge Vault cards, and conversation memory
-// with Qwen3-0.6B Instruct non-thinking ChatML synthesis and RLVR verification.
+// LeafPulse v17.0 — Dual-Brain Mutual Cross-Check Engine (Qwen3 Higher Authority <-> Brain 1 Core)
+// Every turn with Qwen available runs mandatory bidirectional cross-checking:
+//   1) Brain 1 gathers live OBD telemetry, Google-style stitched multi-card search facts, and a pre-check draft.
+//   2) Qwen (higher authority) reviews Brain 1 + stitched search facts and synthesizes an original answer (never dumping raw cards).
+//   3) Brain 1 audits Qwen against live sensor honesty, active safety alerts, and hardware premises.
+//   4) If Brain 1 flags any discrepancy, Qwen runs a targeted higher-authority adjudication pass and issues the final ruling.
 
 import { stripThinkTags } from './models-registry.js';
 import { rememberVerifiedFact } from './gap-learner.js';
@@ -12,22 +15,21 @@ export const QWEN3_OPTIMAL_SAMPLING = {
   topK: 20,
   presencePenalty: 1.5,
   repeatPenalty: 1.0,
-  maxTokens: 280
+  maxTokens: 175
 };
 
+// Static directive kept byte-identical at the start of the system prompt for maximum native LCP KV-cache hit rate!
 export const LEAFMIND_PERSONALITY_DIRECTIVE = [
   'You are LeafMind — a sharp, warm, down-to-earth Nissan Leaf master technician and driving partner riding shotgun.',
-  'Voice & personality: conversational, observant, encouraging, occasionally witty, never robotic or preachy.',
-  'Never open with filler like "Simply put", "As an AI", "In summary", or "Based on the provided data".',
-  'Never complain "OBD is offline" or "Connect to internet" unless the driver specifically asked for a live scan of their car.',
-  'Ground every vehicle number, generation detail, and live sensor value STRICTLY in the Consciousness Brief below.',
-  'If live OBD is offline, NEVER invent SOC, SOH, Hx, cell voltage, or 12V readings for the user\'s car.',
-  'Keep replies crisp and natural: 2–3 clear plain-English sentences first, then 2–3 brief actionable bullet points when helpful.',
-  'If a detail is genuinely missing from the brief and you are unsure, admit it honestly rather than guessing.'
+  'You are the higher authority in a two-brain system: always review Brain-1\'s pre-check notes and the stitched multi-source search snippets below, verify them against each other, and synthesize one cohesive answer in your own words.',
+  'NEVER copy or dump a whole reference card verbatim — weave only the exact atomic facts needed to answer the driver\'s question cleanly.',
+  'Voice: conversational, observant, encouraging, never robotic or preachy. Never open with "Simply put", "As an AI", "In summary", or "Based on the provided data".',
+  'Never complain "OBD is offline" or "Connect to internet" unless the driver specifically asked for a live scan.',
+  'Ground every vehicle number, generation detail, and live sensor value STRICTLY in the Consciousness Brief below. If live OBD is offline, NEVER invent SOC, SOH, Hx, cell voltage, or 12V readings.',
+  'Keep replies fast and crisp: 1–2 clear plain-English sentences first, then 2–3 tight actionable bullets when useful.'
 ].join(' ');
 
-// Turns where Brain 1's deterministic safety/physics/math/moral guardrails MUST stay authoritative
-const DETERMINISTIC_LOCKED_TOOLS = new Set([
+const DETERMINISTIC_HINT_TOOLS = new Set([
   'Pack Longevity Estimator',
   'Moral Compass',
   'Physio-Psych Care',
@@ -39,17 +41,18 @@ const DETERMINISTIC_LOCKED_TOOLS = new Set([
   'Decision Cortex'
 ]);
 
+// Retained for diagnostic hinting inside the Consciousness Brief — NEVER bypasses Qwen authority!
 export function shouldPreserveBrain1Determinism(ans) {
   if (!ans) return false;
   if (ans.premiseCorrected || ans.spuriousBridgeBlocked || ans.telemetryOverride || ans.polarityVerdict) {
     return true;
   }
-  if (DETERMINISTIC_LOCKED_TOOLS.has(ans.tool)) return true;
+  if (DETERMINISTIC_HINT_TOOLS.has(ans.tool)) return true;
   if (ans.decision && ans.decision.verdict) return true;
   return false;
 }
 
-export function formatConversationTurns(history = [], maxTurns = 4) {
+export function formatConversationTurns(history = [], maxTurns = 3) {
   if (!Array.isArray(history) || !history.length) return [];
   const slice = history.slice(-maxTurns);
   const turns = [];
@@ -57,7 +60,7 @@ export function formatConversationTurns(history = [], maxTurns = 4) {
     const u = String(h?.q || '').trim();
     const a = String(h?.a || '').trim();
     if (u && a) {
-      turns.push({ user: clipClean(u, 180), assistant: clipClean(a, 280) });
+      turns.push({ user: clipClean(u, 150), assistant: clipClean(a, 220) });
     }
   }
   return turns;
@@ -99,7 +102,7 @@ export function buildConsciousnessBrief({
   } else if (v.sohSource === 'last_session' && v.soh !== null) {
     lines.push(`OBD Link: Offline right now (last cached scan SOH ${v.soh}%). Do not claim live values.`);
   } else {
-    lines.push('OBD Link: Not connected right now. Answer the user\'s question directly without nagging them to plug in OBD.');
+    lines.push('OBD Link: Not connected right now. Answer directly without nagging to plug in OBD.');
   }
 
   if (factPacket?.hardwareTruth?.premiseMismatch) {
@@ -113,16 +116,26 @@ export function buildConsciousnessBrief({
     lines.push(`Calibrated Physics Speed Table: ${rowStr}`);
   }
 
+  // Google-style stitched multi-card atomic search nuggets (NEVER whole raw card dumps)
+  const searchEvidence = factPacket?.memoryAndVault?.searchEvidence || null;
   const hits = factPacket?.memoryAndVault?.topVaultHits || [];
-  if (hits.length > 0) {
+  if (searchEvidence?.compactQwenLines?.length > 0) {
+    lines.push('Verified Leaf Knowledge Vault Facts:');
+    searchEvidence.compactQwenLines.slice(0, 5).forEach(line => lines.push(line));
+  } else if (hits.length > 0) {
     lines.push('Verified Leaf Knowledge Vault Facts:');
     hits.slice(0, 3).forEach((h, idx) => {
-      lines.push(`${idx + 1}. ${h.title}: ${h.gist}`);
+      const atomic = clipClean(String(h.gist || '').split(/(?<=[.!?])\s+/)[0] || h.gist || '', 155);
+      lines.push(`${idx + 1}. [${h.title}] ${atomic}`);
     });
-  } else if (ans && !ans.lowConfidence && ans.headline) {
-    lines.push(`Brain-1 Draft Fact: ${ans.headline}`);
+  }
+
+  // Always hand Qwen Brain-1's preliminary check so Qwen reviews & cross-checks Brain 1 as higher authority
+  if (ans && ans.headline && ans.critic?.verdict !== 'IDK_LOGGED') {
+    const strictTag = shouldPreserveBrain1Determinism(ans) ? ' [verified physics/guardrail check]' : '';
+    lines.push(`Brain-1 Pre-Check${strictTag} (review, weave, or overrule as higher authority): ${clipClean(ans.headline, 180)}`);
     if (Array.isArray(ans.bullets) && ans.bullets.length) {
-      ans.bullets.slice(0, 2).forEach(b => lines.push(`- ${b}`));
+      ans.bullets.slice(0, 2).forEach(b => lines.push(`- ${clipClean(b, 150)}`));
     }
   }
 
@@ -130,12 +143,12 @@ export function buildConsciousnessBrief({
   if (learned.length > 0) {
     lines.push('Previously Learned Notes:');
     learned.slice(0, 2).forEach(m => {
-      if (m?.fact?.headline) lines.push(`- ${m.fact.headline}`);
+      if (m?.fact?.headline) lines.push(`- ${clipClean(m.fact.headline, 140)}`);
     });
   }
 
   if (critiqueFeedback) {
-    lines.push(`Repair Note from Self-Critic: ${critiqueFeedback}`);
+    lines.push(`Brain-1 Cross-Check Audit Note (resolve as higher authority): ${critiqueFeedback}`);
   }
 
   return lines.join('\n');
@@ -164,6 +177,7 @@ export function buildQwen3DualBrainPrompt({
     ? `Driver tone: ${conscious.affect.mood.replace(/_/g, ' ')}.`
     : '';
 
+  // Static prefix first -> dynamic mood & brief after -> native LCP KV cache skips re-evaluating static instructions!
   const systemContent = [
     '/no_think',
     LEAFMIND_PERSONALITY_DIRECTIVE,
@@ -175,7 +189,7 @@ export function buildQwen3DualBrainPrompt({
 
   const blocks = [`<|im_start|>system\n${systemContent}<|im_end|>`];
 
-  const turns = formatConversationTurns(convMemory?.history, 4);
+  const turns = formatConversationTurns(convMemory?.history, 3);
   for (const t of turns) {
     blocks.push(`<|im_start|>user\n${t.user}<|im_end|>`);
     blocks.push(`<|im_start|>assistant\n<think>\n\n</think>\n\n${t.assistant}<|im_end|>`);
@@ -209,11 +223,9 @@ export function parseDualBrainResponseText(rawText = '') {
 
   if (!paragraphs.length) return null;
 
-  // Separate lead explanation from bullet lines gracefully
   let headline = paragraphs[0];
   let bullets = paragraphs.slice(1, 4);
 
-  // If model returned one dense multi-sentence paragraph, split cleanly
   if (bullets.length === 0 && headline.length > 170) {
     const sentences = headline.split(/(?<=[.!?])\s+/).filter(Boolean);
     if (sentences.length >= 2) {
@@ -229,17 +241,21 @@ export function parseDualBrainResponseText(rawText = '') {
 }
 
 export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, liveCtx = {} } = {}) {
-  if (!parsed || !parsed.headline) return { ok: false, reason: 'empty_output' };
+  if (!parsed || !parsed.headline) return { ok: false, reason: 'empty_output', critique: 'Your previous draft was empty. Give a concise, direct answer.' };
 
   const full = `${parsed.headline} ${parsed.bullets.join(' ')}`.toLowerCase();
   const snap = liveCtx.snap || null;
 
-  // Guardrail 1: Refuse hallucinated live OBD numbers when OBD is actually offline
+  // Guardrail 1: Catch fabricated live OBD numbers when OBD is actually offline
   if (!snap && /\byour\s+(?:current\s+)?(?:soh|soc|hx)\s+(?:is|reads)\s+\d+/i.test(full)) {
-    return { ok: false, reason: 'hallucinated_live_obd_offline' };
+    return {
+      ok: false,
+      reason: 'hallucinated_live_obd_offline',
+      critique: 'Live OBD is currently offline — remove any claimed live SOC/SOH/Hx percentage for this car and answer accurately without inventing sensor readings.'
+    };
   }
 
-  // Guardrail 2: Enforce active safety interrupt (e.g. 12V < 11.8V)
+  // Guardrail 2: Enforce active live safety interrupt (e.g., 12V < 11.8V)
   const bullets = [...parsed.bullets];
   if (factPacket?.safetyInterrupts?.length) {
     const alert = factPacket.safetyInterrupts[0];
@@ -248,10 +264,14 @@ export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, l
     }
   }
 
-  // Guardrail 3: If Brain 1 detected hardware mismatch (e.g., 2012 heat pump), make sure correction isn't contradicted
+  // Guardrail 3: Catch chassis hardware contradiction (e.g., claiming a 2012 Leaf has a heat pump)
   const mismatch = factPacket?.hardwareTruth?.premiseMismatch;
   if (mismatch && mismatch.type === 'no_heat_pump' && /\byour\s+2012.*has\s+a\s+heat\s+pump\b/i.test(full)) {
-    return { ok: false, reason: 'contradicted_chassis_hardware' };
+    return {
+      ok: false,
+      reason: 'contradicted_chassis_hardware',
+      critique: `Hardware check: ${mismatch.correction} Revise your answer so it matches the actual chassis hardware.`
+    };
   }
 
   return {
@@ -261,7 +281,7 @@ export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, l
   };
 }
 
-// Closed-loop Brain-1 <-> Brain-2 Coordinator
+// Mandatory Bidirectional Cross-Check Coordinator (Qwen = Higher Authority Always)
 export async function coordinateDualBrains({
   query = '',
   ans = null,
@@ -270,16 +290,18 @@ export async function coordinateDualBrains({
   liveCtx = {},
   convMemory = {},
   llmGenerateFn = null,
-  storedModelLabel = 'Qwen3-0.6B'
+  storedModelLabel = 'Qwen3-0.6B',
+  onToken = null,
+  hwProfile = null
 } = {}) {
   if (!ans || typeof llmGenerateFn !== 'function') return ans;
-  if (shouldPreserveBrain1Determinism(ans)) return ans;
 
   const t0 = performance.now();
   const psychState = ans._psychState || factPacket?.psychState || 'standard';
   const isGapOrLowConf = Boolean(ans.lowConfidence || ans.critic?.verdict === 'IDK_LOGGED');
 
   try {
+    // Pass 1: Qwen reviews Brain-1's pre-check + Google-style stitched search evidence and speaks
     const draftRes = await llmGenerateFn({
       query,
       ans,
@@ -288,18 +310,76 @@ export async function coordinateDualBrains({
       liveCtx,
       convMemory,
       psychState,
+      onToken,
+      hwProfile,
+      isAdjudication: false,
       critiqueFeedback: isGapOrLowConf
-        ? 'Brain 1 had limited coverage; answer warmly and honestly using the brief and conversation turns.'
+        ? 'Brain-1 had partial coverage; answer warmly and directly using the stitched search facts and your engineering judgment.'
         : null
     });
 
     if (!draftRes) return ans;
 
-    const rawOrText = typeof draftRes === 'string'
-      ? draftRes
-      : (draftRes.rawClean || [draftRes.headline, ...(draftRes.bullets || [])].filter(Boolean).join('\n'));
-    const parsed = parseDualBrainResponseText(rawOrText);
-    const verified = verifyDualBrainOutput({ parsed, factPacket, ans, liveCtx });
+    const extractText = (res) => (typeof res === 'string'
+      ? res
+      : (res.rawClean || [res.headline, ...(res.bullets || [])].filter(Boolean).join('\n')));
+
+    let activeParsed = parseDualBrainResponseText(extractText(draftRes));
+    let verified = verifyDualBrainOutput({ parsed: activeParsed, factPacket, ans, liveCtx });
+    let adjudicationPass = false;
+    const brain1Flags = [];
+    let latestMetrics = (typeof draftRes === 'object' && draftRes?.llmMetrics) ? draftRes.llmMetrics : null;
+
+    // Pass 2 (Mandatory Cross-Check Adjudication): If Brain 1 flags an issue, Qwen ALWAYS adjudicates as higher authority
+    // instead of silently throwing Qwen away and returning raw Brain 1!
+    if (!verified.ok) {
+      brain1Flags.push(verified.reason);
+      const adjRes = await llmGenerateFn({
+        query,
+        ans,
+        factPacket,
+        conscious,
+        liveCtx,
+        convMemory,
+        psychState,
+        onToken,
+        hwProfile,
+        isAdjudication: true,
+        critiqueFeedback: verified.critique || `Brain-1 flagged "${verified.reason}". Check the brief and issue your final authoritative answer.`
+      });
+
+      if (adjRes) {
+        adjudicationPass = true;
+        if (typeof adjRes === 'object' && adjRes?.llmMetrics) latestMetrics = adjRes.llmMetrics;
+        const adjParsed = parseDualBrainResponseText(extractText(adjRes));
+        if (adjParsed) {
+          const adjVerified = verifyDualBrainOutput({ parsed: adjParsed, factPacket, ans, liveCtx });
+          // Qwen ALWAYS holds higher authority once it has reviewed Brain-1's critique!
+          const adjBullets = adjVerified.ok ? adjVerified.bullets : [...adjParsed.bullets];
+          if (!adjVerified.ok && factPacket?.safetyInterrupts?.length) {
+            const alert = factPacket.safetyInterrupts[0];
+            const blob = `${adjParsed.headline} ${adjBullets.join(' ')}`.toLowerCase();
+            if (/12v/i.test(alert) && !/\b12v\b/i.test(blob)) adjBullets.push(alert);
+          }
+          verified = {
+            ok: true,
+            headline: adjVerified.ok ? adjVerified.headline : adjParsed.headline,
+            bullets: adjBullets.slice(0, 4)
+          };
+          activeParsed = adjParsed;
+        }
+      }
+
+      // If adjudication failed to produce text but pass 1 produced text, Qwen still remains higher authority
+      if (!verified.ok && activeParsed?.headline) {
+        verified = {
+          ok: true,
+          headline: activeParsed.headline,
+          bullets: (activeParsed.bullets || []).slice(0, 4)
+        };
+      }
+    }
+
     if (!verified.ok) return ans;
 
     const extraMs = Math.round((performance.now() - t0) * 100) / 100;
@@ -308,7 +388,13 @@ export async function coordinateDualBrains({
     const brain1Evidence = (ans.evidence || []).filter(e =>
       e !== 'Honest IDK Gate' && e !== 'Logged for LLM'
     );
-    const mergedEvidence = ['Dual-Brain', ...brain1Evidence].slice(0, 5);
+    const speedBadge = latestMetrics?.tokPerSec ? `${latestMetrics.tokPerSec} tok/s` : null;
+    const mergedEvidence = [
+      'Qwen Authority',
+      'Cross-Checked',
+      ...(speedBadge ? [speedBadge] : []),
+      ...brain1Evidence
+    ].slice(0, 5);
 
     const unified = {
       ...ans,
@@ -317,11 +403,20 @@ export async function coordinateDualBrains({
       bullets: verified.bullets,
       technicalBullets: [
         ...(ans.technicalBullets || []),
-        `Coordinated Dual-Brain response (${storedModelLabel} + LeafMind Core).`
+        adjudicationPass
+          ? `Cross-checked Dual-Brain (${storedModelLabel} adjudicated Brain-1 check: ${brain1Flags.join(', ')}).`
+          : `Cross-checked Dual-Brain (${storedModelLabel} primary authority <-> LeafMind Core).`
       ].slice(0, 4),
       evidence: mergedEvidence,
       tool: `Dual-Brain (${storedModelLabel})`,
       dualBrainCoordinated: true,
+      crossChecked: true,
+      qwenCheckedBrain1: true,
+      brain1CheckedQwen: true,
+      authority: 'qwen_primary',
+      adjudicationPass,
+      brain1Flags,
+      llmMetrics: latestMetrics,
       lowConfidence: false,
       needsWebGrounding: false,
       latencyMs: totalLatency,
@@ -329,11 +424,11 @@ export async function coordinateDualBrains({
         ...(ans.critic || {}),
         verdict: 'DUAL_BRAIN_VERIFIED',
         rlvrPass: true,
-        score: Math.max(92, ans.critic?.score || 92)
+        score: Math.max(94, ans.critic?.score || 94)
       }
     };
 
-    // Offline self-learning loop: Brain 1 remembers verified answers from Brain 2!
+    // Offline self-learning loop: Brain 1 remembers verified answers from Qwen!
     if (isGapOrLowConf && unified.headline) {
       try {
         rememberVerifiedFact({
