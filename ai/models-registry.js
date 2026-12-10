@@ -1,34 +1,56 @@
-// LeafPulse v11.0-p4 — Adaptive 5-Tier Hardware Profiler & Local LLM Registry
-// Metadata only in APK (zero LLM weights bundled); strict BLE/thermal/driving unload guardrails.
+// LeafPulse v16.0 — Adaptive Hardware Profiler & Direct Qwen3-0.6B GGUF Registry (No Zip)
+// Zero weights bundled in APK; downloads single-file Qwen3-0.6B Q4_K_M GGUF (~397 MB) on demand.
 
 export const LLM_TIERS = {
-  0: { tier: 0, id: 'leafmind_core', label: 'Tier 0 · LeafMind Core (Instant)', modelRepo: null, sizeMb: 0, nCtx: 0, minRamGb: 0 },
-  1: { tier: 1, id: 'qwen35_08b', label: 'Tier 1 · Compact (Qwen3.5-0.8B Q4)', modelRepo: 'unsloth/Qwen3.5-0.8B-GGUF', sizeMb: 550, nCtx: 2048, minRamGb: 5.5 },
-  2: { tier: 2, id: 'qwen35_2b', label: 'Tier 2 · Balanced (Qwen3.5-2B Q4)', modelRepo: 'unsloth/Qwen3.5-2B-GGUF', sizeMb: 1280, nCtx: 2048, minRamGb: 7.5 },
-  3: { tier: 3, id: 'qwen35_4b', label: 'Tier 3 · Pro (Qwen3.5-4B Q4)', modelRepo: 'unsloth/Qwen3.5-4B-GGUF', sizeMb: 2700, nCtx: 3072, minRamGb: 11.0 },
-  4: { tier: 4, id: 'qwen35_9b', label: 'Tier 4 · Ultra (Qwen3.5-9B Q4, Manual)', modelRepo: 'unsloth/Qwen3.5-9B-GGUF', sizeMb: 5600, nCtx: 3072, minRamGb: 15.0 }
+  0: {
+    tier: 0,
+    id: 'leafmind_core',
+    label: 'Tier 0 · LeafMind Core (Instant Offline)',
+    modelRepo: null,
+    filename: null,
+    url: null,
+    sizeMb: 0,
+    nCtx: 0,
+    minRamGb: 0
+  },
+  1: {
+    tier: 1,
+    id: 'qwen3_06b',
+    label: 'Tier 1 · Qwen3-0.6B Instruct (Q4_K_M · 397 MB)',
+    modelRepo: 'unsloth/Qwen3-0.6B-GGUF',
+    filename: 'Qwen3-0.6B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf',
+    sizeMb: 397,
+    nCtx: 2048,
+    minRamGb: 4.0
+  },
+  2: {
+    tier: 2,
+    id: 'leafmind_v1',
+    label: 'Tier 2 · Custom Fine-Tuned LeafMind v1 (Q4_K_M · 410 MB)',
+    modelRepo: 'jaqualerice26-netizen/Leaf-Pulse-OBD',
+    filename: 'leafmind-v1-q4_k_m.gguf',
+    url: 'https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/releases/download/leafmind-v1/leafmind-v1-q4_k_m.gguf',
+    sizeMb: 410,
+    nCtx: 2048,
+    minRamGb: 4.0
+  }
 };
 
-export function resolveHardwareTier({ ramGb = 4, socClass = 'legacy', freeDiskMb = 4096, isNative = true, isArm64 = true, manualTier = null } = {}) {
-  if (!isNative || !isArm64) return { autoTier: 0, effectiveTier: 0, spec: LLM_TIERS[0], reason: 'web_or_non_arm64' };
+export function resolveHardwareTier({ ramGb = 4, socClass = 'midrange', freeDiskMb = 4096, isNative = true, isArm64 = true, manualTier = null } = {}) {
+  if (!isNative || !isArm64) {
+    return { autoTier: 0, effectiveTier: 0, spec: LLM_TIERS[0], reason: 'web_or_non_arm64' };
+  }
 
-  let ramTier = 0;
-  if (ramGb >= 15.0) ramTier = 4;
-  else if (ramGb >= 11.0) ramTier = 3;
-  else if (ramGb >= 7.5) ramTier = 2;
-  else if (ramGb >= 5.5) ramTier = 1;
+  let autoTier = ramGb >= 4.0 ? 1 : 0;
+  let target = (manualTier !== null && manualTier !== undefined)
+    ? Math.min(2, Math.max(0, Number(manualTier)))
+    : autoTier;
 
-  const socMap = { legacy: 0, midrange: 1, upper_mid: 2, flagship: 3, ultra: 4 };
-  const socTier = socMap[socClass] ?? 0;
-
-  // Auto-cap at Tier 3 (Tier 4 is manual opt-in only)
-  let autoTier = Math.min(ramTier, socTier, 3);
-  let target = (manualTier !== null && manualTier !== undefined) ? Math.min(4, Math.max(0, Number(manualTier))) : autoTier;
-
-  // Step down automatically if free disk < 1.8x model size
-  while (target > 0 && freeDiskMb < LLM_TIERS[target].sizeMb * 1.8) {
+  while (target > 0 && freeDiskMb < LLM_TIERS[target].sizeMb * 1.5) {
     target--;
   }
+
   return {
     autoTier,
     effectiveTier: target,
@@ -37,9 +59,12 @@ export function resolveHardwareTier({ ramGb = 4, socClass = 'legacy', freeDiskMb
   };
 }
 
-// Qwen3.5 hygiene: strip <think>...</think> blocks from stream output
+// Qwen3 hygiene: strip <think>...</think> blocks from stream output
 export function stripThinkTags(text = '') {
-  return String(text || '').replace(/^[\s\S]*?<\/think>\s*/i, '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  return String(text || '')
+    .replace(/^[\s\S]*?<\/think>\s*/i, '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .trim();
 }
 
 // BLE & Thermal Priority Guardrails: unload LLM on idle >= 90s, hidden, thermal >= SEVERE, or driving > 8 kph with drawer closed
@@ -64,7 +89,7 @@ export function normalizeNativeHardwareProfile(p = {}, baseHw = {}) {
   const socClass = p.socClass || (
     /sm8[4-9]|sm87|tensor|dimensity\s*9|snapdragon\s*8/i.test(socStr) || (ramGb >= 10 && (p.bigCoreCount || 0) >= 4)
       ? 'flagship'
-      : (ramGb >= 6 || (p.bigCoreCount || 0) >= 2 ? 'mid' : 'legacy')
+      : (ramGb >= 4 ? 'midrange' : 'legacy')
   );
   return {
     ...baseHw,
