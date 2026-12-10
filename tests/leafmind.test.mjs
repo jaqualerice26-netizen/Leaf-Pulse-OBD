@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = '/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const modelsDir = path.join(root, 'ai', 'models');
 
 console.log('=== LeafMind Max Core (v10.2.0) Neural & Symbolic Verification Suite ===');
