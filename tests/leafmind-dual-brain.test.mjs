@@ -161,11 +161,17 @@ test('Dual-Brain RLVR Verifier strips <think>, rejects offline hallucinations, a
   assert.ok(Number.isFinite(coordinated.latencyMs));
 });
 
-test('Expanded Knowledge Vault (>=420 cards) and SFT JSONL dataset exist and validate', () => {
+test('Expanded Knowledge Vault (>=420 cards) and SFT JSONL dataset exist and validate', async () => {
   const root = process.cwd();
   const bundle = JSON.parse(fs.readFileSync(path.join(root, 'ai/models/kb-bundle.json'), 'utf8'));
   const cards = Array.isArray(bundle) ? bundle : bundle.cards;
   assert.ok(Array.isArray(cards) && cards.length >= 420, `Expected >=420 curated cards, found ${cards?.length}`);
+
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [path.join(root, 'scripts/build-leafmind-sft-dataset.mjs')], {
+    cwd: root,
+    stdio: 'pipe'
+  });
 
   const sftPath = path.join(root, 'dist/leafmind-sft.jsonl');
   assert.ok(fs.existsSync(sftPath), 'dist/leafmind-sft.jsonl must be generated');
