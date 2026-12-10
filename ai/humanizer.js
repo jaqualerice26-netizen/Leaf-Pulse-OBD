@@ -1,5 +1,5 @@
-// LeafPulse v12.0 — Human Conversational Cortex ("Broca/Wernicke Natural Partner Voice")
-// Replaces robotic flashcard dumping with grounded, empathetic, situationally aware human speech.
+// LeafPulse v16.0 — Human Conversational Cortex ("Broca/Wernicke Natural Partner Voice")
+// Guards against false-positive Conscious Reset hijacks on real vehicle/hardware problems.
 
 export function composeHumanDecisionResponse(decision, conscious, liveCtx = {}) {
   if (!decision) return null;
@@ -33,11 +33,11 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
   const soh = conscious.physiology.soh;
   const soc = conscious.physiology.soc;
 
-  // 1) Enthusiast / Cultural / "Why are Nissan Leafs cool?" conversations (NEVER match "cool-climate" thermal fade!)
+  // 1) Enthusiast / Cultural / "Why are Nissan Leafs cool?" conversations
   if (affect.mood === 'curious_enthusiast' && /\b(leaf|leafs|leaves|ev|electric car)\b/.test(ql)) {
     const bullets = [
       'Instant, silent electric torque off the line with no transmission shifting, no oil changes, no timing belts, and regenerative braking that saves brake pads for 100k+ miles.',
-      'It was the world’s first affordable mass-market EV (2010), proving simple air-cooled simplicity can outlast expectations — and old packs even power second-life solar storage.'
+      'It was the world’s first affordable mass-market EV (2010), proving simple air-cooled engineering can outlast expectations — and old packs even power second-life solar storage.'
     ];
     if (snap && spread !== null) {
       bullets.push(
@@ -53,14 +53,14 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
     };
   }
 
-  // 2) Social Check-In / "How are we doing" / "What's up" / Casual pulse check
+  // 2) Social Check-In / "How are we doing" / "Hi" / Casual pulse check
   if (affect.mood === 'social_checkin') {
     if (!snap) {
       return {
         headline: `Good ${conscious.timeOfDay} — I’m here and ready whenever you plug in or connect the OBD adapter.`,
         bullets: [
           'Once connected, I track live motion, grade, 96-cell voltage balance, and predict your real arrival SOC without guessing.',
-          'You can still ask me about any Leaf year, cold-weather physics, battery swaps, or general questions anytime.'
+          'You can still ask me about any Leaf year, cold-weather physics, battery swaps, or real-world car issues anytime.'
         ],
         actions: [],
         tool: 'Situational Check-In',
@@ -95,13 +95,16 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
     };
   }
 
-  // 3) Frustrated challenge ("this sucks", "why did you say that", etc.)
-  if (affect.frustration) {
+  // 3) Frustrated challenge ONLY when directed at the AI itself — NEVER hijack broken-car symptoms ("preheater doesn't work", "app discontinued")
+  const isVehicleOrFeatureIssue = /\b(car|leaf|preheat\w*|heater|ptc|battery|pack|charg\w*|app|nissanconnect|12v|cell|cells|range|brake|tire|regen|ac|a\/c|hvac|timer|obd|adapter|plug|dash|wiper|door|window|key|fob|port|cable|evse|discontinued)\b/i.test(ql);
+  const targetsAssistant = /\b(you|your answer|this ai|bot|copilot|leafmind|making no sense|not making sense|horrible answer|terrible answer|stupid answer|that was wrong|stop guessing|wrong answer)\b/i.test(ql);
+
+  if (affect.frustration && (targetsAssistant || !isVehicleOrFeatureIssue)) {
     return {
-      headline: 'Fair call — when my old search matcher guessed by keywords instead of listening to context, it sounded robotic.',
+      headline: 'Fair call — that last answer missed the mark. Tell me what you actually need and I’ll answer straight.',
       bullets: [
-        `I’m tracking your actual live context (${conscious.summary}) and separating math/decisions from plain conversation.`,
-        'Ask me straight what you want to check — range, chemistry, a sound or symptom, or whether to charge/buy — and I’ll answer directly without fluff.'
+        'If I don’t know a part of your question offline, I’ll tell you honestly instead of guessing or dumping random stats.',
+        'Ask me directly about your car’s symptom, range, charging, or settings.'
       ],
       actions: [],
       tool: 'Conscious Reset',
@@ -112,13 +115,21 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
   return null;
 }
 
-export function buildGgfSystemPrompt(conscious, decision = null) {
-  const decTxt = decision ? `Decision verdict: ${decision.verdict} (${decision.rationale} ${decision.advice})` : 'No active decision override.';
+export function buildGgfSystemPrompt(conscious, decision = null, factPacket = null) {
+  const decTxt = decision
+    ? `Decision verdict: ${decision.verdict} (${decision.rationale} ${decision.advice})`
+    : 'No active decision override.';
+  const pktTxt = factPacket
+    ? `Verified FactPacket JSON (STRICT GROUNDING — never invent numbers outside this): ${JSON.stringify(factPacket)}`
+    : '';
   return [
+    '/no_think',
     'You are LeafMind, a sharp, warm, human EV master technician and driving co-pilot inside the car.',
-    `Situational context: ${conscious.summary}.`,
-    `User emotional tone: ${conscious.affect.mood} (${conscious.affect.register}).`,
+    `Situational context: ${conscious?.summary || 'Nissan Leaf Co-Pilot'}.`,
+    `User emotional tone: ${conscious?.affect?.mood || 'neutral'} (${conscious?.affect?.register || 'conversational'}).`,
     decTxt,
-    'Never invent live numbers or contradict the decision verdict. Respond in 2-4 crisp, natural human sentences.'
-  ].join(' ');
+    pktTxt,
+    'Lead with 2–3 clear, plain-English sentences explaining what happens and why it matters (zero raw jargon like CVaR, mΩ, or Hx at the top).',
+    'If a required fact is missing, admit it honestly instead of bluffing.'
+  ].filter(Boolean).join(' ');
 }
