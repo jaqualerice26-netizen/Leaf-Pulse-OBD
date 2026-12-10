@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const memStore = new Map();
 globalThis.localStorage = {
@@ -9,7 +10,7 @@ globalThis.localStorage = {
   clear: () => { memStore.clear(); }
 };
 
-const root = '/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stateMod = await import(path.join(root, 'js/state.js'));
 const learnMod = await import(path.join(root, 'js/learn.js'));
 const bleMod = await import(path.join(root, 'js/ble-transport.js'));
@@ -142,7 +143,8 @@ assert.equal(pendRes.pending, true);
   ];
   makeMockBle((line) => {
     const c = line.trim();
-    if (c.startsWith('AT SH ')) { activeReq = c.slice(6); return 'OK\r>'; }
+    if (c.startsWith('AT SH ')) { activeReq = c.slice(6); return 'OK\r>';
+    }
     if (c === '10C0') return (activeReq === '79B' || activeReq === '797') ? `${activeReq === '79B' ? '7BB' : '79A'}50C0\r>` : 'NO DATA\r>';
     if (c === '1003' || c === '1081') return 'NO DATA\r>';
     if (c === '14FFFFFF') {
@@ -333,7 +335,8 @@ console.log('8. Testing Guarded Service Utilities (ECU Firmware & Strict 22C001 
   let sawBcm2102 = false;
   makeMockBle((line) => {
     const c = line.trim();
-    if (c.startsWith('AT SH ')) { activeReq = c.slice(6); return 'OK\r>'; }
+    if (c.startsWith('AT SH ')) { activeReq = c.slice(6); return 'OK\r>';
+    }
     if (c === '2102' && activeReq === '745') sawBcm2102 = true;
     if (c === '2183' && activeReq === '79B') {
       const ascii = '3NA1C-LBC01';
@@ -561,8 +564,8 @@ console.log('11. Testing v9.0 Native Multi-Transport, Charge +kWh, Wh/mi & Nativ
 // 12. LeafPulse v10.0 Native Semantic Haptics & Adaptive Trip / Geo-Pin Intelligence
 console.log('12. Testing v10.0 Semantic Haptics & Adaptive Trip / Geo-Pin Engine...');
 {
-  const stateMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/js/state.js');
-  const tripMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/js/trip.js');
+  const stateMod = await import(path.join(root, 'js/state.js'));
+  const tripMod = await import(path.join(root, 'js/trip.js'));
 
   // A. Semantic haptic routing & numeric mapping + 16ms tick throttle
   const hapticCalls = [];
@@ -866,7 +869,7 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   assert.ok(uiSrc.includes('vault.stats'), 'Inspector must invoke VaultStorage.stats');
   assert.ok(uiSrc.includes("{ cadence: 'manual' }") || uiSrc.includes("{ cadence: 'auto' }"), 'VaultStorage.scheduleSleepConsolidation must pass cadence');
 
-  const modReg = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/models-registry.js');
+  const modReg = await import(path.join(root, 'ai/models-registry.js'));
   const mappedHw = modReg.normalizeNativeHardwareProfile({
     totalRamGb: 8.0,
     freeDiskGb: 42.5,
@@ -881,7 +884,7 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   assert.ok(resolved.spec && resolved.spec.label && resolved.spec.id, 'resolveHardwareTier must resolve spec.label and spec.id cleanly');
 
   // Verify 2011 ZE0 37.6% SOH reports realistic safeMaxKw <= 80 kW (never 160 kW!)
-  const sagMod = await import('/home/antigravity/jaqualerice26-netizen/Leaf-Pulse-OBD/ai/sag-horizon-net.js');
+  const sagMod = await import(path.join(root, 'ai/sag-horizon-net.js'));
   const ze0Cells = Array(96).fill(3705);
   ze0Cells[76] = 3692;
   const ze0Sag = sagMod.evaluateSagHorizon(sagMod.createSagHorizonState(), {

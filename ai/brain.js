@@ -69,9 +69,21 @@ import {
   scheduleBackgroundReplay
 } from './hallucination-engine.js';
 
+import {
+  classifyPsychState,
+  extractHypotheticalScenario,
+  buildScenarioFactPacket,
+  renderDualLayerScenarioResponse,
+  renderPlainEnglishRepair,
+  renderTechnicalDeepDive,
+  enrichAnswerWithDualAudience
+} from './psych-narrator.js';
+
 const convMemory = {
   lastHyp: null,
   lastAnswer: null,
+  lastFactPacket: null,
+  lastPsychState: null,
   lastSubsystem: null,
   lastPackId: null,
   lastTopicQuery: '',
@@ -306,6 +318,46 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
 
   // 1) Bare follow-ups ("what to do", "how do I fix it") → next steps for the previous topic
   const ql = slots.normalizedQuery || query.toLowerCase();
+
+  // 1.02) 10-State Psychological Router (v15.0): plain-English repair, deep dive & hypothetical scenario physics
+  const psychState = classifyPsychState(query, ql, liveCtx, convMemory);
+  if (psychState === 'repair') {
+    const repaired = renderPlainEnglishRepair(convMemory.lastFactPacket, convMemory.lastAnswer, liveCtx);
+    const out = { ...base, ...repaired, speedTable: null, latencyMs };
+    convMemory.lastAnswer = out;
+    convMemory.lastPsychState = 'repair';
+    return out;
+  }
+  if (psychState === 'deep_dive' && (convMemory.lastFactPacket || convMemory.lastAnswer)) {
+    const deep = renderTechnicalDeepDive(convMemory.lastFactPacket, convMemory.lastAnswer);
+    if (deep) {
+      const out = { ...base, ...deep, speedTable: null, latencyMs };
+      convMemory.lastAnswer = out;
+      convMemory.lastPsychState = 'deep_dive';
+      return out;
+    }
+  }
+  const scenario = extractHypotheticalScenario(ql, slots, liveCtx);
+  if (scenario.isHypothetical) {
+    const packet = buildScenarioFactPacket(scenario, liveCtx, slots);
+    packet.technicalBullets = renderDualLayerScenarioResponse(packet, psychState).technicalBullets;
+    const narrated = renderDualLayerScenarioResponse(packet, psychState);
+    const out = {
+      ...base,
+      ...narrated,
+      speedTable: null,
+      conscious: buildConsciousState({ query, liveCtx, history: convMemory.history }),
+      decision: null,
+      proof: { ...base.proof, tool: narrated.tool, psychState, scenario },
+      latencyMs
+    };
+    convMemory.lastFactPacket = packet;
+    convMemory.lastAnswer = out;
+    convMemory.lastPsychState = psychState;
+    convMemory.history.push({ q: query, psychState, ts: Date.now() });
+    if (convMemory.history.length > 8) convMemory.history.shift();
+    return out;
+  }
   const isBareFollowUp = /^(so\s+)?(what (to do|should i do|now|do i do|next)|now what|how (do i|to) fix( (it|that|this))?|fix it|what can i do|any fix(es)?|and\??|why\??|explain( more)?|more|then\??)\s*\??$/.test(ql.trim());
   if (isBareFollowUp && convMemory.lastAnswer) {
     const prev = convMemory.lastAnswer;
@@ -577,8 +629,10 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     }
   }
 
+  ans = enrichAnswerWithDualAudience(ans, psychState, liveCtx);
   scheduleBackgroundReplay();
   convMemory.lastAnswer = ans;
+  convMemory.lastPsychState = psychState;
   convMemory.history.push({ q: query, mood: conscious.affect.mood, subsystem: reasoned.detectedSubsystem || null, ts: Date.now() });
   if (convMemory.history.length > 8) convMemory.history.shift();
   if (!reasoned.detectedSubsystem && !isBareFollowUp && ans.lowConfidence) {
@@ -589,7 +643,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
 
 export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   const ans = askLeafMind(rawQuery, liveCtx);
-  if (!ans.needsWebGrounding || ans.tool) return ans;
+  if (ans.psychState === 'repair' || !ans.needsWebGrounding || ans.tool) return ans;
   try {
     let lookupQuery = String(rawQuery || '').trim();
     const isStandaloneGeneralOrDefine = /^(define|definition|meaning of|what does .+ mean|who (?:is|was|invented|discovered)|what is (?:a|an|the)?\s)/i.test(lookupQuery);

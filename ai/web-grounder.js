@@ -1,6 +1,8 @@
 // LeafPulse v13.0 — Multi-Source Epistemic Web Grounder (Grokipedia, Free Dictionary, Crossref, PubMed, NHTSA, DDG; Wikipedia last-resort only)
 // Supports native CapacitorHttp (zero CORS) + 15 MB persistent learned cache inside the 200 MB envelope.
 
+import { clipClean, isPlainEnglishRepairQuery } from './psych-narrator.js';
+
 export const MAX_LEARNED_CACHE_BYTES = 15 * 1024 * 1024;
 const CACHE_STORAGE_KEY = 'lp_web_knowledge_cache_v2';
 
@@ -236,8 +238,8 @@ export function extractFromGrokipediaJson(data) {
   if (!data || typeof data !== 'object' || !data.content_text) return null;
   const sents = splitSentences(data.content_text);
   if (!sents.length) return null;
-  const headline = sents[0].slice(0, 220);
-  const bullets = sents.slice(1, 3).map(s => s.slice(0, 185));
+  const headline = clipClean(sents[0], 220);
+  const bullets = sents.slice(1, 3).map(s => clipClean(s, 185));
   return {
     headline,
     bullets,
@@ -267,8 +269,8 @@ export function extractFromGrokipediaHtml(html = '', url = null) {
   const sents = splitSentences(combined);
   if (!sents.length) return null;
   return {
-    headline: sents[0].slice(0, 220),
-    bullets: sents.slice(1, 3).map(s => s.slice(0, 185)),
+    headline: clipClean(sents[0], 220),
+    bullets: sents.slice(1, 3).map(s => clipClean(s, 185)),
     sourceLabel: `Grokipedia · ${title}`,
     sourceUrl: url,
     providerKey: 'grok',
@@ -310,7 +312,7 @@ export function extractFromCrossref(data) {
   const sents = splitSentences(abstractTxt);
   const bullets = [
     `Published in ${journal}${yr ? ` (${yr})` : ''}${top.DOI ? ` · DOI ${top.DOI}` : ''}.`,
-    ...(sents[0] ? [sents[0].slice(0, 185)] : [])
+    ...(sents[0] ? [clipClean(sents[0], 185)] : [])
   ];
   return {
     headline: `${title}.`,
@@ -350,8 +352,8 @@ export function extractFromDuckDuckGo(data) {
   if (!sents.length) return null;
   const heading = cleanText(data.Heading || data.AbstractSource || 'Reference');
   return {
-    headline: sents[0].slice(0, 220),
-    bullets: sents.slice(1, 3).map(s => s.slice(0, 185)),
+    headline: clipClean(sents[0], 220),
+    bullets: sents.slice(1, 3).map(s => clipClean(s, 185)),
     sourceLabel: heading ? `${heading} (${data.AbstractSource || 'DuckDuckGo'})` : (data.AbstractSource || 'DuckDuckGo'),
     sourceUrl: data.AbstractURL || data.DefinitionURL || null,
     providerKey: 'ddg',
@@ -400,8 +402,8 @@ export function extractFromWikipediaFallback(data) {
   if (!sents.length) return null;
   const titleSlug = encodeURIComponent(String(top.title || '').replace(/\s+/g, '_'));
   return {
-    headline: sents[0].slice(0, 220),
-    bullets: sents.slice(1, 3).map(s => s.slice(0, 185)),
+    headline: clipClean(sents[0], 220),
+    bullets: sents.slice(1, 3).map(s => clipClean(s, 185)),
     sourceLabel: `Wikipedia (Fallback) · ${top.title || 'Article'}`,
     sourceUrl: top.title ? `https://en.wikipedia.org/wiki/${titleSlug}` : null,
     providerKey: 'wiki',
@@ -484,7 +486,7 @@ export function initOnlineAutoConnect() {
 
 export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = null, vehicleYear = null, domainHint = 'general' } = {}) {
   const q = String(query || '').trim();
-  if (!q || q.length < 3) return null;
+  if (!q || q.length < 3 || isPlainEnglishRepairQuery(q)) return null;
   const normKey = `${domainHint}:${q.toLowerCase().replace(/\s+/g, ' ')}`;
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false && !fetcher) {
@@ -560,7 +562,8 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = nu
   }
 
   // Tier 4: Wikipedia STRICTLY as Last-Resort Tiebreaker (never prime source, filters "List of..." & irrelevant stubs)
-  if (!hit) {
+  const EV_OR_TECH_TOPIC_RE = /\b(nissan|leaf|ze0|aze0|ze1|chademo|j1772|evse|lithium|battery|anode|cathode|electrolyte|inverter|regenerative|kilowatt|voltage|impedance|soh|bms|thermocouple)\b/i;
+  if (!hit && EV_OR_TECH_TOPIC_RE.test(q)) {
     const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=2&format=json&origin=*`;
     const wikiJson = await fetchRawSafe(wikiUrl, { timeoutMs, fetcher });
     const cand = extractFromWikipediaFallback(wikiJson);

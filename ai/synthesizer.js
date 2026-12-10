@@ -232,7 +232,7 @@ export function composeZeroFluffResponse({
     actions.push({ label: 'Open Tools', cmd: 'tab:tools' });
   }
   // Branch C: Destination / Range / 45-55-65 mph Trip Forecast
-  else if (matchedPin || intentResult.primaryIntent === 'range_trip' || /\b(make it|reach|range|miles|how far|home|work|trip)\b/.test(ql)) {
+  else if (matchedPin || slots.miles || /\b(make it|reach|arrival|how far|home|work|commute|destination)\b/.test(ql)) {
     const pf = smart && Array.isArray(smart.pinForecasts)
       ? (matchedPin ? smart.pinForecasts.find(f => f.pin.id === matchedPin.id) : smart.pinForecasts[0])
       : null;
@@ -250,8 +250,8 @@ export function composeZeroFluffResponse({
     } else {
       headline = 'OBD telemetry offline — connect scanner for live Geo-Pin arrival SOC, or specify year & SOH (e.g. "2015 Leaf 68% SOH range").';
     }
-    if (s1?.conformal?.arrivalSocBand) {
-      bullets.push(`90% Arrival Band: ${s1.conformal.arrivalSocBand[0]}–${s1.conformal.arrivalSocBand[1]}% SOC (worst-5% CVaR floor ${s1.conformal.cvarTailSoc}%).`);
+    if (!pf?.isHere && s1?.conformal?.arrivalSocBand) {
+      bullets.push(`Expected arrival range: ${s1.conformal.arrivalSocBand[0]}–${s1.conformal.arrivalSocBand[1]}% SOC (worst-case reserve floor ${s1.conformal.cvarTailSoc}%).`);
     }
     skipKbAppend = true;
     actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
