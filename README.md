@@ -7,14 +7,13 @@ A Tesla-clean, LeafSpy-depth battery diagnostics, BMS tamper audit, offline Leaf
 ## Download & Install (Free — Zero Store Fees)
 
 ### 1. Android Native App (Direct APK — Recommended, Zero Chrome Limits)
-Download the compiled native Android APK directly (signed, ready to install):
-- **Direct 1-Tap Download (GitHub Pages):** https://jaqualerice26-netizen.github.io/Leaf-Pulse-OBD/downloads/LeafPulse-v11.0-android.apk
-- **Mirror (GitHub Raw):** https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/raw/main/downloads/LeafPulse-v11.0-android.apk
+Download the latest compiled native Android APK directly from GitHub Releases (automatically updated on every build):
+- **Direct 1-Tap Latest APK Download:** https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/releases/latest/download/LeafPulse-latest-android.apk
+- **GitHub Releases Page (Version & Build Notes):** https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/releases/latest
 - **3 Native Transports Built In:** BLE 4.0+ (with `CONNECTION_PRIORITY_HIGH` + live RSSI scanner), **Bluetooth Classic RFCOMM SPP** (OBDLink LX/MX, Veepeak, BAFX, ELM327 v1.5), and **Wi-Fi ELM327 TCP** (`192.168.0.10:35000`).
 - **Native O-Haptics & Gesture UX:** Hardware Android LRA haptics (`CLOCK_TICK`, `CONTEXT_CLICK`, `CONFIRM`, `REJECT`) backed by `VIBRATE` permission, transparent edge-to-edge status/navigation bar fade, gliding 5-tab dock pill, horizontal tab swipe, hold-to-scrub gesture arbiter across the 120s Voltage-Sag chart and 96-cell HiDPI Pack chart, swipe-to-dismiss sheets, and Android back-gesture stack.
-- **LeafMind Local Co-Pilot & Knowledge Vault:** Offline `blink-8M` int8 engine over 312 zero-fluff Nissan Leaf cards fused with live CAN telemetry, voice input/readout, and 1-tap actions.
-- **Adaptive Trip & Geo-Pin Range Intelligence:** Signed energy integration (counts regenerative braking), Home / Work / Charger / Custom Geo-Pins with false-stop-immune completion & elevation-adjusted Arrival SOC % forecasts, 5-band weather learning, and automatic EV-CAN GPS fallback.
-- Simply download `LeafPulse-v11.0-android.apk` on your Android phone and tap to install.
+- **Turbo Qwen3 Dual-Brain + Google-Style Vault Search:** Native ARMv8.2 SIMD `llama.cpp` Qwen3 engine with High Reasoning mode, live token streaming, optional RAM Boost up to 6 GB (≤50% available RAM), and Google-style multi-card search stitching over 434 Nissan Leaf cards.
+- Simply download `LeafPulse-latest-android.apk` on your Android phone and tap to install.
 
 ### 2. Instant Web App / PWA (Browser Fallback)
 Open directly in Chrome on Android:
