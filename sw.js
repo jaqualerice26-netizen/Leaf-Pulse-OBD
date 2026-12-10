@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v128';
+const CACHE = 'leafpulse-v129';
 
 const PRECACHE_URLS = [
   './',
@@ -60,6 +60,7 @@ const PRECACHE_URLS = [
   './ai/web-grounder.js',
   './ai/hallucination-engine.js',
   './ai/copilot-engine.js',
+  './ai/psych-narrator.js',
   './ai/models-registry.js',
   './ai/models/manifest.json',
   './ai/models/kb-bundle.json',
