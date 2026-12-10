@@ -23,7 +23,7 @@ jobs:
 
       - name: Install dependencies & run test suite
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
           npm test
           npm run sync:www
           npx cap copy android
