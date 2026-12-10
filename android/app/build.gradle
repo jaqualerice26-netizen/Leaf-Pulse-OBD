@@ -3,6 +3,7 @@ apply plugin: 'com.android.application'
 android {
     namespace "com.leafpulse.obd"
     compileSdk rootProject.ext.compileSdkVersion
+    ndkVersion "27.3.13750724"
     defaultConfig {
         applicationId "com.leafpulse.obd"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -15,7 +16,23 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments "-DANDROID_STL=c++_shared", "-DGGML_OPENMP=OFF", "-DGGML_NATIVE=OFF", "-DGGML_LLAMAFILE=OFF", "-DLLAMA_CURL=OFF", "-DBUILD_SHARED_LIBS=OFF"
+                arguments "-DANDROID_STL=c++_shared",
+                          "-DCMAKE_BUILD_TYPE=Release",
+                          "-DBUILD_SHARED_LIBS=OFF",
+                          "-DGGML_OPENMP=OFF",
+                          "-DGGML_NATIVE=OFF",
+                          "-DGGML_LLAMAFILE=OFF",
+                          "-DGGML_CPU_KLEIDIAI=OFF",
+                          "-DGGML_BACKEND_DL=OFF",
+                          "-DGGML_BUILD_TESTS=OFF",
+                          "-DGGML_BUILD_EXAMPLES=OFF",
+                          "-DLLAMA_OPENSSL=OFF",
+                          "-DLLAMA_BUILD_COMMON=OFF",
+                          "-DLLAMA_BUILD_TESTS=OFF",
+                          "-DLLAMA_BUILD_EXAMPLES=OFF",
+                          "-DLLAMA_BUILD_SERVER=OFF",
+                          "-DLLAMA_BUILD_TOOLS=OFF",
+                          "-DLLAMA_BUILD_APP=OFF"
             }
         }
         aaptOptions {
