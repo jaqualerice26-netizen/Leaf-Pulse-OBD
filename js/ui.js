@@ -234,7 +234,6 @@ function bindSheetDrag(modalId, closeFn) {
   sheet.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) return;
     if (sheet.scrollTop > 2) return;
-    // Let inner scroll areas (chat thread, vault list, chips, inputs) scroll natively
     if (e.target.closest && e.target.closest('.cp-thread, .lm-vault-list, .cp-chips, .cp-input-row, input, textarea, select')) return;
     startY = e.touches[0].clientY;
     curDy = 0;
@@ -619,7 +618,6 @@ export function renderLiveSagGraph() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Crosshair & active sample indicators when touch-scrubbing
   if (scrubPt) {
     const cx = xFor(scrubPt.t);
     ctx.save();
@@ -684,8 +682,6 @@ if (sagCanvasEl) {
   sagCanvasEl.addEventListener('mouseleave', endSagScrub);
 }
 
-// Gesture arbiter (Apple Stocks / Google Fit style): a quick swipe scrolls or changes tabs;
-// resting the finger ~160 ms first engages the scrubber, which then owns horizontal motion.
 let holdScrubActive = false;
 function bindHoldScrub(el, onScrub, onEnd) {
   let timer = null, sx = 0, sy = 0, lx = 0, ly = 0, armed = false;
@@ -708,10 +704,10 @@ function bindHoldScrub(el, onScrub, onEnd) {
     const t = e.touches[0];
     lx = t.clientX; ly = t.clientY;
     if (armed) {
-      if (e.cancelable) e.preventDefault(); // scrubber owns the gesture once engaged
+      if (e.cancelable) e.preventDefault();
       onScrub(lx, ly);
     } else if (timer && Math.hypot(lx - sx, ly - sy) > 10) {
-      clearTimeout(timer); timer = null; // moved too soon -> it's a swipe/scroll, let it through
+      clearTimeout(timer); timer = null;
     }
   }, { passive: false });
   const finish = () => { el.classList.remove('scrubbing'); reset(); };
@@ -778,9 +774,7 @@ export function resolveVehicleVisualAssets(spec, isChargingLive = false, kw = 0)
   const sideSrc = isZe1 ? 'assets/v11/leaf-ze1-side.webp' : 'assets/v11/leaf-ze0-side.webp';
   const chassisSrc = isZe1 ? 'assets/v11/chassis-top-ze1.webp' : 'assets/v11/chassis-top-ze0.webp';
   return { heroSrc, sideSrc, chassisSrc };
-}
-
-export function syncControls() {
+}export function syncControls() {
   const spec = getCurrentModelSpec();
   document.getElementById('unit-pct').classList.toggle('active', state.heroUnit === 'pct');
   document.getElementById('unit-mi').classList.toggle('active', state.heroUnit === 'mi');
@@ -1455,7 +1449,6 @@ export function switchTab(name, skipHistory = false) {
   }
 }
 
-// Horizontal swipe navigation across the 5 tabs (ignores scrubbers, modals, and text/select inputs)
 {
   let swX = 0, swY = 0, swT = 0, swTracking = false;
   document.addEventListener('touchstart', (e) => {
@@ -1591,7 +1584,6 @@ export function renderCellsChart(d) {
     ctx.fillRect(x, padTop + plotH - h, barW, h);
   }
 
-  // Dashed vAvg reference line
   if (d.vAvg) {
     const avgNorm = Math.max(0, Math.min(1, (d.vAvg - floor) / span));
     const avgY = padTop + plotH - avgNorm * plotH;
@@ -1605,7 +1597,6 @@ export function renderCellsChart(d) {
     ctx.setLineDash([]);
   }
 
-  // 1:1 horizontal scrub crosshair
   if (state.lastScrubIdx >= 0 && state.lastScrubIdx < 96) {
     const cx = padX + (state.lastScrubIdx + 0.5) * slotW;
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
@@ -1790,7 +1781,6 @@ export function renderTripIntelUI() {
     }
   }
 
-  // Active Drive Session
   const trip = state.activeTrip;
   const sessEl = document.getElementById('trSessionState');
   if (sessEl) {
@@ -2280,7 +2270,6 @@ export function updateBuyerVerdict(d) {
   tEl.style.color = v.color;
   document.getElementById('verdictDesc').textContent = v.desc;
 
-  // Automated BMS-Reset & Pack Integrity Audit panel
   const audit = runIntegrityAudit(d);
   const auditBox = document.getElementById('integrityAuditBox');
   const auditBadge = document.getElementById('auditBadge');
@@ -2534,7 +2523,6 @@ function renderLabOscilloscopes(d) {
       ctx.fillStyle = 'rgba(127,147,168,0.85)'; ctx.font = '600 8.5px "JetBrains Mono", monospace';
       const ic = d?.system1?.electrochem?.peakMv ? `${d.system1.electrochem.peakMv}mV ICA` : 'dQ/dV Curve';
       ctx.fillText(ic, 4, 10);
-      // Draw synthetic or observed Gaussian-mixture LMO/NMC dQ/dV profile across 3.6V–4.15V
       ctx.beginPath();
       const peakShift = clampVal((100 - (d?.soh ?? 85)) * 0.002, 0, 0.14);
       for (let i = 0; i <= 40; i++) {
@@ -2561,7 +2549,6 @@ if (typeof document !== 'undefined') {
     }
   });
 }
-
 // --- Main Cockpit HUD Renderer ---
 export function renderHUD(d, isCached = false) {
   const { pwr, chg } = d;
@@ -2569,7 +2556,6 @@ export function renderHUD(d, isCached = false) {
   const dtSec = Math.max(0.05, Math.min(2.5, (nowMs - lastRenderMs) / 1000));
   lastRenderMs = nowMs;
 
-  // Unified debounced vehicle power state (computed once inside buildSnapshot for live frames)
   const vp = isCached
     ? computeVehiclePowerState(0, false, true)
     : (d.vehiclePower || computeVehiclePowerState(d.amps, pwr.isCharging, false));
@@ -2598,7 +2584,6 @@ export function renderHUD(d, isCached = false) {
     holdBanner.classList.remove('visible');
   }
 
-  // Non-intrusive 2018+ ZE1 + LELink² Zero-Power Mode guard
   const lelinkBanner = document.getElementById('lelinkZe1Banner');
   if (lelinkBanner) {
     const isZe1 = state.lastFrameLen === 53 || Boolean(d.spec && d.spec.ze1);
@@ -2631,14 +2616,12 @@ export function renderHUD(d, isCached = false) {
     document.getElementById('heroSecondary').innerHTML = `${rolledHeroSecondary !== null ? rolledHeroSecondary : '--'} <span>mi</span>`;
   }
 
-  // GLANCE OLED 4-Anchor Readout
   const setGl = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   setGl('glanceKwh', (d.remainKwh !== null && d.remainKwh !== undefined) ? `${d.remainKwh} kWh` : '-- kWh');
   setGl('glanceWatts', `${d.amps < 0 ? '+' : ''}${d.kw} kW`);
   setGl('glanceSoh', fmtSoh(d.soh, d.sohSource));
   setGl('glanceTemp', (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F');
 
-  // Dynamic v11 studio WebP assets + thermal pack glow
   const visuals = resolveVehicleVisualAssets(d.spec || getCurrentModelSpec(), isChargingLive, Math.abs(Number(d.kw) || 0));
   const carImgEl = document.getElementById('heroCarImg');
   if (carImgEl && carImgEl.getAttribute('src') !== visuals.heroSrc) carImgEl.setAttribute('src', visuals.heroSrc);
@@ -2660,7 +2643,6 @@ export function renderHUD(d, isCached = false) {
     }
   }
 
-  // Stage FX: live hill-pitch tilt, wheel rotation, particle canvas & ambient glow
   const s1 = d.system1 || null;
   const speedKph = !isCached && state.canPower.lastSpeedMs > 0 && (nowMs - state.canPower.lastSpeedMs) <= 5000
     ? (state.canPower.speedKph || 0)
@@ -2686,7 +2668,6 @@ export function renderHUD(d, isCached = false) {
   document.getElementById('tripWheelFront')?.style.setProperty('--wheel-deg', `${wheelDeg}deg`);
   document.getElementById('tripWheelRear')?.style.setProperty('--wheel-deg', `${wheelDeg}deg`);
 
-  // Auto-Drive Morph (>10 mph -> GLANCE; 0 mph / Park -> parkedFace)
   if (!isCached) {
     tickAutoDriveMorph(motionState, {
       speedMph: speedKph * 0.621371,
@@ -2695,7 +2676,6 @@ export function renderHUD(d, isCached = false) {
     }, applyCockpitFaceDom);
   }
 
-  // PRO MATRIX & LAB Face Neuro-Physics Readouts
   if (motionState.activeFace === 'pro' || motionState.activeFace === 'lab') {
     renderProMatrixBoard(d, isCached);
   }
@@ -2898,7 +2878,6 @@ export async function attachAndStart(device) {
   if (!device) throw new Error('No BLE device selected');
   state.userManuallyDisconnected = false;
 
-  // Cross-vehicle isolation: clear all per-car state before initializing the new link
   resetVehicleSession();
   document.getElementById('vinStatusLbl').textContent = 'VIN / Hardware: Probing LBC...';
   document.getElementById('lelinkZe1Banner')?.classList.remove('visible');
@@ -2938,7 +2917,6 @@ export async function attachAndStart(device) {
     throw err;
   }
 
-  // Persist adapter ID only after GATT link + UART bind + notifications succeed
   if (device.id) storageSet('lp_last_dev_id', device.id);
   if (device.name) storageSet('lp_last_dev_name', device.name);
 
@@ -3148,7 +3126,6 @@ export async function startPollingLoop() {
         const cells = decodeCells(parseIsotp(l02, LBC_RESP_ID));
         const stats = decodeGroup01(parseIsotp(l01, LBC_RESP_ID), cells);
 
-        // Runtime STN safety fallback: 2 consecutive dropped 2102 bursts -> downgrade FC to 30 00 20
         if (state.adapterInfo.isFastStn) {
           if (cells.length === 96) {
             state.stnCellDropStreak = 0;
@@ -3397,7 +3374,6 @@ function getCopilotLiveContext() {
   };
 }
 
-
 let copilotWeather = null;
 async function ensureCopilotReadyNonBlocking(timeoutMs = 2000) {
   try {
@@ -3487,9 +3463,9 @@ export async function reconnectOnlineBrain() {
   renderOnlineBrainStatus(st);
   await refreshInspectorRuntime().catch(() => {});
   if (st.status === 'online') {
-    toast(`Online Brain connected (${st.latencyMs || '--'} ms)`);
+    logNote(`Online Brain connected (${st.latencyMs || '--'} ms)`);
   } else {
-    toast('Offline — will auto-connect when internet returns');
+    logNote('Offline — will auto-connect when internet returns');
   }
 }
 
@@ -3497,16 +3473,16 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   const tripEngPill = document.getElementById('tripCpEnginePill');
-  const ver = 'v13.0';
+  const ver = 'v16.0';
   if (tripEngPill) {
-    tripEngPill.textContent = isCopilotVectorReady() ? `Conscious ${ver}` : `Core ${ver}`;
+    tripEngPill.textContent = isCopilotVectorReady() ? `LeafMind ${ver}` : `Core ${ver}`;
   }
   if (strip) {
-    const modeTag = isCopilotVectorReady() ? `Conscious ${ver}` : `Core ${ver}`;
+    const modeTag = isCopilotVectorReady() ? `LeafMind ${ver}` : `Core ${ver}`;
     if (ctx.snap) {
       strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · Experience + Moral + Decisions`;
+      strip.textContent = `${modeTag} · RLVR Critic + Self-Learning`;
     }
   }
   renderOnlineBrainStatus(getOnlineBrainState());
@@ -3631,8 +3607,9 @@ export async function refreshInspectorRuntime() {
   }
 
   let llmStat = { loaded: false, residentMb: 0, jniAvailable: false, thermalStatus: 'NONE' };
+  const hasDownloadedModel = Boolean(storageGet('lp_local_llm_model'));
   const capFn = llm && (llm.getCapabilities || llm.getStatus);
-  if (typeof capFn === 'function') {
+  if (hasDownloadedModel && typeof capFn === 'function') {
     try {
       const s = await capFn.call(llm);
       if (s) llmStat = { ...llmStat, ...s };
@@ -3859,7 +3836,7 @@ export function openCopilotModal() {
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Conscious Core v13.0 Ready</div><div>Grounded in Grokipedia, Free Dictionary, PubMed, Crossref, NHTSA, a Universal Moral Compass, Physio-Psych care, and live Experiential Memory inside a 200 MB envelope.</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind v16.0 Ready</div><div>Grounded in your Nissan Leaf's live telemetry, dual-track RLVR self-critic verification, and self-learning memory.</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -3872,6 +3849,49 @@ export function closeCopilotModal(e) {
   closeOverlayModal('copilotModal', e);
 }
 
+let copilotHandsFree = false;
+
+function cleanTextForSpeech(raw = '') {
+  return String(raw || '')
+    .replace(/Wh\/mi/gi, 'watt hours per mile')
+    .replace(/\bmV\b/g, 'millivolts')
+    .replace(/\bmΩ\b/g, 'milliohms')
+    .replace(/°F/g, ' degrees')
+    .replace(/\bSOH\b/g, 'battery health')
+    .replace(/\bSOC\b/g, 'charge level')
+    .replace(/\bkWh\b/gi, 'kilowatt hours')
+    .replace(/\bkW\b/gi, 'kilowatts')
+    .replace(/\b12V\b/g, '12 volt')
+    .replace(/→|->/g, ' gives ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pickBestNeuralVoice() {
+  try {
+    if (typeof speechSynthesis === 'undefined') return null;
+    const voices = speechSynthesis.getVoices() || [];
+    return (
+      voices.find(v => /en[-_]US/i.test(v.lang) && /network|neural|natural|tpf|iol|sfg/i.test(v.name)) ||
+      voices.find(v => /en[-_]US/i.test(v.lang) && /google/i.test(v.name)) ||
+      voices.find(v => /en/i.test(v.lang)) ||
+      null
+    );
+  } catch (e) {
+    return null;
+  }
+}
+
+function stopCopilotAudio() {
+  const nativePlugin = getNativePlugin();
+  if (nativePlugin && typeof nativePlugin.stopSpeak === 'function') {
+    nativePlugin.stopSpeak().catch(() => {});
+  }
+  if (typeof speechSynthesis !== 'undefined') {
+    try { speechSynthesis.cancel(); } catch (e) {}
+  }
+}
+
 export function toggleCopilotSpeak() {
   copilotSpeakEnabled = !copilotSpeakEnabled;
   haptic('tick');
@@ -3881,49 +3901,65 @@ export function toggleCopilotSpeak() {
     btn.classList.toggle('on', copilotSpeakEnabled);
   }
   if (!copilotSpeakEnabled) {
-    const nativePlugin = getNativePlugin();
-    if (nativePlugin && typeof nativePlugin.stopSpeak === 'function') {
-      nativePlugin.stopSpeak().catch(() => {});
-    }
-    if (typeof speechSynthesis !== 'undefined') {
-      try { speechSynthesis.cancel(); } catch (e) {}
-    }
+    copilotHandsFree = false;
+    stopCopilotAudio();
   }
 }
 
-export async function toggleCopilotVoiceInput() {
+export async function toggleCopilotVoiceInput(autoContinue = false) {
   const micBtn = document.getElementById('cpMicBtn');
   const nativePlugin = getNativePlugin();
+
+  if (!autoContinue) {
+    if (copilotListening || copilotHandsFree) {
+      copilotHandsFree = false;
+      copilotListening = false;
+      stopCopilotAudio();
+      if (copilotRec) { try { copilotRec.stop(); } catch (e) {} }
+      if (micBtn) micBtn.classList.remove('listening');
+      return;
+    }
+    copilotHandsFree = true;
+    if (!copilotSpeakEnabled) {
+      copilotSpeakEnabled = true;
+      const spkBtn = document.getElementById('cpSpeakBtn');
+      if (spkBtn) { spkBtn.textContent = '🔊'; spkBtn.classList.add('on'); }
+    }
+  }
+
+  stopCopilotAudio();
+
   if (nativePlugin && typeof nativePlugin.startVoiceRecognition === 'function') {
     if (copilotListening) return;
     haptic('select');
     copilotListening = true;
     if (micBtn) micBtn.classList.add('listening');
     try {
-      const res = await nativePlugin.startVoiceRecognition({ lang: 'en-US' });
+      const res = await nativePlugin.startVoiceRecognition({ lang: 'en-US', silenceLengthMs: 2200 });
+      copilotListening = false;
+      if (micBtn) micBtn.classList.remove('listening');
       if (res && res.transcript) {
         const inp = document.getElementById('cpInput');
         if (inp) inp.value = '';
         await sendCopilotPrompt(res.transcript);
+      } else {
+        copilotHandsFree = false;
       }
     } catch (e) {
+      copilotListening = false;
+      copilotHandsFree = false;
+      if (micBtn) micBtn.classList.remove('listening');
       haptic('warn');
       logNote('Voice recognition unavailable on this device — type your question below.');
-    } finally {
-      copilotListening = false;
-      if (micBtn) micBtn.classList.remove('listening');
     }
     return;
   }
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
+    copilotHandsFree = false;
     haptic('warn');
     logNote('Voice recognition is unavailable on this browser — type your question below.');
-    return;
-  }
-  if (copilotListening && copilotRec) {
-    try { copilotRec.stop(); } catch (e) {}
     return;
   }
   haptic('select');
@@ -3943,12 +3979,17 @@ export async function toggleCopilotVoiceInput() {
       sendCopilotPrompt(transcript);
     }
   };
-  copilotRec.onerror = () => { haptic('warn'); };
+  copilotRec.onerror = () => {
+    copilotListening = false;
+    copilotHandsFree = false;
+    if (micBtn) micBtn.classList.remove('listening');
+    haptic('warn');
+  };
   copilotRec.onend = () => {
     copilotListening = false;
     if (micBtn) micBtn.classList.remove('listening');
   };
-  try { copilotRec.start(); } catch (e) { haptic('warn'); }
+  try { copilotRec.start(); } catch (e) { copilotHandsFree = false; haptic('warn'); }
 }
 
 export function runCopilotAction(cmd) {
@@ -4000,17 +4041,30 @@ export async function sendCopilotPrompt(presetText = null) {
   }
 
   if (copilotSpeakEnabled) {
-    const spoken = `${ans.headline} ${ans.bullets[0] || ''}`.trim();
+    const firstBullet = (ans.bullets && ans.bullets[0]) || '';
+    const spoken = cleanTextForSpeech(`${ans.headline} ${firstBullet}`);
+    const resumeHandsFree = () => {
+      if (copilotHandsFree && document.body.classList.contains('copilot-open')) {
+        setTimeout(() => toggleCopilotVoiceInput(true), 450);
+      }
+    };
     const nativePlugin = getNativePlugin();
     if (nativePlugin && typeof nativePlugin.speakText === 'function') {
-      nativePlugin.speakText({ text: spoken }).catch(() => {});
+      nativePlugin.speakText({ text: spoken }).then(resumeHandsFree).catch(resumeHandsFree);
     } else if (typeof speechSynthesis !== 'undefined') {
       try {
         speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(spoken);
-        utter.rate = 1.05;
+        const neuralVoice = pickBestNeuralVoice();
+        if (neuralVoice) utter.voice = neuralVoice;
+        utter.rate = 1.02;
+        utter.pitch = 1.0;
+        utter.onend = resumeHandsFree;
+        utter.onerror = resumeHandsFree;
         speechSynthesis.speak(utter);
-      } catch (e) {}
+      } catch (e) {
+        resumeHandsFree();
+      }
     }
   }
 }
