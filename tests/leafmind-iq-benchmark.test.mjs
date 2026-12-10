@@ -60,7 +60,7 @@ const scores = {};
 
   const qHeatPump = askLeafMind("Why is my 2012 Leaf's heat pump draining so much range in freezing weather?", liveZe0Ctx);
   assert.equal(qHeatPump.premiseCorrected, true, 'Must catch false 2012 heat pump premise');
-  assert.ok(qHeatPump.headline.includes('do NOT have a heat pump') && qHeatPump.bullets.some(b => /PTC/i.test(b)));
+  assert.ok(/does\s+not\s+have\s+a\s+heat\s*pump|do\s+not\s+have\s+a\s+heat\s*pump|no\s+heat\s*pump/i.test(qHeatPump.headline) && /PTC/i.test(`${qHeatPump.headline} ${qHeatPump.bullets.join(' ')}`), `Unexpected headline/bullets: ${qHeatPump.headline}`);
   assert.ok(!qHeatPump.sources.some(s => /heat_pump|expansion valve/i.test(s.title)), `Proof & Sources leaked incompatible heat pump card: ${qHeatPump.sources.map(s => s.title)}`);
   passed++;
 

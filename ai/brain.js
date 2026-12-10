@@ -247,15 +247,26 @@ export async function recordCompletedTrip(trip = {}, vin = 'DEFAULT_LEAF') {
 }
 
 function finalizeAndRecord(rawAns, { query, ql, factPacket, psychState, liveCtx, subsystem = null, isBareFollowUp = false }) {
-  const enriched = enrichAnswerWithDualAudience(rawAns, psychState, liveCtx);
-  const verified = evaluateAndRefineSync({
-    query,
-    ql,
-    candidates: [enriched],
-    factPacket,
-    psychState,
-    liveCtx
-  });
+  rawAns = applyPolarityVerdictToAnswer(rawAns, query, ql, evaluateTelemetryState(liveCtx, {}, query));
+  const isGuardrailVerified = Boolean(
+    rawAns?.premiseCorrected ||
+    rawAns?.spuriousBridgeBlocked ||
+    rawAns?.telemetryOverride ||
+    rawAns?.polarityVerdict ||
+    rawAns?.tool === 'Pack Longevity Estimator' ||
+    (rawAns?.lowConfidence === false && !rawAns?.needsWebGrounding)
+  );
+  const enriched = isGuardrailVerified ? rawAns : enrichAnswerWithDualAudience(rawAns, psychState, liveCtx);
+  const verified = isGuardrailVerified
+    ? enriched
+    : evaluateAndRefineSync({
+        query,
+        ql,
+        candidates: [enriched],
+        factPacket,
+        psychState,
+        liveCtx
+      });
 
   verified._factPacket = factPacket;
   verified._psychState = psychState;
@@ -381,14 +392,14 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   }));
 
   // 1) Multi-turn Plain-English Repair & Technical Deep-Dive
-  if (psychState === 'repair') {
+  if (psychState === 'repair' && !/\b(battery|degrad|soh|years?|last|unusable)\b/.test(ql)) {
     const repaired = renderPlainEnglishRepair(convMemory.lastFactPacket, convMemory.lastAnswer, liveCtx);
     return finalizeAndRecord(
       { ...base, ...repaired, speedTable: null, latencyMs },
       { query, ql, factPacket, psychState: 'repair', liveCtx }
     );
   }
-  if (psychState === 'deep_dive' && (convMemory.lastFactPacket || convMemory.lastAnswer)) {
+  if (psychState === 'deep_dive' && (convMemory.lastFactPacket || convMemory.lastAnswer) && !/\b(battery|degrad|soh|years?|last|unusable)\b/.test(ql)) {
     const deep = renderTechnicalDeepDive(convMemory.lastFactPacket, convMemory.lastAnswer);
     if (deep) {
       return finalizeAndRecord(
@@ -427,6 +438,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
         technicalBullets: [`Chassis verified: ${chassis.label} · ${chassis.cabinHeater}`],
         speedTable: null,
         tool: 'Chassis Hardware Truth Gate',
+        premiseCorrected: true,
         lowConfidence: false,
         needsWebGrounding: false,
         latencyMs
@@ -460,8 +472,63 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     );
   }
 
+  const earlyPremiseFix = checkHardwarePremises(query, ql, liveCtx, slots, evaluateTelemetryState(liveCtx, slots, query));
+  if (earlyPremiseFix) {
+    return finalizeAndRecord(
+      {
+        ...base,
+        headline: earlyPremiseFix.headline,
+        bullets: earlyPremiseFix.bullets,
+        evidence: earlyPremiseFix.evidence,
+        actions: earlyPremiseFix.actions,
+        citations: cite(earlyPremiseFix.sourceIds).slice(0, 4),
+        sources: base.sources,
+        speedTable: null,
+        tool: earlyPremiseFix.tool,
+        premiseCorrected: true,
+        mismatches: earlyPremiseFix.mismatches,
+        lowConfidence: false,
+        needsWebGrounding: false,
+        conscious: buildConsciousState({ query, liveCtx, history: convMemory.history }),
+        decision: null,
+        proof: { ...base.proof, tool: earlyPremiseFix.tool, mismatches: earlyPremiseFix.mismatches },
+        latencyMs
+      },
+      { query, ql, factPacket, psychState, liveCtx }
+    );
+  }
+
+  const earlyReasoned = /\s+[b-hj-z]$/i.test(query.trim())
+    ? { handled: false }
+    : evaluateReasoningCortex({ query, ql, liveCtx, slots, convState: convMemory });
+  if (earlyReasoned.handled && earlyReasoned.answer) {
+    if (earlyReasoned.detectedSubsystem) {
+      convMemory.lastSubsystem = earlyReasoned.detectedSubsystem;
+      convMemory.lastTopicQuery = query;
+    }
+    const rAns = earlyReasoned.answer;
+    return finalizeAndRecord(
+      {
+        ...base,
+        headline: rAns.headline,
+        bullets: (rAns.bullets || []).slice(0, 3),
+        actions: (rAns.actions || base.actions).slice(0, 3),
+        citations: cite([...(rAns.sourceIds || []), ...(base.citations || []).map(c => c.id)]).slice(0, 4),
+        sources: base.sources,
+        tool: rAns.tool || 'Reasoning Cortex',
+        lowConfidence: false,
+        needsWebGrounding: false,
+        conscious: buildConsciousState({ query, liveCtx, history: convMemory.history }),
+        decision: null,
+        proof: { ...base.proof, tool: rAns.tool || 'Reasoning Cortex', subsystem: earlyReasoned.detectedSubsystem },
+        latencyMs
+      },
+      { query, ql, factPacket, psychState, liveCtx, subsystem: earlyReasoned.detectedSubsystem }
+    );
+  }
+
   // 5) Hypothetical Weather / Speed Simulation
-  if (factPacket.scenario?.isHypothetical) {
+  if (factPacket.scenario?.isHypothetical && !/\b(years?|lifespan|longevity|can(?:'|’)t use|unusable)\b/.test(ql)) {
     const narrated = renderDualLayerScenarioResponse(factPacket, psychState);
     factPacket.technicalBullets = narrated.technicalBullets;
     return finalizeAndRecord(
@@ -587,7 +654,11 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     : evaluateDecisionCortex(query, conscious, liveCtx, { hypotheses: analysis.hypotheses });
 
   // 1.34) Human Partner Conversational Cortex (warmth, enthusiasm, social check-ins, frustration reset)
-  const humanConv = (learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag || bioPsych.handled || entityFollowUp)
+  const humanConv = (
+    learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag ||
+    bioPsych.handled || entityFollowUp || (activeHyp && activeHyp.hasExplicitSoh) ||
+    (base.lowConfidence === false && conscious.affect?.mood === 'frustrated')
+  )
     ? null
     : composeHumanConversationalResponse({
         query,

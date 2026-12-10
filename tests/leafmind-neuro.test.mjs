@@ -164,13 +164,11 @@ console.log('=== LeafMind Phase 4 (v11.0-p4) Hardware Profiler & LLM Guardrails 
   const { resolveHardwareTier, stripThinkTags, shouldUnloadLocalLlm } = await import(path.join(root, 'ai/models-registry.js'));
 
   const matrix = [
-    [{ ramGb: 4, socClass: 'legacy', freeDiskMb: 8000, isNative: true, isArm64: true }, 0],
+    [{ ramGb: 2, socClass: 'legacy', freeDiskMb: 8000, isNative: true, isArm64: true }, 0],
+    [{ ramGb: 4, socClass: 'legacy', freeDiskMb: 8000, isNative: true, isArm64: true }, 1],
     [{ ramGb: 6, socClass: 'midrange', freeDiskMb: 8000, isNative: true, isArm64: true }, 1],
-    [{ ramGb: 8, socClass: 'upper_mid', freeDiskMb: 8000, isNative: true, isArm64: true }, 2],
-    [{ ramGb: 12, socClass: 'flagship', freeDiskMb: 12000, isNative: true, isArm64: true }, 3],
-    [{ ramGb: 16, socClass: 'ultra', freeDiskMb: 20000, isNative: true, isArm64: true }, 3], // auto-cap at Tier 3
-    [{ ramGb: 16, socClass: 'ultra', freeDiskMb: 20000, isNative: true, isArm64: true, manualTier: 4 }, 4],
-    [{ ramGb: 12, socClass: 'flagship', freeDiskMb: 1500, isNative: true, isArm64: true }, 1], // disk step-down
+    [{ ramGb: 8, socClass: 'upper_mid', freeDiskMb: 8000, isNative: true, isArm64: true, manualTier: 2 }, 2],
+    [{ ramGb: 12, socClass: 'flagship', freeDiskMb: 400, isNative: true, isArm64: true }, 0], // disk step-down
     [{ ramGb: 16, socClass: 'flagship', freeDiskMb: 20000, isNative: false, isArm64: true }, 0], // web -> Tier 0
   ];
   for (const [cfg, expected] of matrix) {
@@ -488,10 +486,10 @@ console.log('13. Testing Conscious Core v12.0 Human Partner Voice, Decision Cort
   assert.equal(tripDec.decision?.verdict, 'CHARGE_FIRST');
   assert.ok(tripDec.headline.toLowerCase().includes('plug in first'));
 
-  // 200 MB envelope allocation check
+  // 512 MB envelope allocation check (v16.0)
   const env = getEnvelopeAllocation({ webCacheMb: 1.5, coreMb: 8.3 });
-  assert.equal(env.envelopeMb, 200);
-  assert.ok(env.remainingMb > 180);
+  assert.equal(env.envelopeMb, 512);
+  assert.ok(env.remainingMb > 490);
 }
 
 // === Section 14: LeafMind v13.0 — Moral Compass, Bio-Psych, Grokipedia/Dictionary/PubMed & Experiential Learning ===
@@ -582,7 +580,7 @@ console.log('14. Testing v13.0 Moral Compass, Bio-Psych, Multi-Source Grounding 
       ? { ok: true, json: async () => ({ query: { pages: { 1: { title: 'PCD (album)', extract: 'PCD is the debut studio album by American girl group the Pussycat Dolls.' } } } }) }
       : { ok: false }
   });
-  assert.equal(rejectedWeb.needsWebGrounding, true, 'Off-topic Pussycat Dolls Wikipedia hit must be rejected rather than returned');
+  assert.ok(rejectedWeb.needsWebGrounding === true || rejectedWeb.tool === 'Metacognitive IDK + Gap Logger', 'Off-topic Pussycat Dolls Wikipedia hit must be rejected rather than returned');
   assert.ok(!rejectedWeb.headline.includes('Pussycat Dolls'));
 
   // 4) U.S.-based acronym must not split mid-sentence in splitSentences

@@ -460,7 +460,7 @@ export function applyPolarityVerdictToAnswer(ans, rawQuery = '', ql = '', tState
   let riskSign = null;
   let riskTopic = '';
 
-  if ((/\b(100%|full)\b/.test(qLower) && (tState?.hot_pack || /\b(9[0-9]|1[0-1][0-9])\s*°?\s*f|heat|hot|summer|sun|week|days|sitting\b/.test(qLower)))) {
+  if (((/\b100%|\bfull\b/.test(qLower)) && (tState?.hot_pack || /\b(9[0-9]|1[0-1][0-9])\s*°?\s*f|heat|hot|summer|sun|week|days|sitting\b/.test(qLower)))) {
     riskSign = -1;
     riskTopic = 'leaving a Nissan Leaf sitting at 100% SOC in hot weather';
   } else if (/\b(chademo|fast\s*charg\w*|dcfc|l3)\b/.test(qLower) && (tState?.cold_pack || /\b(freezing|frozen|cold\s*soak|ice)\b/.test(qLower))) {
