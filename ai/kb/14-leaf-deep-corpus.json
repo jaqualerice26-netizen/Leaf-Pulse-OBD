@@ -1,0 +1,4571 @@
+[
+  {
+    "id": "exp_2011_launch_specs",
+    "title": "2011 Leaf Launch Edition Architecture",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2011",
+      "launch",
+      "ze0",
+      "oppama",
+      "sv",
+      "sl",
+      "solar spoiler"
+    ],
+    "gist": "All 2011 US Nissan Leafs shipped from Oppama Japan (VIN starts JT) with 24 kWh packs and trunk-mounted 3.6 kW chargers.",
+    "facts": [
+      "Early 2011 SV/SL cars output 107 hp and 207 lb-ft without heated seats unless cold-weather equipped.",
+      "SL trim included a 50 W hatch spoiler solar panel trickle-charging only the 12V battery."
+    ],
+    "actions": [
+      "Check VIN digit 11 for J (Oppama) on 2011 listings."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2012_cold_pkg",
+    "title": "2012 Leaf Standard Cold Weather Equipment",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2012",
+      "cold weather",
+      "heated steering wheel",
+      "seat heaters",
+      "battery warmer"
+    ],
+    "gist": "Nissan standardized heated front/rear seats, heated steering wheel, and a 300 W pack warmer on all 2012 US Leafs.",
+    "facts": [
+      "Thermistor battery warmer blanket switches ON below -17 F (-27 C) and shuts OFF near -10 F.",
+      "Still relies on a 5 kW liquid resistive PTC heater without a heat pump."
+    ],
+    "actions": [
+      "Run 120 W heated seats and steering wheel instead of 4 kW cabin heat."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2013_s_vs_sv",
+    "title": "2013 Smyrna AZE0 S vs SV/SL Hardware Split",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_24"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2013",
+      "s trim",
+      "sv",
+      "sl",
+      "smyrna",
+      "charge package"
+    ],
+    "gist": "2013 US Smyrna AZE0 Leafs cut weight ~175 lbs, added the affordable S trim without heat pump, and moved PDM under the hood.",
+    "facts": [
+      "2013 S trim ships with 3.6 kW charging unless optioned with the Charge Package (6.6 kW + CHAdeMO).",
+      "SV and SL gained the hybrid heat pump trimming mild winter cabin draw by 40-50%."
+    ],
+    "actions": [
+      "Confirm CHAdeMO port presence on 2013 S trim before purchase."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2014_lizard_cutover",
+    "title": "Mid-2014 Lizard Chemistry Build Date Split",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_24"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2014",
+      "lizard",
+      "build date",
+      "04/14",
+      "heat resistant"
+    ],
+    "gist": "US Leafs manufactured from April 2014 onward received heat-resistant Lizard cathode cells halving desert aging rates.",
+    "facts": [
+      "Check the black B-pillar manufacture stamp for 04/14 or newer on 2014 model-year vehicles.",
+      "2015 models carry Lizard cells universally across S, SV, and SL trims."
+    ],
+    "actions": [
+      "Inspect driver door jamb build month on any 2014 Leaf listing."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2015_golden_year",
+    "title": "2015 AZE0 Lizard Peak Longevity Reputation",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_24"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "recurrent_leaf_guide"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2015",
+      "favorite",
+      "best",
+      "lizard",
+      "reliable",
+      "longevity"
+    ],
+    "gist": "The 2015 AZE0 24 kWh stands out as the most durable first-gen Leaf year thanks to factory Lizard cells and debugged PDM.",
+    "facts": [
+      "Mild-climate 2015 examples frequently hold 78-86% SOH (11-12 dash bars) past 10 years.",
+      "Avoids both 2011-12 early LMO fade and 2016-17 30 kWh high-impedance drift."
+    ],
+    "actions": [
+      "Favor 2015 SV/SL for reliable low-cost urban commuting."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2016_24_vs_30_vin",
+    "title": "2016 Model Year 24 kWh S vs 30 kWh SV/SL Split",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2016",
+      "30kwh",
+      "24kwh",
+      "trim split",
+      "79 ah"
+    ],
+    "gist": "In 2016, US Leaf S kept the 24 kWh (66 Ah) pack while SV and SL stepped up to 30 kWh (79 Ah, 107 mi EPA).",
+    "facts": [
+      "Only 30 kWh packs got the 8-year / 100,000-mile capacity warranty and TSB NTB18-039 firmware fix.",
+      "VIN digit 4 indicates B on many 30 kWh SV/SL builds vs A on earlier configurations."
+    ],
+    "actions": [
+      "Verify 79 Ah vs 66 Ah capacity via OBD Group 2161 on 2016 cars."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2017_warranty_40_swap",
+    "title": "2017 30 kWh Warranty Upgrade to 40 kWh Packs",
+    "category": "generations",
+    "appliesTo": [
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nz_flux_283_leafs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2017",
+      "30kwh",
+      "warranty replacement",
+      "40kwh upgrade",
+      "112 ah"
+    ],
+    "gist": "Every 2017 Leaf carried a 30 kWh pack whose 8-year warranty replacements frequently upgraded dead packs to brand-new 40 kWh units.",
+    "facts": [
+      "Dealers unable to source discontinued 30 kWh modules installed factory-compatible 40 kWh kits.",
+      "A 2017 Leaf showing 53-byte 2101 frames and ~112 Ah holds an OEM 40 kWh swap worth much more."
+    ],
+    "actions": [
+      "Scan Ah capacity and 12-bar SOH on used 2017 Leafs to spot hidden 40 kWh upgrades."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2018_ze1_redesign",
+    "title": "2018 ZE1 Redesign: 40 kWh, e-Pedal & ProPilot",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_40"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2018",
+      "ze1",
+      "epedal",
+      "propilot",
+      "147hp",
+      "40kwh"
+    ],
+    "gist": "The 2018 ZE1 boosted power to 147 hp (110 kW), capacity to 40 kWh (151 mi), and added e-Pedal one-pedal braking.",
+    "facts": [
+      "e-Pedal seamlessly blends 0.2g motor regen with hydraulic holds down to a complete hill stop.",
+      "ProPilot Assist combines adaptive radar cruise and steering lane-centering on highway commutes."
+    ],
+    "actions": [
+      "Check right steering-wheel spoke for the blue ProPilot icon button."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2019_plus_62kwh",
+    "title": "2019-2025 Leaf Plus 62 kWh & 214 HP Powertrain",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "62kwh",
+      "plus",
+      "2019",
+      "214hp",
+      "100kw",
+      "226 miles"
+    ],
+    "gist": "Leaf Plus models deliver 160 kW (214 hp), ~56 kWh usable energy (212-226 mi EPA), and 100 kW CHAdeMO peaks.",
+    "facts": [
+      "Higher 3P96S cell stack hits ~403 V peak, reducing current stress per pouch under highway speed.",
+      "Extra pack depth (~35 mm taller) adds ~340 lbs curb weight requiring stiffer rear springs."
+    ],
+    "actions": [
+      "Confirm Recall 24V-700 remedy on 2019-2020 Plus units before Level 3 trips."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2023_2025_trim_simplification",
+    "title": "2023-2025 Simplified US Lineup (S 40 vs SV Plus)",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2023",
+      "2024",
+      "2025",
+      "sv plus",
+      "illuminated emblem"
+    ],
+    "gist": "From 2023 through 2025, Nissan offered two US Leafs: S (40 kWh, 149 mi) and SV Plus (60 kWh net, 212 mi).",
+    "facts": [
+      "Distinguished visually by backlit front Nissan emblem, black air dam trim, and 5-spoke machined alloys.",
+      "Both trims keep J1772 AC and CHAdeMO DC quick charging ahead of 2026 NACS shift."
+    ],
+    "actions": [
+      "Compare used 2022 SL Plus feature content (leather/Bose) against 2023+ SV Plus."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_2026_gen3_nacs",
+    "title": "2026 Third-Gen Leaf Crossover & Native NACS",
+    "category": "generations",
+    "appliesTo": [
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nhtsa_26v188",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2026",
+      "nacs",
+      "gen3",
+      "liquid cooled",
+      "crossover"
+    ],
+    "gist": "The 2026 Leaf Gen 3 transitions to an aerodynamic crossover body with liquid battery cooling and native NACS fast charging.",
+    "facts": [
+      "Active thermal coolant loop finally prevents highway fast-charge Rapidgate throttling.",
+      "Early 2026 units recalled under NHTSA 26V-188 (51 cars) for internal module short monitoring."
+    ],
+    "actions": [
+      "Treat 2026 Gen 3 hardware separately from 2011-2025 air-cooled hatchbacks."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_leaf_vs_bolt_comparison",
+    "title": "Nissan Leaf vs Chevy Bolt EV Ownership Tradeoffs",
+    "category": "buyer",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "recurrent_leaf_guide",
+      "geotab_2026_ev"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "bolt",
+      "compare",
+      "vs bolt",
+      "liquid cooling",
+      "ccs"
+    ],
+    "gist": "Compared with Chevy Bolt EV, the Leaf rides quieter with softer seats and ProPilot, while Bolt wins road trips via CCS + liquid cooling.",
+    "facts": [
+      "Bolt caps DC fast charging at ~55 kW CCS while Leaf 62 Plus hits ~75-100 kW early on compatible CHAdeMO/CCS adapters.",
+      "Leaf avoids Bolt multi-year LG battery recall delays on clean 2015/2018-2025 VINs."
+    ],
+    "actions": [
+      "Match vehicle cooling type to daily commute vs multi-hundred-mile summer travel."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_2101_lbc",
+    "title": "OBD Group 2101 Primary LBC Telemetry Frame",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2101",
+      "79b",
+      "7bb",
+      "pack volts",
+      "amps",
+      "ah"
+    ],
+    "gist": "Polling 79B with Mode 21 PID 01 returns pack volts, amps, SOH, Hx, Gids, and Ah in one 41- or 53-byte ISO-TP burst.",
+    "facts": [
+      "Signed 32-bit current reads negative during charging and positive during motor draw.",
+      "Frame length jumps from ~41 bytes on 24/30 kWh packs to ~53 bytes on 40/62 kWh units."
+    ],
+    "actions": [
+      "Verify response byte length to catch 40 kWh pack swaps automatically."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_2102_cells",
+    "title": "OBD Group 2102 96-Cell Millivolt Burst",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2102",
+      "96 cells",
+      "29 frames",
+      "millivolts",
+      "stn"
+    ],
+    "gist": "PID 2102 outputs 29 sequential CAN frames containing all 96 series cell voltages scaled directly in 1 mV units.",
+    "facts": [
+      "Each 16-bit big-endian word reads nominal ~3,200-4,180 mV (~307.2-401.3 V pack total).",
+      "Slow knockoff ELM327 chips drop trailing frames beyond frame #14 under bus load."
+    ],
+    "actions": [
+      "Select STN11xx/22xx adapters (OBDLink CX/MX+ or vLinker MC+) for drop-free polling."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_2103_temps",
+    "title": "OBD Group 2103 Pack Thermistor Layout",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2103",
+      "thermistor",
+      "4 sensors",
+      "3 sensors",
+      "pack temp"
+    ],
+    "gist": "PID 2103 decodes internal battery thermistor temperatures across front, mid-left, mid-right, and rear module stacks.",
+    "facts": [
+      "ZE0 2011-12 packs populate 4 sensors; 2013+ packs deleted sensor #3 (reporting 0xFFFF unused).",
+      "Rear passenger stack typically runs 3-7 F warmer after sustained highway speed."
+    ],
+    "actions": [
+      "Watch sensor spread delta during multi-stop DC fast charging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_2106_shunts",
+    "title": "OBD Group 2106 Active Passive-Shunt Bitmask",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "2106",
+      "shunt",
+      "balancing",
+      "bleed",
+      "bitmask"
+    ],
+    "gist": "PID 2106 reveals which high cell groups have internal ~15 mA passive bleed resistors switched closed by the LBC.",
+    "facts": [
+      "Bleed dissipation is tiny (~0.06 W per cell), requiring repeated overnight 100% rests to trim >30 mV delta.",
+      "Lowest weak cell pair stays bit 0 while top cells blink active shunt flags."
+    ],
+    "actions": [
+      "Inspect 2106 mask after 1-hour L2 top-balance charge soak."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_vcm_charge_counts",
+    "title": "VCM PID 221203 QC & L1/L2 Lifetime Charge Counts",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "qc count",
+      "l1 l2 count",
+      "221203",
+      "charge counter",
+      "tamper"
+    ],
+    "gist": "VCM counters 221203/221205 record cumulative DC Quick Charges and AC L1/L2 plug-ins separately from LBC SOH.",
+    "facts": [
+      "Mismatch like 85,000 odometer miles with <15 total L1/L2 charges proves wiped ECU memory.",
+      "Exceeding ~500 Quick Charges signals heavy heat-cycle exposure on air-cooled packs."
+    ],
+    "actions": [
+      "Audit lifetime charge counters alongside Hx on every used-car inspection."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_0x5bc_gids",
+    "title": "Passive Frame 0x5BC Real Energy Gids (80 Wh/unit)",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "0x5bc",
+      "gid",
+      "gids",
+      "80 wh",
+      "lbw",
+      "vlbw"
+    ],
+    "gist": "Frame 0x5BC streams exact battery Gids (~80 Wh each), giving far steadier range telemetry than the nonlinear dash bars.",
+    "facts": [
+      "Low Battery Warning chimes firmly at 49 Gids (~3.9 kWh) and Very Low hits near 24 Gids (~1.9 kWh).",
+      "Healthy full Gids equal ~281 (24 kWh), ~365 (30 kWh), ~502 (40 kWh), and ~775 (62 kWh)."
+    ],
+    "actions": [
+      "Track kWh and Gids rather than trusting recent downhill GOM optimism."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_0x54f_hvac",
+    "title": "Passive Frame 0x54F Climate Compressor & PTC Watts",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "0x54f",
+      "heater watts",
+      "ac watts",
+      "hvac",
+      "climate power"
+    ],
+    "gist": "CAR-CAN frame 0x54F reports real-time A/C compressor and resistive PTC heater wattage at 250 W granularity.",
+    "facts": [
+      "Initial winter cabin warmup draws 3,000-5,000 W PTC until coolant hits target (~130 F), dropping to ~1,000 W steady.",
+      "Summer A/C draws ~450-1,600 W depending on sun intensity and blower speed."
+    ],
+    "actions": [
+      "Monitor Power Flow HVAC tile to minimize cabin accessory kW burn."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_0x5c5_odometer",
+    "title": "Passive Frame 0x5C5 Kilometers vs US Miles Scaling",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "0x5c5",
+      "odometer",
+      "km",
+      "miles",
+      "scaling"
+    ],
+    "gist": "CAN ID 0x5C5 broadcasts raw odometer count in kilometers on ZE0/AZE0 cars but pre-converted miles on US-spec ZE1 clusters.",
+    "facts": [
+      "Multiplying a US ZE1 frame by 0.621371 produces a false 38% lower reading unless cluster units match.",
+      "Odometer lives inside the Combination Meter cluster separate from LBC memory."
+    ],
+    "actions": [
+      "Cross-check live app distance against instrument cluster digits once."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_can_1da_motor_temp",
+    "title": "Inverter IGBT & Motor Stator Thermal Telemetry (0x55A)",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "0x55a",
+      "inverter temp",
+      "motor temp",
+      "igbt",
+      "glycol loop"
+    ],
+    "gist": "CAN frame 0x55A monitors motor stator, inverter board, and OBC glycol temperatures on the under-hood liquid loop.",
+    "facts": [
+      "Steady highway temps average 95-155 F; coolant pump failure drives inverter above ~195 F triggering torque limit.",
+      "Under-hood coolant cools ONLY electronics — zero coolant touches traction battery modules."
+    ],
+    "actions": [
+      "Listen for soft coolant pump hum in IGN-ON under the hood if P0A90 appears."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_bcm_vsp_settings",
+    "title": "BCM Service Routines: VSP Sound, Auto-Lock & Lights",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "bcm",
+      "vsp",
+      "auto lock",
+      "pedestrian sound",
+      "headlight timer"
+    ],
+    "gist": "UDS settings in the Body Control Module toggle auto door locking, exit light delay (0-90s), and pre-2018 VSP pedestrian hum.",
+    "facts": [
+      "2018+ ZE1 locked pedestrian acoustic VSP ON to satisfy federal FMVSS 141 silent-EV rules.",
+      "Selective driver-door unlock vs all-doors unlock toggles cleanly over CAN 745/765."
+    ],
+    "actions": [
+      "Read BCM backup 22C001 prior to writing customization bytes."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_tire_circumference_can",
+    "title": "Correcting Speedometer & Range When Fitting Taller Tires",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "tire size",
+      "speedometer",
+      "calibration",
+      "205/55r16",
+      "215/50r17"
+    ],
+    "gist": "Swapping between 205/55R16 (S trim) and 215/50R17 (SV/SL) changes rolling circumference ~2.3%, shifting speedo and trip miles.",
+    "facts": [
+      "Taller winter tires (~25.5 inch diameter) make dash speed read 2-3 mph slower than GPS.",
+      "16-inch alloys with higher-sidewall rubber soften pothole harshness and weigh ~4 lbs less per corner."
+    ],
+    "actions": [
+      "Adjust tire circumference factor or confirm speed against GPS on new rims."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_reduction_gear_oil",
+    "title": "Single-Speed Reduction Gearbox ATF Service (1.3 L)",
+    "category": "swaps",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "gear oil",
+      "transmission",
+      "matic s",
+      "reduction gear",
+      "drain"
+    ],
+    "gist": "The Leaf fixed-ratio gearbox (7.94:1 ZE0, 8.19:1 ZE1) holds ~1.3 liters of Nissan Matic-S ATF with magnetic plugs.",
+    "facts": [
+      "First drain at 30k-50k miles often reveals heavy metallic paste stuck to factory magnets.",
+      "Always remove the upper 24mm fill plug FIRST before cracking the bottom drain plug."
+    ],
+    "actions": [
+      "Change 1.3 L Matic-S or Red Line D6 ATF every 50,000 miles."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_axle_click_tsb",
+    "title": "Fixing Front Drive-Regen Axle Click (TSB NTB12-055)",
+    "category": "recalls",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ntb12_055"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "click",
+      "clunk",
+      "axle",
+      "spline",
+      "hub",
+      "ntb12-055"
+    ],
+    "gist": "A sharp single click switching between throttle and regen points to dry front CV hub splines rather than gearbox failure.",
+    "facts": [
+      "High instant electric torque micro-shifts splines against the wheel hub bearing flange.",
+      "TSB NTB12-055 cures the click by lubricating spline faces with Molykote M77 and setting axle nut ~92 ft-lbs."
+    ],
+    "actions": [
+      "Apply Molykote grease at hub face and install a fresh axle nut cotter pin."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_brake_fluid_flush",
+    "title": "Preventing Seized Caliper Pins & Brake Fluid Moisture",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "brake fluid",
+      "dot 3",
+      "caliper",
+      "rust",
+      "slide pins",
+      "rotors"
+    ],
+    "gist": "Regen braking spares pads for 100k+ miles, leaving mechanical caliper slide pins unmoved and prone to rust seizure.",
+    "facts": [
+      "Hygroscopic DOT 3 brake fluid absorbs water over 24 months, risking internal electric booster corrosion.",
+      "Executing a firm 40-0 mph stop in Neutral monthly scrubs surface rust off rear discs cleanly."
+    ],
+    "actions": [
+      "Flush DOT 3 fluid every 2 years and grease caliper pins with silicone paste annually."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_ze0_park_actuator",
+    "title": "Electric Park-Lock Motor Stall on Low 12V Voltage",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "park actuator",
+      "p3191",
+      "won't shift",
+      "pawl",
+      "parking brake"
+    ],
+    "gist": "Instead of a shift cable, a 12V electric motor drives the transmission parking pawl — low 12V stalls it in gear lock.",
+    "facts": [
+      "Parking on hills without engaging the parking brake loads mechanical tension against the pawl tooth.",
+      "Dash warns \"Apply parking brake\" with U1000/P31xx until 12V rises above ~12.4 V."
+    ],
+    "actions": [
+      "Set parking brake before powering off on slopes to unload the park pawl."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_12v_group51r_agm",
+    "title": "Group 51R AGM 12V Upgrade & DC-DC Charge Behavior",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "51r",
+      "agm",
+      "12v battery",
+      "group 51r",
+      "sulfation"
+    ],
+    "gist": "Leaf short-cycle DC-DC float voltages (~13.1 V with wipers off on early models) sulfate cheap flooded 51R lead-acid cells rapidly.",
+    "facts": [
+      "Group 51R holds ~45 Ah; verify terminal polarity carefully (51 vs 51R reversed posts) before clamping.",
+      "An AGM battery resists deep standby depletion far better and eliminates spurious CAN boot faults."
+    ],
+    "actions": [
+      "Measure 12V after 4 hours rest: <12.2 V signals imminent brownout failure."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_strut_top_corrosion",
+    "title": "Preventing Rainwater Rust Inside Front Strut Tower Hats",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "strut",
+      "rust",
+      "cowl",
+      "water",
+      "54330-ed000",
+      "shock nut"
+    ],
+    "gist": "Cowl rainwater drips straight into recessed front strut mount bowls lacking factory rubber caps on many US/UK Leafs.",
+    "facts": [
+      "Standing water seizes the top strut shaft nut within 3-5 winters, complicating future shock swaps.",
+      "Installing ~$8 OEM rubber caps (54330-ED000) or silicone plugs over marine grease seals the bowl permanently."
+    ],
+    "actions": [
+      "Inspect under windshield cowl corners and pack strut nuts with marine grease."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_pdm_diode_failure",
+    "title": "PDM AC Charger Diode Failure vs Working CHAdeMO",
+    "category": "charging",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "pdm",
+      "diode",
+      "b29c1",
+      "won't ac charge",
+      "chademo works"
+    ],
+    "gist": "When a 2013-2022 Leaf refuses L1/L2 AC charging but still quick-charges on CHAdeMO, an internal PDM diode or IGBT failed.",
+    "facts": [
+      "Lightning surges or noisy backup generators spike the PDM AC bridge while DC CHAdeMO bypasses it directly.",
+      "2013+ PDM combines onboard charger, DC-DC converter, and HV junction relay box in one aluminum assembly."
+    ],
+    "actions": [
+      "Test both J1772 AC and CHAdeMO DC ports to separate PDM faults from LBC faults."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_cabin_air_filter",
+    "title": "Replacing the Contorted Leaf Cabin Air Filter",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "cabin filter",
+      "airflow",
+      "smell",
+      "footwell",
+      "defrost"
+    ],
+    "gist": "Leaf cabin air filters slip vertically behind the lower center console without removing the glovebox, though they pinch inward slightly.",
+    "facts": [
+      "Fold the pleated frame gently into an S-curve while sliding it into the narrow footwell slot.",
+      "A dust-caked filter forces higher blower RPM and leaves winter windshields fogged longer."
+    ],
+    "actions": [
+      "Swap activated-charcoal cabin filter annually every spring or 15,000 miles."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_cowl_drain_clogs",
+    "title": "Clearing Pine Needles From Wiper Cowl & Flood Drains",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "cowl",
+      "leaves",
+      "drain",
+      "water leak",
+      "wiper",
+      "rust"
+    ],
+    "gist": "Wet leaves rotting under the plastic windshield cowl block drainage holes, flooding cabin blower intakes and ground bolts.",
+    "facts": [
+      "Pop the black plastic cowl push-clips twice yearly if parking beneath oak or pine trees.",
+      "Clear standing debris away from fender corner drains and the 12V negative chassis ground lug."
+    ],
+    "actions": [
+      "Flush fender cowl drains during autumn leaf fall."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_lower_control_arm_clunk",
+    "title": "Front Lower Control Arm Bushing & Sway Bar Clunks",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "clunk",
+      "bump",
+      "suspension",
+      "control arm",
+      "sway bar",
+      "bushing"
+    ],
+    "gist": "Because heavy traction batteries add weight over the front MacPherson struts, Leaf sway-bar links and control-arm bushings wear around 70k-90k miles.",
+    "facts": [
+      "Rattling over small driveway cracks points to cheap $25 sway-bar end links.",
+      "Loose clunking during hard braking points to torn rear compliance bushings on lower control arms."
+    ],
+    "actions": [
+      "Inspect front sway links and lower arm bushings on jack stands at 75k miles."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_nema1450_wiring",
+    "title": "240V EVSE Wiring: 40A Breaker Rule & Industrial Outlets",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "nema 14-50",
+      "50 amp",
+      "40 amp",
+      "240v",
+      "hubbell",
+      "wiring"
+    ],
+    "gist": "Continuous EV loads cap at 80% breaker capacity: a 40 A breaker supplies 32 A (7.7 kW), saturating Leaf 6.6 kW (27.5 A) fully.",
+    "facts": [
+      "Cheap $12 residential NEMA 14-50 dryer outlets overheat and melt under 4-hour EV currents; buy $60 Hubbell/Bryant industrial receptacles.",
+      "An existing 20 A 240V NEMA 6-20 line still delivers 16 A (3.8 kW), refilling ~100 miles overnight."
+    ],
+    "actions": [
+      "Torque copper lugs tightly and hardwire outdoor chargers where possible."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_gfci_breaker_trip",
+    "title": "Solving Double-GFCI Breaker False Trips on Plug-In EVSEs",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "gfci",
+      "breaker trip",
+      "ccid20",
+      "leakage",
+      "nuisance trip"
+    ],
+    "gist": "Plug-in EVSE cords running on NEC 210.8(F) GFCI breakers frequently trip because both devices inject competing 5 mA ground checks.",
+    "facts": [
+      "Switching from a NEMA 14-50 plug to a hardwired J1772 wall station eliminates the panel GFCI requirement in most US codes.",
+      "Normal Leaf EMI input capacitors leak ~2-3 mA to ground during initial contactor pull-in."
+    ],
+    "actions": [
+      "Prefer hardwired wall units outdoors to bypass nuisance dual-GFCI trips."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_chademo_ccs_adapter",
+    "title": "Using Active CHAdeMO-to-CCS1 Road-Trip Adapters",
+    "category": "charging",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "ccs adapter",
+      "chademo to ccs",
+      "a2z",
+      "electway",
+      "fast charge"
+    ],
+    "gist": "Powered CHAdeMO-to-CCS1 adapters bridge HomePlug PLC over CAN to unlock thousands of modern CCS fast-charging stalls.",
+    "facts": [
+      "Adapter houses an internal rechargeable 12V cell powering protocol translation prior to car handshake.",
+      "Delivers ~48 kW on 40 kWh Leafs and ~70-85 kW on 62 kWh Plus packs cleanly."
+    ],
+    "actions": [
+      "Keep adapter firmware current and top its internal USB-C cell monthly."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_v2h_v2l_bi_dir",
+    "title": "Leaf Bidirectional V2H/V2L Home Backup via CHAdeMO",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "v2h",
+      "v2l",
+      "bidirectional",
+      "home backup",
+      "outage",
+      "quasar"
+    ],
+    "gist": "All CHAdeMO Leafs wire HV DC directly to pins 5/6, enabling 6-10 kW home backup via approved bidirectional inverters.",
+    "facts": [
+      "A 40 kWh Leaf carries enough energy (~36 kWh) to run refrigerators, lights, and Wi-Fi for 3-5 days.",
+      "Portable CHAdeMO-to-120V/240V inverters pull clean DC straight from the pack without touching the 12V DC-DC rail."
+    ],
+    "actions": [
+      "Leave 60-80% charge parked ahead of severe weather outages if running V2L."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_120v_l1_overhead",
+    "title": "Why Level 1 120V Trickle Wastes ~300 W Pump Overhead",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "level 1",
+      "120v",
+      "overhead",
+      "pump",
+      "efficiency"
+    ],
+    "gist": "At 120 V (1.44 kW wall draw), fixed ~300 W car pumps and ECUs steal ~20% overhead, dropping net pack efficiency near 78%.",
+    "facts": [
+      "At 240 V (6.6 kW), that same 300 W overhead drops below 5%, pushing net efficiency near ~90-92%.",
+      "Adds ~4-5 miles/hr at 120 V vs ~22-25 miles/hr on a 240 V 30 A wall unit."
+    ],
+    "actions": [
+      "Use 240V L2 when possible to cut kWh waste and finish charging faster."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_l2_three_blue_lights",
+    "title": "Decoding the Three Blue Windshield Dash Charging LEDs",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "blue lights",
+      "blinking",
+      "dash",
+      "charge timer",
+      "override"
+    ],
+    "gist": "The three blue dashboard LEDs broadcast live charging thirds, waiting timers, or automatic 12V auxiliary maintenance.",
+    "facts": [
+      "Sweeping sequentially back-and-forth warns that Charge Timer is holding power off until tonight.",
+      "Center LED blinking alone for 5 minutes means the HV pack is waking briefly to recharge the 12V battery."
+    ],
+    "actions": [
+      "Tap Timer Override button by left knee if plugged in outside scheduled hours."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_j1772_latch_freeze",
+    "title": "Clearing Frozen J1772 Handles & Stuck Port Locks",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "frozen handle",
+      "j1772",
+      "stuck plug",
+      "port lock",
+      "winter"
+    ],
+    "gist": "Freezing rain locks J1772 thumb releases solid; 2013+ Auto-Lock motor pins inside the port can also jam mechanically.",
+    "facts": [
+      "Inside the trunk/under-hood emergency manual pull tab releases jammed electric charge-port lock pins.",
+      "Silicone weather boots or foam port bibs keep blowing sleet out of latch hinges overnight."
+    ],
+    "actions": [
+      "Use a cheap magnetic charge-port snow sock before overnight freezing rain."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_j1772_pilot_resistors",
+    "title": "How J1772 Proximity & Pilot Resistors Negotiate Amps",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "j1772",
+      "pilot",
+      "pwm",
+      "proximity",
+      "150 ohm",
+      "2740 ohm"
+    ],
+    "gist": "J1772 communicates max station current via a 1 kHz square wave duty cycle (10% = 6 A, 50% = 30 A) and drops voltage 12V->9V->6V.",
+    "facts": [
+      "Car switches a 2.74 kOhm / 1.3 kOhm network onto Control Pilot CP to signal connected vs ready-to-charge.",
+      "Pressing the thumb button shifts Proximity PP resistance from 150 Ohm to 480 Ohm, opening AC contactors safely before unplugging."
+    ],
+    "actions": [
+      "Wait half a second after pressing J1772 thumb latch before pulling out."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_evse_ground_tester",
+    "title": "Floating Ground Faults When Charging on Portable Generators",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "generator",
+      "ground fault",
+      "neutral bond",
+      "portable",
+      "won't charge"
+    ],
+    "gist": "Most Nissan OEM EVSE bricks flash Fault Red when plugged into floating-neutral gas generators missing a ground-neutral bond.",
+    "facts": [
+      "CCID safety checks see voltage floating between neutral and chassis ground and refuse closing relays.",
+      "Inserting a $12 neutral-ground bonding plug into the spare generator outlet satisfies the EVSE test cleanly."
+    ],
+    "actions": [
+      "Carry a neutral-ground bonding plug if keeping an emergency generator backup."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_aero_drag_cube",
+    "title": "Speed Cube Law: 55 MPH vs 70 MPH Range Cliff",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "speed",
+      "mph",
+      "aerodynamic",
+      "drag",
+      "55",
+      "70",
+      "freeway"
+    ],
+    "gist": "Air resistance power grows with speed cubed: accelerating from 55 mph to 70 mph cuts real Leaf highway range ~30%.",
+    "facts": [
+      "Steady consumption shifts from ~255 Wh/mi at 55 mph up to ~355 Wh/mi at 70 mph on level road.",
+      "Cd = 0.28 means cruising just 7 mph slower saves more kWh than turning off the radio and lights combined."
+    ],
+    "actions": [
+      "Drop cruise to 55-60 mph whenever arrival prediction slips below 15%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_elevation_grade_math",
+    "title": "Mountain Grade Energy: 1.8 kWh Per 1,000 Ft Climb",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "hill",
+      "elevation",
+      "mountain",
+      "grade",
+      "regen"
+    ],
+    "gist": "Lifting a 3,500-lb Leaf 1,000 vertical feet requires ~1.8 kWh potential energy; coasting back down recovers ~1.0-1.1 kWh via regen.",
+    "facts": [
+      "Cold or >90% full packs restrict downward regen amps, forcing friction brake heat dissipation instead.",
+      "Barometer + accelerometer slope tracking catches grade burn in real time before SOC sags."
+    ],
+    "actions": [
+      "Leave 10-15% headroom at mountaintop homes so morning descents use full regen."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_winter_heat_pump_limit",
+    "title": "SV/SL Hybrid Heat Pump Gain vs Sub-15°F Falloff",
+    "category": "thermal",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "recurrent_winter_ev",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "heat pump",
+      "15f",
+      "freezing",
+      "ptc",
+      "cop",
+      "efficiency"
+    ],
+    "gist": "SV/SL heat pumps run ~2.5x efficiency at 35-45 F (~850 W) before dropping back onto resistive PTC coils below ~15 F.",
+    "facts": [
+      "Base S trim lacks the heat pump hardware entirely, pulling 2,500-4,500 W PTC in crisp 35 F mornings.",
+      "Pre-warming on 240V plug heat-soaks cabin seats and dash so cruising wattage stabilizes low."
+    ],
+    "actions": [
+      "Schedule 15-minute plugged-in preheating on cold mornings before unplugging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_defrost_recirc_fog",
+    "title": "Clearing Foggy Windshields Without Full PTC Wattage",
+    "category": "thermal",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "recurrent_winter_ev",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "defrost",
+      "fog",
+      "windshield",
+      "recirculation",
+      "dry air"
+    ],
+    "gist": "Dedicated Front Defrost forces max compressor + heater watts; manual Floor/Defrost at fan 2 dries glass on ~50% fewer watts.",
+    "facts": [
+      "Briefly toggling A/C ON without high heat strips interior moisture cleanly (~350 W).",
+      "Recirculation traps wet boot/coat humidity inside, guaranteeing faster windshield fogging."
+    ],
+    "actions": [
+      "Run fresh-air Floor+Defrost at low fan speed rather than full blast AUTO."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_rain_slush_rolling_drag",
+    "title": "Wet Asphalt, Standing Rain & Headwind Range Loss",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs",
+      "recurrent_winter_ev"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "rain",
+      "wet",
+      "puddles",
+      "slush",
+      "headwind"
+    ],
+    "gist": "Pushing water out of tire treads in heavy rain increases rolling drag ~40-55 Wh/mi even without cold temperatures.",
+    "facts": [
+      "15 mph headwinds shift effective aero drag as though cruising 15 mph faster (60 mph feels like 75 mph).",
+      "Wipers, headlights, and rear window grid defrost pull ~400 W steady DC-DC power."
+    ],
+    "actions": [
+      "Budget an extra 15-20% energy cushion for stormy or windy highway legs."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_tire_psi_eco_rr",
+    "title": "38-40 PSI Tire Inflation & Low-Rolling-Resistance Rubber",
+    "category": "range",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "psi",
+      "tire pressure",
+      "ecopia",
+      "crossclimate",
+      "tires"
+    ],
+    "gist": "Door-placard 36 PSI rides soft; 38-40 PSI cold trims rolling drag ~4-5%, while sticky all-weather tread costs ~10% miles.",
+    "facts": [
+      "Air pressure drops ~1 PSI per 10 F temperature drop every autumn — triggering cold-morning TPMS lights.",
+      "Rotate front drive tires every 7,500 miles as 236 lb-ft instant torque wears fronts 2x faster than rears."
+    ],
+    "actions": [
+      "Verify 38 PSI cold monthly and skip sluggish knobby tread tires if range is tight."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_climate_timer_no_app",
+    "title": "Preheating 2011-2017 Leafs After 2G/3G Cell Shutdown",
+    "category": "thermal",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "nissanconnect",
+      "app discontinued",
+      "2g",
+      "3g",
+      "climate timer",
+      "preheat"
+    ],
+    "gist": "AT&T retired 2G/3G networks killing early Leaf remote phone apps, but the in-dash Zero Emission Climate Timer works offline forever.",
+    "facts": [
+      "Two built-in departure timers heat cabin air and defrost glass automatically using wall outlet power.",
+      "Plugged into 120V L1, the 3-5 kW heater pulls ~2 kW extra from the HV battery; on 240V L2 it stays net zero drain."
+    ],
+    "actions": [
+      "Set your weekday morning departure directly on the center dash Climate Timer."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_even_wear_vs_bad_module",
+    "title": "Even Low-SOH Aging vs Failing Weak Cell Module",
+    "category": "reserves",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "evsenhanced_30kwh"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "dead cell",
+      "bad module",
+      "even wear",
+      "low soh",
+      "spread"
+    ],
+    "gist": "Low SOH (~40%) with tight <25 mV balance drives smoothly and predictably, whereas one weak cell >90 mV triggers sudden cutouts.",
+    "facts": [
+      "Weak modules look innocent at rest (~3.7 V) until a 40+ A hill pull plunges that cell toward 3.05 V Turtle.",
+      "Uniformly aged 24 kWh packs easily serve 20-30 mile town loops reliably for years."
+    ],
+    "actions": [
+      "Test cell spread under full throttle before assuming you have a dead module."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_hx_conductance_meaning",
+    "title": "Conductance Hx vs SOH: Detecting Hidden Resistance",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "electrochem_ic_lit"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "hx",
+      "conductance",
+      "internal resistance",
+      "r0",
+      "impedance"
+    ],
+    "gist": "Hx reflects internal cell conductance inversely proportional to resistance; Hx below 45% causes heavy throttle sag and fast-charge heat.",
+    "facts": [
+      "Healthy new cells read ~95-105% Hx (~65 mOhm pack DCIR); heavily aged packs drop toward ~25-40% Hx (>140 mOhm).",
+      "Hx updates smoothly from real drive current pulses and exposes spoofed BMS capacity resets immediately."
+    ],
+    "actions": [
+      "Never buy a used Leaf where SOH >85% sits alongside Hx <60%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_quarterly_bms_recal",
+    "title": "90-Day Periodic LBC Capacity Recalibration Jumps",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "quarterly",
+      "90 days",
+      "sudden drop",
+      "soh step",
+      "recalibration"
+    ],
+    "gist": "Every ~90 days the Leaf LBC reconciles internal resistance and temperature history, frequently dropping SOH 1.5% overnight.",
+    "facts": [
+      "This discrete math step catches up gradual summer aging rather than signaling sudden physical cell damage.",
+      "Cold winter -> spring transitions can even briefly nudge apparent SOH up +0.2% before dropping back."
+    ],
+    "actions": [
+      "Judge battery health via 6-12 month trend slopes rather than one week snapshots."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_100pct_vs_80pct_storage",
+    "title": "100% Charge Heat Stress vs Daily Commuter Routine",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "storage",
+      "vacation",
+      "80%",
+      "100%",
+      "4.18v",
+      "sei"
+    ],
+    "gist": "Charging to 100% right before leaving causes negligible wear; leaving a pack baking at 100% (~4.18 V) in summer heat ages cells rapidly.",
+    "facts": [
+      "For multi-week parking or storage, leave SOC between 40% and 60% in cool shade.",
+      "Monthly 100% L2 overnight charges keep passive shunts aligned without harming summer longevity."
+    ],
+    "actions": [
+      "Time 100% finishes near departure rather than sitting full all afternoon in >85 F sun."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_ze1_swollen_pouch_short",
+    "title": "2018-2022 ZE1 Bouncing SOC Percentage Symptom",
+    "category": "reserves",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "evpros_40kwh",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "ze1",
+      "40kwh",
+      "drop to 0%",
+      "bouncing",
+      "swollen cell"
+    ],
+    "gist": "If a 40/62 kWh ZE1 plunges from 50% SOC to 5% on highway hills and rebounds when coasting, one swollen pouch has high impedance.",
+    "facts": [
+      "The LBC calculates instant remaining SOC from the single lowest sagging cell under load rather than pack mean.",
+      "Logging a 60 mph merge recording >120 mV delta proves module failure for 8yr/100k dealer repair."
+    ],
+    "actions": [
+      "Capture a high-load highway snapshot in LeafPulse to document ZE1 warranty claims."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_swap_24_to_40_mechanics",
+    "title": "Upgrading 2011-2017 Leafs With 40/62 kWh ZE1 Packs",
+    "category": "swaps",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "pack swap",
+      "40kwh swap",
+      "62kwh swap",
+      "can bridge",
+      "dala",
+      "muxsan"
+    ],
+    "gist": "Identical chassis bolt mounts across 2011-2025 allow dropping 40 or 62 kWh packs into old Leafs using a CAN translator bridge.",
+    "facts": [
+      "62 kWh swaps add ~340 lbs and 35 mm extra depth, requiring aluminum spacer plates and upgraded rear coil springs.",
+      "2011-12 ZE0 builds need a small harness adapter translating older BMS plugs to AZE0/ZE1 pinouts."
+    ],
+    "actions": [
+      "Pair mechanical pack swap with CAN bridge firmware scaled to match new Gids."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_hv_ppe_safety",
+    "title": "Safe HV Pack Opening: Class 0 Gloves & 5-Min Bleed",
+    "category": "swaps",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "ppe",
+      "1000v",
+      "gloves",
+      "service plug",
+      "interlock",
+      "discharge"
+    ],
+    "gist": "Servicing inside the 400 V enclosure requires Class 0 (1,000 V) tested rubber gloves with leather over-gloves and 5-minute capacitor bleed.",
+    "facts": [
+      "Pulling the orange center service plug splits the 96S pack into two isolated ~195 V halves for safety.",
+      "Confirm <10 V across inverter terminals using a CAT III 1,000 V multimeter before removing covers."
+    ],
+    "actions": [
+      "Never probe energized 400 V busbars with unrated hobby meters or bare hands."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_second_life_14s_solar",
+    "title": "Building 48V 14S Solar Storage From Retired Leaf Modules",
+    "category": "swaps",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "second life",
+      "solar",
+      "48v",
+      "14s",
+      "off grid",
+      "stationary"
+    ],
+    "gist": "Each Leaf module contains two 3.7 V pouches in series (7.4 V nominal), making 7 stacked modules an ideal 14S 48V solar bank.",
+    "facts": [
+      "Restrain aluminum-clad modules firmly using 3/8-inch threaded rods and rigid steel plates to suppress pouch expansion.",
+      "Limit off-grid voltage between 47.6 V (3.40 V/cell) and 56.7 V (4.05 V/cell) under full active BMS control."
+    ],
+    "actions": [
+      "Clamp every solar stack physically and install redundant contactor overvoltage cutoff."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_single_module_match",
+    "title": "Balancing Donor Modules Within 10 mV Before Pack Rebuild",
+    "category": "swaps",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "evsenhanced_30kwh",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "replace module",
+      "match voltage",
+      "balancing",
+      "donor",
+      "busbar"
+    ],
+    "gist": "Inserting one replacement Leaf module requires matching BOTH half-cell voltages within <=10 mV AND matching internal resistance/SOH.",
+    "facts": [
+      "A mismatched 90% donor in a 55% pack trips top-charge overvoltage errors well before neighbor cells reach 4.1 V.",
+      "Torque busbar flange nuts evenly (~75 in-lbs) onto clean anti-ox treated copper tabs to prevent arcing heat."
+    ],
+    "actions": [
+      "Measure all 3 pins on donor modules after 12-hour rest prior to assembly."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p3000",
+    "title": "P3000 LBC Battery Control Module System Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3000"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p3000",
+      "lbc",
+      "battery fault",
+      "dtc"
+    ],
+    "gist": "P3000 flags a primary LBC battery controller internal check or paired traction fault blocking normal drive.",
+    "facts": [
+      "Rarely appears alone — read trailing P3xxx/P0AA6/P33xx subcodes to pinpoint cell vs sensor faults.",
+      "Verify solid 12.6 V bus and tight orange BMS harness locks before condemning LBC hardware."
+    ],
+    "actions": [
+      "Run full 6-ECU scan to expose companion P3xxx subcodes behind P3000."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p3060",
+    "title": "P3060 / P3050 Single Cell Group Overvoltage Alert",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3060",
+        "P3050"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p3060",
+      "p3050",
+      "overvoltage",
+      "4.2v",
+      "imbalance"
+    ],
+    "gist": "P3060 logs when an individual cell pair peaks past ~4.23 V at top-of-charge due to severe pack imbalance.",
+    "facts": [
+      "Happens most often after module swaps where one cell hits 100% long before pack average finishes charging.",
+      "Also triggers if charging to 100% immediately before descending a steep mountain grade."
+    ],
+    "actions": [
+      "Inspect Group 2102 max cell voltage and charge only to 80-90% if atop a hill."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p3091",
+    "title": "P3091 / P3183 Hall Current Sensor Drift Fault",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3091",
+        "P3183"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p3091",
+      "p3183",
+      "current sensor",
+      "hall sensor",
+      "phantom amps"
+    ],
+    "gist": "P3091 logs when the junction-box Hall current transducer reports nonzero amps while contactors sit completely open.",
+    "facts": [
+      "Drifted current readings skew SOC percentage predictions and trick the car into thinking AC is plugged in.",
+      "Often traces back to corroded 12V reference pins inside the battery junction box plug."
+    ],
+    "actions": [
+      "Check live zero-amp resting baseline with car OFF vs IGN-ON in LeafPulse."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p316c",
+    "title": "P316C / P316D Battery Pack Thermal Sensor Open/Short",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P316C",
+        "P316D"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p316c",
+      "p316d",
+      "temp sensor",
+      "thermistor",
+      "-40f"
+    ],
+    "gist": "P316C indicates one internal battery thermistor harness opened (-40 F bogus reading) or shorted (+212 F bogus reading).",
+    "facts": [
+      "A false +212 F reading immediately locks out CHAdeMO fast charging and clips motor power to protect nonexistent heat.",
+      "Moisture corrosion or pinched wires during previous pack assembly typically breaks sensor leads."
+    ],
+    "actions": [
+      "Open 2103 temperature diagnostics to identify which sensor #1-#4 reads extreme."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p31e7_interlock",
+    "title": "P31E7 High-Voltage Service Plug Interlock Latch",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P31E7",
+        "P31E8"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p31e7",
+      "p31e8",
+      "interlock",
+      "service plug",
+      "slide lock"
+    ],
+    "gist": "P31E7 opens main HV startup if the rear center orange safety plug or PDM interlock connector fails its slide-lock click.",
+    "facts": [
+      "Pushing the orange disconnect straight down engages HV pins, while sliding sideways closes the tiny 12V interlock micro-loop.",
+      "Forgot slide-lock is the #1 DIY mistake after rear-carpet or HV battery inspection."
+    ],
+    "actions": [
+      "Push orange plug down firmly, then slide sideways until mechanical click locks."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p3176_contactor",
+    "title": "P3176 / P3177 Main Contactor Weld or Precharge Failure",
+    "category": "dtc_hv",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3176",
+        "P3177",
+        "P3102"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p3176",
+      "p3177",
+      "p3102",
+      "contactor",
+      "precharge",
+      "weld"
+    ],
+    "gist": "P3176/P3177 locks out READY mode when the junction-box precharge resistor opens or main copper contactors stick welded.",
+    "facts": [
+      "Repeated low-12V relay chatter welds contactor tips shut under high inverter capacitance inrush.",
+      "Service requires dropping the pack and replacing the junction box relay assembly or resistor."
+    ],
+    "actions": [
+      "Rule out 12V droop (<12.0 V) before pulling the junction box relay plate."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p3196_evse",
+    "title": "P3196 / P3197 Dirty AC EVSE Waveform or Pilot Fault",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "sae_j1772_chademo"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P3196",
+        "P3197"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p3196",
+      "p3197",
+      "evse",
+      "won't charge",
+      "public charger"
+    ],
+    "gist": "P3196/P3197 stores in the charger controller when an external wall charger drops AC voltage or sends noisy pilot PWM.",
+    "facts": [
+      "Common after unplugging mid-charge during public station hiccups or unbonded generators — not a dead PDM.",
+      "If the code clears and charges fine at home, ignore the offending public pedestal."
+    ],
+    "actions": [
+      "Test on a known reliable 240V J1772 unit and clear stored charger codes."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_b2840_dcdc",
+    "title": "B2840 DC-DC Converter Overtemp or No 14V Output",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "B2840"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "b2840",
+      "dc-dc",
+      "not charging 12v",
+      "11.5v ready",
+      "coolant"
+    ],
+    "gist": "B2840 warns the DC-DC buck converter inside the PDM stopped stepping 360 V down to ~14.4 V while driving.",
+    "facts": [
+      "Without 14 V output, the car drains the tiny 51R 12V battery flat within 30-60 minutes of driving and stalls.",
+      "Verify electric coolant pump flow and positive battery fusible-link fuses immediately."
+    ],
+    "actions": [
+      "Measure 12V post voltage in READY: must exceed 13.0 V or park safely immediately."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dtc_p0a90_motor",
+    "title": "P0A90 / P0A94 Traction Motor Inverter & Resolver Fault",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [
+        "P0A90",
+        "P0A94"
+      ],
+      "frameLen": null
+    },
+    "keywords": [
+      "p0a90",
+      "p0a94",
+      "inverter",
+      "resolver",
+      "motor"
+    ],
+    "gist": "P0A90/P0A94 signals motor magnetic resolver position mismatch, low inverter coolant, or transient IGBT overcurrent.",
+    "facts": [
+      "Water intrusion in lower orange motor harness plugs or low 12V spikes trigger intermittent trips cleanly.",
+      "Check coolant level in the clear under-hood inverter bottle before swapping hardware."
+    ],
+    "actions": [
+      "Inspect inverter coolant tank, pump circulation, and motor plug seals."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_towing_flatbed_rule",
+    "title": "Flatbed & Front-Dolly Mandatory Rule for Leaf Towing",
+    "category": "swaps",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "tow",
+      "towing",
+      "flatbed",
+      "dolly",
+      "back emf"
+    ],
+    "gist": "Leaf front wheels stay permanently geared to the traction motor; spinning them at road speed generates raw back-EMF destroying the inverter.",
+    "facts": [
+      "Always insist on a flatbed truck or lift front drive wheels off pavement onto tow dollies.",
+      "Short garage pushes in Neutral under 2 mph are safe, but rope-towing >10 mph causes severe electrical damage."
+    ],
+    "actions": [
+      "Verify front wheels stay completely off asphalt on every tow dispatch."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_carwash_neutral",
+    "title": "How to Hold Conveyor Carwash Neutral (2-Second Hold)",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "carwash",
+      "neutral",
+      "shifter",
+      "auto hold",
+      "roller"
+    ],
+    "gist": "To keep a Nissan Leaf rolling smoothly on carwash tracks, hold the shift mouse left toward N for ~2 full seconds.",
+    "facts": [
+      "Quick taps stay in Drive; holding left >1.5 sec illuminates dash N without locking the parking pawl.",
+      "Disable Auto-Hold (ZE1) and rain-sensing wipers before entering conveyor rails."
+    ],
+    "actions": [
+      "Leave power READY in N throughout conveyor washes; never press OFF mid-track."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dongle_drain_lelink",
+    "title": "Choosing Sleep-Safe OBD Adapters to Stop 12V Drain",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "lelink",
+      "obdlink",
+      "drain",
+      "12v drain",
+      "sleep mode"
+    ],
+    "gist": "OBD pin 16 carries unswitched 12V 24/7; cheap always-on ELM327 clones pull 60-120 mA capable of flattening 51R batteries in days.",
+    "facts": [
+      "OBDLink CX/MX+ and vLinker MC+ enter <2 mA deep sleep cleanly after bus inactivity.",
+      "Unplug non-sleeping dongles if leaving your Leaf parked >48 hours at airport lots."
+    ],
+    "actions": [
+      "Use genuine auto-sleep STN hardware or unplug cheap adapters when parked."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_kw_vs_kwh",
+    "title": "Charging Power (kW) vs Pack Storage Energy (kWh)",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "kw",
+      "kwh",
+      "power",
+      "energy",
+      "formula"
+    ],
+    "gist": "kW measures flow speed (pump rate) while kWh measures tank volume: dividing kWh needed by station kW estimates charge hours.",
+    "facts": [
+      "Example: refilling 12 kWh at a 6.6 kW charger (~5.8 kW net after loss) takes just over 2.0 hours.",
+      "Cruising steadily draws ~14-18 kW at highway speeds, draining ~15 kWh every 55-60 miles."
+    ],
+    "actions": [
+      "Use kW for speed math and kWh for total distance reserves."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_cc_cv_taper",
+    "title": "CC-CV Fast-Charging Taper Physics Above 75-80% SOC",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "electrochem_ic_lit"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "taper",
+      "80%",
+      "cc-cv",
+      "constant voltage",
+      "chademo curve"
+    ],
+    "gist": "Fast charging switches from max Constant Current to voltage-capped taper around ~75-80% SOC as cells approach 4.18 V.",
+    "facts": [
+      "Charging 20%->75% takes ~22 minutes on CHAdeMO while dragging 80%->98% eats another 25+ minutes for tiny miles.",
+      "High internal resistance (aged low-Hx packs) hits the 4.18 V voltage ceiling sooner, throttling kW earlier."
+    ],
+    "actions": [
+      "Unplug fast chargers near 75-80% SOC and hop to the next station faster."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_ghost_drain_vampire",
+    "title": "Near-Zero Parked HV Vampire Drain on Passive Leafs",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "vampire drain",
+      "phantom drain",
+      "parked",
+      "storage"
+    ],
+    "gist": "With contactors physically open at rest, parked Nissan Leafs suffer <0.5% per month HV self-discharge vs 1-3%/day on camera-active EVs.",
+    "facts": [
+      "All parked clock, keyless-entry RF, and telemetry sleep loads pull strictly from the 12V battery (~20 mA).",
+      "Long 3-month storage risks flat 12V long before touching high-voltage traction charge."
+    ],
+    "actions": [
+      "Leave HV around 50% and hook a smart 12V tender for multi-month storage."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_lmo_vs_nmc_vs_lfp",
+    "title": "Cathode Comparison: LMO vs NMC vs LFP Cell Rules",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "geotab_2026_ev"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "lmo",
+      "nmc",
+      "lfp",
+      "cathode",
+      "chemistry"
+    ],
+    "gist": "2011-2025 Leafs use LMO/NMC pouch cells rather than LFP, meaning 40-80% daily windows beat constant 100% heat parking.",
+    "facts": [
+      "LMO (2011-12) trades high-heat shelf stability for crisp cold discharge punch.",
+      "NMC532/622 (2018-25) packs 40-62 kWh into the exact footprint once holding 24 kWh."
+    ],
+    "actions": [
+      "Avoid daily 100% charging unless heading out on maximum-range trips soon."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_never_jump_gas_car",
+    "title": "Why a Leaf Must Never Jump-Start a Gas Vehicle",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "jump gas car",
+      "give jump",
+      "starter surge",
+      "fusible link"
+    ],
+    "gist": "Gas engine starters pull 400-700 A cranking surges that overload a Leaf 100 A DC-DC converter and small Group 51R posts.",
+    "facts": [
+      "Alternator load dumps when a dead truck catches can spike >20 V into sensitive PDM/VCM electronics.",
+      "Help stranded friends safely using an isolated pocket lithium booster instead."
+    ],
+    "actions": [
+      "Refuse direct jumper-cable boosts out of your Leaf 12V terminals."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_v2l_12v_inverter_limit",
+    "title": "Emergency 1,000 W Camping Inverter Off Leaf 12V Bus",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "inverter",
+      "12v inverter",
+      "camping",
+      "power outage",
+      "1000w"
+    ],
+    "gist": "Clamping a pure-sine 12V inverter onto Leaf posts while in READY mode pulls clean ~14.4 V DC-DC power capped safely around ~1,000 W.",
+    "facts": [
+      "Switch headlights, HVAC, and heated seats OFF to preserve full ~100-120 A DC-DC output budget.",
+      "Running 500 W of fridge + router draws ~42 kWh over 3+ days silently on a 40 kWh Leaf."
+    ],
+    "actions": [
+      "Cap direct 12V terminal inverter draws at <=1,000 W with Leaf left in READY."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_range_matrix_24_40_62",
+    "title": "Pack Size vs Real-World Highway Miles Cheat Sheet",
+    "category": "range",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "recurrent_leaf_guide",
+      "geotab_2026_ev"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "24kwh vs 40kwh",
+      "62kwh",
+      "real range",
+      "highway miles",
+      "commute"
+    ],
+    "gist": "Healthy usable miles scale cleanly: ~60 highway mi (24 kWh), ~85 mi (30 kWh), ~120 mi (40 kWh), and ~180 mi (62 kWh Plus).",
+    "facts": [
+      "Subtract current SOH percentage directly (e.g. 50% SOH 24 kWh = ~30 highway / ~40 city mi).",
+      "Subfreezing 20 F winter highway air cuts all sizes roughly 30-35% compared with 70 F mild drives."
+    ],
+    "actions": [
+      "Pick 40+ kWh for >60-mile round trips; save cheap 24 kWh cars for <35-mile towns."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_used_ev_tax_credit",
+    "title": "Checking Used EV Rebate Eligibility & Documentation",
+    "category": "buyer",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "recurrent_leaf_guide"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "tax credit",
+      "used ev",
+      "dealer",
+      "price",
+      "discount",
+      "rebate"
+    ],
+    "gist": "Used Nissan Leafs often qualify for state/utility EV incentives or federal clean-vehicle point-of-sale credits when bought from licensed dealers.",
+    "facts": [
+      "Eligibility typically requires transaction price caps, income limits, 2+ model years old, and first qualified transfer.",
+      "Always obtain an IRS/state dealer time-of-sale report at closing rather than assuming retro credit."
+    ],
+    "actions": [
+      "Confirm dealer portal registration before signing used-Leaf purchase paperwork."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_leaf_regen_b_vs_eco_vs_d",
+    "title": "Drive Modes Explained: D vs B vs ECO vs e-Pedal",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "eco mode",
+      "b mode",
+      "d mode",
+      "epedal",
+      "coasting",
+      "efficiency"
+    ],
+    "gist": "Coasting in D maximizes momentum efficiency on flat roads, B increases lift-off regen on hills, and ECO softens throttle + trims HVAC.",
+    "facts": [
+      "All modes yield nearly identical peak range when modulated gently with your right foot.",
+      "On 2018+ ZE1, e-Pedal adds friction blending at low speeds (~0-10 mph) for smooth single-pedal city stops."
+    ],
+    "actions": [
+      "Use D on open highways for clean coasting and B or e-Pedal in stop-and-go hills."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_flood_inspection_leaf",
+    "title": "Spotting Flood-Damaged HV Packs on Salvage Auctions",
+    "category": "buyer",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "flood",
+      "water damage",
+      "corrosion",
+      "salvage",
+      "silt",
+      "p0aa6"
+    ],
+    "gist": "Floodwater wicks inside rear cabin carpet seam plugs straight onto LBC HV pins, triggering permanent P0AA6/P312F isolation faults.",
+    "facts": [
+      "Check seat rail bolts, under-dash aluminum steering columns, and spare tire tool cavities for dried chalky silt lines.",
+      "Even if cleaned superficially, green verdigris corrosion inside orange HV harnesses rots out months later."
+    ],
+    "actions": [
+      "Walk away immediately from flood-branded EVs showing isolation errors or silt stains."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_hitch_bike_rack_drag",
+    "title": "Rear Hitch Bike Tray vs Roof Rack Efficiency Tradeoff",
+    "category": "range",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs",
+      "electrochem_ic_lit"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "bike rack",
+      "hitch",
+      "torklift",
+      "bicycle",
+      "tow hitch",
+      "wake"
+    ],
+    "gist": "A Class-1 1.25-inch rear receiver tray tucked inside the hatchback slipstream loses ~6-10% highway range vs ~22-28% for rooftop racks.",
+    "facts": [
+      "Torklift EcoHitch bolts cleanly onto existing Leaf rear bumper beam holes rated for ~200-300 lbs tongue weight.",
+      "Never exceed hitch bike weight specs because Leaf front-wheel-drive traction unloads steeply on wet hills."
+    ],
+    "actions": [
+      "Pick a Class-1 rear hitch carrier over rooftop crossbars for weekend bike trips."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_lug_torque_and_jack_points",
+    "title": "Wheel Lug Torque, Hub Bore & Pinch-Weld Jack Safety",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "lug torque",
+      "jack point",
+      "pinch weld",
+      "tire rotation",
+      "bolt pattern"
+    ],
+    "gist": "All 2011-2025 Leafs use 5x114.3 mm hubs with 66.1 mm center bore and 83 ft-lbs (113 Nm) wheel lug torque.",
+    "facts": [
+      "Never lift under the flat floor battery rails; position floor jacks strictly inside notched steel rocker pinch-weld arrows.",
+      "Rotate front drive tires every 5,000-7,500 miles because instant motor torque wears front tread 2x faster than rears."
+    ],
+    "actions": [
+      "Torque lugs to 83 ft-lbs in a star pattern and use pinch-weld jack adapters."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_snow_chains_clearance",
+    "title": "Front Tire Snow Chains & Winter Studless Clearance Rules",
+    "category": "range",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze1_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "snow chains",
+      "tire chains",
+      "winter tires",
+      "ice",
+      "clearance",
+      "strut"
+    ],
+    "gist": "Nissan requires low-profile Class-S cable chains strictly on front 205/55R16 or 215/50R17 tires because spring struts sit tight inside wheel wells.",
+    "facts": [
+      "Dedicated studless winter tires (Blizzak/X-Ice) add huge grip on slush while cutting ~8-12% highway range vs bald all-seasons.",
+      "Never fit thick steel link chains onto 17-inch alloys or drive faster than 30 mph chained."
+    ],
+    "actions": [
+      "Mount Class-S tension cables only on front tires below 30 mph in chain zones."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_propilot_radar_snow_ice",
+    "title": "ProPILOT Bumper Radar & Windshield Camera Icing Limits",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "propilot",
+      "radar",
+      "sonar",
+      "camera",
+      "snow",
+      "unavailable"
+    ],
+    "gist": "Slushy road spray coating the front Nissan emblem radome or frosty glass blocks ProPILOT Assist and Automatic Emergency Braking.",
+    "facts": [
+      "Wait-for-clear dashboard warnings resolve once plastic front emblem slush is wiped off cleanly.",
+      "Traditional non-adaptive Cruise Control remains usable by pressing and holding Cruise ON for ~1.5 seconds."
+    ],
+    "actions": [
+      "Wipe the front emblem cover clean in sleet or long-press Cruise for standard speed hold."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_dashcam_vampire_12v",
+    "title": "Hardwired Dashcams & GPS Trackers Flattening 12V Packs",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "dashcam",
+      "parking mode",
+      "gps tracker",
+      "parasitic",
+      "fuse tap"
+    ],
+    "gist": "Always-on parking-mode dashcams pull 250-450 mA continuous load, draining a healthy 45 Ah Leaf 12V battery flat within ~48 hours.",
+    "facts": [
+      "Because HV contactors sleep OFF when parked, the Leaf never auto-charges its 12V unless plugged into J1772 or scheduled.",
+      "Use ignition-switched ACC fuse taps or set dashcam low-voltage cutoff >=12.2 V."
+    ],
+    "actions": [
+      "Wire dashcams to ACC switched fuses only or disable overnight parking recording."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_12v_ibs_current_sensor",
+    "title": "Negative-Post 12V Current Sensor & Charging Algorithm",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "current sensor",
+      "negative terminal",
+      "13.1v",
+      "14.4v",
+      "variable voltage"
+    ],
+    "gist": "2013+ Leafs read a Hall sensor on the negative 12V clamp to drop DC-DC output from 14.4 V down to ~13.0 V float.",
+    "facts": [
+      "Seeing ~13.1 V mid-drive is normal smart float modulation once the 12V is full, not a broken converter.",
+      "Turning headlights ON forces the PDM back up to 14.4 V steady charge immediately when testing voltage."
+    ],
+    "actions": [
+      "Verify 14.4 V under headlight load; keep negative clamp shunt plugged in cleanly."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_reduction_gearbox_fluid",
+    "title": "Single-Speed Reduction Gearbox Oil Change Interval",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "gearbox oil",
+      "atf",
+      "matic s",
+      "differential",
+      "transmission"
+    ],
+    "gist": "Although Nissan schedules inspection only, the single-speed reduction gear holds ~1.4-1.6 L Nissan Matic-S ATF that benefits from 45k-mile swaps.",
+    "facts": [
+      "Fresh Matic-S flushes fine break-in aluminum/steel shimmer off the drain magnet, reducing gear whine cleanly.",
+      "Refill capacity is ~1.5 quarts (~1.4 L) until fluid drips level from the side fill plug on flat ground."
+    ],
+    "actions": [
+      "Refresh reduction gear oil (~1.5 L Matic-S) around 45,000-60,000 miles for quiet bearings."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_clockspring_steering_u1000",
+    "title": "Failing Steering Spiral Cable & Dead Cruise/Airbag Buttons",
+    "category": "dtc_aux",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "spiral cable",
+      "clockspring",
+      "airbag light",
+      "steering buttons",
+      "horn",
+      "cruise"
+    ],
+    "gist": "A fatigued steering column spiral cable breaks ribbon traces, triggering flashing airbag lights and dead cruise, horn, or volume buttons.",
+    "facts": [
+      "Symptoms often appear only at certain wheel lock angles before failing permanently around 80k-130k miles.",
+      "Always disconnect the 12V negative post for 10 minutes before unbolting the driver airbag module safely."
+    ],
+    "actions": [
+      "Confirm intermittent steering buttons or SRS B1049 codes before swapping the spiral cable."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_cabin_air_filter_access",
+    "title": "Replacing the Leaf Cabin Air Filter Behind Glovebox",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "cabin filter",
+      "airflow",
+      "hvac smell",
+      "musty",
+      "defrost"
+    ],
+    "gist": "Clogged cabin filters choke blower airflow, hurt defroster clearing in rain, and overwork PTC/heat-pump coils drawing extra watts.",
+    "facts": [
+      "Access requires squeezing a tight lower-left passenger kick-panel slot and sliding compressed pleated media upward.",
+      "Annual replacement every 12 months (~15 USD part) prevents damp leaf mold odors in climate vents."
+    ],
+    "actions": [
+      "Swap the cabin filter yearly and check arrow airflow direction toward the rear."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_ze0_rear_trunk_obc",
+    "title": "2011-2012 ZE0 Rear Cargo Charger (OBC) Cooling & Noise",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "ze0 charger",
+      "trunk hump",
+      "3.3kw",
+      "obc coolant",
+      "ze0"
+    ],
+    "gist": "2011-2012 ZE0 Leafs mount the 3.3 kW onboard charger inside a metal cargo hump behind the rear seatbacks instead of underhood.",
+    "facts": [
+      "High-pitched whine (~10 kHz) and coolant pump hum from the rear trunk during L2 charging is completely normal on ZE0.",
+      "Unlike underhood 2013+ PDMs, the rear ZE0 unit loses ~18% total flat trunk floor space but stays protected in front collisions."
+    ],
+    "actions": [
+      "Verify underhood blue coolant reservoir stays above MIN when troubleshooting ZE0 L2 charging."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_chademo_isolation_check",
+    "title": "CHAdeMO Pre-Charge 500V Isolation Test Handshake",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "chademo handshake",
+      "isolation test",
+      "stopped",
+      "evse fail",
+      "latched"
+    ],
+    "gist": "Every CHAdeMO session pulses 450-500 V onto the unplugged car leads for ~3 seconds to verify zero ground leakage before closing contactors.",
+    "facts": [
+      "Dirty, loose, or worn station trigger latches break pin proximity micro-switches and abort handshake at ~10 seconds.",
+      "Upward pressure on heavy CHAdeMO cable weight until locking solenoid clicks cures ~70% of public station start aborts."
+    ],
+    "actions": [
+      "Hold the CHAdeMO handle slightly lifted until contactor clunk and kW ramp begins."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_evse_thermal_nema_1450",
+    "title": "Preventing Melted NEMA 14-50 Outlets on 32A EVSEs",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "sae_j1772_chademo",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "nema 14-50",
+      "outlet melt",
+      "240v",
+      "torque",
+      "continuous load"
+    ],
+    "gist": "Continuous 27.5-32 A Leaf charging for 6+ hours melts cheap $10 builder-grade NEMA 14-50 sockets through loose brass blade spring fatigue.",
+    "facts": [
+      "NEC 80% continuous rule mandates a 40 A or 50 A breaker and industrial-grade Bryant/Hubbell 9450FR receptacles.",
+      "Torque terminal screws to ~75 in-lbs using #6 or #8 copper wire—never backstab or reuse worn dryer plugs."
+    ],
+    "actions": [
+      "Upgrade garage 240 V sockets to Hubbell/Bryant industrial receptacles or hardwire directly."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_pothole_abs_regen_cutout",
+    "title": "Temporary Regen Cutout Over Potholes & Wet Railroad Tracks",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "regen cutout",
+      "pothole",
+      "lurch",
+      "slip",
+      "abs",
+      "brake"
+    ],
+    "gist": "Hitting a bump during regenerative braking triggers instant front wheel slip, prompting ABS to drop electric regen and restore hydraulic feel.",
+    "facts": [
+      "The brief 0.3-second sensation feels like sudden forward surge, though real brakes immediately stop the car cleanly.",
+      "Nissan tuned this safety cut to keep front tires from locking on wet steel grates or gravel patches."
+    ],
+    "actions": [
+      "Keep steady pedal pressure over potholes; avoid startled throttle release on icy bridges."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_sl_spoiler_solar_truth",
+    "title": "Truth About the SL Rear Spoiler Solar Panel Output",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_aze0_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "solar panel",
+      "spoiler",
+      "trickle",
+      "sl trim",
+      "watts"
+    ],
+    "gist": "The small photovoltaic panel atop 2011-2017 SL spoilers produces ~5 W peak and trickle-charges ONLY the 12V lead-acid battery.",
+    "facts": [
+      "It adds zero miles to the main high-voltage traction pack and outputs <0.4 A only under direct midday sunshine.",
+      "Still, it offsets ~20 mA parked standby drain nicely for outdoor sunny airport parking lots."
+    ],
+    "actions": [
+      "Never pay extra on used listings expecting solar spoiler range gains—it only nudges 12V."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_undertray_belly_pan_clip",
+    "title": "Missing Plastic Belly-Pan Shield & Inverter Water Splash",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "belly pan",
+      "splash shield",
+      "undertray",
+      "puddle",
+      "plastic"
+    ],
+    "gist": "Torn or missing front plastic splash shields lift highway drag by ~3-5% and splash puddle spray straight onto lower HV orange connectors.",
+    "facts": [
+      "Deep puddle splashes without an intact undertray frequently trigger transient P0AA6 isolation or P0A90 inverter warnings.",
+      "Secure loose push-pins cleanly with nylon zip ties or replace damaged belly trays under ~$90 aftermarket."
+    ],
+    "actions": [
+      "Inspect front plastic undertray fasteners after every snowbank scrape or curb bump."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_c_rate_chemistry_basics",
+    "title": "Understanding Battery C-Rate Stress Across Pack Capacities",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "electrochem_ic_lit"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "c-rate",
+      "charge rate",
+      "current",
+      "stress",
+      "internal resistance"
+    ],
+    "gist": "C-rate equals power divided by pack kWh: a 46 kW CHAdeMO session stresses a small 24 kWh pack at ~2.0C vs only ~0.75C on 62 kWh.",
+    "facts": [
+      "Twice the C-rate generates 4x resistive I2R heat inside cell foil tabs and spikes lithium plating risk when cold.",
+      "This explains why 62 kWh Plus packs handle highway fast-charging far cooler than tiny 24 kWh packs."
+    ],
+    "actions": [
+      "Lower C-rate (longer L2 or cooler stops) markedly slows internal ohmic resistance growth."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_sei_layer_aging_physics",
+    "title": "Solid Electrolyte Interphase (SEI) Growth & Capacity Fade",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "electrochem_ic_lit"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "sei layer",
+      "chemistry",
+      "fade",
+      "why degrade",
+      "calendar aging"
+    ],
+    "gist": "Normal Leaf battery fade happens as electrolyte gradually forms a thicker SEI crust on graphite anodes, permanently trapping active lithium ions.",
+    "facts": [
+      "Reaction rate doubles roughly every 10 C (Arrhenius law) and climbs steeply when resting near 100% full voltage (4.18 V).",
+      "Cool shade parking at 40-75% SOC minimizes SEI thickening far better than babying accelerator pedals."
+    ],
+    "actions": [
+      "Store your Leaf cool and near 50-75% SOC rather than hot at 100% full charge."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_butler_volmer_cold_sag",
+    "title": "Why Freezing Cells Recover Range When Warmed Back Up",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "electrochem_ic_lit"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "cold recovery",
+      "temporary loss",
+      "electrolyte viscosity",
+      "voltage rebound"
+    ],
+    "gist": "Cold weather slows lithium-ion diffusion through viscous liquid electrolyte, causing temporary voltage sag without destroying real capacity.",
+    "facts": [
+      "A 40 kWh pack parked at 15 F reads ~15% less temporary kWh, yet rebounds completely once warmed back above 60 F.",
+      "Only high-power DC fast charging at subzero temps causes permanent metallic lithium plating on cold anodes."
+    ],
+    "actions": [
+      "Expect spring warmup to restore cold winter temporary range dip automatically."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_pack_weights_and_cg",
+    "title": "Leaf Curb Weights (3,350-3,900 lbs) & Low Center of Gravity",
+    "category": "generations",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "weight",
+      "curb weight",
+      "battery weight",
+      "lbs",
+      "kg",
+      "center of gravity"
+    ],
+    "gist": "The underfloor HV pack anchors ~648 lbs (24 kWh) to ~970 lbs (62 kWh) below axle height, giving Leafs nimble flat cornering.",
+    "facts": [
+      "Total curb weights run ~3,350 lbs (24 kWh ZE0), ~3,480 lbs (40 kWh ZE1), and ~3,870 lbs (62 kWh Plus).",
+      "Despite added Plus weight, higher torque (214 hp vs 107/147 hp) cuts 0-60 mph down to ~6.5 seconds."
+    ],
+    "actions": [
+      "Use heavy-load XL-rated tires (91H/95H) on 62 kWh Plus trims to match extra curb mass."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_passive_cooling_mod_truth",
+    "title": "Why Aftermarket Cabin-Vent Battery Cooling Mods Fail Physics",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "cooling mod",
+      "fan mod",
+      "thermal mod",
+      "waterproof pack",
+      "rapidgate fix"
+    ],
+    "gist": "Leaf HV packs sit sealed in bolted IP67 steel pans—blowing cabin AC onto outer painted sheetmetal transfers negligible internal cell heat.",
+    "facts": [
+      "Only ~2-3 kW of thermal rejection reaches outside air across flat pack bottoms, overwhelmed by ~15-30 kW highway + CHAdeMO heating.",
+      "Breaking pack perimeter seals invites moisture corrosion far worse than #Rapidgate speed limits."
+    ],
+    "actions": [
+      "Keep OEM IP67 battery seals intact; use overnight shade and slower legs to cool cells."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_smart_wallbox_80_stop",
+    "title": "Scheduling Wallbox Timers to Stop Near 80% on 2018+ ZE1",
+    "category": "charging",
+    "appliesTo": [
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze1_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "80% timer",
+      "stop at 80",
+      "ze1 80",
+      "smart charger",
+      "end timer"
+    ],
+    "gist": "Nissan removed the onboard 80% charge cap on 2014-2025 Leafs, making external EVSE kWh limits or End-Timer math the cleanest daily workaround.",
+    "facts": [
+      "On 6.6 kW L2 (~16% SOC/hr on 40 kWh, ~10%/hr on 62 kWh), setting an End Timer 1-2 hours past departure yields ~75-85% stops.",
+      "Wi-Fi wallboxes (Emporia, ChargePoint, OpenEVSE) automate exact kWh cutoffs or scheduled morning finish cleanly."
+    ],
+    "actions": [
+      "Use wallbox kWh budgets or a delayed off-peak End Timer instead of sitting overnight at 100%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_wiper_linkage_and_cowl_water",
+    "title": "Clogged Windshield Cowl Drains & Strut-Top Rust Prevention",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "strut bolt",
+      "rust",
+      "cowl drain",
+      "water",
+      "wiper",
+      "cap"
+    ],
+    "gist": "Leaf front shock-tower strut nuts sit uncovered in rainy cowl recesses where pooled leaves hold standing water and seize threads rusty.",
+    "facts": [
+      "Pop-on $3 rubber/plastic dome caps or silicone-greased drain covers keep strut top threads dry for years.",
+      "Clear fallen leaves out of both left/right cowl vents every autumn so rainwater never backs into cabin blowers."
+    ],
+    "actions": [
+      "Fit protective rubber caps on both front strut top nuts and clear cowl leaf grates."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_headlight_h13_led_upgrades",
+    "title": "Halogen vs LED Headlights (H13 / H11) & Voltage Sensitivity",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "headlight",
+      "h13",
+      "h11",
+      "led",
+      "dim lights",
+      "bulb"
+    ],
+    "gist": "Base S/SV Leafs ship with 55 W halogen bulbs (~110 W total vs ~35 W on factory LED trims), pulling only ~0.1 kWh/hr extra.",
+    "facts": [
+      "ZE0/AZE0 S trims use dual-filament H13 bulbs; ZE1 halogens use H11 low beams and H9 highs.",
+      "Switching halogens saves minimal range (<0.5 mi/hr), so choose DOT-pattern bulbs purely for clearer night beam cutoffs."
+    ],
+    "actions": [
+      "Avoid cheap unshielded drop-in LEDs that scatter glare; clean oxidized lenses first."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_independent_pack_swap_economics",
+    "title": "40 / 62 kWh Independent Battery Upgrade Economics vs Sale",
+    "category": "swaps",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "worth swapping",
+      "upgrade cost",
+      "40kwh swap",
+      "salvage pack",
+      "economics"
+    ],
+    "gist": "Replacing a degraded 24 kWh pack with a salvaged 40 kWh pack costs ~$6,500-$8,800 installed with CAN bridge, tripling usable range.",
+    "facts": [
+      "Selling the old 24 kWh pack modules to solar/off-grid DIY buyers often recoups $1,200-$2,000 of total outlay.",
+      "Verify clean rust-free rocker panels and strong suspension first so the chassis outlasts the upgraded cells."
+    ],
+    "actions": [
+      "Compare swap quote (~$7.5k net) against buying a 2019+ 40 kWh SV before wrenching."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_calendar_vs_mileage_aging",
+    "title": "Why 70% of Leaf Pack Fade Comes From Age + Heat, Not Miles",
+    "category": "degradation",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "geotab_2026_ev",
+      "recurrent_leaf_guide"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "calendar age",
+      "high miles",
+      "low miles",
+      "climate",
+      "hot city"
+    ],
+    "gist": "Fleet telemetry shows calendar years in hot climates explain ~70% of Nissan Leaf SOH loss while odometer miles drive only ~30%.",
+    "facts": [
+      "A garage-kept 95,000-mile Seattle Leaf regularly shows ~10-15% higher SOH than a 22,000-mile Phoenix car of identical year.",
+      "Never assume a low-odometer sunny-state Leaf has a fresh battery without inspecting CAN SOH and Hx directly."
+    ],
+    "actions": [
+      "Prioritize cool climate history and SOH% telemetry over low odometer numbers."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_ev_drivetrain_efficiency_90",
+    "title": "90% Wall-to-Wheel Motor Efficiency vs 22% Gas Engine Heat",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "electrochem_ic_lit"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "efficiency",
+      "mpg",
+      "mpge",
+      "heat waste",
+      "90%",
+      "why no heat"
+    ],
+    "gist": "Electric traction motors convert ~88-92% of battery energy into wheel force, leaving tiny ~300-500 W waste heat—unlike gas engines.",
+    "facts": [
+      "That extreme efficiency equals ~105-120 MPGe (33.7 kWh = 1 gallon energy), yet means winter cabin heat must come directly from the pack.",
+      "That is why a Leaf loses ~25-35% winter range heating passengers while gas cars just tap free exhaust warmth."
+    ],
+    "actions": [
+      "Remember cold range loss reflects electric efficiency doing real cabin work, not battery damage."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_warranty_buyback_waitlists",
+    "title": "Navigating Nissan 8-Year Battery Warranty Claims & Backorders",
+    "category": "buyer",
+    "appliesTo": [
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "recurrent_leaf_guide",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "warranty claim",
+      "buyback",
+      "dealer",
+      "9 bars",
+      "backorder",
+      "40kwh upgrade"
+    ],
+    "gist": "Dropping below 9 of 12 capacity bars inside 8 years / 100,000 miles qualifies 30/40/62 kWh packs for free dealer battery replacement.",
+    "facts": [
+      "Shortages of legacy 30 kWh cells mean Nissan frequently installs brand-new 40 kWh warranty packs or offers cash buybacks.",
+      "Confirm 12-month EV service software updates (especially P3227/LBC patch) were logged cleanly so claims sail through."
+    ],
+    "actions": [
+      "Photograph 8-bar dash display + odometer immediately and schedule an EV-certified Nissan dealer."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_120v_trickle_cold_preheat",
+    "title": "Why 120V L1 Trickle Charging Struggles in Subzero Garages",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_aze0_fsm",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "120v",
+      "trickle",
+      "l1 cold",
+      "pack heater",
+      "winter charge"
+    ],
+    "gist": "A standard 120 V / 12 A cord delivers ~1.4 kW (only ~1.1 kW net into cells), leaving barely enough margin in deep winter freeze.",
+    "facts": [
+      "If the automatic battery warmer kicks on (~300-500 W) below -4 F, L1 slows down to ~2 miles gained per hour.",
+      "Pre-heating the cabin while plugged into 120 V also pulls ~1-3 kW from the pack because 120 V lacks output capacity."
+    ],
+    "actions": [
+      "Install 240 V L2 if freezing outdoors regularly, or plug in warm right after driving."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_regen_disabled_at_100_soc",
+    "title": "Zero Regen Braking Notice Right After Unplugging at 100% SOC",
+    "category": "physics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "no regen",
+      "100% full",
+      "downhill",
+      "friction brakes",
+      "top of hill"
+    ],
+    "gist": "At 97-100% SOC or subfreezing pack temps, the LBC locks out regenerative braking bubbles so cells cannot overcharge past 4.20 V.",
+    "facts": [
+      "Living atop a steep hill and charging to 100% forces hydraulic pads to absorb all descent energy, wasting free gravity.",
+      "Charge only to ~85-90% before hilltop starts so regen catches ~1-2 kWh cleanly on the ride down."
+    ],
+    "actions": [
+      "Leave 5-10% headroom in the pack whenever starting mornings with a long downhill grade."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_leafspy_hx_meaning",
+    "title": "Decoding Pack Hx % Conductance Health vs SOH % Capacity",
+    "category": "diagnostics",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "hx",
+      "conductance",
+      "internal resistance",
+      "hx vs soh",
+      "healthy hx"
+    ],
+    "gist": "SOH measures amp-hour capacity stored, whereas Hx tracks low internal resistance—predicting highway voltage sag, power, and rapidgate sensitivity.",
+    "facts": [
+      "Healthy new Leafs start around ~95-102% Hx; falling below 55% Hx triggers visible uphill turtle risk and slower DC charging.",
+      "On 30/40 kWh packs, Hx dropping faster than SOH often reveals early weak pouch groups before bars disappear."
+    ],
+    "actions": [
+      "Read Hx alongside SOH when inspecting used packs; beware SOH 85% paired with Hx <50%."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_two_tone_paint_and_keyless",
+    "title": "Smart Key Antennas, Handle Button Locks & Walk-Away Safety",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "nissan_ze0_fsm",
+      "nissan_ze1_fsm"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "door button",
+      "keyless",
+      "beep",
+      "lock",
+      "cr2025",
+      "cr2032"
+    ],
+    "gist": "Pressing the black rubber square on front door handles locks/unlocks via low-frequency proximity antennas without touching the fob.",
+    "facts": [
+      "Leafs never auto-lock on walk-away; double-chirp warnings alert if the fob stays inside the trunk or motor remains ON.",
+      "Weak CR2025/CR2032 fob batteries cause slow dash key-detect delays—swap fresh name-brand coin cells every 18-24 months."
+    ],
+    "actions": [
+      "Keep spare CR2032/CR2025 fob coin cells handy and confirm chime/mirror lock visually."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_charge_port_door_freeze",
+    "title": "Preventing Charge Port Door Icing & Solenoid Jamming in Sleet",
+    "category": "charging",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "frozen door",
+      "charge flap",
+      "ice",
+      "stuck latch",
+      "seal"
+    ],
+    "gist": "Forward nose positioning exposes the hinged Leaf charge flap directly to freezing sleet, welding rubber lip seals or latch pins solid.",
+    "facts": [
+      "Smearing a thin coat of silicone dielectric grease along the perimeter gasket prevents ice bonding overnight.",
+      "If frozen shut, press gently around the outer seam—never pry with metal screwdrivers—or pour lukewarm water carefully."
+    ],
+    "actions": [
+      "Disable auto plug-lock in snowstorms and wipe dielectric silicone onto charge door seals."
+    ],
+    "relatedIds": []
+  },
+  {
+    "id": "exp_abrp_live_calibration",
+    "title": "Calibrating A Better Routeplanner (ABRP) With Live OBD Data",
+    "category": "can_hw",
+    "appliesTo": [
+      "ze0_24",
+      "aze0_24",
+      "aze0_30",
+      "ze1_40",
+      "ze1_62"
+    ],
+    "evidenceType": "oem_and_field",
+    "sourceIds": [
+      "leafspy_pro_can",
+      "leaf_owner_field_logs"
+    ],
+    "triggers": {
+      "maxAmbientF": null,
+      "minAmbientF": null,
+      "maxSoh": null,
+      "minSpreadMv": null,
+      "dtcPrefixes": [],
+      "frameLen": null
+    },
+    "keywords": [
+      "abrp",
+      "route planner",
+      "reference consumption",
+      "live telemetry",
+      "soh calibration"
+    ],
+    "gist": "Feeding real LeafPulse CAN SOC%, SOH%, pack temp, and GPS speed into ABRP trims highway arrival prediction error under ~2%.",
+    "facts": [
+      "Default ABRP profiles assume factory 100% SOH; degraded 75% SOH cars must sync live capacity or set manual reference degradation.",
+      "Verify ABRP shows green Live Connected status before trusting tight winter mountain charger hops."
+    ],
+    "actions": [
+      "Link your ABRP token cleanly inside LeafPulse Settings so degradation auto-updates live."
+    ],
+    "relatedIds": []
+  }
+]

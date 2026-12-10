@@ -317,8 +317,8 @@
           </button>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
-          <span class="trip-conf-pill" id="tripCpEnginePill">Conscious v13.0</span>
+          <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Dual-Brain offline mode — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>DUAL-BRAIN · Core</span></button>
+          <span class="trip-conf-pill" id="tripCpEnginePill">LeafMind v16.1</span>
         </div>
       </div>
       <div class="cp-chips" id="tripCpChips" style="margin-bottom:8px;"></div>
@@ -966,10 +966,10 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Co-Pilot</div>
-          <div class="cp-ctx-strip" id="cpContextStrip">Conscious v13.0 · Experience + Moral + Decisions</div>
+          <div class="cp-ctx-strip" id="cpContextStrip">Dual-Brain v16.1 · Consciousness + Self-Learning</div>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to test or reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
+          <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Dual-Brain offline mode — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>DUAL-BRAIN · Core</span></button>
           <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Vault" aria-label="Open LeafMind Inspector">
             <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
           </button>
@@ -996,14 +996,14 @@
     </div>
   </div>
 
-  <!-- LeafMind Max Core 4-Tab Inspector & Offline 321-Card Knowledge Vault Modal -->
+  <!-- LeafMind Max Core 4-Tab Inspector & Offline 434-Card Knowledge Vault Modal -->
   <div class="modal-backdrop" id="leafMindInspectorModal" onclick="closeLeafMindInspector(event)">
     <div class="modal-sheet cp-sheet" onclick="event.stopPropagation()">
       <div class="sheet-grabber"></div>
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Conscious Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">Conscious v13.0 · 200 MB Envelope + Multi-Source</div>
+          <div class="cp-ctx-strip" id="lmInspSub">Dual-Brain v16.1 · Qwen3 + 434-Card Vault</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close" aria-label="Close Inspector">
           <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1014,7 +1014,7 @@
         <button class="insp-tab active" data-ltab="engine" onclick="setInspectorTab('engine')">Engine &amp; Silicon</button>
         <button class="insp-tab" data-ltab="learning" onclick="setInspectorTab('learning')">Learning &amp; Sleep</button>
         <button class="insp-tab" data-ltab="electrochem" onclick="setInspectorTab('electrochem')">dQ/dV Lab</button>
-        <button class="insp-tab" data-ltab="vault" onclick="setInspectorTab('vault')">Vault (321)</button>
+        <button class="insp-tab" id="lmInspVaultTabBtn" data-ltab="vault" onclick="setInspectorTab('vault')">Vault (434)</button>
       </div>
 
       <div class="insp-pane active" id="lmPane-engine">
@@ -1022,7 +1022,7 @@
           <div class="svc-chip"><div class="k">Neural Encoder</div><div class="v" id="lmInspEncoder">blink-8M 256-dim int8</div></div>
           <div class="svc-chip"><div class="k">Device Silicon</div><div class="v" id="lmInspSilicon">Probing SoC &amp; RAM...</div></div>
           <div class="svc-chip"><div class="k">LLM Runtime Tier</div><div class="v" id="lmInspLlmTier">Tier 1 · Deterministic</div></div>
-          <div class="svc-chip"><div class="k">Online Sources &amp; Guard</div><div class="v" id="lmInspGuard">Checking online sources...</div></div>
+          <div class="svc-chip"><div class="k">Dual-Brain &amp; Guard</div><div class="v" id="lmInspGuard">Offline Dual-Brain Ready</div></div>
           <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">On-Device LLM (Smallest Model)</div><div class="v" id="lmInspLlmModel">Qwen3-0.6B (Q4_K_M · 397 MB) — Checking...</div></div>
         </div>
         <div id="lmLlmProgWrap" class="lm-llm-prog-wrap" style="display:none;">
@@ -1035,11 +1035,11 @@
         <div class="insp-action-row">
           <button class="pill-btn primary" id="lmDownloadLlmBtn" onclick="downloadInspectorLlm()">Download Qwen3-0.6B (397 MB)</button>
           <button class="pill-btn danger" id="lmDeleteLlmBtn" onclick="deleteInspectorLlm()" style="display:none;">Remove LLM</button>
-          <button class="pill-btn" onclick="reconnectOnlineBrain()">Reconnect Online Brain</button>
+          <button class="pill-btn" onclick="reconnectOnlineBrain()">Toggle Online Brain</button>
           <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
           <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload LLM RAM</button>
         </div>
-        <div class="safe-note" id="lmInspEngineNote">Local Decision Cortex, Moral Compass, Bio-Psych &amp; Experiential Memory run offline anytime; optional Qwen3-0.6B (397 MB) downloads directly as a single .gguf file for on-device phrasing.</div>
+        <div class="safe-note" id="lmInspEngineNote">LeafMind Core + blink-8M + 434-card Knowledge Vault coordinate natively with Qwen3-0.6B (.gguf) in C++/llama.cpp for 100% offline intelligence.</div>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">
@@ -1074,7 +1074,7 @@
 
       <div class="insp-pane" id="lmPane-vault">
         <div class="cp-input-row">
-          <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 321 distilled cards (e.g. P0AA6, 25V-655, NTB18-039, PTC)..." oninput="renderVaultSearchResults(this.value)">
+          <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 434 distilled cards (e.g. P0AA6, 25V-655, NTB18-039, PTC)..." oninput="renderVaultSearchResults(this.value)">
         </div>
         <div id="lmVaultResults" class="lm-vault-list"></div>
       </div>

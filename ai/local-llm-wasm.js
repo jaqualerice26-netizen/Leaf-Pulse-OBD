@@ -1,7 +1,12 @@
-// LeafPulse v16.0 — Direct No-Zip Qwen3-0.6B GGUF Downloader & FactPacket-Grounded Voice Bridge
+// LeafPulse v16.1 — Direct No-Zip Qwen3-0.6B GGUF Downloader & Dual-Brain Voice Bridge
 // Downloads single-file Qwen3-0.6B-Q4_K_M.gguf (397 MB) or fine-tuned leafmind-v1-q4_k_m.gguf directly via LocalLlmPlugin.
 
 import { stripThinkTags } from './models-registry.js';
+import {
+  QWEN3_OPTIMAL_SAMPLING,
+  buildQwen3DualBrainPrompt,
+  parseDualBrainResponseText
+} from './dual-brain.js';
 
 export const TOTAL_AI_ENVELOPE_MB = 512;
 
@@ -75,19 +80,38 @@ export function markVoiceModelState(specId, installed, extra = {}) {
   return stateObj;
 }
 
-export function syncVoiceModelStateFromCapabilities(caps = null, specId = 'qwen3_06b_q4') {
+export function syncVoiceModelStateFromCapabilities(caps = null, specId = null) {
   if (!caps || typeof caps !== 'object') return getStoredVoiceModelMeta();
+  if (caps.leafmind_v1_installed && specId !== 'qwen3_06b_q4') {
+    return markVoiceModelState('leafmind_finetuned_v1', true, {
+      path: caps.leafmind_v1_path || '',
+      bytes: caps.leafmind_v1_bytes || 0,
+      jniAvailable: Boolean(caps.jniAvailable)
+    });
+  }
   if (caps.qwen3_06b_installed) {
-    return markVoiceModelState(specId, true, {
+    return markVoiceModelState('qwen3_06b_q4', true, {
       path: caps.qwen3_06b_path || '',
-      bytes: caps.qwen3_06b_bytes || 0
+      bytes: caps.qwen3_06b_bytes || 0,
+      jniAvailable: Boolean(caps.jniAvailable)
     });
   }
   const prev = getStoredVoiceModelMeta();
-  if (prev?.installed && caps.qwen3_06b_installed === false) {
-    return markVoiceModelState(specId, false, { path: '', bytes: 0 });
+  if (prev?.installed && caps.qwen3_06b_installed === false && caps.leafmind_v1_installed === false) {
+    return markVoiceModelState(prev.id || 'qwen3_06b_q4', false, { path: '', bytes: 0, jniAvailable: Boolean(caps.jniAvailable) });
   }
   return prev;
+}
+
+export async function syncLocalLlmCapabilities() {
+  const llm = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.LocalLlm) || null;
+  if (!llm || typeof llm.getCapabilities !== 'function') return getStoredVoiceModelMeta();
+  try {
+    const caps = await llm.getCapabilities();
+    return syncVoiceModelStateFromCapabilities(caps);
+  } catch (e) {
+    return getStoredVoiceModelMeta();
+  }
 }
 
 // Direct single-file GGUF download into Android app storage (no .zip archive, no unzip step)
@@ -140,10 +164,14 @@ export function isLocalLlmReady() {
   return Boolean(stored?.installed && llm);
 }
 
-// Kimi Toggle + FactPacket-Grounded Local Qwen3-0.6B Generator
+// Dual-Brain Qwen3-0.6B / LeafMind-v1 Native Inference Bridge
 export async function generateGroundedLocalLlmReply({
   query = '',
+  ans = null,
   factPacket = null,
+  conscious = null,
+  liveCtx = {},
+  convMemory = {},
   psychState = 'standard',
   critiqueFeedback = null
 } = {}) {
@@ -152,73 +180,66 @@ export async function generateGroundedLocalLlmReply({
   if (!llm || !stored?.installed) return null;
 
   try {
-    // Ensure model is loaded into JNI RAM if not already resident
-    if (typeof llm.getStatus === 'function' && typeof llm.loadModel === 'function') {
+    // Ensure native JNI engine is available & model weights are mapped cleanly
+    if (typeof llm.getStatus === 'function') {
       const st = await llm.getStatus();
-      if (!st?.loaded && stored.path) {
-        await llm.loadModel({ path: stored.path, nCtx: 2048, nThreads: 4 });
+      if (st && st.jniAvailable === false) return null;
+      if (st && !st.loaded && typeof llm.loadModel === 'function') {
+        await llm.loadModel({
+          filename: stored.filename,
+          path: stored.path || '',
+          nCtx: stored.nCtx || 2048,
+          nThreads: 4
+        });
       }
     }
 
     const genFn = llm.generate || llm.infer || llm.complete;
     if (typeof genFn !== 'function') return null;
 
-    const maxTokens = factPacket?.toggleBudget?.maxTokens || 220;
-    const compactPacket = factPacket
-      ? {
-          chassis: factPacket.hardwareTruth?.chassis?.label,
-          cooling: factPacket.hardwareTruth?.chassis?.cooling,
-          cabinHeater: factPacket.hardwareTruth?.chassis?.cabinHeater,
-          telematicsNote: factPacket.hardwareTruth?.chassis?.telematicsNote,
-          premiseMismatch: factPacket.hardwareTruth?.premiseMismatch || null,
-          vehicle: factPacket.vehicle,
-          scenario: factPacket.scenario,
-          speedRows: factPacket.speedRows,
-          safetyInterrupts: factPacket.safetyInterrupts,
-          baseFacts: (factPacket.memoryAndVault?.topVaultHits || []).map(h => h.gist)
-        }
-      : {};
+    const { systemPrompt, prompt } = buildQwen3DualBrainPrompt({
+      query,
+      ans,
+      factPacket,
+      conscious,
+      liveCtx,
+      convMemory,
+      critiqueFeedback
+    });
 
-    const systemPrompt = [
-      '/no_think',
-      'You are LeafMind, an expert Nissan Leaf driving co-pilot.',
-      'Use ONLY verified facts and numbers from FactPacket JSON. Never invent sensor readings or contradict chassis hardware.',
-      'Lead with 2 clear plain-English sentences explaining what happens and why it matters (zero raw jargon like CVaR, mΩ, or Hx at the top).',
-      'Then give 2 short practical bullet points. If you do not know, reply exactly: IDK.',
-      critiqueFeedback ? `Fix these issues from previous draft: ${critiqueFeedback}.` : '',
-      `FactPacket: ${JSON.stringify(compactPacket)}`
-    ].filter(Boolean).join(' ');
-
-    const prompt = `<|im_start|>system\n${systemPrompt}<|im_end|>\n<|im_start|>user\n${query}<|im_end|>\n<|im_start|>assistant\n<think>\n</think>\n`;
+    const maxTokens = Math.max(
+      180,
+      factPacket?.toggleBudget?.maxTokens || QWEN3_OPTIMAL_SAMPLING.maxTokens
+    );
 
     const rawRes = await genFn.call(llm, {
       filename: stored.filename,
       nCtx: stored.nCtx || 2048,
+      nThreads: 4,
       prompt,
       systemPrompt,
       userPrompt: query,
       maxTokens,
-      temperature: 0.25,
+      temperature: QWEN3_OPTIMAL_SAMPLING.temperature,
+      topP: QWEN3_OPTIMAL_SAMPLING.topP,
+      topK: QWEN3_OPTIMAL_SAMPLING.topK,
+      presencePenalty: QWEN3_OPTIMAL_SAMPLING.presencePenalty,
       stop: ['<|im_end|>', '<|endoftext|>']
     });
 
-    const rawText = typeof rawRes === 'string' ? rawRes : (rawRes?.text || rawRes?.output || rawRes?.response || '');
-    const cleaned = stripThinkTags(rawText).trim();
-    if (!cleaned || /^idk\b/i.test(cleaned)) return null;
-
-    const lines = cleaned
-      .split(/\n+/)
-      .map(l => l.replace(/^[-*•\d.)]+\s*/, '').trim())
-      .filter(Boolean);
-
-    if (!lines.length) return null;
+    const rawText = typeof rawRes === 'string'
+      ? rawRes
+      : (rawRes?.text || rawRes?.output || rawRes?.response || '');
+    const parsed = parseDualBrainResponseText(stripThinkTags(rawText));
+    if (!parsed) return null;
 
     return {
-      headline: lines[0],
-      plainEnglish: lines[0],
-      bullets: lines.slice(1, 4),
-      technicalBullets: [`Generated on-device by ${stored.label} grounded on FactPacket.`],
-      tool: 'LeafMind Local Qwen3-0.6B',
+      headline: parsed.headline,
+      plainEnglish: parsed.headline,
+      bullets: parsed.bullets,
+      rawClean: parsed.rawClean,
+      technicalBullets: [`Generated offline on-device by ${stored.label} synced with LeafMind Core.`],
+      tool: `Dual-Brain (${stored.label.split(' ')[0]})`,
       lowConfidence: false,
       needsWebGrounding: false
     };

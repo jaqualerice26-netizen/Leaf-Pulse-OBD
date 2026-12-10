@@ -202,21 +202,21 @@ export function buildHonestIdkResponse(query = '', factPacket = null, liveCtx = 
     bullets.push(`I know your ${chassis.label} hardware specs, but I don't have enough verified offline info on "${missingStr}" to give you a confident answer.`);
   }
 
-  bullets.push('I logged this question so LeafMind can escalate it to Qwen3-0.6B (or your online LLM helper) and remember the verified fix next time.');
+  bullets.push('I logged this question so LeafMind can resolve it with its local Qwen3-0.6B co-brain and remember the verified answer offline.');
 
   if (factPacket?.safetyInterrupts?.length) {
     bullets.push(factPacket.safetyInterrupts[0]);
   }
 
   return {
-    headline: `I don't have the full answer on "${missingStr}" offline yet — I'd rather tell you straight than guess.`,
+    headline: `I don't have the full answer on "${missingStr}" in my local cards yet — I'd rather tell you straight than guess.`,
     plainEnglish: bullets[0],
     bullets: bullets.slice(0, 3),
     technicalBullets: [
       `Logged gap tokens: [${missingTokens.join(', ')}] · Chassis: ${chassis.label}`,
       `Failed RLVR checks: ${failedReasons.join(', ') || 'constraint_coverage'}`
     ],
-    evidence: ['Honest IDK Gate', 'Logged for LLM'],
+    evidence: ['Honest IDK Gate', 'Logged for Learning'],
     actions: [
       { label: 'How are we doing?', cmd: 'ask:How are we doing right now?' }
     ],
@@ -226,6 +226,7 @@ export function buildHonestIdkResponse(query = '', factPacket = null, liveCtx = 
     tool: 'Metacognitive IDK + Gap Logger',
     lowConfidence: true,
     needsWebGrounding: false,
+    latencyMs: 0.4,
     critic: {
       verdict: 'IDK_LOGGED',
       rlvrPass: false,
@@ -314,9 +315,14 @@ function applyDeterministicRepair(cand, { factPacket, psychState, liveCtx, rlvr 
   };
 }
 
-// Kimi k1.5 Shortest Rejection Sampling Ranker
+// Kimi k1.5 Shortest Rejection Sampling Ranker (prefers verified Dual-Brain natural prose when available)
 function rankPassingCandidates(evaluated = []) {
   return [...evaluated].sort((a, b) => {
+    const aDual = /Dual-Brain|Qwen3|Local/i.test(a.cand?.tool || '') ? 1 : 0;
+    const bDual = /Dual-Brain|Qwen3|Local/i.test(b.cand?.tool || '') ? 1 : 0;
+    if (aDual !== bDual && Math.abs(b.rubric.score - a.rubric.score) <= 10) {
+      return bDual - aDual;
+    }
     if (Math.abs(b.rubric.score - a.rubric.score) > 4) {
       return b.rubric.score - a.rubric.score;
     }

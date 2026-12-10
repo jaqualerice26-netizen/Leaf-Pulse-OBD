@@ -116,7 +116,7 @@ export function buildConsciousState({ query = '', liveCtx = {}, history = [], no
   const timeOfDay = hour < 6 ? 'late night' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : hour < 21 ? 'evening' : 'night';
   const summary = snap
     ? `${motionState.replace(/_/g, ' ')} in your ${snap.packLabel || 'Leaf'} (${soc ?? '--'}% SOC, ${soh ?? '--'}% SOH, ${spread ?? '--'} mV spread${v12 !== null ? `, 12V ${v12.toFixed(1)}V` : ''})`
-    : 'OBD offline (ready for hypothetical analysis or online help)';
+    : 'OBD offline (Dual-Brain offline knowledge and scenario physics ready)';
 
   return {
     affect,

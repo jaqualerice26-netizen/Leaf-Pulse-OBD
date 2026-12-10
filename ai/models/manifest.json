@@ -1,5 +1,5 @@
 {
-  "kbVersion": "11.0.0",
+  "kbVersion": "16.1.0",
   "modelRepo": "minishlab/blink-8M",
   "modelRevision": "main",
   "vocabSize": 30000,
@@ -14,13 +14,13 @@
       "rows": 30000
     }
   ],
-  "cardCount": 321,
+  "cardCount": 434,
   "intentPrototypeCount": 162,
-  "quantDensity": 0.9149,
-  "maxPairwiseCosine": 0.8775,
+  "quantDensity": 0.8908,
+  "maxPairwiseCosine": 0.8773,
   "int8CosineParityAvg": 0.99998,
   "int8CosineParityMin": 0.99997,
-  "totalBytes": 8649453,
+  "totalBytes": 8779242,
   "files": {
     "vocab.json": {
       "bytes": 452869,
@@ -35,16 +35,16 @@
       "sha256": "542760d3ce063b37358e0a4a8a10cacc895a505bff3e1331e67b4101b8b74f1d"
     },
     "kb-vectors.int8.bin": {
-      "bytes": 82176,
-      "sha256": "c783192d600ecd9d417ca4512cb942cffdd95a35638a5a04cb3dfc50ab871428"
+      "bytes": 111104,
+      "sha256": "4a22b9441b15e091bd7e44b2b4bf79f4990fc6fc9091bc7345415fc3a208bd33"
     },
     "intent-prototypes.int8.bin": {
       "bytes": 41472,
       "sha256": "53e7c56f9257298d54c34953c0b8638a560349c70f2c62ea2a5d8bb857190a76"
     },
     "kb-bundle.json": {
-      "bytes": 272936,
-      "sha256": "dd72ad878d029da3f9483c47b350c704b5c8942fecc9506b9361812127adc2fe"
+      "bytes": 373797,
+      "sha256": "457ba59af5aba4a32fc4318cfab28ec2c66d4d9cf79d7abe9a26e30fe9ee3538"
     }
   }
 }

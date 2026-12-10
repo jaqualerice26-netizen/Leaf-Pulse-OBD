@@ -45,6 +45,13 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > android/app/release.jks
           chmod 600 android/app/release.jks
 
+      - name: Vendor llama.cpp for on-device Qwen3 JNI inference
+        run: |
+          if [ ! -f android/app/src/main/cpp/third_party/llama.cpp/CMakeLists.txt ]; then
+            rm -rf android/app/src/main/cpp/third_party/llama.cpp
+            git clone --depth 1 https://github.com/ggml-org/llama.cpp.git android/app/src/main/cpp/third_party/llama.cpp
+          fi
+
       - name: Build signed release APK & AAB
         working-directory: android
         env:

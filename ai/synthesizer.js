@@ -257,8 +257,11 @@ export function composeZeroFluffResponse({
     actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
     actions.push({ label: 'Use SMART Range', cmd: 'act:smart_eff' });
   }
-  // Branch D: BMS Tamper & Used-Car Fraud Audit
-  else if (intentResult.primaryIntent === 'bms_tamper_buyer' || /\b(tamper|fraud|reset|audit|buy|used|inspect|report)\b/.test(ql)) {
+  // Branch D: BMS Tamper & Used-Car Fraud Audit (skip casual favorite/best-year opinion questions)
+  else if (
+    !/\b(fav|favorite|favourite|best|cool|prefer)\b/.test(ql) &&
+    (intentResult.primaryIntent === 'bms_tamper_buyer' || /\b(tamper|fraud|reset|audit|buy|used|inspect|report)\b/.test(ql))
+  ) {
     const tamper = hypotheses.find(h => h.id === 'bms_reset_tamper' || h.id === 'bms_reset_load_sag');
     if (tamper) {
       headline = `WARNING: ${tamper.title} (${tamper.confidencePct}% conf) — ${tamper.gist}`;
@@ -408,7 +411,7 @@ export function composeZeroFluffResponse({
       skipKbAppend = true;
       const clipped = String(query || '').trim().slice(0, 64);
       headline = `I don't want to guess or throw an unrelated stat at "${clipped}".`;
-      bullets.push('Connect to internet so I can check live sources, or ask about your Leaf’s telemetry, range, chemistry, charging, or fault codes.');
+      bullets.push('Rephrase slightly or ask about any Nissan Leaf year, chemistry, charging, range, upgrades, or fault codes — I handle all of that offline.');
     }
   } else {
     lowConfidence = true;

@@ -896,10 +896,10 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   console.log('16. Testing v13.0 True Intelligence UI, Silent Startup & Module Sync...');
   const autoFnMatch = uiSrc.match(/export async function autoConnectOnLoad\(\)\s*\{[\s\S]*?\n\}/);
   assert.ok(autoFnMatch && !autoFnMatch[0].includes('openConnectHub'), 'autoConnectOnLoad must NOT pop up autoConnectModal on startup');
-  assert.ok(html.includes('id="cpNetPill"') && html.includes('id="tripCpNetPill"') && html.includes('v13.0'), 'index.html must include Online Brain pills and v13.0 tag');
+  assert.ok(html.includes('id="cpNetPill"') && html.includes('id="tripCpNetPill"') && html.includes('v16.1'), 'index.html must include Co-Pilot pills and v16.1 tag');
   cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
   for (const modName of [
-    'www/ai/reasoner.js', 'www/ai/consciousness.js', 'www/ai/decision-cortex.js',
+    'www/ai/reasoner.js', 'www/ai/consciousness.js', 'www/ai/dual-brain.js', 'www/ai/decision-cortex.js',
     'www/ai/moral-compass.js', 'www/ai/bio-psych.js', 'www/ai/experiential-learner.js',
     'www/ai/cognitive-guardrails.js', 'www/ai/hallucination-engine.js',
     'www/ai/humanizer.js', 'www/ai/local-llm-wasm.js'

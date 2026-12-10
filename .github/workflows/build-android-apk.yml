@@ -37,6 +37,13 @@ jobs:
           npm test
           npx cap sync android
 
+      - name: Vendor llama.cpp for on-device Qwen3 JNI inference
+        run: |
+          if [ ! -f android/app/src/main/cpp/third_party/llama.cpp/CMakeLists.txt ]; then
+            rm -rf android/app/src/main/cpp/third_party/llama.cpp
+            git clone --depth 1 https://github.com/ggml-org/llama.cpp.git android/app/src/main/cpp/third_party/llama.cpp
+          fi
+
       - name: Build Android APK
         working-directory: android
         run: |

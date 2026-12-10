@@ -53,9 +53,11 @@ import {
   deleteLocalVoiceModel,
   getStoredVoiceModelMeta,
   syncVoiceModelStateFromCapabilities,
+  syncLocalLlmCapabilities,
   generateGroundedLocalLlmReply,
   isLocalLlmReady
 } from './local-llm-wasm.js';
+import { coordinateDualBrains } from './dual-brain.js';
 import {
   lookupWebKnowledge,
   probeOnlineSources,
@@ -280,6 +282,7 @@ function finalizeAndRecord(rawAns, { query, ql, factPacket, psychState, liveCtx,
   convMemory.lastPsychState = psychState;
   convMemory.history.push({
     q: query,
+    a: verified.headline || '',
     psychState,
     subsystem: subsystem || null,
     ts: Date.now()
@@ -924,13 +927,36 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   const factPacket = ans._factPacket || convMemory.lastFactPacket;
   const psychState = ans._psychState || convMemory.lastPsychState || 'standard';
   const ql = String(rawQuery || '').toLowerCase().trim();
+  const hasLocalVoice = isLocalLlmReady() || typeof opts.llmGenerateFn === 'function';
 
-  // If Critic logged a knowledge gap OR local GGUF model is active to refine/escalate:
-  if (ans.critic?.verdict === 'IDK_LOGGED' || isLocalLlmReady()) {
+  // Phase 1: Dual-Brain Consciousness Synthesis (Brain 1 Neuro-Symbolic + Brain 2 Qwen3-0.6B)
+  if (hasLocalVoice) {
+    const stored = getStoredVoiceModelMeta();
+    const coordinated = await coordinateDualBrains({
+      query: rawQuery,
+      ans,
+      factPacket,
+      conscious: ans.conscious || buildConsciousState({ query: rawQuery, liveCtx, history: convMemory.history }),
+      liveCtx,
+      convMemory,
+      llmGenerateFn: opts.llmGenerateFn || generateGroundedLocalLlmReply,
+      storedModelLabel: stored?.label?.split(' ')[0] || 'Qwen3-0.6B'
+    });
+    if (coordinated && coordinated !== ans && coordinated.critic?.verdict === 'DUAL_BRAIN_VERIFIED') {
+      convMemory.lastAnswer = coordinated;
+      if (convMemory.history.length > 0) {
+        convMemory.history[convMemory.history.length - 1].a = coordinated.headline || '';
+      }
+      return coordinated;
+    }
+  }
+
+  // Phase 2: Critic / Gap escalation if local Dual-Brain didn't resolve an IDK gap
+  if (ans.critic?.verdict === 'IDK_LOGGED') {
     const refined = await evaluateAndRefineAsync({
       query: rawQuery,
       ql,
-      candidates: ans.critic?.verdict === 'IDK_LOGGED' ? [] : [ans],
+      candidates: [],
       factPacket,
       psychState,
       liveCtx,
@@ -941,13 +967,15 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
       convMemory.lastAnswer = refined;
       return refined;
     }
-    if (ans.critic?.verdict === 'IDK_LOGGED' && !ans.needsWebGrounding) {
+    if (!ans.needsWebGrounding) {
       convMemory.lastAnswer = refined || ans;
       return refined || ans;
     }
   }
 
-  if (psychState === 'repair' || !ans.needsWebGrounding) return ans;
+  // Phase 3: Offline-first autonomy — only touch external web sources if explicitly opted in or test-injected
+  const allowWeb = Boolean(opts.allowOnline === true || typeof opts.fetcher === 'function');
+  if (!allowWeb || psychState === 'repair' || !ans.needsWebGrounding) return ans;
 
   try {
     let lookupQuery = String(rawQuery || '').trim();
@@ -1016,6 +1044,7 @@ export {
   deleteLocalVoiceModel,
   getStoredVoiceModelMeta,
   syncVoiceModelStateFromCapabilities,
+  syncLocalLlmCapabilities,
   buildGgfSystemPrompt,
   runRepetitiveReplay,
   getHallucinationEngineStats,
