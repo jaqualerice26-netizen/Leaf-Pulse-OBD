@@ -192,6 +192,8 @@ public class VaultStoragePlugin extends Plugin {
                 ret.put(comp + "CapBytes", CAPS.get(comp));
             }
             call.resolve(ret);
+        } catch (Throwable t) {
+            call.reject("Vault stats failed: " + t.getMessage());
         } finally {
             VAULT_LOCK.unlock();
         }

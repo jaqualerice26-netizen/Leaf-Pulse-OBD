@@ -69,14 +69,20 @@
 
   <!-- Hardware Model Mismatch Alert Banner -->
   <div class="mismatch-banner" id="mismatchBanner">
-    <div class="mismatch-title">⚠ MODEL MISMATCH DETECTED</div>
+    <div class="mismatch-title">
+      <svg class="lp-ico lp-ico-warn" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="16.5" r="0.7" fill="currentColor" stroke="none"/></svg>
+      <span>MODEL MISMATCH DETECTED</span>
+    </div>
     <div class="mismatch-desc" id="mismatchText">Selected profile does not match this Leaf's battery hardware.</div>
     <button class="pill-btn primary" style="width:100%;" onclick="autoFixModelProfile()">1-Tap Auto-Fix to Detected Model</button>
   </div>
 
   <!-- ZE1 88–122 Ah Ambiguous Pack Size Hold Banner -->
   <div class="hold-banner" id="holdBanner">
-    <div class="hold-title">⏳ ZE1 PACK SIZE HOLD (40 vs 62 kWh)</div>
+    <div class="hold-title">
+      <svg class="lp-ico lp-ico-amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12"/><path d="M6 21h12"/><path d="M8 3v4.5a4 4 0 0 0 1.6 3.2L12 12.5l2.4-1.8A4 4 0 0 0 16 7.5V3"/><path d="M8 21v-4.5a4 4 0 0 1 1.6-3.2L12 11.5l2.4 1.8A4 4 0 0 1 16 16.5V21"/></svg>
+      <span>ZE1 PACK SIZE HOLD (40 vs 62 kWh)</span>
+    </div>
     <div class="hold-desc" id="holdText">Measured capacity is in the 88–122 Ah overlap range between a healthy 40 kWh pack and a degraded 62 kWh pack. Select pack size or wait for 2161 SOH:</div>
     <div class="btn-row" style="margin-top:0;">
       <button class="pill-btn primary" onclick="chooseZe1PackSize('ze1_40')">40 kWh ZE1</button>
@@ -89,18 +95,24 @@
     <b>LELink² + 2018+ ZE1 Tip:</b> Never enable LELink² <i>Zero Power Mode</i> on 2018+ Leafs — it can lock the dongle asleep until moved to a 2011–2017 car.
   </div>
 
+  <!-- Shared Dynamic Watch-Face Mode Strip (Synced Across All 5 Tabs) -->
+  <div class="face-switcher-row" id="globalFaceBar">
+    <div class="face-pill-bar" id="facePillBar" role="tablist" aria-label="Dynamic Watch Face Complexity">
+      <button class="face-pill-btn" data-face="glance" onclick="setCockpitFace('glance')">GLANCE</button>
+      <button class="face-pill-btn active" data-face="studio" onclick="setCockpitFace('studio')">STUDIO</button>
+      <button class="face-pill-btn" data-face="pro" onclick="setCockpitFace('pro')">PRO</button>
+      <button class="face-pill-btn" data-face="lab" onclick="setCockpitFace('lab')">LAB</button>
+    </div>
+    <div class="face-row-actions">
+      <button class="face-auto-chip on" id="autoMorphBtn" onclick="toggleAutoDriveMorph()" title="Auto-simplify to GLANCE when driving &gt;10 mph">AUTO</button>
+      <button class="face-carousel-btn" onclick="openFacePicker()" title="Watch-face preview picker" aria-label="Open watch face picker">
+        <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7" height="14" rx="2"/><rect x="14" y="5" width="7" height="14" rx="2"/></svg>
+      </button>
+    </div>
+  </div>
+
   <!-- TAB 1: COCKPIT OVERVIEW -->
   <div id="view-overview" class="view active">
-    <div class="face-switcher-row">
-      <div class="face-pill-bar" id="facePillBar" role="tablist" aria-label="Cockpit Complexity Face">
-        <button class="face-pill-btn" data-face="glance" onclick="setCockpitFace('glance')">GLANCE</button>
-        <button class="face-pill-btn active" data-face="studio" onclick="setCockpitFace('studio')">STUDIO</button>
-        <button class="face-pill-btn" data-face="pro" onclick="setCockpitFace('pro')">PRO</button>
-        <button class="face-pill-btn" data-face="lab" onclick="setCockpitFace('lab')">LAB</button>
-      </div>
-      <button class="face-auto-chip on" id="autoMorphBtn" onclick="toggleAutoDriveMorph()" title="Auto-simplify to GLANCE when driving &gt;10 mph">AUTO</button>
-    </div>
-
     <section class="hero-stage" id="heroStage">
       <div class="hero-top-row">
         <div class="hero-readout" onclick="toggleHeroUnit()" title="Tap to switch % / Miles">
@@ -112,7 +124,7 @@
         </div>
         <div class="hero-right">
           <div class="hero-sec" id="heroSecondary">-- <span>mi</span></div>
-          <div class="mode-chip" id="heroModeChip" onclick="openControlsModal()">ECO 3.50 ▾</div>
+          <div class="mode-chip" id="heroModeChip" onclick="openControlsModal()"><span id="heroModeChipTxt">ECO 3.50</span><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></div>
         </div>
       </div>
 
@@ -247,11 +259,13 @@
 
   <!-- TAB 2: ADAPTIVE TRIP & GEO-PIN RANGE INTELLIGENCE -->
   <div id="view-trip" class="view">
-    <div class="card trip-hero">
+    <div class="card trip-hero" id="tripHeroCard">
       <div class="card-hdr">
         <div class="acc-left">
           <div class="card-title">True Local Range Forecast</div>
-          <button class="learn-btn" onclick="openLearn('adaptive_trip')" title="How Smart Range learns your Leaf">?</button>
+          <button class="learn-btn" onclick="openLearn('adaptive_trip')" title="How Smart Range learns your Leaf" aria-label="Learn about True Local Range Forecast">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
         </div>
         <span class="trip-conf-pill" id="trConfBadge">CALIBRATING</span>
       </div>
@@ -262,7 +276,7 @@
         </div>
         <button class="pill-btn success" id="trUseSmartBtn" onclick="activateSmartEffMode()">Use Smart Range</button>
       </div>
-      <div class="cond-strip">
+      <div class="cond-strip" id="tripCondStrip">
         <div class="cond-chip" id="trChipWeather">--°F Weather</div>
         <div class="cond-chip" id="trChipStyle">Balanced</div>
         <div class="cond-chip" id="trChipTerrain">Flat Route</div>
@@ -283,11 +297,24 @@
       </div>
     </div>
 
+    <!-- LAB Trip Physics & Conformal Arrival Band Strip -->
+    <div class="card sys1-lab-card face-lab-only" id="tripLabCard">
+      <div class="slot-tag">ROUTE PHYSICS &amp; CONFORMAL FORECAST</div>
+      <div class="sys1-grid">
+        <div class="sys1-cell"><div class="k">90% Conformal Arrival</div><div class="v" id="tripLabConf">--%</div></div>
+        <div class="sys1-cell"><div class="k">Drain Rate / Grade</div><div class="v" id="tripLabGrade">-- Wh/mi</div></div>
+        <div class="sys1-cell"><div class="k">Regen Recovery</div><div class="v" id="tripLabRegen">0.00 kWh</div></div>
+        <div class="sys1-cell"><div class="k">Thermal Multiplier</div><div class="v" id="tripLabTempMult">1.00×</div></div>
+      </div>
+    </div>
+
     <div class="card trip-cp-card" id="tripCopilotCard">
       <div class="card-hdr">
         <div class="acc-left">
           <div class="card-title">LeafMind Trip Co-Pilot</div>
-          <button class="learn-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Knowledge Vault">?</button>
+          <button class="learn-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Knowledge Vault" aria-label="Open LeafMind Inspector">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+          </button>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
           <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
@@ -302,7 +329,7 @@
       <div id="tripCpOut" class="trip-cp-out"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="tripPinsCard">
       <div class="card-hdr">
         <div class="acc-left">
           <div class="card-title">Saved Places &amp; Arrival %</div>
@@ -319,10 +346,10 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="tripLiveCard">
       <div class="card-hdr">
         <div class="card-title" id="trSessionState">IDLE · Auto-starts when driving</div>
-        <div class="btn-row" style="margin-top:0;gap:6px;flex:0;">
+        <div class="btn-row trip-live-actions" style="margin-top:0;gap:6px;flex:0;">
           <button class="pill-btn success" id="trFinishBtn" onclick="finishTripNow()" style="padding:5px 10px;font-size:10.5px;">Finish &amp; Learn</button>
           <button class="pill-btn" onclick="resetTripRecorder()" style="padding:5px 10px;font-size:10.5px;">Reset</button>
         </div>
@@ -335,14 +362,21 @@
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-hdr">
-        <div class="card-title">Weather Memory &amp; Completed Trips</div>
-        <div class="card-sub" id="trLearnedTotal">0.0 mi learned</div>
+    <div class="card acc-card" id="tripHistoryCard">
+      <div class="acc-hdr" onclick="toggleAcc('tripHistoryCard')">
+        <div class="acc-left">
+          <div class="card-title">Weather Memory &amp; Completed Trips</div>
+        </div>
+        <div class="acc-right">
+          <span class="card-sub" id="trLearnedTotal">0.0 mi learned</span>
+          <span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+        </div>
       </div>
-      <div class="temp-band-grid" id="trTempBands"></div>
-      <div class="trip-hist-list" id="trHistoryList">
-        <div class="safe-note" style="margin-top:8px;">Completed trips auto-log here when you arrive at a pinned place, plug in, or park.</div>
+      <div class="acc-body">
+        <div class="temp-band-grid" id="trTempBands"></div>
+        <div class="trip-hist-list" id="trHistoryList">
+          <div class="safe-note" style="margin-top:8px;">Completed trips auto-log here when you arrive at a pinned place, plug in, or park.</div>
+        </div>
       </div>
     </div>
   </div>
@@ -371,71 +405,95 @@
           <path id="flowCharge" class="conduit" d="M 150 48 L 150 212" stroke="#24d2ff" stroke-width="4.5"/>
         </svg>
 
-        <div class="xray-callout" style="top:14%; left:3%;">
+        <div class="xray-callout" id="calloutAux" data-subsys="aux" onclick="togglePowerSubsystemFocus('aux')" style="top:14%; left:3%;">
           <div class="xc-lbl" style="color:var(--violet);">12V Aux</div>
           <div class="xc-val" id="ptAuxVal">0 W</div>
         </div>
-        <div class="xray-callout" style="top:14%; right:3%; text-align:right;">
+        <div class="xray-callout" id="calloutMotor" data-subsys="motor" onclick="togglePowerSubsystemFocus('motor')" style="top:14%; right:3%; text-align:right;">
           <div class="xc-lbl" style="color:var(--blue);">Motor</div>
           <div class="xc-val" id="ptMotorVal">0 W</div>
         </div>
-        <div class="xray-callout" style="top:37%; left:3%;">
+        <div class="xray-callout" id="calloutHeater" data-subsys="heater" onclick="togglePowerSubsystemFocus('heater')" style="top:37%; left:3%;">
           <div class="xc-lbl" style="color:var(--red);">Heater</div>
           <div class="xc-val" id="ptHeaterVal">0 W</div>
         </div>
-        <div class="xray-callout" style="top:37%; right:3%; text-align:right;">
+        <div class="xray-callout" id="calloutAc" data-subsys="ac" onclick="togglePowerSubsystemFocus('ac')" style="top:37%; right:3%; text-align:right;">
           <div class="xc-lbl" style="color:var(--cyan);">A/C</div>
           <div class="xc-val" id="ptAcVal">0 W</div>
         </div>
       </div>
+      <div class="power-glance-strip" id="powerGlanceStrip">
+        <div class="pg-cell"><span class="gk">PACK T</span><span class="gv" id="pgPackTemp">--°F</span></div>
+        <div class="pg-cell"><span class="gk">CABIN</span><span class="gv" id="pgCabinTemp">--°F</span></div>
+        <div class="pg-cell"><span class="gk">PEAK</span><span class="gv" id="pgPeakAmps">0 A</span></div>
+        <div class="pg-cell"><span class="gk">3.05V CAP</span><span class="gv" id="pgSafeKw">-- kW</span></div>
+      </div>
     </section>
 
-    <!-- Live 120s Trip Load & Voltage-Sag Sparkline -->
-    <div class="card">
-      <div class="card-hdr">
-        <div class="acc-left">
-          <div class="card-title">Live Load &amp; Voltage-Sag (120s)</div>
-          <button class="learn-btn" onclick="openLearn('sag')" title="What is Voltage Sag?">?</button>
-        </div>
-        <div class="card-sub" id="sagGraphMeta">Peak -- mV</div>
-      </div>
-      <div class="sag-canvas-wrap">
-        <canvas id="liveSagCanvas" class="sag-canvas"></canvas>
-      </div>
-      <div class="sag-legend">
-        <span class="sag-leg-item"><span class="leg-dot" style="background:var(--cyan)"></span>kW Draw/Regen</span>
-        <span class="sag-leg-item"><span class="leg-dot" style="background:var(--green)"></span>Pack V</span>
-        <span class="sag-leg-item"><span class="leg-dot" style="background:var(--amber)"></span>Cell Spread (mV)</span>
+    <!-- LAB Face Instantaneous ECM Impedance & Sag Ceiling Overlay -->
+    <div class="card sys1-lab-card face-lab-only" id="powerLabCard">
+      <div class="slot-tag">ECM IMPEDANCE &amp; THERMAL LOSS</div>
+      <div class="sys1-grid">
+        <div class="sys1-cell"><div class="k">ECM Resistance R₀</div><div class="v" id="pwrLabR0">-- mΩ</div></div>
+        <div class="sys1-cell"><div class="k">I²R Copper Loss</div><div class="v" id="pwrLabLoss">-- W</div></div>
+        <div class="sys1-cell"><div class="k">Peak Sag Slope</div><div class="v" id="pwrLabSlope">-- mV/A</div></div>
+        <div class="sys1-cell"><div class="k">3.05V Power Ceiling</div><div class="v" id="pwrLabCeiling">-- kW</div></div>
       </div>
     </div>
 
-    <div class="card">
+    <!-- Live 120s Trip Load & Voltage-Sag Sparkline (Expandable in STUDIO, Auto-Open in PRO/LAB) -->
+    <div class="card acc-card" id="powerSagCard">
+      <div class="acc-hdr" onclick="toggleAcc('powerSagCard')">
+        <div class="acc-left">
+          <div class="card-title">Live Load &amp; Voltage-Sag (120s)</div>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('sag')" title="What is Voltage Sag?" aria-label="Learn about Voltage Sag">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
+        <div class="acc-right">
+          <span class="card-sub" id="sagGraphMeta">Peak -- mV</span>
+          <span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+        </div>
+      </div>
+      <div class="acc-body">
+        <div class="sag-canvas-wrap">
+          <canvas id="liveSagCanvas" class="sag-canvas"></canvas>
+        </div>
+        <div class="sag-legend">
+          <span class="sag-leg-item"><span class="leg-dot" style="background:var(--cyan)"></span>kW Draw/Regen</span>
+          <span class="sag-leg-item"><span class="leg-dot" style="background:var(--green)"></span>Pack V</span>
+          <span class="sag-leg-item"><span class="leg-dot" style="background:var(--amber)"></span>Cell Spread (mV)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="powerSplitCard">
       <div class="card-hdr">
         <div class="card-title">Subsystem Draw Split</div>
         <div class="card-sub" id="canSrcBadge">CAR-CAN Ready</div>
       </div>
-      <div class="consumer-row">
+      <div class="consumer-row" data-subsys="motor" onclick="togglePowerSubsystemFocus('motor')">
         <div class="c-top">
           <div class="c-name"><span class="leg-dot" style="background:var(--blue)"></span><span id="pMotorTitle">Drivetrain / Motor</span></div>
           <div class="c-nums" id="pMotorTxt">0.0 A <span>0 W (0%)</span></div>
         </div>
         <div class="c-track"><div class="c-fill" id="pMotorBar" style="background:var(--blue)"></div></div>
       </div>
-      <div class="consumer-row">
+      <div class="consumer-row" data-subsys="heater" onclick="togglePowerSubsystemFocus('heater')">
         <div class="c-top">
           <div class="c-name"><span class="leg-dot" style="background:var(--red)"></span>PTC Cabin Heater</div>
           <div class="c-nums" id="pHeaterTxt">0.0 A <span>0 W (0%)</span></div>
         </div>
         <div class="c-track"><div class="c-fill" id="pHeaterBar" style="background:var(--red)"></div></div>
       </div>
-      <div class="consumer-row">
+      <div class="consumer-row" data-subsys="ac" onclick="togglePowerSubsystemFocus('ac')">
         <div class="c-top">
           <div class="c-name"><span class="leg-dot" style="background:var(--cyan)"></span>A/C Compressor</div>
           <div class="c-nums" id="pAcTxt">0.0 A <span>0 W (0%)</span></div>
         </div>
         <div class="c-track"><div class="c-fill" id="pAcBar" style="background:var(--cyan)"></div></div>
       </div>
-      <div class="consumer-row">
+      <div class="consumer-row" data-subsys="aux" onclick="togglePowerSubsystemFocus('aux')">
         <div class="c-top">
           <div class="c-name"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux &amp; Loads</div>
           <div class="c-nums" id="pAuxTxt">0.0 A <span>0 W (0%)</span></div>
@@ -444,7 +502,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="powerThermalCard">
       <div class="card-hdr">
         <div class="card-title">Thermal &amp; Environment</div>
         <button class="pill-btn" style="padding:4px 10px;font-size:10.5px;" onclick="switchTab('trip')">Open Trip AI</button>
@@ -460,13 +518,15 @@
 
   <!-- TAB 3: 96-CELL PACK MAP, SCRUBBER & HISTOGRAM -->
   <div id="view-cells" class="view">
-    <div class="card">
+    <div class="card" id="cellsMapCard">
       <div class="card-hdr">
         <div class="acc-left">
           <div class="card-title">Physical 96-Cell Pack Map</div>
-          <button class="learn-btn" onclick="openLearn('spread')" title="Learn about 96-Cell Spread">?</button>
+          <button class="learn-btn" onclick="openLearn('spread')" title="Learn about 96-Cell Spread" aria-label="Learn about 96-Cell Spread">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
         </div>
-        <div class="scrub-pill" id="scrubInfo">Avg -- mV</div>
+        <button class="scrub-pill" id="scrubInfo" onclick="unlockCellScrub()" title="Tap any cell to lock · tap badge to reset">Avg -- mV</button>
       </div>
       <div class="pack-map-wrap">
         <img id="cellsChassisBg" src="assets/v11/chassis-top-ze0.webp" class="cells-chassis-bg" alt="" aria-hidden="true" loading="lazy">
@@ -478,13 +538,13 @@
       </div>
 
       <canvas id="cellsChartCanvas" class="cells-chart-canvas"></canvas>
-      <div class="footer">
+      <div class="footer" id="cellsFooter">
         <span id="minmax">Low: -- mV (#--) · High: -- mV</span>
         <span id="shuntSummary" onclick="openLearn('shunts')" style="cursor:pointer;" title="Tap to learn about balancing shunts">0.0 Hz · 0 shunts</span>
       </div>
 
-      <!-- Compact Bell-Curve Voltage Distribution Histogram -->
-      <div class="hist-wrap">
+      <!-- Compact Bell-Curve Voltage Distribution Histogram (PRO & LAB Faces) -->
+      <div class="hist-wrap" id="cellsHistWrap">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span class="inst-lbl">Voltage Bell Curve (96 Cells)</span>
           <span class="inst-lbl" id="histMeta" style="color:var(--cyan);">GIDs --</span>
@@ -493,15 +553,26 @@
       </div>
     </div>
 
-    <div class="inst-grid">
-      <div class="inst-card" onclick="openLearn('soh')" style="cursor:pointer;"><div class="inst-lbl">Capacity ⓘ</div><div class="inst-val" id="cAhr" style="font-size:18px;">--</div></div>
-      <div class="inst-card" onclick="openLearn('hx')" style="cursor:pointer;"><div class="inst-lbl">Conductance ⓘ</div><div class="inst-val" id="cHx" style="font-size:18px;">--%</div></div>
-      <div class="inst-card" onclick="openLearn('spread')" style="cursor:pointer;"><div class="inst-lbl">Cell Spread ⓘ</div><div class="inst-val" id="cSpread" style="font-size:18px;">-- mV</div></div>
+    <div class="inst-grid" id="cellsStatGrid">
+      <div class="inst-card tactile-card" onclick="openLearn('soh')"><div class="inst-lbl lbl-with-ico"><span>Capacity</span><svg class="lp-ico-lbl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none"/></svg></div><div class="inst-val" id="cAhr" style="font-size:18px;">--</div></div>
+      <div class="inst-card tactile-card" onclick="openLearn('hx')"><div class="inst-lbl lbl-with-ico"><span>Conductance</span><svg class="lp-ico-lbl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none"/></svg></div><div class="inst-val" id="cHx" style="font-size:18px;">--%</div></div>
+      <div class="inst-card tactile-card" onclick="openLearn('spread')"><div class="inst-lbl lbl-with-ico"><span>Cell Spread</span><svg class="lp-ico-lbl" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none"/></svg></div><div class="inst-val" id="cSpread" style="font-size:18px;">-- mV</div></div>
     </div>
 
-    <div class="card insight">
+    <div class="card insight" id="cellsInsightCard">
       <div class="grade-badge muted" id="cBalanceBadge">AWAITING</div>
       <div class="insight-text" id="cBalanceNote">All 96 cells track together when spread stays under ~30 mV.</div>
+    </div>
+
+    <!-- LAB Face 96-Cell Sigma & Outlier Anomaly Inspector -->
+    <div class="card sys1-lab-card face-lab-only" id="cellsLabCard">
+      <div class="slot-tag">96-CELL SIGMA &amp; ANOMALY SCOPE</div>
+      <div class="sys1-grid">
+        <div class="sys1-cell"><div class="k">Pack Std Dev (σ)</div><div class="v" id="cellsLabSigma">-- mV</div></div>
+        <div class="sys1-cell"><div class="k">Weakest Z-Score</div><div class="v" id="cellsLabZScore">-- σ</div></div>
+        <div class="sys1-cell"><div class="k">Active Shunts</div><div class="v" id="cellsLabShunts">0 / 96</div></div>
+        <div class="sys1-cell"><div class="k">Peak Load Weakest</div><div class="v" id="cellsLabPeakWeak">--</div></div>
+      </div>
     </div>
   </div>
 
@@ -511,10 +582,11 @@
     <div class="card acc-card pro-card open" id="acc-buyer">
       <div class="acc-hdr" onclick="toggleAcc('acc-buyer')">
         <div class="acc-left">
+          <svg class="lp-ico lp-ico-gold" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
           <div class="card-title">Used Leaf Buyer's Report &amp; PDF</div>
           <span class="pro-pill">PRO · PDF</span>
         </div>
-        <div class="acc-right"><span class="card-sub" id="repModelLbl" style="color:var(--gold);">Ready</span><span class="acc-chev">▾</span></div>
+        <div class="acc-right"><span class="card-sub" id="repModelLbl" style="color:var(--gold);">Ready</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <div class="verdict-box">
@@ -525,7 +597,7 @@
         <!-- Automated BMS-Reset & Pack-Fraud Integrity Audit -->
         <div class="audit-box" id="integrityAuditBox">
           <div class="audit-top">
-            <span class="audit-title"><img id="auditSealImg" class="audit-seal-img" src="assets/v11/badge-bms-verified.webp" alt="" aria-hidden="true"> BMS TAMPER &amp; INTEGRITY AUDIT <button class="learn-btn" onclick="openLearn('bms_audit')" title="How BMS Tamper Audit works">?</button></span>
+            <span class="audit-title"><img id="auditSealImg" class="audit-seal-img" src="assets/v11/badge-bms-verified.webp" alt="" aria-hidden="true"> BMS TAMPER &amp; INTEGRITY AUDIT <button class="learn-btn" onclick="openLearn('bms_audit')" title="How BMS Tamper Audit works" aria-label="How BMS Tamper Audit works"><svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg></button></span>
             <span class="audit-badge" id="auditBadge">AWAITING DATA</span>
           </div>
           <div class="audit-desc" id="auditDesc">Cross-checks SOH vs Hx internal resistance, under-load voltage collapse, VIN vs LBC frame, and odometer vs charge counts.</div>
@@ -553,8 +625,11 @@
     <!-- Collapsible TPMS Tire Pressures -->
     <div class="card acc-card" id="acc-tpms">
       <div class="acc-hdr" onclick="toggleAcc('acc-tpms')">
-        <div class="acc-left"><div class="card-title">TPMS Tire Pressures</div></div>
-        <div class="acc-right"><span class="card-sub" id="tpmsHdrVal">-- / -- / -- / --</span><span class="acc-chev">▾</span></div>
+        <div class="acc-left">
+          <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/></svg>
+          <div class="card-title">TPMS Tire Pressures</div>
+        </div>
+        <div class="acc-right"><span class="card-sub" id="tpmsHdrVal">-- / -- / -- / --</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <div class="tpms-grid">
@@ -572,10 +647,13 @@
     <div class="card acc-card" id="acc-dtc">
       <div class="acc-hdr" onclick="toggleAcc('acc-dtc')">
         <div class="acc-left">
+          <svg class="lp-ico lp-ico-green" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h3l2.5-6 4 12 2.5-6h4"/></svg>
           <div class="card-title">Multi-ECU Fault Codes</div>
-          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('dtc_clear')" title="Learn about 6-ECU DTC scanning & clearing">?</button>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('dtc_clear')" title="Learn about 6-ECU DTC scanning &amp; clearing" aria-label="Learn about DTC scanning">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
         </div>
-        <div class="acc-right"><span class="card-sub" id="dtcCountLbl">Ready</span><span class="acc-chev">▾</span></div>
+        <div class="acc-right"><span class="card-sub" id="dtcCountLbl">Ready</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <div class="dtc-state-bar" id="dtcStateBar">Vehicle state: waiting for live CAN (0x11A + HV current)...</div>
@@ -591,10 +669,13 @@
     <div class="card acc-card" id="acc-abrp">
       <div class="acc-hdr" onclick="toggleAcc('acc-abrp')">
         <div class="acc-left">
+          <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/></svg>
           <div class="card-title">ABRP Live Telemetry</div>
-          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('abrp')" title="How to link A Better Route Planner">?</button>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('abrp')" title="How to link A Better Route Planner" aria-label="Learn about ABRP Telemetry">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
         </div>
-        <div class="acc-right"><span class="card-sub" id="abrpHdrStatus">Off</span><span class="acc-chev">▾</span></div>
+        <div class="acc-right"><span class="card-sub" id="abrpHdrStatus">Off</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <input id="abrpApiKeyInput" class="console-input" style="width:100%;margin-bottom:7px;" type="password" placeholder="Iternio App API Key (free via contact@iternio.com)..." autocomplete="off" spellcheck="false">
@@ -610,10 +691,13 @@
     <div class="card acc-card" id="acc-service">
       <div class="acc-hdr" onclick="toggleAcc('acc-service')">
         <div class="acc-left">
+          <svg class="lp-ico lp-ico-amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4 6v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V6l-8-4z"/><path d="M9 12h6M12 9v6"/></svg>
           <div class="card-title">Service Utilities &amp; Backups</div>
-          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('service_backup')" title="Why Read-First Backup matters">?</button>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('service_backup')" title="Why Read-First Backup matters" aria-label="Learn about Service Backups">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
         </div>
-        <div class="acc-right"><span class="card-sub" id="svcBackupBadge">No Backup</span><span class="acc-chev">▾</span></div>
+        <div class="acc-right"><span class="card-sub" id="svcBackupBadge">No Backup</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <div class="svc-grid" id="svcFirmwareGrid">
@@ -631,8 +715,11 @@
     <!-- Collapsible Trip + GPS CSV Logger -->
     <div class="card acc-card" id="acc-log">
       <div class="acc-hdr" onclick="toggleAcc('acc-log')">
-        <div class="acc-left"><div class="card-title">Trip &amp; GPS CSV Logger</div></div>
-        <div class="acc-right"><span class="card-sub" id="logCountLbl">0 pts</span><span class="acc-chev">▾</span></div>
+        <div class="acc-left">
+          <svg class="lp-ico lp-ico-green" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          <div class="card-title">Trip &amp; GPS CSV Logger</div>
+        </div>
+        <div class="acc-right"><span class="card-sub" id="logCountLbl">0 pts</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <div style="font-size:12px;color:#d6e2ef;line-height:1.38;" id="gpsStatusTxt">Logs 1 Hz timestamp, GPS coordinates, speed, SOC, GIDs, pack V/A/kW, and cell min/max/spread while connected.</div>
@@ -647,8 +734,11 @@
     <!-- Collapsible Raw CAN / ELM327 Diagnostic Console -->
     <div class="card acc-card" id="acc-console">
       <div class="acc-hdr" onclick="toggleAcc('acc-console')">
-        <div class="acc-left"><div class="card-title">Raw CAN / ELM327 Console</div></div>
-        <div class="acc-right"><span class="card-sub" id="rawCountLbl">0 lines</span><span class="acc-chev">▾</span></div>
+        <div class="acc-left">
+          <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <div class="card-title">Raw CAN / ELM327 Console</div>
+        </div>
+        <div class="acc-right"><span class="card-sub" id="rawCountLbl">0 lines</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <pre id="rawCanBox" class="raw-can-box">Waiting for ELM327 / CAN traffic...</pre>
@@ -668,10 +758,13 @@
     <div class="card acc-card" id="acc-profile">
       <div class="acc-hdr" onclick="toggleAcc('acc-profile')">
         <div class="acc-left">
+          <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7L5 12v5z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg>
           <div class="card-title">Vehicle Profile &amp; Scanner</div>
-          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('adapter')" title="Adapter silicon & polling speed">?</button>
+          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('adapter')" title="Adapter silicon &amp; polling speed" aria-label="Learn about adapters">
+            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
         </div>
-        <div class="acc-right"><span class="card-sub" id="savedDevLbl">Strongest Signal</span><span class="acc-chev">▾</span></div>
+        <div class="acc-right"><span class="card-sub" id="savedDevLbl">Strongest Signal</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <div class="adapter-meta" id="adapterMetaLbl">Transport: Web Bluetooth · Adapter: Waiting for AT I / ST I probe...</div>
@@ -775,9 +868,9 @@
         <div class="learn-body" id="learnGuide"></div>
       </div>
 
-      <button class="learn-tech-toggle" onclick="toggleLearnTech()">
+      <button class="learn-tech-toggle" id="learnTechToggleBtn" onclick="toggleLearnTech()">
         <span>Power User · CAN / UDS Details</span>
-        <span id="learnTechChev">▾</span>
+        <span id="learnTechChev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
       </button>
       <div class="learn-tech-box" id="learnTechBox"></div>
 
@@ -877,9 +970,16 @@
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
           <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Online sources status — tap to test or reconnect"><span class="net-dot"></span><span>OFFLINE · Auto</span></button>
-          <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Vault">?</button>
-          <button class="cp-icon-btn" id="cpSpeakBtn" onclick="toggleCopilotSpeak()" title="Toggle voice read-aloud">🔇</button>
-          <button class="cp-icon-btn" onclick="closeCopilotModal()" title="Close">✕</button>
+          <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Vault" aria-label="Open LeafMind Inspector">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+          </button>
+          <button class="cp-icon-btn" id="cpSpeakBtn" onclick="toggleCopilotSpeak()" title="Toggle voice read-aloud" aria-label="Toggle voice read-aloud">
+            <svg class="lp-ico spk-off" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            <svg class="lp-ico spk-on" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button class="cp-icon-btn" onclick="closeCopilotModal()" title="Close" aria-label="Close Co-Pilot">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
       </div>
 
@@ -887,7 +987,9 @@
       <div class="cp-chips" id="cpQuickChips"></div>
 
       <div class="cp-input-row">
-        <button class="cp-mic-btn" id="cpMicBtn" onclick="toggleCopilotVoiceInput()" title="Tap to speak">🎙️</button>
+        <button class="cp-mic-btn" id="cpMicBtn" onclick="toggleCopilotVoiceInput()" title="Tap to speak" aria-label="Voice input">
+          <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        </button>
         <input id="cpInput" class="console-input cp-input" type="text" placeholder="Ask your Leaf anything (range, cells, ethics, safety)..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendCopilotPrompt();}">
         <button class="pill-btn primary cp-send-btn" onclick="sendCopilotPrompt()">Ask</button>
       </div>
@@ -903,7 +1005,9 @@
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Conscious Core Inspector</div>
           <div class="cp-ctx-strip" id="lmInspSub">Conscious v13.0 · 200 MB Envelope + Multi-Source</div>
         </div>
-        <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close">✕</button>
+        <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close" aria-label="Close Inspector">
+          <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
       <div class="insp-tabs" id="lmInspTabs" role="tablist">
@@ -919,13 +1023,23 @@
           <div class="svc-chip"><div class="k">Device Silicon</div><div class="v" id="lmInspSilicon">Probing SoC &amp; RAM...</div></div>
           <div class="svc-chip"><div class="k">LLM Runtime Tier</div><div class="v" id="lmInspLlmTier">Tier 1 · Deterministic</div></div>
           <div class="svc-chip"><div class="k">Online Sources &amp; Guard</div><div class="v" id="lmInspGuard">Checking online sources...</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">On-Device LLM (Smallest Model)</div><div class="v" id="lmInspLlmModel">Qwen3-0.6B (Q4_K_M · 397 MB) — Checking...</div></div>
+        </div>
+        <div id="lmLlmProgWrap" class="lm-llm-prog-wrap" style="display:none;">
+          <div class="lm-llm-prog-head">
+            <span id="lmLlmProgLbl">Downloading Qwen3-0.6B-Q4_K_M.gguf...</span>
+            <span id="lmLlmProgPct">0%</span>
+          </div>
+          <div class="lm-llm-prog-track"><div class="lm-llm-prog-fill" id="lmLlmProgFill"></div></div>
         </div>
         <div class="insp-action-row">
+          <button class="pill-btn primary" id="lmDownloadLlmBtn" onclick="downloadInspectorLlm()">Download Qwen3-0.6B (397 MB)</button>
+          <button class="pill-btn danger" id="lmDeleteLlmBtn" onclick="deleteInspectorLlm()" style="display:none;">Remove LLM</button>
           <button class="pill-btn" onclick="reconnectOnlineBrain()">Reconnect Online Brain</button>
           <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
           <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload LLM RAM</button>
         </div>
-        <div class="safe-note" id="lmInspEngineNote">Local Decision Cortex, Moral Compass, Bio-Psych &amp; Experiential Memory run offline anytime; online mode auto-connects Grokipedia, Free Dictionary, PubMed, Crossref &amp; NHTSA inside a 200 MB budget.</div>
+        <div class="safe-note" id="lmInspEngineNote">Local Decision Cortex, Moral Compass, Bio-Psych &amp; Experiential Memory run offline anytime; optional Qwen3-0.6B (397 MB) downloads directly as a single .gguf file for on-device phrasing.</div>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">

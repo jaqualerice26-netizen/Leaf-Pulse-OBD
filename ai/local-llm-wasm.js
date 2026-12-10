@@ -75,22 +75,63 @@ export function markVoiceModelState(specId, installed, extra = {}) {
   return stateObj;
 }
 
+export function syncVoiceModelStateFromCapabilities(caps = null, specId = 'qwen3_06b_q4') {
+  if (!caps || typeof caps !== 'object') return getStoredVoiceModelMeta();
+  if (caps.qwen3_06b_installed) {
+    return markVoiceModelState(specId, true, {
+      path: caps.qwen3_06b_path || '',
+      bytes: caps.qwen3_06b_bytes || 0
+    });
+  }
+  const prev = getStoredVoiceModelMeta();
+  if (prev?.installed && caps.qwen3_06b_installed === false) {
+    return markVoiceModelState(specId, false, { path: '', bytes: 0 });
+  }
+  return prev;
+}
+
 // Direct single-file GGUF download into Android app storage (no .zip archive, no unzip step)
-export async function downloadLocalVoiceModel(specId = 'qwen3_06b_q4', { allowCellular = true } = {}) {
+export async function downloadLocalVoiceModel(specId = 'qwen3_06b_q4', { allowCellular = true, onProgress = null } = {}) {
   const spec = LOCAL_VOICE_MODELS[specId] || LOCAL_VOICE_MODELS.qwen3_06b_q4;
   const llm = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.LocalLlm) || null;
   if (llm && typeof llm.downloadModel === 'function') {
-    const res = await llm.downloadModel({
-      url: spec.url,
-      filename: spec.filename,
-      allowCellular
-    });
-    if (res && res.ok) {
-      return markVoiceModelState(spec.id, true, { path: res.path, bytes: res.bytes });
+    let listenerHandle = null;
+    try {
+      if (typeof onProgress === 'function' && typeof llm.addListener === 'function') {
+        listenerHandle = await llm.addListener('downloadProgress', (ev) => {
+          try {
+            const done = Number(ev?.downloadedBytes || 0);
+            const total = Number(ev?.totalBytes || spec.sizeMb * 1024 * 1024);
+            const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+            onProgress({ downloadedBytes: done, totalBytes: total, pct });
+          } catch (e) {}
+        });
+      }
+      const res = await llm.downloadModel({
+        url: spec.url,
+        filename: spec.filename,
+        allowCellular
+      });
+      if (res && res.ok) {
+        return markVoiceModelState(spec.id, true, { path: res.path, bytes: res.bytes });
+      }
+      throw new Error('Model download did not complete');
+    } finally {
+      try { await listenerHandle?.remove?.(); } catch (e) {}
     }
-    throw new Error('Model download did not complete');
   }
   throw new Error('Native LocalLlm downloader requires Android APK build');
+}
+
+export async function deleteLocalVoiceModel(specId = 'qwen3_06b_q4') {
+  const spec = LOCAL_VOICE_MODELS[specId] || LOCAL_VOICE_MODELS.qwen3_06b_q4;
+  const llm = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.LocalLlm) || null;
+  if (llm && typeof llm.deleteModel === 'function') {
+    try {
+      await llm.deleteModel({ filename: spec.filename });
+    } catch (e) {}
+  }
+  return markVoiceModelState(spec.id, false, { path: '', bytes: 0 });
 }
 
 export function isLocalLlmReady() {
@@ -151,6 +192,8 @@ export async function generateGroundedLocalLlmReply({
     const prompt = `<|im_start|>system\n${systemPrompt}<|im_end|>\n<|im_start|>user\n${query}<|im_end|>\n<|im_start|>assistant\n<think>\n</think>\n`;
 
     const rawRes = await genFn.call(llm, {
+      filename: stored.filename,
+      nCtx: stored.nCtx || 2048,
       prompt,
       systemPrompt,
       userPrompt: query,

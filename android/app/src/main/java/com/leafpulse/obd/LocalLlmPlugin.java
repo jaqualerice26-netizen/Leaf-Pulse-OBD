@@ -73,11 +73,45 @@ public class LocalLlmPlugin extends Plugin {
 
     @PluginMethod
     public void getCapabilities(PluginCall call) {
-        JSObject ret = new JSObject();
-        ret.put("jniAvailable", jniLoaded);
-        ret.put("loaded", nativeCtxPtr != 0L);
-        ret.put("unmeteredWifi", isUnmeteredNetwork());
-        call.resolve(ret);
+        try {
+            JSObject ret = new JSObject();
+            ret.put("jniAvailable", jniLoaded);
+            ret.put("loaded", nativeCtxPtr != 0L);
+            ret.put("unmeteredWifi", isUnmeteredNetwork());
+            File qwenFile = new File(getModelsDir(), "Qwen3-0.6B-Q4_K_M.gguf");
+            ret.put("qwen3_06b_installed", qwenFile.exists() && qwenFile.length() > 1_000_000L);
+            ret.put("qwen3_06b_bytes", qwenFile.exists() ? qwenFile.length() : 0L);
+            ret.put("qwen3_06b_path", qwenFile.exists() ? qwenFile.getAbsolutePath() : "");
+            call.resolve(ret);
+        } catch (Throwable t) {
+            call.reject("LocalLlm capabilities unavailable: " + t.getMessage());
+        }
+    }
+
+    private HttpURLConnection openWithRedirects(String urlStr, long rangeStart) throws Exception {
+        String current = urlStr;
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("User-Agent", "LeafPulse-OBD/16.0");
+            if (rangeStart > 0) conn.setRequestProperty("Range", "bytes=" + rangeStart + "-");
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.isEmpty()) throw new Exception("Empty redirect location");
+                current = new URL(new URL(current), loc).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new Exception("Too many redirects downloading model");
     }
 
     @PluginMethod
@@ -85,7 +119,7 @@ public class LocalLlmPlugin extends Plugin {
         String urlStr = call.getString("url", "");
         String filename = call.getString("filename", "").replaceAll("[^a-zA-Z0-9._-]", "_");
         String expectedSha = call.getString("sha256", "").toLowerCase();
-        boolean allowCellular = call.getBoolean("allowCellular", false);
+        boolean allowCellular = call.getBoolean("allowCellular", true);
         if (urlStr.isEmpty() || filename.isEmpty()) {
             call.reject("Missing url or filename");
             return;
@@ -100,12 +134,17 @@ public class LocalLlmPlugin extends Plugin {
             File part = new File(getModelsDir(), filename + ".part");
             try {
                 long existing = part.exists() ? part.length() : 0L;
-                HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                if (existing > 0) conn.setRequestProperty("Range", "bytes=" + existing + "-");
+                HttpURLConnection conn = openWithRedirects(urlStr, existing);
                 int code = conn.getResponseCode();
+                if (code == 416 && existing > 0) {
+                    conn.disconnect();
+                    part.delete();
+                    existing = 0L;
+                    conn = openWithRedirects(urlStr, 0L);
+                    code = conn.getResponseCode();
+                }
                 if (code != 200 && code != 206) {
+                    conn.disconnect();
                     call.reject("HTTP " + code + " downloading model");
                     return;
                 }
@@ -113,7 +152,8 @@ public class LocalLlmPlugin extends Plugin {
                     existing = 0L;
                     part.delete();
                 }
-                long total = existing + Math.max(0L, conn.getContentLengthLong());
+                long contentLen = conn.getContentLengthLong();
+                long total = contentLen > 0 ? (existing + contentLen) : 0L;
                 try (InputStream in = conn.getInputStream();
                      RandomAccessFile raf = new RandomAccessFile(part, "rw")) {
                     raf.seek(existing);
@@ -125,7 +165,7 @@ public class LocalLlmPlugin extends Plugin {
                         raf.write(buf, 0, n);
                         done += n;
                         long now = System.currentTimeMillis();
-                        if (now - lastEmit > 350) {
+                        if (now - lastEmit > 300) {
                             JSObject prog = new JSObject();
                             prog.put("downloadedBytes", done);
                             prog.put("totalBytes", total);
@@ -133,6 +173,12 @@ public class LocalLlmPlugin extends Plugin {
                             lastEmit = now;
                         }
                     }
+                    JSObject prog = new JSObject();
+                    prog.put("downloadedBytes", done);
+                    prog.put("totalBytes", total > 0 ? total : done);
+                    notifyListeners("downloadProgress", prog);
+                } finally {
+                    conn.disconnect();
                 }
 
                 if (!expectedSha.isEmpty()) {
@@ -151,13 +197,15 @@ public class LocalLlmPlugin extends Plugin {
                     }
                 }
                 if (out.exists()) out.delete();
-                part.renameTo(out);
+                if (!part.renameTo(out)) {
+                    throw new Exception("Failed to finalize model file");
+                }
                 JSObject ret = new JSObject();
                 ret.put("ok", true);
                 ret.put("path", out.getAbsolutePath());
                 ret.put("bytes", out.length());
                 call.resolve(ret);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 call.reject("Download failed: " + e.getMessage());
             }
         });

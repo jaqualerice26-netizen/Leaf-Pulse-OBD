@@ -50,6 +50,9 @@ import {
   getEnvelopeAllocation,
   LOCAL_VOICE_MODELS,
   downloadLocalVoiceModel,
+  deleteLocalVoiceModel,
+  getStoredVoiceModelMeta,
+  syncVoiceModelStateFromCapabilities,
   generateGroundedLocalLlmReply,
   isLocalLlmReady
 } from './local-llm-wasm.js';
@@ -1010,6 +1013,9 @@ export {
   getEnvelopeAllocation,
   LOCAL_VOICE_MODELS,
   downloadLocalVoiceModel,
+  deleteLocalVoiceModel,
+  getStoredVoiceModelMeta,
+  syncVoiceModelStateFromCapabilities,
   buildGgfSystemPrompt,
   runRepetitiveReplay,
   getHallucinationEngineStats,

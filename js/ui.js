@@ -18,7 +18,12 @@ import {
   getLearnedCacheStats,
   getEnvelopeAllocation,
   runRepetitiveReplay,
-  getHallucinationEngineStats
+  getHallucinationEngineStats,
+  LOCAL_VOICE_MODELS,
+  downloadLocalVoiceModel,
+  deleteLocalVoiceModel,
+  getStoredVoiceModelMeta,
+  syncVoiceModelStateFromCapabilities
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
 import { resolveHardwareTier, normalizeNativeHardwareProfile } from '../ai/models-registry.js';
@@ -278,7 +283,7 @@ export function openLearn(topicId) {
   const techBox = document.getElementById('learnTechBox');
   techBox.textContent = topic.tech;
   techBox.classList.remove('open');
-  document.getElementById('learnTechChev').textContent = '▾';
+  document.getElementById('learnTechToggleBtn')?.classList.remove('open');
   openOverlayModal('learnModal');
 }
 
@@ -286,7 +291,7 @@ export function toggleLearnTech() {
   haptic('tick');
   const box = document.getElementById('learnTechBox');
   const open = box.classList.toggle('open');
-  document.getElementById('learnTechChev').textContent = open ? '▴' : '▾';
+  document.getElementById('learnTechToggleBtn')?.classList.toggle('open', open);
 }
 
 export function closeLearn(e) {
@@ -317,6 +322,8 @@ export function toggleAcc(id) {
   const isOpen = el.classList.toggle('open');
   if (id === 'acc-console' && isOpen) {
     flushRawCanConsole();
+  } else if (id === 'powerSagCard' && isOpen) {
+    requestAnimationFrame(() => renderLiveSagGraph());
   }
 }
 
@@ -799,7 +806,8 @@ export function resolveVehicleVisualAssets(spec, isChargingLive = false, kw = 0)
   const activeEff = getActiveEff();
   document.getElementById('effReadout').textContent = activeEff.toFixed(2);
   const modeTag = state.effMode === 'eco' ? 'ECO' : (state.effMode === 'drv' ? 'DRV' : (state.effMode === 'auto' ? 'SMART' : 'CUST'));
-  document.getElementById('heroModeChip').textContent = `${modeTag} ${activeEff.toFixed(2)} ▾`;
+  const modeChipTxtEl = document.getElementById('heroModeChipTxt');
+  if (modeChipTxtEl) modeChipTxtEl.textContent = `${modeTag} ${activeEff.toFixed(2)}`;
 
   const visuals = resolveVehicleVisualAssets(spec, false, 0);
   const carImg = document.getElementById('heroCarImg');
@@ -1442,6 +1450,8 @@ export function switchTab(name, skipHistory = false) {
 
   if (name === 'power') {
     requestAnimationFrame(() => renderLiveSagGraph());
+  } else if (name === 'cells') {
+    requestAnimationFrame(() => { if (state.latestSnap) renderCellsChart(state.latestSnap); });
   } else if (name === 'trip') {
     ensureGpsWatch();
     maybeRefreshLocalWeather();
@@ -1451,26 +1461,58 @@ export function switchTab(name, skipHistory = false) {
 
 {
   let swX = 0, swY = 0, swT = 0, swTracking = false;
+  let swInputEl = null, swChipsEl = null, swChipsScrollStart = 0;
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) return;
-    if (e.target.closest('.raw-can-box,.modal-backdrop,input,select,textarea,.seg-pill,.conn-tabs')) {
+    swInputEl = null;
+    swChipsEl = null;
+    swChipsScrollStart = 0;
+    if (e.target.closest('.raw-can-box,.modal-backdrop,select,textarea,.seg-pill,.conn-tabs')) {
       swTracking = false;
       return;
     }
+    const touchedInput = e.target.closest('input');
+    if (touchedInput) {
+      const t = (touchedInput.type || 'text').toLowerCase();
+      const nonText = t === 'range' || t === 'checkbox' || t === 'radio' || t === 'color' || t === 'file';
+      const activelyEditing = document.activeElement === touchedInput && String(touchedInput.value || '').length > 0;
+      if (nonText || activelyEditing) {
+        swTracking = false;
+        return;
+      }
+      swInputEl = touchedInput;
+    }
+    swChipsEl = e.target.closest('.cp-chips');
+    if (swChipsEl) swChipsScrollStart = swChipsEl.scrollLeft;
     swTracking = true;
     swX = e.touches[0].clientX;
     swY = e.touches[0].clientY;
     swT = Date.now();
   }, { passive: true });
 
+  document.addEventListener('touchcancel', () => {
+    swTracking = false;
+    swInputEl = null;
+    swChipsEl = null;
+  }, { passive: true });
+
   document.addEventListener('touchend', (e) => {
     if (!swTracking || !e.changedTouches.length) return;
+    const inputEl = swInputEl;
+    const chipsEl = swChipsEl;
+    const chipsStart = swChipsScrollStart;
     swTracking = false;
+    swInputEl = null;
+    swChipsEl = null;
     if (holdScrubActive) return;
+    if (chipsEl && Math.abs(chipsEl.scrollLeft - chipsStart) > 2) return;
     const dx = e.changedTouches[0].clientX - swX;
     const dy = e.changedTouches[0].clientY - swY;
     const dt = Date.now() - swT;
     if (dt > 450 || Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
+    if (inputEl) {
+      try { inputEl.blur(); } catch (err) {}
+    }
     const idx = TAB_ORDER.indexOf(state.activeTab || 'overview');
     const nextIdx = dx < 0 ? idx + 1 : idx - 1;
     if (nextIdx >= 0 && nextIdx < TAB_ORDER.length) {
@@ -1509,10 +1551,13 @@ export function resetPeaks() {
 }
 
 // --- Synchronized 96-Cell Bar & Physical Pack Map Touch Scrubbers ---
-function selectScrubbedCell(idx) {
+let lockedCellIdx = -1;
+
+function selectScrubbedCell(idx, lockCell = false) {
   if (idx < 0 || idx >= 96 || !state.latestCells.length) return;
-  if (idx !== state.lastScrubIdx) {
-    if (state.lastScrubIdx >= 0) {
+  if (lockCell) lockedCellIdx = idx;
+  if (idx !== state.lastScrubIdx || lockCell) {
+    if (state.lastScrubIdx >= 0 && state.lastScrubIdx !== idx) {
       document.getElementById('b' + state.lastScrubIdx)?.classList.remove('active');
       document.getElementById('hm' + state.lastScrubIdx)?.classList.remove('active');
     }
@@ -1527,11 +1572,22 @@ function selectScrubbedCell(idx) {
     const vAvg = state.latestSnap ? state.latestSnap.vAvg : 0;
     const delta = (mv !== null && mv !== undefined && vAvg) ? mv - vAvg : 0;
     const deltaTxt = vAvg ? ` (${delta >= 0 ? '+' : ''}${delta})` : '';
-    document.getElementById('scrubInfo').textContent = (mv === null || mv === undefined)
-      ? `#${idx + 1} (${bankLabel}): N/A${shuntTag}`
-      : `#${idx + 1} (${bankLabel}): ${mv} mV${deltaTxt}${shuntTag}`;
+    const scrubEl = document.getElementById('scrubInfo');
+    if (scrubEl) {
+      scrubEl.classList.toggle('locked', lockedCellIdx >= 0);
+      scrubEl.textContent = (mv === null || mv === undefined)
+        ? `#${idx + 1} (${bankLabel}): N/A${shuntTag}`
+        : `#${idx + 1} (${bankLabel}): ${mv} mV${deltaTxt}${shuntTag}`;
+    }
     if (state.latestSnap) renderCellsChart(state.latestSnap);
   }
+}
+
+export function unlockCellScrub() {
+  if (lockedCellIdx < 0 && state.lastScrubIdx < 0) return;
+  haptic('light');
+  lockedCellIdx = -1;
+  clearCellScrub(true);
 }
 
 export function renderCellsChart(d) {
@@ -1609,13 +1665,16 @@ export function renderCellsChart(d) {
   ctx.restore();
 }
 
-function clearCellScrub() {
+function clearCellScrub(force = false) {
+  if (!force && lockedCellIdx >= 0) return;
   if (state.lastScrubIdx >= 0) {
     document.getElementById('hm' + state.lastScrubIdx)?.classList.remove('active');
   }
   state.lastScrubIdx = -1;
+  const scrubEl = document.getElementById('scrubInfo');
+  if (scrubEl) scrubEl.classList.remove('locked');
   if (state.latestSnap) {
-    document.getElementById('scrubInfo').textContent = `Avg ${state.latestSnap.vAvg} mV`;
+    if (scrubEl) scrubEl.textContent = `Avg ${state.latestSnap.vAvg} mV`;
     renderCellsChart(state.latestSnap);
   }
 }
@@ -1628,10 +1687,10 @@ function handleScrub(clientX) {
 }
 
 if (cellsChartEl) {
-  bindHoldScrub(cellsChartEl, (x) => handleScrub(x), clearCellScrub);
+  bindHoldScrub(cellsChartEl, (x) => handleScrub(x), () => clearCellScrub(false));
   cellsChartEl.addEventListener('mousemove', (e) => { if (e.buttons === 1) handleScrub(e.clientX); });
-  cellsChartEl.addEventListener('mouseup', clearCellScrub);
-  cellsChartEl.addEventListener('mouseleave', clearCellScrub);
+  cellsChartEl.addEventListener('mouseup', () => clearCellScrub(false));
+  cellsChartEl.addEventListener('mouseleave', () => clearCellScrub(false));
 }
 
 const packMapWrap = document.querySelector('.pack-map-wrap');
@@ -1642,10 +1701,17 @@ if (packMapWrap) {
       selectScrubbedCell(parseInt(hit.dataset.idx, 10));
     }
   };
-  bindHoldScrub(packMapWrap, scrubMapPoint, clearCellScrub);
+  packMapWrap.addEventListener('click', (e) => {
+    const hit = e.target?.closest('.hm-cell');
+    if (!hit || hit.dataset.idx === undefined) return;
+    const idx = parseInt(hit.dataset.idx, 10);
+    if (lockedCellIdx === idx) unlockCellScrub();
+    else selectScrubbedCell(idx, true);
+  });
+  bindHoldScrub(packMapWrap, scrubMapPoint, () => clearCellScrub(false));
   packMapWrap.addEventListener('mousedown', (e) => scrubMapPoint(e.clientX, e.clientY));
   packMapWrap.addEventListener('mousemove', (e) => { if (e.buttons === 1) scrubMapPoint(e.clientX, e.clientY); });
-  packMapWrap.addEventListener('mouseup', clearCellScrub);
+  packMapWrap.addEventListener('mouseup', () => clearCellScrub(false));
 }
 
 const manualInputEl = document.getElementById('manualCanInput');
@@ -1774,7 +1840,7 @@ export function renderTripIntelUI() {
           </div>
           <div class="pin-right">
             <span class="pin-soc-pill${pillCls}">${pillTxt}</span>
-            <button class="pin-del-btn" onclick="removeGeoPin('${escHtml(p.id)}')" title="Remove pin">×</button>
+            <button class="pin-del-btn" onclick="removeGeoPin('${escHtml(p.id)}')" title="Remove pin" aria-label="Remove pin"><svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
           </div>
         </div>`;
       }).join('');
@@ -1808,6 +1874,31 @@ export function renderTripIntelUI() {
   const tKw = document.getElementById('trLiveKwh'); if (tKw) tKw.textContent = `${kwhNow.toFixed(2)} kWh`;
   const tEf = document.getElementById('trLiveEff'); if (tEf) tEf.textContent = effNow === '--' ? '--' : `${effNow} mi/kWh`;
   const tRg = document.getElementById('trLiveRegen'); if (tRg) tRg.textContent = `${regenNow}%`;
+
+  const tripConfEl = document.getElementById('tripLabConf');
+  const tripGradeEl = document.getElementById('tripLabGrade');
+  const tripRegenEl = document.getElementById('tripLabRegen');
+  const tripMultEl = document.getElementById('tripLabTempMult');
+  if (tripConfEl) {
+    const band = d?.system1?.conformal?.arrivalSocBand;
+    tripConfEl.textContent = Array.isArray(band) && band.length === 2
+      ? `${band[0].toFixed(0)}–${band[1].toFixed(0)}%`
+      : (smart?.confidencePct ? `${smart.confidencePct}% conf` : '--%');
+  }
+  if (tripGradeEl) {
+    const wh = smart ? smart.whPerMi : Math.round(1000 / Math.max(1, state.learnedEff || 3.5));
+    const climb = profile.climbFtPerMiEwma ? `${Math.round(profile.climbFtPerMiEwma)}ft/mi` : 'flat';
+    tripGradeEl.textContent = `${wh} Wh/mi · ${climb}`;
+  }
+  if (tripRegenEl) {
+    const rKwh = (trip && trip.active && Number.isFinite(trip.regenKwh)) ? trip.regenKwh : 0;
+    tripRegenEl.textContent = `${rKwh.toFixed(2)} kWh (${regenNow}%)`;
+  }
+  if (tripMultEl) {
+    const bandObj = TEMP_BANDS.find(b => b.key === (smart?.tempBand || 'mild'));
+    const mult = bandObj ? bandObj.mult : 1.0;
+    tripMultEl.textContent = `${mult.toFixed(2)}× (${Math.round(amb.tempF)}°F)`;
+  }
 
   const learnTot = document.getElementById('trLearnedTotal');
   if (learnTot) learnTot.textContent = `${(profile.learnedMiles || 0).toFixed(1)} mi learned`;
@@ -2379,7 +2470,39 @@ function applyCockpitFaceDom(face) {
   if (state.latestSnap) {
     if (face === 'pro' || face === 'lab') renderProMatrixBoard(state.latestSnap, !isBleConnected());
     if (face === 'lab') renderLabOscilloscopes(state.latestSnap);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (state.activeTab === 'power') renderLiveSagGraph();
+        if (state.activeTab === 'cells') renderCellsChart(state.latestSnap);
+      });
+    }
   }
+}
+
+let activePowerFocus = null;
+export function togglePowerSubsystemFocus(subsys) {
+  if (!['motor', 'heater', 'ac', 'aux'].includes(subsys)) return;
+  haptic('tick');
+  activePowerFocus = activePowerFocus === subsys ? null : subsys;
+  const conduitMap = { motor: 'flowMotor', heater: 'flowHeater', ac: 'flowAc', aux: 'flowAux' };
+  const calloutMap = { motor: 'calloutMotor', heater: 'calloutHeater', ac: 'calloutAc', aux: 'calloutAux' };
+  document.querySelectorAll('.consumer-row[data-subsys]').forEach((row) => {
+    const key = row.dataset.subsys;
+    row.classList.toggle('focused', activePowerFocus === key);
+    row.classList.toggle('dimmed', Boolean(activePowerFocus) && activePowerFocus !== key);
+  });
+  Object.entries(calloutMap).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.toggle('focused', activePowerFocus === key);
+    el.classList.toggle('dimmed', Boolean(activePowerFocus) && activePowerFocus !== key);
+  });
+  Object.entries(conduitMap).forEach(([key, id]) => {
+    const pathEl = document.getElementById(id);
+    if (!pathEl) return;
+    pathEl.classList.toggle('focused', activePowerFocus === key);
+    pathEl.classList.toggle('dimmed', Boolean(activePowerFocus) && activePowerFocus !== key);
+  });
 }
 
 export function openFacePicker() {
@@ -2796,6 +2919,34 @@ export function renderHUD(d, isCached = false) {
       : '-- ft';
   }
 
+  // Power GLANCE strip + LAB Impedance Readouts
+  const pgPack = document.getElementById('pgPackTemp');
+  if (pgPack) pgPack.textContent = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
+  const pgCab = document.getElementById('pgCabinTemp');
+  if (pgCab) pgCab.textContent = state.canPower.cabinTempF !== null ? `${state.canPower.cabinTempF}°F` : '--°F';
+  const pgPeak = document.getElementById('pgPeakAmps');
+  if (pgPeak) pgPeak.textContent = `${state.peakAmps || 0} A`;
+  const pgSafe = document.getElementById('pgSafeKw');
+  if (pgSafe) pgSafe.textContent = d.system1?.sag?.safeMaxKw ? `${d.system1.sag.safeMaxKw.toFixed(0)} kW` : '-- kW';
+
+  const r0Val = d.system1?.ecm?.r0Mohm;
+  const pwrLabR0 = document.getElementById('pwrLabR0');
+  if (pwrLabR0) pwrLabR0.textContent = r0Val ? `${Math.round(r0Val)} mΩ` : '-- mΩ';
+  const pwrLabLoss = document.getElementById('pwrLabLoss');
+  if (pwrLabLoss) {
+    const i2r = r0Val && Number.isFinite(d.amps) ? Math.round((d.amps * d.amps * r0Val) / 1000) : null;
+    pwrLabLoss.textContent = i2r !== null ? `${i2r} W` : '-- W';
+  }
+  const pwrLabSlope = document.getElementById('pwrLabSlope');
+  if (pwrLabSlope) {
+    const slope = (state.vehicleStats.peakSpread > 0 && state.vehicleStats.peakSpreadAmps > 2)
+      ? (state.vehicleStats.peakSpread / state.vehicleStats.peakSpreadAmps).toFixed(2)
+      : null;
+    pwrLabSlope.textContent = slope !== null ? `${slope} mV/A` : '-- mV/A';
+  }
+  const pwrLabCeiling = document.getElementById('pwrLabCeiling');
+  if (pwrLabCeiling) pwrLabCeiling.textContent = d.system1?.sag?.safeMaxKw ? `${d.system1.sag.safeMaxKw.toFixed(1)} kW` : '-- kW';
+
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
   document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${state.shuntCells.size} shunts`;
   document.getElementById('histMeta').textContent = `GIDs ${d.gids !== null && d.gids !== undefined ? d.gids : '--'} · ${d.vMin}–${d.vMax} mV`;
@@ -2806,6 +2957,27 @@ export function renderHUD(d, isCached = false) {
   balBadgeEl.textContent = d.isBalanced ? 'BALANCED' : 'SPREAD';
   balBadgeEl.classList.remove('muted');
   document.getElementById('cBalanceNote').textContent = d.balanceText;
+
+  // Cells LAB Sigma & Anomaly Inspector
+  const validCells = Array.isArray(d.cells) ? d.cells.filter(v => v !== null && v !== undefined) : [];
+  if (validCells.length >= 16) {
+    const mean = d.vAvg || (validCells.reduce((a, b) => a + b, 0) / validCells.length);
+    const variance = validCells.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / validCells.length;
+    const sigma = Math.sqrt(variance);
+    const zWeak = sigma > 0.1 ? Math.abs((d.vMin - mean) / sigma) : 0;
+    const cSigEl = document.getElementById('cellsLabSigma');
+    if (cSigEl) cSigEl.textContent = `${sigma.toFixed(1)} mV`;
+    const cZEl = document.getElementById('cellsLabZScore');
+    if (cZEl) cZEl.textContent = `-#${d.weakIdx} (${zWeak.toFixed(1)}σ)`;
+  }
+  const cShuntEl = document.getElementById('cellsLabShunts');
+  if (cShuntEl) cShuntEl.textContent = `${state.shuntCells.size} / 96`;
+  const cPeakEl = document.getElementById('cellsLabPeakWeak');
+  if (cPeakEl) {
+    cPeakEl.textContent = state.vehicleStats.peakSpread > 0
+      ? `#${state.vehicleStats.peakWeakIdx} (${state.vehicleStats.peakSpread} mV)`
+      : '--';
+  }
 
   if (!isCached) {
     analyzeLiveState({
@@ -3331,6 +3503,8 @@ Object.assign(window, {
   closeLeafMindInspector,
   setInspectorTab,
   refreshInspectorRuntime,
+  downloadInspectorLlm,
+  deleteInspectorLlm,
   purgeLocalLlmRam,
   runInspectorSleepConsolidation,
   renderVaultSearchResults,
@@ -3339,7 +3513,9 @@ Object.assign(window, {
   toggleAutoDriveMorph,
   openFacePicker,
   closeFacePicker,
-  selectFaceFromPicker
+  selectFaceFromPicker,
+  togglePowerSubsystemFocus,
+  unlockCellScrub
 });
 
 // --- LeafMind Max Core (32M 512-Dim) Chat, Trip Co-Pilot & Inspector ---
@@ -3549,7 +3725,9 @@ function renderLeafMindBotInnerHtml(ans) {
     ? `<details class="cp-proof"><summary>Technical Breakdown &amp; Sources (${srcCountTxt} · ${ans.latencyMs} ms)</summary>${techLine}${pmLine}${hypLine}${bridgesLine}${cardsLine}${webCiteLine}</details>`
     : '';
 
-  const toolHtml = ans.tool ? `<div class="cp-tool-pill">⚙ ${escHtml(ans.tool)}</div>` : '';
+  const toolHtml = ans.tool
+    ? `<div class="cp-tool-pill"><svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>${escHtml(ans.tool)}</span></div>`
+    : '';
   return `${toolHtml}<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${evHtml}${actHtml}${citeHtml}${srcHtml}`;
 }
 
@@ -3581,83 +3759,198 @@ export function setInspectorTab(tab = 'engine') {
   });
 }
 
+let llmDownloadInFlight = false;
+
+function renderInspectorLlmState({ llm = null, llmStat = {} } = {}) {
+  const modelEl = document.getElementById('lmInspLlmModel');
+  const dlBtn = document.getElementById('lmDownloadLlmBtn');
+  const delBtn = document.getElementById('lmDeleteLlmBtn');
+  const progWrap = document.getElementById('lmLlmProgWrap');
+  const spec = LOCAL_VOICE_MODELS.qwen3_06b_q4;
+  const stored = getStoredVoiceModelMeta();
+  const isInstalled = Boolean(stored?.installed || llmStat?.qwen3_06b_installed);
+  const canNativeDownload = Boolean(llm && typeof llm.downloadModel === 'function');
+
+  if (llmDownloadInFlight) {
+    if (progWrap) progWrap.style.display = 'block';
+    if (dlBtn) {
+      dlBtn.disabled = true;
+      dlBtn.textContent = 'Downloading Qwen3-0.6B...';
+    }
+    if (delBtn) delBtn.style.display = 'none';
+    return;
+  }
+
+  if (progWrap) progWrap.style.display = 'none';
+
+  if (modelEl) {
+    if (isInstalled) {
+      const mb = stored?.bytes ? Math.round(stored.bytes / (1024 * 1024)) : spec.sizeMb;
+      modelEl.textContent = `${spec.label} — Installed (${mb} MB)${llmStat.loaded ? ' · Loaded in RAM' : ' · Ready'}`;
+    } else if (!canNativeDownload) {
+      modelEl.textContent = `${spec.label} — Android APK required for native download`;
+    } else {
+      modelEl.textContent = `${spec.label} — Not downloaded`;
+    }
+  }
+  if (dlBtn) {
+    dlBtn.disabled = false;
+    dlBtn.style.display = isInstalled ? 'none' : 'inline-block';
+    dlBtn.textContent = canNativeDownload
+      ? `Download Qwen3-0.6B (${spec.sizeMb} MB)`
+      : `Download Qwen3-0.6B (APK Only)`;
+  }
+  if (delBtn) {
+    delBtn.style.display = isInstalled ? 'inline-block' : 'none';
+  }
+}
+
 export async function refreshInspectorRuntime() {
-  const siliconEl = document.getElementById('lmInspSilicon');
-  const tierEl = document.getElementById('lmInspLlmTier');
-  const guardEl = document.getElementById('lmInspGuard');
-  const vaultEl = document.getElementById('lmInspVaultUsage');
+  try {
+    const siliconEl = document.getElementById('lmInspSilicon');
+    const tierEl = document.getElementById('lmInspLlmTier');
+    const guardEl = document.getElementById('lmInspGuard');
+    const vaultEl = document.getElementById('lmInspVaultUsage');
 
-  const dp = getCapPlugin('DeviceProfiler');
+    const dp = getCapPlugin('DeviceProfiler');
+    const llm = getCapPlugin('LocalLlm');
+    const vault = getCapPlugin('VaultStorage');
+
+    let hw = {
+      hardwareModel: dp ? 'Android ARM64' : 'WebView / PWA',
+      ramGb: (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4,
+      socClass: 'web',
+      freeDiskMb: 4096,
+      isNative: Boolean(dp),
+      isArm64: true
+    };
+    if (dp && typeof dp.getHardwareProfile === 'function') {
+      try {
+        const p = await dp.getHardwareProfile();
+        if (p) hw = normalizeNativeHardwareProfile(p, hw);
+      } catch (e) {}
+    }
+
+    let llmStat = { loaded: false, residentMb: 0, jniAvailable: false, thermalStatus: 'NONE' };
+    const storedMeta = getStoredVoiceModelMeta();
+    const hasDownloadedModel = Boolean(storedMeta?.installed || storageGet('lp_local_llm_model'));
+    const capFn = llm && (llm.getCapabilities || llm.getStatus);
+    if (typeof capFn === 'function') {
+      try {
+        const s = await capFn.call(llm);
+        if (s) {
+          llmStat = { ...llmStat, ...s };
+          syncVoiceModelStateFromCapabilities(s, 'qwen3_06b_q4');
+        }
+      } catch (e) {}
+    } else if (hasDownloadedModel) {
+      llmStat.loaded = false;
+    }
+
+    renderInspectorLlmState({ llm, llmStat });
+
+    const tier = resolveHardwareTier(hw);
+    if (siliconEl) {
+      const modelTxt = hw.hardwareModel || (hw.isNative ? 'Android ARM64' : 'WebView / PWA');
+      siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB (${hw.socClass || 'std'})`;
+    }
+    if (tierEl) {
+      const label = tier?.spec?.label || tier?.label || 'Deterministic';
+      const specId = tier?.spec?.id || tier?.llmId || 'deterministic_only';
+      tierEl.textContent = `${label} (${specId})`;
+    }
+    if (guardEl) {
+      const net = getOnlineBrainState();
+      const netTxt = net.status === 'online'
+        ? `Online (${net.latencyMs ?? '--'}ms)`
+        : (net.status === 'checking' ? 'Checking Net...' : 'Offline · Auto');
+      const resMb = llmStat.residentMb ? `${llmStat.residentMb} MB` : '0 MB';
+      guardEl.textContent = `${netTxt} · ${resMb} · ${llmStat.thermalStatus || hw.thermalStatus || 'NONE'}`;
+    }
+
+    const webCache = getLearnedCacheStats();
+    const envAlloc = getEnvelopeAllocation({ webCacheMb: webCache.mb, coreMb: 8.3 });
+    if (vaultEl) {
+      vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Web · ${envAlloc.usedMb.toFixed(1)} / 200 MB`;
+    }
+    const replayEl = document.getElementById('lmInspReplay');
+    if (replayEl) {
+      try {
+        const hs = getHallucinationEngineStats();
+        replayEl.textContent = `${hs.nodeCount} quotes · ${hs.edgeCount} bridges · ${hs.replayCycles}x replay`;
+      } catch (e) {}
+    }
+    const statsFn = vault && (vault.stats || vault.getStats);
+    if (typeof statsFn === 'function' && vaultEl) {
+      try {
+        const vs = await statsFn.call(vault);
+        if (vs) {
+          const totalBytes = (vs.backlogBytes || 0) + (vs.reflectionsBytes || 0) + (vs.stateBytes || 0) + (vs.historyBytes || 0);
+          const totalMb = Number.isFinite(vs.totalMb) ? vs.totalMb : (totalBytes / (1024 * 1024));
+          vaultEl.textContent = `${webCache.mb.toFixed(2)} / 15 MB Web · ${(envAlloc.usedMb + totalMb).toFixed(1)} / 200 MB`;
+        }
+      } catch (e) {}
+    }
+  } catch (e) {
+    logNote('Inspector refresh fallback: ' + (e?.message || 'safe mode'));
+  }
+}
+
+export async function downloadInspectorLlm() {
+  if (llmDownloadInFlight) return;
+  haptic('select');
+  const noteEl = document.getElementById('lmInspEngineNote');
+  const progLbl = document.getElementById('lmLlmProgLbl');
+  const progPct = document.getElementById('lmLlmProgPct');
+  const progFill = document.getElementById('lmLlmProgFill');
+  const modelEl = document.getElementById('lmInspLlmModel');
   const llm = getCapPlugin('LocalLlm');
-  const vault = getCapPlugin('VaultStorage');
+  const spec = LOCAL_VOICE_MODELS.qwen3_06b_q4;
 
-  let hw = {
-    hardwareModel: dp ? 'Android ARM64' : 'WebView / PWA',
-    ramGb: (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4,
-    socClass: 'web',
-    freeDiskMb: 4096,
-    isNative: Boolean(dp),
-    isArm64: true
-  };
-  if (dp && typeof dp.getHardwareProfile === 'function') {
-    try {
-      const p = await dp.getHardwareProfile();
-      if (p) hw = normalizeNativeHardwareProfile(p, hw);
-    } catch (e) {}
+  if (!llm || typeof llm.downloadModel !== 'function') {
+    if (noteEl) {
+      noteEl.textContent = 'Native GGUF download runs inside the Android APK (LocalLlmPlugin). In browser mode, LeafMind uses blink-8M + 321-card Vault + Online Brain.';
+    }
+    return;
   }
 
-  let llmStat = { loaded: false, residentMb: 0, jniAvailable: false, thermalStatus: 'NONE' };
-  const hasDownloadedModel = Boolean(storageGet('lp_local_llm_model'));
-  const capFn = llm && (llm.getCapabilities || llm.getStatus);
-  if (hasDownloadedModel && typeof capFn === 'function') {
-    try {
-      const s = await capFn.call(llm);
-      if (s) llmStat = { ...llmStat, ...s };
-    } catch (e) {}
-  }
+  llmDownloadInFlight = true;
+  if (progPct) progPct.textContent = '0%';
+  if (progFill) progFill.style.width = '0%';
+  if (progLbl) progLbl.textContent = `Downloading ${spec.filename} (${spec.sizeMb} MB)...`;
+  if (noteEl) noteEl.textContent = `Downloading ${spec.filename} directly (no zip). You can leave this open while it saves...`;
+  renderInspectorLlmState({ llm });
 
-  const tier = resolveHardwareTier(hw);
-  if (siliconEl) {
-    const modelTxt = hw.hardwareModel || (hw.isNative ? 'Android ARM64' : 'WebView / PWA');
-    siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB (${hw.socClass || 'std'})`;
-  }
-  if (tierEl) {
-    const label = tier?.spec?.label || tier?.label || 'Deterministic';
-    const specId = tier?.spec?.id || tier?.llmId || 'deterministic_only';
-    tierEl.textContent = `${label} (${specId})`;
-  }
-  if (guardEl) {
-    const net = getOnlineBrainState();
-    const netTxt = net.status === 'online'
-      ? `Online (${net.latencyMs ?? '--'}ms)`
-      : (net.status === 'checking' ? 'Checking Net...' : 'Offline · Auto');
-    const resMb = llmStat.residentMb ? `${llmStat.residentMb} MB` : '0 MB';
-    guardEl.textContent = `${netTxt} · ${resMb} · ${llmStat.thermalStatus || hw.thermalStatus || 'NONE'}`;
-  }
-
-  const webCache = getLearnedCacheStats();
-  const envAlloc = getEnvelopeAllocation({ webCacheMb: webCache.mb, coreMb: 8.3 });
-  if (vaultEl) {
-    vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Web · ${envAlloc.usedMb.toFixed(1)} / 200 MB`;
-  }
-  const replayEl = document.getElementById('lmInspReplay');
-  if (replayEl) {
-    try {
-      const hs = getHallucinationEngineStats();
-      replayEl.textContent = `${hs.nodeCount} quotes · ${hs.edgeCount} bridges · ${hs.replayCycles}x replay`;
-    } catch (e) {}
-  }
-  const statsFn = vault && (vault.stats || vault.getStats);
-  if (typeof statsFn === 'function' && vaultEl) {
-    try {
-      const vs = await statsFn.call(vault);
-      if (vs) {
-        const totalBytes = (vs.backlogBytes || 0) + (vs.reflectionsBytes || 0) + (vs.stateBytes || 0) + (vs.historyBytes || 0);
-        const totalMb = Number.isFinite(vs.totalMb) ? vs.totalMb : (totalBytes / (1024 * 1024));
-        vaultEl.textContent = `${webCache.mb.toFixed(2)} / 15 MB Web · ${(envAlloc.usedMb + totalMb).toFixed(1)} / 200 MB`;
+  try {
+    await downloadLocalVoiceModel('qwen3_06b_q4', {
+      allowCellular: true,
+      onProgress: ({ downloadedBytes, totalBytes, pct }) => {
+        const doneMb = Math.round(downloadedBytes / (1024 * 1024));
+        const totMb = totalBytes > 0 ? Math.round(totalBytes / (1024 * 1024)) : spec.sizeMb;
+        if (progPct) progPct.textContent = `${pct}%`;
+        if (progFill) progFill.style.width = `${pct}%`;
+        if (progLbl) progLbl.textContent = `Downloading ${doneMb} / ${totMb} MB...`;
+        if (modelEl) modelEl.textContent = `Downloading Qwen3-0.6B — ${pct}% (${doneMb}/${totMb} MB)`;
       }
-    } catch (e) {}
+    });
+    if (noteEl) noteEl.textContent = `Qwen3-0.6B (${spec.sizeMb} MB) downloaded and verified on device.`;
+  } catch (err) {
+    if (noteEl) noteEl.textContent = `Download paused/failed: ${err?.message || 'Check internet connection and retry'}.`;
+  } finally {
+    llmDownloadInFlight = false;
+    await refreshInspectorRuntime().catch(() => {});
   }
+}
+
+export async function deleteInspectorLlm() {
+  if (llmDownloadInFlight) return;
+  haptic('select');
+  const noteEl = document.getElementById('lmInspEngineNote');
+  try {
+    await deleteLocalVoiceModel('qwen3_06b_q4');
+    if (noteEl) noteEl.textContent = 'Qwen3-0.6B weights removed from device storage; LeafMind blink-8M core remains active.';
+  } catch (e) {}
+  await refreshInspectorRuntime().catch(() => {});
 }
 
 export async function purgeLocalLlmRam() {
@@ -3707,65 +4000,76 @@ export async function runInspectorSleepConsolidation() {
   }
 }
 
+function updateInspectorCoreStats() {
+  try {
+    const snap = state.latestSnap;
+    const stats = getLeafMindInspectorStats(state.vehicleVin, snap);
+    const encEl = document.getElementById('lmInspEncoder');
+    if (encEl) {
+      encEl.textContent = stats.engine.vectorReady
+        ? `blink-8M ${stats.engine.dim}d int8 (1 file)`
+        : 'BM25 + Triggers (Low-Mem)';
+    }
+    const mlpEl = document.getElementById('lmInspMlp');
+    if (mlpEl) {
+      const maeTxt = stats.mlpStats.rollingMaePct !== null ? `${stats.mlpStats.rollingMaePct}% err` : '±35% clamp';
+      mlpEl.textContent = `${stats.mlpStats.tripsTrained || 0} trips · ${maeTxt}`;
+    }
+    const slopeEl = document.getElementById('lmInspSlope');
+    if (slopeEl) {
+      slopeEl.textContent = stats.sohSlope.lossPctPerYr !== null
+        ? `-${stats.sohSlope.lossPctPerYr}%/yr (vs -${stats.sohSlope.fleetBaselinePctPerYr}% Geotab)`
+        : `Awaiting history (base -${stats.sohSlope.fleetBaselinePctPerYr}%/yr)`;
+    }
+    const cellsEl = document.getElementById('lmInspCells');
+    if (cellsEl) {
+      if (stats.persistentWeakCells.length > 0) {
+        const p0 = stats.persistentWeakCells[0];
+        cellsEl.textContent = `Cell #${p0.cell} (${p0.sessionsFlagged}x >2.8σ)`;
+      } else if (stats.currentOutliers.length > 0) {
+        cellsEl.textContent = `Cell #${stats.currentOutliers[0].cell} (${stats.currentOutliers[0].zScore}σ)`;
+      } else {
+        cellsEl.textContent = '0 recurring >2.8σ outliers';
+      }
+    }
+    const r0El = document.getElementById('lmInspR0');
+    if (r0El) {
+      r0El.textContent = snap?.system1?.ecm?.r0Mohm ? `${Math.round(snap.system1.ecm.r0Mohm)} mΩ` : '-- mΩ';
+    }
+    const dqEl = document.getElementById('lmInspDqDv');
+    if (dqEl) {
+      dqEl.textContent = snap?.system1?.electrochem?.peakMv
+        ? `Peak ${snap.system1.electrochem.peakMv} mV · ${snap.system1.electrochem.kneeRisk || 'Normal'}`
+        : 'Awaiting charge/drive curve';
+    }
+    const shEl = document.getElementById('lmInspShadow');
+    if (shEl) {
+      const band = snap?.system1?.conformal?.arrivalSocBand;
+      shEl.textContent = band ? `90% Band ${band[0]}–${band[1]}% · Shadow active` : '90% Conformal interval active';
+    }
+  } catch (e) {}
+}
+
 export async function openLeafMindInspector(initialQuery = '') {
   haptic('select');
-  if (!isCopilotVectorReady()) {
-    await ensureCopilotReadyNonBlocking(2000);
-    updateCopilotChrome();
-  }
-  const snap = state.latestSnap;
-  const stats = getLeafMindInspectorStats(state.vehicleVin, snap);
-  const encEl = document.getElementById('lmInspEncoder');
-  if (encEl) {
-    encEl.textContent = stats.engine.vectorReady
-      ? `blink-8M ${stats.engine.dim}d int8 (1 file)`
-      : 'BM25 + Triggers (Low-Mem)';
-  }
-  const mlpEl = document.getElementById('lmInspMlp');
-  if (mlpEl) {
-    const maeTxt = stats.mlpStats.rollingMaePct !== null ? `${stats.mlpStats.rollingMaePct}% err` : '±35% clamp';
-    mlpEl.textContent = `${stats.mlpStats.tripsTrained || 0} trips · ${maeTxt}`;
-  }
-  const slopeEl = document.getElementById('lmInspSlope');
-  if (slopeEl) {
-    slopeEl.textContent = stats.sohSlope.lossPctPerYr !== null
-      ? `-${stats.sohSlope.lossPctPerYr}%/yr (vs -${stats.sohSlope.fleetBaselinePctPerYr}% Geotab)`
-      : `Awaiting history (base -${stats.sohSlope.fleetBaselinePctPerYr}%/yr)`;
-  }
-  const cellsEl = document.getElementById('lmInspCells');
-  if (cellsEl) {
-    if (stats.persistentWeakCells.length > 0) {
-      const p0 = stats.persistentWeakCells[0];
-      cellsEl.textContent = `Cell #${p0.cell} (${p0.sessionsFlagged}x >2.8σ)`;
-    } else if (stats.currentOutliers.length > 0) {
-      cellsEl.textContent = `Cell #${stats.currentOutliers[0].cell} (${stats.currentOutliers[0].zScore}σ)`;
-    } else {
-      cellsEl.textContent = '0 recurring >2.8σ outliers';
-    }
-  }
-  const r0El = document.getElementById('lmInspR0');
-  if (r0El) {
-    r0El.textContent = snap?.system1?.ecm?.r0Mohm ? `${Math.round(snap.system1.ecm.r0Mohm)} mΩ` : '-- mΩ';
-  }
-  const dqEl = document.getElementById('lmInspDqDv');
-  if (dqEl) {
-    dqEl.textContent = snap?.system1?.electrochem?.peakMv
-      ? `Peak ${snap.system1.electrochem.peakMv} mV · ${snap.system1.electrochem.kneeRisk || 'Normal'}`
-      : 'Awaiting charge/drive curve';
-  }
-  const shEl = document.getElementById('lmInspShadow');
-  if (shEl) {
-    const band = snap?.system1?.conformal?.arrivalSocBand;
-    shEl.textContent = band ? `90% Band ${band[0]}–${band[1]}% · Shadow active` : '90% Conformal interval active';
-  }
-
-  const searchInp = document.getElementById('lmVaultSearchInput');
   const q = String(initialQuery || '');
+  const searchInp = document.getElementById('lmVaultSearchInput');
   if (searchInp) searchInp.value = q;
-  renderVaultSearchResults(q);
+
+  // Open immediately without blocking the UI thread for 2s before rendering
+  updateInspectorCoreStats();
+  try { renderVaultSearchResults(q); } catch (e) {}
   setInspectorTab(q ? 'vault' : 'engine');
-  refreshInspectorRuntime().catch(() => {});
   openOverlayModal('leafMindInspectorModal');
+  refreshInspectorRuntime().catch(() => {});
+
+  if (!isCopilotVectorReady()) {
+    ensureCopilotReadyNonBlocking(2000).then(() => {
+      updateCopilotChrome();
+      updateInspectorCoreStats();
+      try { renderVaultSearchResults(searchInp ? searchInp.value : q); } catch (e) {}
+    }).catch(() => {});
+  }
 }
 
 export function closeLeafMindInspector(e) {
@@ -3897,7 +4201,6 @@ export function toggleCopilotSpeak() {
   haptic('tick');
   const btn = document.getElementById('cpSpeakBtn');
   if (btn) {
-    btn.textContent = copilotSpeakEnabled ? '🔊' : '🔇';
     btn.classList.toggle('on', copilotSpeakEnabled);
   }
   if (!copilotSpeakEnabled) {
@@ -3923,7 +4226,7 @@ export async function toggleCopilotVoiceInput(autoContinue = false) {
     if (!copilotSpeakEnabled) {
       copilotSpeakEnabled = true;
       const spkBtn = document.getElementById('cpSpeakBtn');
-      if (spkBtn) { spkBtn.textContent = '🔊'; spkBtn.classList.add('on'); }
+      if (spkBtn) { spkBtn.classList.add('on'); }
     }
   }
 
@@ -4112,24 +4415,33 @@ window.addEventListener('load', () => {
   bindSheetDrag('copilotModal', closeCopilotModal);
   bindSheetDrag('leafMindInspectorModal', closeLeafMindInspector);
 
-  const faceBarEl = document.getElementById('facePillBar');
-  if (faceBarEl) {
+  const faceTriggerEls = [
+    document.getElementById('facePillBar'),
+    document.getElementById('carVisualWrap'),
+    document.getElementById('tripSideStage'),
+    document.querySelector('.xray-canvas')
+  ].filter(Boolean);
+  for (const el of faceTriggerEls) {
     let holdTimer = null, sx = 0, sy = 0;
-    faceBarEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) return;
+    el.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || e.target?.closest?.('.xray-callout')) return;
       sx = e.touches[0].clientX; sy = e.touches[0].clientY;
       clearTimeout(holdTimer);
       holdTimer = setTimeout(() => { holdTimer = null; openFacePicker(); }, 350);
     }, { passive: true });
-    faceBarEl.addEventListener('touchmove', (e) => {
+    el.addEventListener('touchmove', (e) => {
       if (holdTimer && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) {
         clearTimeout(holdTimer); holdTimer = null;
       }
     }, { passive: true });
     const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; };
-    faceBarEl.addEventListener('touchend', cancelHold, { passive: true });
-    faceBarEl.addEventListener('touchcancel', cancelHold, { passive: true });
-    faceBarEl.addEventListener('contextmenu', (e) => { e.preventDefault(); openFacePicker(); });
+    el.addEventListener('touchend', cancelHold, { passive: true });
+    el.addEventListener('touchcancel', cancelHold, { passive: true });
+    el.addEventListener('contextmenu', (e) => {
+      if (e.target?.closest?.('.xray-callout')) return;
+      e.preventDefault();
+      openFacePicker();
+    });
   }
 
   attachStageCanvas(stageFx, document.getElementById('studioFxCanvas'));

@@ -18,7 +18,7 @@
 #heroSecondary  { font-variant-numeric: tabular-nums; }
 #heroCarImg     { will-change: transform, filter; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.45s ease; }
 
-/* Apple-Like Face Switcher Row */
+/* Apple-Like Shared Face Switcher Row Across All Tabs */
 .face-switcher-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin-bottom: 10px;
@@ -30,7 +30,7 @@
 }
 .face-pill-btn {
   font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.55px;
-  padding: 5px 10px; border-radius: 999px; border: 0; background: transparent;
+  padding: 6px 10px; border-radius: 999px; border: 0; background: transparent;
   color: var(--muted); cursor: pointer;
   transition: background 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s, transform 0.14s;
 }
@@ -39,15 +39,54 @@
   background: rgba(16, 232, 184, 0.18); color: #10e8b8;
   box-shadow: 0 0 12px rgba(16, 232, 184, 0.18);
 }
+.face-row-actions {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+}
 .face-auto-chip {
   font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.5px;
-  padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1);
+  padding: 6px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1);
   background: rgba(18,22,27,0.75); color: var(--muted); cursor: pointer;
   transition: all 0.2s;
 }
 .face-auto-chip.on {
   border-color: rgba(36, 210, 255, 0.45); color: var(--cyan); background: rgba(36, 210, 255, 0.12);
 }
+.face-carousel-btn {
+  position: relative; width: 30px; height: 28px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(18, 22, 27, 0.8); color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, transform 0.14s;
+}
+.face-carousel-btn::after { content: ""; position: absolute; inset: -8px; }
+.face-carousel-btn:active { transform: scale(0.92); color: var(--cyan); border-color: rgba(36, 210, 255, 0.45); }
+
+/* Bespoke Hairline Vector Icons (Matched to 1.75px Dock DNA) */
+.lp-ico, .lp-ico-xs, .lp-ico-lbl, .lp-chev {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  display: block;
+}
+.lp-ico { width: 15px; height: 15px; }
+.lp-ico-xs { width: 12px; height: 12px; }
+.lp-ico-lbl { width: 12px; height: 12px; color: var(--muted); opacity: 0.82; }
+.lp-chev {
+  width: 13px; height: 13px; color: var(--muted);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s;
+}
+.lp-ico-cyan { color: var(--cyan); }
+.lp-ico-green { color: var(--green); }
+.lp-ico-amber { color: var(--amber); }
+.lp-ico-gold { color: var(--gold); }
+.lp-ico-warn { color: #ff8a93; }
+.lbl-with-ico { display: inline-flex; align-items: center; gap: 4px; }
+.mismatch-title, .hold-title { display: flex; align-items: center; gap: 6px; }
+.cp-tool-pill { display: inline-flex; align-items: center; gap: 5px; }
+.cp-tool-pill .lp-ico-xs { color: #ffc400; }
 
 /* GLANCE Face: Pure #000 OLED Apple/Tesla Numerals + Clean Graphic Stage, Zero Clutter */
 body[data-face="glance"] {
@@ -127,6 +166,201 @@ body[data-face="lab"] #proMatrixBoard { order: 5; }
 body[data-face="lab"] #slot-a { order: 6; }
 body[data-face="lab"] .tile-grid { order: 7; }
 body[data-face="lab"] #slot-b { order: 8; }
+
+/* ---------- CROSS-TAB MORPHING: TRIP TAB ---------- */
+.face-lab-only { display: none; }
+body[data-face="lab"] .face-lab-only { display: block; }
+
+body[data-face="glance"] #tripHeroCard {
+  background: #000000;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+body[data-face="glance"] #tripCondStrip,
+body[data-face="glance"] #tripCopilotCard,
+body[data-face="glance"] #tripPinsCard,
+body[data-face="glance"] #tripHistoryCard,
+body[data-face="glance"] #tripLabCard,
+body[data-face="glance"] .trip-live-actions {
+  display: none;
+}
+body[data-face="glance"] #tripLiveCard {
+  background: #000000;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+body[data-face="studio"] #tripCopilotCard,
+body[data-face="studio"] #tripLabCard {
+  display: none;
+}
+body[data-face="pro"] #tripLabCard {
+  display: none;
+}
+body[data-face="pro"] #tripHistoryCard .acc-body,
+body[data-face="lab"] #tripHistoryCard .acc-body {
+  display: block;
+}
+body[data-face="pro"] #tripHistoryCard .lp-chev,
+body[data-face="lab"] #tripHistoryCard .lp-chev {
+  transform: rotate(180deg);
+  color: var(--cyan);
+}
+
+/* ---------- CROSS-TAB MORPHING: POWER TAB & CONDUIT INTERACTION ---------- */
+.power-glance-strip {
+  display: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.pg-cell { text-align: center; }
+.pg-cell .gk { display: block; font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.6px; color: var(--muted); }
+.pg-cell .gv { display: block; font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: #f5f9ff; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+body[data-face="glance"] .xray-stage {
+  background: #000000;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+body[data-face="glance"] #powerGlanceStrip {
+  display: grid;
+}
+body[data-face="glance"] #powerSagCard,
+body[data-face="glance"] #powerSplitCard,
+body[data-face="glance"] #powerThermalCard,
+body[data-face="glance"] #powerLabCard {
+  display: none;
+}
+body[data-face="pro"] #powerSagCard .acc-body,
+body[data-face="lab"] #powerSagCard .acc-body {
+  display: block;
+}
+body[data-face="pro"] #powerSagCard .lp-chev,
+body[data-face="lab"] #powerSagCard .lp-chev {
+  transform: rotate(180deg);
+  color: var(--cyan);
+}
+
+/* Interactive Conduit Focus Spotlight */
+.xray-callout {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
+}
+.xray-callout:active { transform: scale(0.95); }
+.xray-callout.focused {
+  border-color: rgba(36, 210, 255, 0.65);
+  box-shadow: 0 0 18px rgba(36, 210, 255, 0.28);
+}
+.xray-callout.dimmed { opacity: 0.38; }
+.consumer-row {
+  cursor: pointer;
+  border-radius: 12px;
+  padding: 5px 6px;
+  margin-left: -6px;
+  margin-right: -6px;
+  transition: background 0.2s, opacity 0.2s, transform 0.15s;
+}
+.consumer-row:active { transform: scale(0.985); }
+.consumer-row.focused {
+  background: rgba(36, 210, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(36, 210, 255, 0.34);
+}
+.consumer-row.dimmed { opacity: 0.42; }
+.conduit.dimmed { opacity: 0.07 !important; }
+.conduit.focused {
+  opacity: 1 !important;
+  stroke-width: 5.2;
+  filter: drop-shadow(0 0 8px currentColor);
+  stroke-dasharray: 8 10;
+  animation: flowDash 0.65s linear infinite;
+}
+
+/* ---------- CROSS-TAB MORPHING: CELLS TAB ---------- */
+body[data-face="glance"] #cellsMapCard,
+body[data-face="glance"] #cellsInsightCard {
+  background: #000000;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+body[data-face="glance"] #cellsChartCanvas,
+body[data-face="glance"] #cellsHistWrap,
+body[data-face="glance"] #cellsLabCard {
+  display: none;
+}
+body[data-face="studio"] #cellsHistWrap,
+body[data-face="studio"] #cellsLabCard {
+  display: none;
+}
+body[data-face="pro"] #cellsLabCard {
+  display: none;
+}
+button.scrub-pill {
+  border: 1px solid rgba(31, 232, 134, 0.28);
+  cursor: pointer;
+  transition: transform 0.14s, background 0.2s;
+}
+button.scrub-pill.locked {
+  background: rgba(36, 210, 255, 0.18);
+  border-color: rgba(36, 210, 255, 0.5);
+  color: var(--cyan);
+}
+button.scrub-pill:active { transform: scale(0.95); }
+
+/* ---------- CROSS-TAB MORPHING: TOOLS TAB (Clean Accordions, Face-Aware Emphasis) ---------- */
+body[data-face="glance"] #view-tools .acc-card:not(#acc-buyer):not(#acc-tpms):not(#acc-dtc):not(#acc-profile):not(.open) {
+  opacity: 0.64;
+}
+body[data-face="pro"] #view-tools #acc-dtc:not(.open),
+body[data-face="pro"] #view-tools #acc-tpms:not(.open),
+body[data-face="lab"] #view-tools #acc-service:not(.open),
+body[data-face="lab"] #view-tools #acc-console:not(.open) {
+  border-color: rgba(36, 210, 255, 0.28);
+}
+
+/* ---------- RESPONSIVE TABLET / DESKTOP CANVAS ---------- */
+@media (min-width: 780px) {
+  body {
+    max-width: 920px;
+    margin: 0 auto;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+  .dock {
+    max-width: 680px;
+    margin: 0 auto;
+  }
+  #view-trip.active,
+  #view-power.active,
+  #view-cells.active,
+  #view-tools.active {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+  #view-trip.active > .card,
+  #view-power.active > .card,
+  #view-power.active > .xray-stage,
+  #view-cells.active > .card,
+  #view-cells.active > .inst-grid,
+  #view-tools.active > .card {
+    margin-bottom: 0;
+  }
+  #view-trip.active > #tripHeroCard,
+  #view-trip.active > #tripLabCard,
+  #view-trip.active > #tripHistoryCard,
+  #view-power.active > .xray-stage,
+  #view-power.active > #powerLabCard,
+  #view-power.active > #powerSagCard,
+  #view-cells.active > #cellsMapCard,
+  #view-cells.active > #cellsStatGrid,
+  #view-cells.active > #cellsLabCard,
+  #view-tools.active > #acc-buyer {
+    grid-column: 1 / -1;
+  }
+}
 
 /* Studio Hero Canvas & Thermal Pack Glow States */
 .car-visual-wrap {
@@ -465,6 +699,35 @@ body[data-face="lab"] #slot-b { order: 8; }
   flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0 8px;
+}
+.lm-llm-prog-wrap {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(36, 210, 255, 0.24);
+}
+.lm-llm-prog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--cyan);
+  margin-bottom: 5px;
+}
+.lm-llm-prog-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.lm-llm-prog-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9, #1fe886);
+  transition: width 0.2s ease;
 }
 .lab-macro-hdr {
   display: flex;
