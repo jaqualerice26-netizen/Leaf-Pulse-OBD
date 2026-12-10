@@ -48,8 +48,7 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeLoadModel(
     llama_backend_init();
 
     llama_model_params mparams = llama_model_default_params();
-    mparams.use_mmap = true;
-    mparams.use_mlock = false;
+    mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
 
     llama_model* model = llama_model_load_from_file(model_path.c_str(), mparams);
     if (!model) {
@@ -162,12 +161,32 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         }
     }
 
+    llama_batch_ext* batch = llama_batch_ext_init(handle->ctx);
+    if (!batch) {
+        LOGE("llama_batch_ext_init failed");
+        return env->NewStringUTF("");
+    }
+
     // Prefill prompt in chunks of handle->n_batch
     for (int pos = 0; pos < n_tok; pos += handle->n_batch) {
         int chunk = std::min(handle->n_batch, n_tok - pos);
-        llama_batch batch = llama_batch_get_one(tokens.data() + pos, chunk);
-        if (llama_decode(handle->ctx, batch) != 0) {
-            LOGE("llama_decode failed during prefill at pos=%d", pos);
+        llama_batch_ext_clear(batch);
+        for (int i = 0; i < chunk; ++i) {
+            int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[static_cast<size_t>(pos + i)]);
+            if (idx < 0) {
+                LOGE("llama_batch_ext_add_token failed at pos=%d (err=%d)", pos + i, idx);
+                llama_batch_ext_free(batch);
+                return env->NewStringUTF("");
+            }
+            llama_pos tok_pos = static_cast<llama_pos>(pos + i);
+            llama_batch_ext_set_pos(batch, idx, &tok_pos);
+            if (pos + i == n_tok - 1) {
+                llama_batch_ext_set_output_logits(batch, idx, true);
+            }
+        }
+        if (llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            LOGE("llama_process failed during prefill at pos=%d", pos);
+            llama_batch_ext_free(batch);
             return env->NewStringUTF("");
         }
     }
@@ -189,6 +208,7 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
 
     std::string out_text;
     out_text.reserve(1024);
+    int cur_pos = n_tok;
 
     for (int step = 0; step < gen_budget; ++step) {
         llama_token next_tok = llama_sampler_sample(smpl, handle->ctx, -1);
@@ -209,14 +229,20 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
             }
         }
 
-        llama_batch step_batch = llama_batch_get_one(&next_tok, 1);
-        if (llama_decode(handle->ctx, step_batch) != 0) {
-            LOGE("llama_decode failed during decode step=%d", step);
+        llama_batch_ext_clear(batch);
+        int32_t idx = llama_batch_ext_add_token(batch, 0, next_tok);
+        if (idx < 0) break;
+        llama_pos tok_pos = static_cast<llama_pos>(cur_pos++);
+        llama_batch_ext_set_pos(batch, idx, &tok_pos);
+        llama_batch_ext_set_output_logits(batch, idx, true);
+        if (llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            LOGE("llama_process failed during decode step=%d", step);
             break;
         }
     }
 
     llama_sampler_free(smpl);
+    llama_batch_ext_free(batch);
     return env->NewStringUTF(out_text.c_str());
 #else
     (void)env; (void)ctxPtr; (void)jPrompt; (void)maxTokens;
