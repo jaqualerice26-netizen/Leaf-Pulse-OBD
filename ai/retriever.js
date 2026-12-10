@@ -6,6 +6,15 @@ import {
   getPrecomputedKbVectors,
   embedText512
 } from './embedder.js';
+import {
+  resolveActiveChassis,
+  inferNodeFacets,
+  getChassisCompatibility,
+  getSubsystemCompatibility,
+  detectQuerySubsystems,
+  evaluateTelemetryState,
+  scoreTelemetryConstraint
+} from './cognitive-guardrails.js';
 
 const STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'but', 'if', 'of', 'in', 'on', 'at', 'to', 'for', 'from', 'with',
@@ -44,6 +53,13 @@ export function ensureBm25Index(bundle) {
 
   for (let i = 0; i < N; i++) {
     const c = cards[i];
+    if (!c._facets) {
+      c._facets = inferNodeFacets(`${c.gist || ''} ${(c.facts || []).join(' ')}`, {
+        title: c.title,
+        appliesTo: c.appliesTo,
+        role: 'curated_kb'
+      });
+    }
     const head = `${c.title} ${(c.keywords || []).join(' ')} ${c.title}`;
     const body = `${c.gist} ${(c.facts || []).join(' ')} ${(c.actions || []).join(' ')}`;
     const toks = (`${head} ${body}`).toLowerCase().match(/[a-z0-9]+/g) || [];
@@ -136,13 +152,13 @@ function computeBm25Scores(qTokens, cardCount) {
   return raw;
 }
 
-export function computeTelemetryTriggerBoost(card, liveCtx = {}) {
+export function computeTelemetryTriggerBoost(card, liveCtx = {}, tState = null) {
   const snap = liveCtx.snap || null;
   const dtcs = liveCtx.activeDtcs || [];
   const frameLen = liveCtx.lastFrameLen || snap?.rawLen || null;
   const activePackId = snap?.spec?.id || liveCtx.packId || null;
-  const ambF = liveCtx.ambientF ?? snap?.avgF ?? null;
-  const soh = snap?.soh ?? null;
+  const ambF = tState?.tempF ?? liveCtx.ambientF ?? snap?.avgF ?? null;
+  const soh = tState?.soh ?? snap?.soh ?? null;
   const spread = Math.max(snap?.spread || 0, liveCtx.vehicleStats?.peakSpread || 0);
 
   if (!snap && !dtcs.length && ambF === null) return 0;
@@ -191,7 +207,7 @@ function cardPairCosine(i, j, kbVecs, dim) {
   return dot;
 }
 
-export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, queryVec = null } = {}) {
+export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, queryVec = null, slots = {} } = {}) {
   const bundle = getKnowledgeBundle();
   if (!bundle || !Array.isArray(bundle.cards) || !bundle.cards.length) return [];
 
@@ -205,8 +221,37 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
   const hasVec = Boolean(qv && kbVecs && qv.length === dim && kbVecs.length >= cards.length * dim);
   const hasLive = Boolean(liveCtx.snap || (liveCtx.activeDtcs && liveCtx.activeDtcs.length > 0));
 
+  const activeChassis = resolveActiveChassis(liveCtx, slots);
+  const tState = evaluateTelemetryState(liveCtx, slots, query);
+  const qSubs = detectQuerySubsystems(String(query || '').toLowerCase());
+  const isCrossGenCompare = /\b(compare|difference|vs|versus|swap|upgrade|other year|all models)\b/i.test(query);
+
   const candidates = [];
   for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    const facets = card._facets || (card._facets = inferNodeFacets(`${card.gist || ''} ${(card.facts || []).join(' ')}`, {
+      title: card.title,
+      appliesTo: card.appliesTo,
+      role: 'curated_kb'
+    }));
+
+    let chassisMask = 1.0;
+    if (activeChassis && !isCrossGenCompare) {
+      chassisMask = getChassisCompatibility(facets.chassis, activeChassis);
+      if (chassisMask === 0) continue; // Hard filter incompatible generation cards from Proof & Retrieval
+    }
+
+    if (hasLive || tState.tempF !== null) {
+      const telAdj = scoreTelemetryConstraint(facets, tState);
+      if (telAdj <= -0.50) continue; // Suppress state-contradictory cards (e.g. cell imbalance when spread < 30 mV)
+    }
+
+    let subScale = 1.0;
+    if (qSubs.length > 0 && facets.subsystem !== 'general') {
+      const maxAdj = Math.max(...qSubs.map(qs => getSubsystemCompatibility(qs, facets.subsystem)));
+      subScale = maxAdj < 0.25 ? 0.35 : (0.72 + 0.28 * maxAdj);
+    }
+
     let cos = 0;
     if (hasVec) {
       const base = i * dim;
@@ -215,23 +260,24 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
       }
     }
     const bm25 = bm25Scores[i];
-    const trig = hasLive ? computeTelemetryTriggerBoost(cards[i], liveCtx) : 0;
+    const trig = (hasLive || tState.tempF !== null) ? computeTelemetryTriggerBoost(card, liveCtx, tState) : 0;
 
     let score;
     if (hasVec && hasLive) {
       score = 0.55 * Math.max(0, cos) + 0.25 * bm25 + 0.20 * trig;
     } else if (hasVec) {
       // Pure query mode without connected telemetry: redistribute 0.20 trigger weight proportionally
-      score = (0.55 / 0.80) * Math.max(0, cos) + (0.25 / 0.80) * bm25;
+      score = (0.55 / 0.80) * Math.max(0, cos) + (0.25 / 0.80) * bm25 + (tState.tempF !== null ? 0.12 * trig : 0);
     } else if (hasLive) {
       score = 0.72 * bm25 + 0.28 * trig;
     } else {
       score = bm25;
     }
+    score *= subScale;
 
     candidates.push({
       idx: i,
-      card: cards[i],
+      card,
       score,
       cosine: Math.round(cos * 1000) / 1000,
       bm25: Math.round(bm25 * 1000) / 1000,

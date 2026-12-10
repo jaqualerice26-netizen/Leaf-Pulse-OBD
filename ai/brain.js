@@ -67,7 +67,8 @@ import {
   runRepetitiveReplay,
   synthesizeFromHallucinationEngine,
   getHallucinationEngineStats,
-  scheduleBackgroundReplay
+  scheduleBackgroundReplay,
+  clearHallucinationMemoryForTest
 } from './hallucination-engine.js';
 import {
   classifyPsychState,
@@ -88,6 +89,13 @@ import {
   evaluateAndRefineSync,
   evaluateAndRefineAsync
 } from './self-critic.js';
+import {
+  evaluateTelemetryState,
+  checkHardwarePremises,
+  checkCausalBoundary,
+  applyPolarityVerdictToAnswer,
+  evaluateTelemetryDiagnosticsAndRisk
+} from './cognitive-guardrails.js';
 
 const convMemory = {
   lastHyp: null,
@@ -296,7 +304,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     /\b(winter|cold|highway|freeway|worth|buy|price|cost|sell|charg|l1|l2|bars|that|it|same)\b/.test(ql);
   const activeHyp = explicitHyp || (isFollowUp ? convMemory.lastHyp : null);
 
-  const hits = hybridRetrieve(query, liveCtx, { topK: 4, lambda: 0.78, queryVec: qVec });
+  const hits = hybridRetrieve(query, liveCtx, { topK: 4, lambda: 0.78, queryVec: qVec, slots });
   const analysis = analyzeLiveState(liveCtx, { recordToLedger: false });
   const weights = getLedgerMlpWeights(analysis.ledger);
   const psychState = classifyPsychState(query, ql, liveCtx, convMemory);
@@ -525,30 +533,61 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     convMemory.lastPackId = liveCtx.packId;
   }
 
+  // 1.2) Thalamus & Limbic Appraisal + Hard Telemetry State Evaluator
   const conscious = buildConsciousState({ query, liveCtx, history: convMemory.history });
+  const telemetryState = evaluateTelemetryState(liveCtx, slots, query);
+
+  // 1.25) Interactive Teaching ("Remember...", "My commute is...")
   const learnedStmt = tryLearnFromUserStatement(query);
   const moral = learnedStmt ? { triggered: false } : evaluateMoralCompass({ query, ql, conscious, liveCtx });
-  const bioPsych = (learnedStmt || moral.triggered) ? { handled: false, physiologicalWatch: [] } : evaluateBioPsychState({ query, ql, conscious, liveCtx });
-  const entityFollowUp = (learnedStmt || moral.triggered || bioPsych.handled)
+
+  // 1.27) Hardware Premise Verifier (stops false 2012 heat pump / e-Pedal / 62 kWh / Rapidgate premises!)
+  const premiseFix = (learnedStmt || moral.triggered)
+    ? null
+    : checkHardwarePremises(query, ql, liveCtx, slots, telemetryState);
+
+  // 1.28) Disconnected Causal Boundary Verifier (blocks spurious 12V -> HV lithium plating chains!)
+  const causalBoundary = (learnedStmt || moral.triggered || premiseFix)
+    ? null
+    : checkCausalBoundary(query, ql, telemetryState);
+
+  // 1.29) Telemetry-First Diagnostic & Multi-Hazard Risk Triage (spread 14mV dead-cell override + multi-factor cold 12V risk priority!)
+  const telemetryDiag = (learnedStmt || moral.triggered || premiseFix || causalBoundary)
+    ? null
+    : evaluateTelemetryDiagnosticsAndRisk(query, ql, telemetryState, slots, liveCtx);
+
+  // 1.30) Human Physiological & Psychological Awareness Engine (never hijacks verified technical faults)
+  const bioPsych = (learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag)
+    ? { handled: false, physiologicalWatch: [] }
+    : evaluateBioPsychState({ query, ql, conscious, liveCtx });
+
+  // 1.31) Entity-Specific Follow-Up & Experiential Memory ("And is it a fire hazard", "What have you learned")
+  const entityFollowUp = (learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag || bioPsych.handled)
     ? null
     : evaluateEntityFollowUp({ query, ql, convState: convMemory, liveCtx });
-  const decision = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp)
-    ? null
-    : evaluateDecisionCortex(query, conscious, liveCtx, { hypotheses: analysis.hypotheses });
 
-  const reasoned = evaluateReasoningCortex({
-    query,
-    ql,
-    liveCtx,
-    slots,
-    convState: convMemory
-  });
+  // 1.32) Multi-turn Reasoning Cortex (power rails, pack chemistry, live pack longevity estimation)
+  const reasoned = (learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag || bioPsych.handled || entityFollowUp)
+    ? { handled: false, detectedSubsystem: null, answer: null }
+    : evaluateReasoningCortex({
+        query,
+        ql,
+        liveCtx,
+        slots,
+        convState: convMemory
+      });
   if (reasoned.detectedSubsystem) {
     convMemory.lastSubsystem = reasoned.detectedSubsystem;
     convMemory.lastTopicQuery = query;
   }
 
-  const humanConv = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp)
+  // 1.33) Basal Ganglia Decision Cortex (mathematical utility & Bayesian models)
+  const decision = (learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag || bioPsych.handled || entityFollowUp || reasoned.handled)
+    ? null
+    : evaluateDecisionCortex(query, conscious, liveCtx, { hypotheses: analysis.hypotheses });
+
+  // 1.34) Human Partner Conversational Cortex (warmth, enthusiasm, social check-ins, frustration reset)
+  const humanConv = (learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag || bioPsych.handled || entityFollowUp)
     ? null
     : composeHumanConversationalResponse({
         query,
@@ -565,7 +604,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   };
   if (toolCtx.capKwh === null) delete toolCtx.capKwh;
   if (toolCtx.learnedEff === null) delete toolCtx.learnedEff;
-  const tool = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp || reasoned.handled || humanConv)
+  const tool = (learnedStmt || moral.triggered || premiseFix || causalBoundary || telemetryDiag || bioPsych.handled || entityFollowUp || reasoned.handled || humanConv || decision)
     ? null
     : runLeafMindTools(query, slots, toolCtx);
 
@@ -602,6 +641,61 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
       moral,
       decision: null,
       proof: { ...base.proof, moralPillar: moral.pillar, moralVerdict: moral.verdict, tool: moral.tool }
+    };
+  } else if (premiseFix) {
+    ans = {
+      ...base,
+      headline: premiseFix.headline,
+      bullets: premiseFix.bullets,
+      evidence: premiseFix.evidence,
+      actions: premiseFix.actions,
+      citations: cite(premiseFix.sourceIds).slice(0, 4),
+      sources: base.sources,
+      speedTable: null,
+      tool: premiseFix.tool,
+      premiseCorrected: true,
+      mismatches: premiseFix.mismatches,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision: null,
+      proof: { ...base.proof, tool: premiseFix.tool, mismatches: premiseFix.mismatches }
+    };
+  } else if (causalBoundary) {
+    ans = {
+      ...base,
+      headline: causalBoundary.headline,
+      bullets: causalBoundary.bullets,
+      evidence: causalBoundary.evidence,
+      actions: causalBoundary.actions,
+      citations: cite(causalBoundary.sourceIds).slice(0, 4),
+      sources: base.sources,
+      speedTable: null,
+      tool: causalBoundary.tool,
+      spuriousBridgeBlocked: true,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision: null,
+      proof: { ...base.proof, tool: causalBoundary.tool, hallucinationBridges: [] }
+    };
+  } else if (telemetryDiag) {
+    ans = {
+      ...base,
+      headline: telemetryDiag.headline,
+      bullets: telemetryDiag.bullets,
+      evidence: [...telemetryDiag.evidence, ...base.evidence.filter(e => !telemetryDiag.evidence.includes(e))].slice(0, 5),
+      actions: telemetryDiag.actions,
+      citations: cite(telemetryDiag.sourceIds).slice(0, 4),
+      sources: base.sources,
+      speedTable: null,
+      tool: telemetryDiag.tool,
+      telemetryOverride: true,
+      lowConfidence: false,
+      needsWebGrounding: false,
+      conscious,
+      decision: null,
+      proof: { ...base.proof, tool: telemetryDiag.tool }
     };
   } else if (bioPsych.handled) {
     ans = {
@@ -703,7 +797,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     const isFreshExternalLookup = /^(define|definition|meaning of|who (?:invented|discovered)|what is solid[\s-]?state)\b/i.test(query.trim());
     const asksConnection = /\b(connect|relate|relationship|between|together|link|tie .* together)\b/i.test(query);
     const assocCand = !isFreshExternalLookup
-      ? synthesizeFromHallucinationEngine(query, liveCtx, { minConfidence: asksConnection ? 0.34 : 0.42 })
+      ? synthesizeFromHallucinationEngine(query, liveCtx, { minConfidence: asksConnection ? 0.34 : 0.42, telemetryState, slots })
       : null;
     const hasLearnedMatch = assocCand && assocCand.selectedNodes.some(s => !s.node.role.startsWith('vault_'));
     const useAssoc = assocCand && (base.lowConfidence || asksConnection || (hasLearnedMatch && assocCand.peakScore >= 0.48));
@@ -722,7 +816,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
         proof: {
           ...base.proof,
           tool: assocCand.tool,
-          hallucinationBridges: assocCand.selectedNodes.map(s => ({ role: s.node.role, energy: Math.round(s.energy * 100) / 100, text: s.node.text }))
+          hallucinationBridges: assocCand.selectedNodes.map(s => ({ role: s.node.role, energy: Math.round(s.energy * 100) / 100, coherence: Math.round(s.coherence * 100) / 100, text: s.node.text }))
         }
       };
     } else {
@@ -735,6 +829,10 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
       };
     }
   }
+
+  // Universal Intent Polarity & Logical XOR Verification Gate (ensures consistent Yes/No polarity)
+  ans = applyPolarityVerdictToAnswer(ans, query, ql, telemetryState);
+  scheduleBackgroundReplay();
 
   return finalizeAndRecord(ans, {
     query,
@@ -848,7 +946,8 @@ export {
   getGapLearnerStats,
   getLoggedGaps,
   exportLearnedFactsAsSftJsonl,
-  isLocalLlmReady
+  isLocalLlmReady,
+  clearHallucinationMemoryForTest
 };
 
 export function searchKnowledgeVault(rawQuery, topK = 8) {

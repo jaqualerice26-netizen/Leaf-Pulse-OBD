@@ -161,8 +161,9 @@ export function isChemistryQuestion(ql = '') {
 }
 
 export function isLifespanQuestion(ql = '') {
-  if (/\b(how (?:many years|long)|years? left|years? remaining|lifespan|longevity|how much longer|when will .* (?:die|fail|wear out)|last (?:for|me|another)?)\b/.test(ql) &&
-      /\b(battery|pack|cell|leaf|ev|last|years?)\b/.test(ql)) {
+  const asksDurationOrEnd = /\b(how (?:many years|long)|years? left|years? remaining|lifespan|longevity|how much longer|last (?:for|me|another)?|when (?:do you estimate|will)|so low (?:that )?i can(?:'|’)t use|unusable|too degraded to (?:use|drive)|end of (?:useful )?life|retire)\b/.test(ql);
+  const mentionsPack = /\b(battery|pack|cell|leaf|ev|last|years?|degrad\w*|soh|car)\b/.test(ql);
+  if (asksDurationOrEnd && mentionsPack) {
     return !/\b(12v|aux|wiper|tire|brake)\b/.test(ql);
   }
   return false;

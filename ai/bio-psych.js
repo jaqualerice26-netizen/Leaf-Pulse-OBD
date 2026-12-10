@@ -7,7 +7,7 @@ export function evaluateBioPsychState({ query = '', ql = '', conscious = {}, liv
   const speedMph = conscious.motion?.speedMph || 0;
   const tempF = conscious.physiology?.tempF ?? liveCtx.ambientF ?? null;
   const hasExplicitCalmWords = /\b(panic|panicking|worried|scared|anxious|stress|stressed|freaking out|overwhelmed|calm me|nervous|afraid)\b/i.test(ql);
-  const hasTechFault = /\b(turtle|dtc|code|fault|sag|soc drop|won't start|contactor|obc|pdm|chademo|rapidgate|heater|ptc|regen|hill|fire|hazard|thermal|runaway|chemistry|explode|smoke|burn|lmo|nca)\b/i.test(ql);
+  const hasTechFault = /\b(turtle|dtc|code|fault|sag|soc drop|won't start|contactor|obc|pdm|chademo|rapidgate|heater|ptc|regen|hill|fire|hazard|thermal|runaway|chemistry|explode|smoke|burn|lmo|nca|dead cell|bad cell|cell module|weak module|soh|hx|12v)\b/i.test(ql);
   const isAnxious = (hasExplicitCalmWords && !hasTechFault) || (conscious.affect?.mood === 'anxious_urgent' && !hasTechFault && !/\?$/.test(ql));
   const isFatigueTopic = /\b(tired|exhausted|sleepy|drowsy|fatigue|focus|alert|hydrate|dehydrat|headache|night drive|stay awake)\b/i.test(ql);
   const isRangeAnxiety = /\b(range anxiety|worried about making it|run(?:ning)? out of battery|stranded)\b/i.test(ql);

@@ -21,8 +21,8 @@ export function appraiseUserAffect(rawQuery = '', history = []) {
   ) {
     return { mood: 'curious_enthusiast', register: 'warm_enthusiastic', frustration: false, urgency: false };
   }
-
-  if (/\b(turtle|stranded|stuck|won'?t start|smoke|fire|red triangle|breakdown|emergency|limp|urgent)\b/i.test(ql)) {
+  const isComponentDeadQ = /\bdead\s+(?:cell|cells|module|modules|pack|12v|aux|battery)\b/i.test(ql);
+  if (!isComponentDeadQ && /\b(turtle|stranded|stuck|won'?t start|dead|smoke|fire|red triangle|breakdown|emergency|limp|urgent)\b/i.test(ql)) {
     return { mood: 'anxious_urgent', register: 'urgent_protective', frustration: false, urgency: true };
   }
 

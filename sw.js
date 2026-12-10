@@ -58,6 +58,7 @@ const PRECACHE_URLS = [
   './ai/brain.js',
   './ai/tools.js',
   './ai/web-grounder.js',
+  './ai/cognitive-guardrails.js',
   './ai/hallucination-engine.js',
   './ai/copilot-engine.js',
   './ai/psych-narrator.js',

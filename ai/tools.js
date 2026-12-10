@@ -240,6 +240,7 @@ export function forecastDegradation({ year = null, sohPct = null, packKwh = null
 function sohPctMissing(slots, ctx) { return !slots.hasExplicitSoh && !(ctx.snap && ctx.snap.soh); }
 
 function degradationTool(q, slots, ctx) {
+  if (/(can't use|cannot use|unusable|too low to (?:drive|use)|when .* (?:so low|retire|end of)|years left)/.test(q) && (ctx.snap?.soh != null || slots.hasExplicitSoh)) return null;
   if (!/(degrad|fade|lose|losing|loss|how fast|how long.*(last|battery)|per year|%\/yr|forecast|project|future|years left|lizard|wear)/.test(q) && !(slots.year && slots.hasExplicitSoh && !/(mile|range|far|how many|make it|trip|winter|highway)/.test(q))) return null;
   const hot = /(hot|arizona|phoenix|texas|florida|desert|heat)/.test(q);
   const f = forecastDegradation({ year: slots.year, sohPct: slots.hasExplicitSoh ? slots.sohPct : (ctx.snap?.soh ?? null), packKwh: slots.packKwh, q, hot });
@@ -310,6 +311,7 @@ export function weatherRangeFactor(tempF, precipMm = 0, windMph = 0) {
 
 function weatherRangeTool(q, slots, ctx) {
   if (!/(today|weather|rain|snow|wind|forecast|outside|right now|conditions)/.test(q) || !/(range|miles|far|get|make it|trip)/.test(q)) return null;
+  if (/\b(heat pump|ptc|heater|failure risk|precautions?|what fails first|why is my .* draining)\b/.test(q)) return null;
   const w = ctx.weather || null;
   const tempF = w?.tempF ?? slots.tempF ?? ctx.ambientF ?? null;
   if (tempF === null) {

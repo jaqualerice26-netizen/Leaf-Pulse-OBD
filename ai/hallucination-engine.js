@@ -1,14 +1,28 @@
-// LeafPulse v14.0 — Deep Associative Hallucination & Repetitive Replay Synthesis Engine
-// Continuously ingests quotes (Knowledge Vault, live Web Grounding, OBD observations, User teachings, Chat),
-// runs repetitive Hebbian replay cycles ("dreaming") to discover & strengthen deep cross-quote connections,
-// updates an online bilinear projection matrix via SGD, and synthesizes fluent multi-quote answers.
+// LeafPulse v14.1 — Deep Associative Hallucination & Repetitive Replay Synthesis Engine
+// Implements:
+//  1) Chassis & Subsystem Compatibility Masks (no cross-generation or isolated-domain jumps)
+//  2) Symmetric Degree Normalization (1/sqrt(deg(u)*deg(v))), Multiplicative Path Coherence & Homeostatic Replay Normalization
+//  3) Live Telemetry Hard State Constraints & Inhibitory Vetoes
+//  4) Epistemic Abstention Gate & Source Trust Hierarchy
 
 import { embedText512, getKnowledgeBundle } from './embedder.js';
+import {
+  SOURCE_TRUST,
+  inferNodeFacets,
+  getChassisCompatibility,
+  getSubsystemCompatibility,
+  evaluateTelemetryState,
+  scoreTelemetryConstraint,
+  detectQuerySubsystems
+} from './cognitive-guardrails.js';
 
 const GRAPH_STORAGE_KEY = 'lp_hallucination_graph_v14';
 const WEIGHTS_STORAGE_KEY = 'lp_hallucination_weights_v14';
 const MAX_QUOTES = 1600;
-const PROJ_DIM = 32; // Compressed 32-band online learned concept-bridge projection weights
+const PROJ_DIM = 32;
+const BRIDGE_BIAS_MAX_NORM = 1.8;
+const OUT_EDGE_MAX_L2 = 1.25;
+const SYNAPTIC_DECAY = 0.985;
 
 const STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'onto', 'about', 'what', 'when',
@@ -22,15 +36,26 @@ const STOPWORDS = new Set([
 
 const engineState = {
   seededVault: false,
-  nodes: new Map(),      // id -> QuoteNode
-  order: [],             // insertion order for bounded eviction of non-vault quotes
+  nodes: new Map(),      // id -> QuoteNode (includes facets: chassis, subsystem, polarity, preconditions, trust)
+  order: [],
   edges: new Map(),      // id -> Map<neighborId, weight>
   replayCycles: 0,
-  recentBridges: [],     // top learned cross-domain quote bridges for inspector & debugging
-  bridgeBias: new Float32Array(PROJ_DIM), // SGD-learned concept alignment bias
+  recentBridges: [],
+  bridgeBias: new Float32Array(PROJ_DIM),
   hydrated: false,
   bgTimer: null
 };
+
+export function clearHallucinationMemoryForTest() {
+  engineState.seededVault = false;
+  engineState.nodes.clear();
+  engineState.order = [];
+  engineState.edges.clear();
+  engineState.replayCycles = 0;
+  engineState.recentBridges = [];
+  engineState.bridgeBias.fill(0);
+  engineState.hydrated = true;
+}
 
 function tokenizeConcepts(text = '') {
   const words = String(text || '')
@@ -49,7 +74,6 @@ function tokenizeConcepts(text = '') {
   return set;
 }
 
-// Fast 32-band projection signature (deterministic hash projection for cross-domain SGD alignment)
 function computeConceptSignature32(concepts) {
   const sig = new Float32Array(PROJ_DIM);
   for (const tok of concepts) {
@@ -104,17 +128,22 @@ function roleComplementBonus(roleA, roleB) {
 }
 
 function addUndirectedEdge(idA, idB, weight) {
-  if (idA === idB || weight <= 0.05) return;
+  if (idA === idB || weight <= 0.06) return;
+  const nA = engineState.nodes.get(idA);
+  const nB = engineState.nodes.get(idB);
+  const trustCap = (nA && nB)
+    ? Math.min(0.95, 0.40 + 0.55 * Math.min(nA.facets.trust, nB.facets.trust))
+    : 0.90;
+
   if (!engineState.edges.has(idA)) engineState.edges.set(idA, new Map());
   if (!engineState.edges.has(idB)) engineState.edges.set(idB, new Map());
   const mapA = engineState.edges.get(idA);
   const mapB = engineState.edges.get(idB);
   const prev = mapA.get(idB) || 0;
-  const next = Math.min(0.99, prev + 0.32 * weight * (1 - prev));
+  const next = Math.min(trustCap, prev + 0.28 * weight * (trustCap - prev));
   mapA.set(idB, next);
   mapB.set(idA, next);
 
-  // Keep edge fanout bounded per node (top 14 strongest associative bridges)
   if (mapA.size > 14) {
     const sorted = [...mapA.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14);
     engineState.edges.set(idA, new Map(sorted));
@@ -122,6 +151,37 @@ function addUndirectedEdge(idA, idB, weight) {
   if (mapB.size > 14) {
     const sorted = [...mapB.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14);
     engineState.edges.set(idB, new Map(sorted));
+  }
+}
+
+// Post-replay Homeostatic Synaptic Normalization: guarantees convergent fixed-point stability under 10x+ replay
+function normalizeReplayHomeostasis() {
+  for (const [uId, mapU] of engineState.edges.entries()) {
+    let sumSq = 0;
+    for (const [vId, w] of mapU.entries()) {
+      const decayed = w * SYNAPTIC_DECAY;
+      if (decayed < 0.08) {
+        mapU.delete(vId);
+      } else {
+        mapU.set(vId, decayed);
+        sumSq += decayed * decayed;
+      }
+    }
+    const l2 = Math.sqrt(sumSq);
+    if (l2 > OUT_EDGE_MAX_L2) {
+      const scale = OUT_EDGE_MAX_L2 / l2;
+      for (const [vId, w] of mapU.entries()) {
+        mapU.set(vId, w * scale);
+      }
+    }
+  }
+
+  let biasSq = 0;
+  for (let i = 0; i < PROJ_DIM; i++) biasSq += engineState.bridgeBias[i] * engineState.bridgeBias[i];
+  const biasL2 = Math.sqrt(biasSq);
+  if (biasL2 > BRIDGE_BIAS_MAX_NORM) {
+    const sc = BRIDGE_BIAS_MAX_NORM / biasL2;
+    for (let i = 0; i < PROJ_DIM; i++) engineState.bridgeBias[i] *= sc;
   }
 }
 
@@ -149,6 +209,7 @@ function hydrateFromStorage() {
               domain: q.domain || 'learned',
               sourceId: q.sourceId || 'learned_memory',
               title: q.title || '',
+              appliesTo: q.appliesTo || null,
               hits: q.hits || 1,
               skipPersist: true
             });
@@ -178,6 +239,7 @@ export function persistHallucinationMemory() {
           domain: node.domain,
           sourceId: node.sourceId,
           title: node.title,
+          appliesTo: node.facets?.chassis || null,
           hits: node.hits
         });
       }
@@ -185,7 +247,7 @@ export function persistHallucinationMemory() {
     const edges = [];
     for (const [a, nbrs] of engineState.edges.entries()) {
       for (const [b, w] of nbrs.entries()) {
-        if (a < b && w >= 0.28) edges.push([a, b, Math.round(w * 1000) / 1000]);
+        if (a < b && w >= 0.25) edges.push([a, b, Math.round(w * 1000) / 1000]);
       }
     }
     edges.sort((x, y) => y[2] - x[2]);
@@ -207,6 +269,7 @@ export function ingestQuote(rawText, {
   domain = 'general',
   sourceId = 'vault',
   title = '',
+  appliesTo = null,
   hits = 1,
   skipPersist = false
 } = {}) {
@@ -222,7 +285,6 @@ export function ingestQuote(rawText, {
     return existing;
   }
 
-  // Bound total nodes without deleting core knowledge vault anchors unnecessarily
   if (engineState.nodes.size >= MAX_QUOTES) {
     const evictIdx = engineState.order.findIndex(k => {
       const n = engineState.nodes.get(k);
@@ -238,6 +300,7 @@ export function ingestQuote(rawText, {
   const concepts = tokenizeConcepts(`${title} ${text}`);
   const vec = embedText512(`${title ? `${title}: ` : ''}${text}`);
   const sig32 = computeConceptSignature32(concepts);
+  const facets = inferNodeFacets(text, { role, domain, sourceId, title, appliesTo });
 
   const node = {
     id,
@@ -249,6 +312,7 @@ export function ingestQuote(rawText, {
     concepts,
     vec,
     sig32,
+    facets,
     hits,
     createdAt: Date.now(),
     lastUsedAt: Date.now()
@@ -257,7 +321,6 @@ export function ingestQuote(rawText, {
   engineState.nodes.set(id, node);
   engineState.order.push(id);
 
-  // Immediately attach lightweight initial bridges for newly learned quotes
   if (!role.startsWith('vault_') && engineState.nodes.size > 4) {
     wireNewNodeToMemory(node);
     if (!skipPersist) persistHallucinationMemory();
@@ -266,17 +329,28 @@ export function ingestQuote(rawText, {
 }
 
 function scorePairAffinity(a, b) {
+  // Structural compatibility gates BEFORE computing semantic bridge score
+  const chassisMask = (a.facets.chassis.includes('universal') || b.facets.chassis.includes('universal'))
+    ? 1.0
+    : (a.facets.chassis.some(c => b.facets.chassis.includes(c)) ? 1.0 : 0.0);
+  if (chassisMask === 0) return 0;
+
+  const subMask = getSubsystemCompatibility(a.facets.subsystem, b.facets.subsystem);
+  if (subMask < 0.20) return 0; // Block isolated-domain Hebbian links (e.g. aux_12v <-> hv_electrochemistry)
+
   const overlap = conceptOverlap(a.concepts, b.concepts);
   const sem = (a.vec && b.vec) ? Math.max(0, dotFloat32(a.vec, b.vec)) : overlap;
-  // Block near-identical restatements (deduplication ceiling 0.88)
   if (sem >= 0.88 && overlap >= 0.72) return 0;
-  // Learned bilinear SGD adjustment over shared concept bands
+
   let learnedBonus = 0;
   for (let i = 0; i < PROJ_DIM; i++) {
     learnedBonus += engineState.bridgeBias[i] * a.sig32[i] * b.sig32[i];
   }
   const comp = roleComplementBonus(a.role, b.role);
-  return Math.max(0, 0.52 * sem + 0.28 * overlap + 0.14 * comp + 0.06 * Math.tanh(learnedBonus));
+  const trustScale = Math.min(1.0, 0.55 + 0.45 * Math.min(a.facets.trust, b.facets.trust));
+  const rawScore = Math.max(0, 0.50 * sem + 0.30 * overlap + 0.14 * comp + 0.06 * Math.tanh(learnedBonus));
+
+  return rawScore * subMask * trustScale;
 }
 
 function wireNewNodeToMemory(newNode) {
@@ -284,7 +358,7 @@ function wireNewNodeToMemory(newNode) {
   for (const other of engineState.nodes.values()) {
     if (other.id === newNode.id) continue;
     const score = scorePairAffinity(newNode, other);
-    if (score >= 0.30) candidates.push({ id: other.id, score });
+    if (score >= 0.28) candidates.push({ id: other.id, score });
   }
   candidates.sort((x, y) => y.score - x.score);
   for (const c of candidates.slice(0, 6)) {
@@ -306,6 +380,7 @@ export function ensureVaultSeeded() {
         domain: card.category || 'general',
         sourceId: (card.sourceIds && card.sourceIds[0]) || card.id,
         title: card.title || '',
+        appliesTo: card.appliesTo || null,
         skipPersist: true
       });
     }
@@ -316,6 +391,7 @@ export function ensureVaultSeeded() {
           domain: card.category || 'general',
           sourceId: (card.sourceIds && card.sourceIds[0]) || card.id,
           title: card.title || '',
+          appliesTo: card.appliesTo || null,
           skipPersist: true
         });
       }
@@ -326,18 +402,17 @@ export function ensureVaultSeeded() {
         domain: card.category || 'general',
         sourceId: (card.sourceIds && card.sourceIds[0]) || card.id,
         title: card.title || '',
+        appliesTo: card.appliesTo || null,
         skipPersist: true
       });
     }
   }
 
-  // Run an initial fast consolidation burst so vault cards have cross-category Hebbian edges right away
   if (engineState.edges.size < 20) {
     runRepetitiveReplay(48, { persist: false });
   }
 }
 
-// Re-embed vault nodes once blink-8M vectors finish loading asynchronously
 export function upgradeNodeEmbeddings() {
   for (const node of engineState.nodes.values()) {
     if (!node.vec) {
@@ -346,7 +421,6 @@ export function upgradeNodeEmbeddings() {
   }
 }
 
-// Ingest web-grounded summaries & bullets cleanly into the Hallucination Replay Cortex
 export function ingestWebKnowledgePacket(query = '', webHit = null) {
   if (!webHit || !webHit.headline) return [];
   ensureVaultSeeded();
@@ -365,15 +439,14 @@ export function ingestWebKnowledgePacket(query = '', webHit = null) {
   return added;
 }
 
-// Repetitive Hebbian Replay ("Dream / Hallucination Motion"): connects remembered quotes & updates SGD projection weights
 export function runRepetitiveReplay(cycles = 48, { focusNodes = null, persist = true } = {}) {
   ensureVaultSeeded();
   const allNodes = [...engineState.nodes.values()];
-  if (allNodes.length < 4) return { cyclesRun: 0, bridgesFormed: 0, nodeCount: allNodes.length };
+  if (allNodes.length < 4) return { cyclesRun: 0, bridgesFormed: 0, nodeCount: allNodes.length, edgeCount: 0, replayCycles: engineState.replayCycles };
 
   const pool = (focusNodes && focusNodes.length)
     ? focusNodes
-    : allNodes.filter(n => !n.role.startsWith('vault_'));
+    : allNodes.filter(n => !n.role.startsWith('vault_') && (n.facets?.trust ?? 0.5) >= 0.70);
   const seedPool = pool.length ? pool : allNodes;
 
   let bridgesFormed = 0;
@@ -384,13 +457,13 @@ export function runRepetitiveReplay(cycles = 48, { focusNodes = null, persist = 
     let bestPeer = null;
     let bestScore = 0;
 
-    // Sample candidate window deterministically across the memory graph (O(1) bounded work per cycle!)
     const stride = Math.max(1, Math.floor(allNodes.length / 26));
     const offset = (cursor + k * 13) % stride;
     for (let idx = offset; idx < allNodes.length; idx += stride) {
       const cand = allNodes[idx];
       if (cand.id === seed.id) continue;
-      // Encourage cross-domain / cross-source connections
+      // Never form dominant bridges onto low-trust noisy user notes unless concept overlap is explicit
+      if (cand.facets.trust <= 0.55 && conceptOverlap(seed.concepts, cand.concepts) < 0.25) continue;
       const domainPenalty = cand.domain === seed.domain && cand.title === seed.title ? 0.72 : 1.0;
       const sc = scorePairAffinity(seed, cand) * domainPenalty;
       if (sc > bestScore) {
@@ -403,16 +476,16 @@ export function runRepetitiveReplay(cycles = 48, { focusNodes = null, persist = 
       addUndirectedEdge(seed.id, bestPeer.id, bestScore);
       bridgesFormed++;
 
-      // Online contrastive SGD update on shared 32-band signature weights
-      const lr = 0.035;
+      // Trust-weighted contrastive SGD adjustment
+      const lr = 0.025 * Math.min(seed.facets.trust, bestPeer.facets.trust);
       for (let d = 0; d < PROJ_DIM; d++) {
         const coAct = seed.sig32[d] * bestPeer.sig32[d];
         if (coAct > 0) {
-          engineState.bridgeBias[d] = Math.max(-1.5, Math.min(2.5, engineState.bridgeBias[d] + lr * (bestScore - 0.25) * coAct));
+          engineState.bridgeBias[d] = engineState.bridgeBias[d] * 0.995 + lr * (bestScore - 0.25) * coAct;
         }
       }
 
-      if (bestScore >= 0.40 && engineState.recentBridges.length < 18) {
+      if (bestScore >= 0.38 && engineState.recentBridges.length < 18) {
         const sig = `${seed.id}->${bestPeer.id}`;
         if (!engineState.recentBridges.some(b => b.sig === sig)) {
           engineState.recentBridges.unshift({
@@ -430,6 +503,9 @@ export function runRepetitiveReplay(cycles = 48, { focusNodes = null, persist = 
     cursor++;
   }
 
+  // End-of-epoch Homeostatic Normalization -> prevents unbounded drift across 10x consecutive replay runs
+  normalizeReplayHomeostasis();
+
   engineState.replayCycles += cycles;
   if (persist) persistHallucinationMemory();
   return {
@@ -437,7 +513,8 @@ export function runRepetitiveReplay(cycles = 48, { focusNodes = null, persist = 
     bridgesFormed,
     nodeCount: engineState.nodes.size,
     edgeCount: countUniqueEdges(),
-    replayCycles: engineState.replayCycles
+    replayCycles: engineState.replayCycles,
+    biasNorm: Math.round(Math.sqrt(dotFloat32(engineState.bridgeBias, engineState.bridgeBias)) * 1000) / 1000
   };
 }
 
@@ -447,24 +524,26 @@ function countUniqueEdges() {
   return Math.floor(sum / 2);
 }
 
-// Reinforce connected quotes chosen in an actual user interaction (Hebbian LTP)
 export function reinforceQuoteConnection(queryText, chosenNodes = []) {
   if (!chosenNodes || chosenNodes.length < 2) return;
   for (let i = 0; i < chosenNodes.length; i++) {
     chosenNodes[i].hits += 1;
     chosenNodes[i].lastUsedAt = Date.now();
     for (let j = i + 1; j < chosenNodes.length; j++) {
-      addUndirectedEdge(chosenNodes[i].id, chosenNodes[j].id, 0.52);
+      const subComp = getSubsystemCompatibility(chosenNodes[i].facets.subsystem, chosenNodes[j].facets.subsystem);
+      if (subComp >= 0.25) {
+        addUndirectedEdge(chosenNodes[i].id, chosenNodes[j].id, 0.48 * subComp);
+      }
     }
   }
   const qNode = ingestQuote(queryText, { role: 'user_query', domain: 'chat', sourceId: 'user_chat', skipPersist: true });
-  if (qNode && chosenNodes[0]) {
-    addUndirectedEdge(qNode.id, chosenNodes[0].id, 0.58);
+  if (qNode && chosenNodes[0] && chosenNodes[0].facets.trust >= 0.70) {
+    addUndirectedEdge(qNode.id, chosenNodes[0].id, 0.42);
   }
   persistHallucinationMemory();
 }
 
-// Connect & synthesize across remembered quotes using 3-hop spreading activation + live vehicle telemetry
+// Connect & synthesize across remembered quotes using degree-damped, chassis/telemetry-masked, coherent multi-hop search
 export function synthesizeFromHallucinationEngine(query = '', liveCtx = {}, opts = {}) {
   ensureVaultSeeded();
   upgradeNodeEmbeddings();
@@ -475,40 +554,69 @@ export function synthesizeFromHallucinationEngine(query = '', liveCtx = {}, opts
   const qConcepts = tokenizeConcepts(qClean);
   if (!qConcepts.size) return null;
 
+  const tState = opts.telemetryState || evaluateTelemetryState(liveCtx, opts.slots || {}, qClean);
+  const qSubs = detectQuerySubsystems(qClean.toLowerCase());
   const qVec = embedText512(qClean);
   const snap = liveCtx.snap || null;
-  const v12 = liveCtx.volt12V ?? null;
 
-  // Build context cues from live car telemetry (if connected)
-  const carTokens = new Set();
-  if (snap) {
-    if (snap.soh !== null && snap.soh < 60) carTokens.add('degraded');
-    if (snap.hx !== null && snap.soh !== null && snap.soh - snap.hx >= 18) carTokens.add('resistance');
-    if (snap.spread !== null && snap.spread >= 45) carTokens.add('imbalance');
-    if (snap.avgF !== null && snap.avgF <= 45) carTokens.add('cold');
-    if (snap.avgF !== null && snap.avgF >= 95) carTokens.add('hot');
+  // Epistemic Disconnected-Subsystem Circuit Breaker (when user connects 2 isolated domains without bridge evidence)
+  if (qSubs.length >= 2 && /\b(cause|lower|affect|link|connect|between)\b/i.test(qClean)) {
+    let minAdj = 1.0;
+    for (let i = 0; i < qSubs.length; i++) {
+      for (let j = i + 1; j < qSubs.length; j++) {
+        minAdj = Math.min(minAdj, getSubsystemCompatibility(qSubs[i], qSubs[j]));
+      }
+    }
+    if (minAdj <= 0.12) {
+      return null; // Reject spurious causal bridging — let Causal Boundary Verifier abstain cleanly
+    }
   }
-  if (v12 !== null && v12 < 12.1) carTokens.add('12v');
 
-  // Wave 1: Direct cue activation across ALL remembered quote nodes
+  const carTokens = new Set();
+  if (tState.soh !== null && tState.soh < 60) carTokens.add('degraded');
+  if (tState.hx !== null && tState.soh !== null && tState.soh - tState.hx >= 18) carTokens.add('resistance');
+  if (tState.cell_imbalance_present) carTokens.add('imbalance');
+  if (tState.cold_pack) carTokens.add('cold');
+  if (tState.hot_pack) carTokens.add('hot');
+  if (tState.aux_12v_critical) carTokens.add('12v');
+
+  // Wave 1: Direct cue activation with HARD Chassis Mask, Hard Telemetry Inhibition & Trust Prior
   const activation = new Map();
-  const directScore = new Map();
+  const pathCoherence = new Map();
   let peakDirect = 0;
   let bestDirectNode = null;
 
   for (const node of engineState.nodes.values()) {
-    // Skip raw echoed previous user questions so we don't parrot the user back
     if (node.role === 'user_query') continue;
+
+    // 1) Hard Chassis Mask
+    const chassisMask = getChassisCompatibility(node.facets.chassis, tState.activeChassis);
+    if (chassisMask === 0) continue;
+
+    // 2) Hard Telemetry State Constraint Veto (-0.85 suppresses contradictory quotes completely!)
+    const telAdj = scoreTelemetryConstraint(node.facets, tState);
+    if (telAdj <= -0.50) continue;
+
+    // 3) Subsystem Relevance Gate when query explicitly targets a subsystem
+    let subCompat = 1.0;
+    if (qSubs.length > 0 && node.facets.subsystem !== 'general') {
+      subCompat = Math.max(...qSubs.map(qs => getSubsystemCompatibility(qs, node.facets.subsystem)));
+      if (subCompat < 0.25) continue;
+    }
 
     const cOv = conceptOverlap(qConcepts, node.concepts);
     const sem = (qVec && node.vec) ? Math.max(0, dotFloat32(qVec, node.vec)) : 0;
     const liveBoost = carTokens.size ? 0.08 * conceptOverlap(carTokens, node.concepts) : 0;
-    const recencyBoost = (!node.role.startsWith('vault_') && cOv >= 0.18 && (Date.now() - node.createdAt) < 86400000) ? 0.16 : 0;
-    const score = (qVec ? (0.50 * sem + 0.40 * cOv) : (0.85 * cOv)) + liveBoost + recencyBoost;
+    // Source Trust Hierarchy: curated/physics/experience >> web >> driver note (driver notes only boost with strong lexical concept alignment)
+    const trustScale = 0.65 + 0.35 * (node.facets.trust ?? SOURCE_TRUST[node.role] ?? 0.75);
+    const recencyBoost = (node.role === 'web' || node.role === 'experience') && cOv >= 0.22 ? 0.08 : 0;
 
-    if (score >= 0.22 && (cOv > 0 || sem >= 0.42)) {
+    const rawScore = (qVec ? (0.48 * sem + 0.42 * cOv) : (0.85 * cOv)) + liveBoost + telAdj + recencyBoost;
+    const score = rawScore * chassisMask * (0.70 + 0.30 * subCompat) * trustScale;
+
+    if (score >= 0.24 && (cOv > 0 || sem >= 0.44)) {
       activation.set(node.id, score);
-      directScore.set(node.id, score);
+      pathCoherence.set(node.id, score);
       if (score > peakDirect) {
         peakDirect = score;
         bestDirectNode = node;
@@ -516,41 +624,71 @@ export function synthesizeFromHallucinationEngine(query = '', liveCtx = {}, opts
     }
   }
 
-  // Strict honesty threshold: if NO remembered quote actually matches this question well, stay humble & let web/clarifier handle it
-  const minThreshold = opts.minConfidence ?? 0.30;
+  // Abstention Gate Threshold tau_1
+  const minThreshold = opts.minConfidence ?? 0.32;
   if (!bestDirectNode || peakDirect < minThreshold) {
     return null;
   }
 
-  // Wave 2: 3-Pass Damped Repetitive Spreading Activation along learned Hebbian links (connecting related memories!)
-  for (let hop = 0; hop < 3; hop++) {
-    const hopDecay = 0.40 / (hop + 1);
+  // Wave 2: Symmetric Degree-Normalized Propagation & Multiplicative Path Coherence Floor
+  for (let hop = 0; hop < 2; hop++) {
+    const hopPenalty = 0.07 * (hop + 1);
     const nextDelta = new Map();
-    const topActive = [...activation.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+    const topActive = [...activation.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+
     for (const [uId, uEnergy] of topActive) {
       const nbrs = engineState.edges.get(uId);
-      if (!nbrs) continue;
+      if (!nbrs || !nbrs.size) continue;
+      const degU = nbrs.size;
+      const uNode = engineState.nodes.get(uId);
+      const uCoh = pathCoherence.get(uId) || uEnergy;
+
       for (const [vId, w] of nbrs.entries()) {
+        if (w < 0.24) continue; // Kill weak edges before hopping
         const vNode = engineState.nodes.get(vId);
         if (!vNode || vNode.role === 'user_query') continue;
+
+        // Hard gates along EVERY hop
+        if (getChassisCompatibility(vNode.facets.chassis, tState.activeChassis) === 0) continue;
+        if (scoreTelemetryConstraint(vNode.facets, tState) <= -0.50) continue;
+
+        const edgeSubMask = uNode ? getSubsystemCompatibility(uNode.facets.subsystem, vNode.facets.subsystem) : 0.7;
+        if (edgeSubMask < 0.22) continue;
+
+        // Symmetric Degree Normalization: 1 / sqrt(deg(u) * deg(v))
+        const degV = engineState.edges.get(vId)?.size || 1;
+        const symDegNorm = 1.0 / Math.sqrt(Math.max(1, degU) * Math.max(1, degV));
+
+        // Multiplicative Path Coherence (geometric mean minus hop penalty)
+        const stepCoh = Math.sqrt(Math.max(0.01, uCoh) * w) - hopPenalty;
+        if (stepCoh < 0.25) continue;
+
         const vCov = conceptOverlap(qConcepts, vNode.concepts);
-        const hopGain = uEnergy * w * hopDecay * (vCov > 0 ? 1.0 : 0.48);
-        if (hopGain > 0.04) {
-          nextDelta.set(vId, (nextDelta.get(vId) || 0) + hopGain);
+        // Reject ungrounded driver-note bleed on unrelated diagnostic hops
+        if (vNode.facets.trust <= 0.60 && vCov < 0.20) continue;
+
+        const hopGain = uEnergy * w * symDegNorm * edgeSubMask * (vCov > 0 ? 1.15 : 0.55) * (0.7 + 0.3 * vNode.facets.trust);
+        if (hopGain > 0.03) {
+          const prevC = nextDelta.get(vId) || { gain: 0, coh: 0 };
+          nextDelta.set(vId, { gain: prevC.gain + hopGain, coh: Math.max(prevC.coh, stepCoh) });
         }
       }
     }
-    for (const [id, d] of nextDelta.entries()) {
-      const baseDirect = directScore.get(id) || 0;
-      const capped = Math.min(baseDirect + 0.28, (activation.get(id) || 0) + d);
-      activation.set(id, capped);
+
+    for (const [id, info] of nextDelta.entries()) {
+      activation.set(id, Math.min(1.2, (activation.get(id) || 0) + info.gain));
+      pathCoherence.set(id, Math.max(pathCoherence.get(id) || 0, info.coh));
     }
   }
 
-  // Select diverse, non-redundant trajectory of connected quotes (MMR across roles/domains)
+  // Filter out incoherent bridges (< 0.25 coherence) & MMR select top trajectory
   const ranked = [...activation.entries()]
-    .map(([id, energy]) => ({ node: engineState.nodes.get(id), energy }))
-    .filter(x => x.node)
+    .map(([id, energy]) => ({
+      node: engineState.nodes.get(id),
+      energy,
+      coherence: pathCoherence.get(id) || 0
+    }))
+    .filter(x => x.node && x.coherence >= 0.25)
     .sort((a, b) => b.energy - a.energy);
 
   const selected = [];
@@ -566,10 +704,8 @@ export function synthesizeFromHallucinationEngine(query = '', liveCtx = {}, opts
 
   if (!selected.length) return null;
 
-  // Synthesize connected natural speech across the activated quotes
   const lead = selected[0].node;
   const bridges = selected.slice(1);
-
   const liveNote = (snap && snap.soh !== null)
     ? `On your connected ${snap.packLabel || 'Leaf'} right now (${snap.soc}% SOC, ${snap.soh}% SOH${snap.spread !== null ? `, ${snap.spread} mV cell balance` : ''}): `
     : '';
@@ -596,8 +732,9 @@ export function synthesizeFromHallucinationEngine(query = '', liveCtx = {}, opts
     bullets.push(`${liveNote}everything I see lines up cleanly with this principle.`);
   }
 
-  // Reinforce this learned multi-quote path via Hebbian update
-  reinforceQuoteConnection(qClean, selected.map(s => s.node));
+  if (selected.length >= 2 && selected[0].coherence >= 0.35 && selected[1].coherence >= 0.35) {
+    reinforceQuoteConnection(qClean, selected.map(s => s.node));
+  }
 
   return {
     headline,
@@ -620,6 +757,7 @@ export function getHallucinationEngineStats() {
     learnedQuoteCount: learnedCount,
     edgeCount: countUniqueEdges(),
     replayCycles: engineState.replayCycles,
+    biasNorm: Math.round(Math.sqrt(dotFloat32(engineState.bridgeBias, engineState.bridgeBias)) * 1000) / 1000,
     recentBridges: engineState.recentBridges.slice(0, 6)
   };
 }
