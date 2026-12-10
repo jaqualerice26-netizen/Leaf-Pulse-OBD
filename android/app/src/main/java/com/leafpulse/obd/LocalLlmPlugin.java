@@ -14,8 +14,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileReader;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
@@ -71,6 +73,7 @@ public class LocalLlmPlugin extends Plugin {
             long ctxPtr,
             String prompt,
             int maxTokens,
+            int maxThinkTokens,
             float temperature,
             float topP,
             int topK,
@@ -95,7 +98,37 @@ public class LocalLlmPlugin extends Plugin {
         return d;
     }
 
-    private int getAvailableRamMb() {
+    private static int readProcMemAvailableMb() {
+        long memAvailKb = 0L;
+        long memFreeKb = 0L;
+        long cachedKb = 0L;
+        long reclaimKb = 0L;
+        try (BufferedReader br = new BufferedReader(new FileReader("/proc/meminfo"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("MemAvailable:")) memAvailKb = parseMemKb(line);
+                else if (line.startsWith("MemFree:")) memFreeKb = parseMemKb(line);
+                else if (line.startsWith("Cached:")) cachedKb = parseMemKb(line);
+                else if (line.startsWith("SReclaimable:")) reclaimKb = parseMemKb(line);
+            }
+        } catch (Throwable ignored) {}
+        if (memAvailKb > 0L) return (int) (memAvailKb / 1024L);
+        long estKb = memFreeKb + (long) ((cachedKb + reclaimKb) * 0.75);
+        return estKb > 0L ? (int) (estKb / 1024L) : 0;
+    }
+
+    private static long parseMemKb(String line) {
+        String[] parts = line.trim().split("\\s+");
+        if (parts.length >= 2) {
+            try { return Long.parseLong(parts[1]); } catch (Throwable ignored) {}
+        }
+        return 0L;
+    }
+
+    private int[] getMemoryStatsMb() {
+        int totalMb = 6144;
+        int amAvailMb = 2048;
+        boolean lowMem = false;
         try {
             Context ctx = getContext();
             if (ctx != null) {
@@ -103,21 +136,29 @@ public class LocalLlmPlugin extends Plugin {
                 if (am != null) {
                     ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
                     am.getMemoryInfo(mi);
-                    return (int) Math.max(512L, mi.availMem / (1024L * 1024L));
+                    totalMb = (int) Math.max(1024L, mi.totalMem / (1024L * 1024L));
+                    amAvailMb = (int) Math.max(512L, mi.availMem / (1024L * 1024L));
+                    lowMem = mi.lowMemory;
                 }
             }
         } catch (Throwable ignored) {}
-        return 2048;
+        int procAvailMb = readProcMemAvailableMb();
+        // Linux/Android fills unused RAM with reclaimable page cache; count real reclaimable headroom!
+        int floorAvailMb = lowMem ? amAvailMb : (int) Math.round(totalMb * 0.55);
+        int effectiveAvailMb = Math.max(amAvailMb, Math.max(procAvailMb, floorAvailMb));
+        int halfTotalMb = Math.max(512, totalMb / 2);
+        int maxAllowedMb = Math.min(HARD_MAX_RAM_BUDGET_MB, Math.max(halfTotalMb, (int) Math.round(effectiveAvailMb * 0.65)));
+        return new int[] { totalMb, effectiveAvailMb, maxAllowedMb };
     }
 
     /**
-     * Enforces the user's optional High-RAM Boost ceiling:
-     * Up to 6 GB (6144 MB), ALWAYS capped at <= 50% of currently available system RAM.
+     * Enforces optional High-RAM Boost ceiling:
+     * Up to 6 GB (6144 MB), capped safely at 50% of device RAM / 65% of reclaimable Linux RAM
+     * (unlocks ~3.7-4.0 GB on an 8 GB Pixel instead of getting stuck at 0.82 GB!).
      */
     private int resolveSafeRamBudgetMb(int requestedBudgetMb) {
-        int availMb = getAvailableRamMb();
-        int halfAvailMb = Math.max(512, availMb / 2);
-        int ceilingMb = Math.min(HARD_MAX_RAM_BUDGET_MB, halfAvailMb);
+        int[] mem = getMemoryStatsMb();
+        int ceilingMb = mem[2];
         int targetMb = requestedBudgetMb > 0 ? requestedBudgetMb : Math.min(2048, ceilingMb);
         return Math.max(512, Math.min(ceilingMb, targetMb));
     }
@@ -125,13 +166,14 @@ public class LocalLlmPlugin extends Plugin {
     private int resolveDecodeThreads(int requested) {
         int cores = Math.max(2, Runtime.getRuntime().availableProcessors());
         if (requested > 0) return Math.max(2, Math.min(6, requested));
-        return Math.max(2, Math.min(6, cores >= 8 ? 4 : Math.max(2, cores - 2)));
+        // On 8-core big.LITTLE ARM64 (Pixel Tensor G4 = 1x X4 + 3x A720 + 4x A520), 4 threads stays on fast performance cores!
+        return Math.max(2, Math.min(4, cores >= 6 ? 4 : Math.max(2, cores - 1)));
     }
 
     private int resolveBatchThreads(int requested, int decodeThreads) {
         int cores = Math.max(2, Runtime.getRuntime().availableProcessors());
         if (requested > 0) return Math.max(decodeThreads, Math.min(8, requested));
-        return Math.max(decodeThreads, Math.min(8, cores >= 8 ? 6 : cores));
+        return Math.max(decodeThreads, Math.min(6, cores >= 8 ? 6 : cores));
     }
 
     private File resolveModelFile(String requestedFilename) {
@@ -175,10 +217,10 @@ public class LocalLlmPlugin extends Plugin {
     }
 
     private void appendRuntimeMetrics(JSObject ret) {
-        int availMb = getAvailableRamMb();
-        int maxAllowedMb = Math.min(HARD_MAX_RAM_BUDGET_MB, Math.max(512, availMb / 2));
-        ret.put("availRamMb", availMb);
-        ret.put("maxAllowedRamMb", maxAllowedMb);
+        int[] mem = getMemoryStatsMb();
+        ret.put("totalRamMb", mem[0]);
+        ret.put("availRamMb", mem[1]);
+        ret.put("maxAllowedRamMb", mem[2]);
         ret.put("ramBudgetMb", activeRamBudgetMb);
         ret.put("nCtx", activeNCtx);
         ret.put("mlockActive", activeMlock);
@@ -477,7 +519,8 @@ public class LocalLlmPlugin extends Plugin {
         int nBatch = call.getInt("nBatch", 0);
         int ramBudgetMb = call.getInt("ramBudgetMb", 2048);
         boolean useMlock = call.getBoolean("useMlock", true);
-        int maxTokens = call.getInt("maxTokens", 180);
+        int maxTokens = call.getInt("maxTokens", 220);
+        int maxThinkTokens = call.getInt("maxThinkTokens", 0);
         float temperature = call.getFloat("temperature", 0.7f);
         float topP = call.getFloat("topP", 0.8f);
         int topK = call.getInt("topK", 20);
@@ -508,19 +551,27 @@ public class LocalLlmPlugin extends Plugin {
                         nativeCtxPtr,
                         prompt,
                         maxTokens,
+                        maxThinkTokens,
                         temperature,
                         topP,
                         topK,
                         presencePenalty,
                         cb);
-                String clean = raw == null
-                        ? ""
-                        : raw.replaceFirst("^[\\s\\S]*?</think>\\s*", "")
-                             .replaceAll("(?is)<think>[\\s\\S]*?</think>", "")
-                             .replaceAll("(?i)</?think>", "")
-                             .replace("<|im_end|>", "")
-                             .replace("<|endoftext|>", "")
-                             .trim();
+                String clean;
+                if (raw == null) {
+                    clean = "";
+                } else if (maxThinkTokens > 0 && !raw.contains("</think>")) {
+                    // Unclosed thought firewall: NEVER leak internal reasoning monologue to user!
+                    clean = "";
+                    Log.w(TAG, "Suppressed unclosed <think> monologue (len=" + raw.length() + ")");
+                } else {
+                    clean = raw.replaceFirst("^[\\s\\S]*?</think>\\s*", "")
+                            .replaceAll("(?is)<think>[\\s\\S]*?</think>", "")
+                            .replaceAll("(?i)</?think>", "")
+                            .replace("<|im_end|>", "")
+                            .replace("<|endoftext|>", "")
+                            .trim();
+                }
                 if (clean.isEmpty()) {
                     Log.w(TAG, "nativeInfer returned empty text for prompt length=" + prompt.length());
                 }

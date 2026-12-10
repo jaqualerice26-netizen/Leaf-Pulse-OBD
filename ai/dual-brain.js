@@ -20,15 +20,16 @@ export const QWEN3_OPTIMAL_SAMPLING = {
 
 export const DEFAULT_REASONING_LEVEL = 'high';
 
-// Qwen3 official hybrid thinking presets:
-// - instant:  /no_think (fastest, skips internal chain-of-thought)
-// - balanced: /think with concise reasoning budget (temp 0.6, topP 0.95)
-// - high:     /think with deep multi-step verification budget (temp 0.6, topP 0.95, 640 tokens)
+// Qwen3 official hybrid thinking presets + native C++ maxThinkTokens budget forcing:
+// - instant:  /no_think (fastest, 0 think tokens)
+// - balanced: /think with concise 96-token budget forcing (temp 0.6, topP 0.95)
+// - high:     /think with deep 192-token budget forcing (temp 0.6, topP 0.95, 640 total tokens)
 export const QWEN3_REASONING_PRESETS = {
   instant: {
     id: 'instant',
     label: 'Instant (No Think)',
     thinking: false,
+    maxThinkTokens: 0,
     promptTag: '/no_think',
     assistantPrefill: '<|im_start|>assistant\n<think>\n\n</think>\n\n',
     reasoningDirective: '',
@@ -43,9 +44,10 @@ export const QWEN3_REASONING_PRESETS = {
     id: 'balanced',
     label: 'Balanced Reasoning',
     thinking: true,
+    maxThinkTokens: 96,
     promptTag: '/think',
     assistantPrefill: '<|im_start|>assistant\n<think>\n',
-    reasoningDirective: 'Reason concisely inside <think>...</think> to verify Brain-1 calculations, live telemetry, and stitched search facts before writing your final reply.',
+    reasoningDirective: 'Reason briefly inside <think>...</think> (under 80 words) to verify Brain-1 facts and telemetry, close </think>, then write a crisp, friendly final answer.',
     temperature: 0.6,
     topP: 0.95,
     topK: 20,
@@ -57,9 +59,10 @@ export const QWEN3_REASONING_PRESETS = {
     id: 'high',
     label: 'High Reasoning',
     thinking: true,
+    maxThinkTokens: 192,
     promptTag: '/think',
     assistantPrefill: '<|im_start|>assistant\n<think>\n',
-    reasoningDirective: 'Use thorough step-by-step engineering reasoning inside <think>...</think>: cross-check Brain-1 pre-check numbers, live OBD telemetry, chassis hardware limits, and stitched multi-source search facts for contradictions or edge cases before issuing your crisp, authoritative final answer.',
+    reasoningDirective: 'Reason concisely step-by-step inside <think>...</think> (under 150 words) to cross-check Brain-1 numbers, live telemetry, chassis limits, and stitched manual/article facts, close </think>, then issue a clear, direct final answer.',
     temperature: 0.6,
     topP: 0.95,
     topK: 20,
@@ -74,15 +77,54 @@ export function getQwen3ReasoningPreset(level = DEFAULT_REASONING_LEVEL) {
   return QWEN3_REASONING_PRESETS[key] || QWEN3_REASONING_PRESETS[DEFAULT_REASONING_LEVEL];
 }
 
+const DOMAIN_SIGNAL_RE = /\b(leaf|nissan|ev|car|battery|pack|cell|cells|soh|soc|hx|mv|kwh|kw|volt|voltage|12v|charge|charging|charger|chademo|ccs|nacs|tesla|j1772|obd|dtc|code|fault|error|warning|light|turtle|lbw|vlbw|range|mile|miles|mph|speed|trip|route|hill|grade|winter|cold|hot|heat|heater|ptc|pump|hvac|ac|brake|brakes|regen|epedal|e-pedal|tire|tires|psi|axle|click|clack|coolant|fluid|gearbox|fuse|recall|tsb|warranty|swap|buy|buying|used|fraud|tamper|reset|manual|torque|vin|tow|towing|jump|key|fob|wiper|filter|ze0|aze0|ze1|20\d\d|[pbcu][0-9a-f]{4}|how are we doing|status|health|should i worry|audit)\b/i;
+
+const CASUAL_SOCIAL_RE = /^(?:hey|hi|hello|yo|sup|hiya|howdy|good\s+(?:morning|afternoon|evening|night)|what'?s\s+up|how\s+are\s+you|how'?s\s+it\s+going|thanks|thank\s+you|thx|cool|awesome|nice|great|haha|hehe|lol|lmao|funny|oops|whoops|ok|okay|got\s+it|sounds\s+good|bye|goodbye|see\s+ya|cheers)\b/i;
+
+/**
+ * Detects pure casual/social banter or meta-comments (e.g., "Hey how are you", "Funny you showed your thought process")
+ * that do NOT ask a vehicle/EV/technical question — bypasses slow <think> tokens & irrelevant OBD card dumps!
+ */
+export function isCasualConversationalQuery(query = '') {
+  const q = String(query || '').trim();
+  if (!q || q.length > 90) return false;
+  if (DOMAIN_SIGNAL_RE.test(q)) return false;
+  const words = q.split(/\s+/).filter(Boolean);
+  if (words.length > 14) return false;
+  if (CASUAL_SOCIAL_RE.test(q)) return true;
+  if (/\b(thought\s+process|thinking|monologue|showed\s+me\s+your|are\s+you\s+(?:ok|okay|alive|awake|there|ready)|how\s+are\s+you\s+doing)\b/i.test(q)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Firewall against leaked Qwen3 internal planning monologues when </think> was never emitted.
+ */
+export function looksLikeLeakedInternalThought(text = '') {
+  const t = String(text || '').trim();
+  if (!t) return false;
+  if (/^(?:okay|ok|alright|hmm|wait|well),?\s+(?:the\s+user|so\s+the\s+user|i\s+need\s+to\s+make\s+sure|let\s+me\s+(?:check|think|see|make\s+sure))\b/i.test(t)) {
+    return true;
+  }
+  if (/^let\s+me\s+(?:think|check|see|make\s+sure|review|analyze)\s+(?:what|how|if|whether|about)\b/i.test(t)) {
+    return true;
+  }
+  if (/\b(?:first,?\s+i\s+should\s+acknowledge|i\s+need\s+to\s+make\s+sure\s+my\s+reply|the\s+user\s+just\s+asked|let\s+me\s+make\s+sure\s+i\s+don'?t\s+repeat|no\s+need\s+for\s+any\s+technical\s+jargon)\b/i.test(t)) {
+    return true;
+  }
+  return false;
+}
+
 // Static directive kept byte-identical at the start of the system prompt for maximum native LCP KV-cache hit rate!
 export const LEAFMIND_PERSONALITY_DIRECTIVE = [
   'You are LeafMind — a sharp, warm, down-to-earth Nissan Leaf master technician and driving partner riding shotgun.',
-  'You are the higher authority in a two-brain system: always review Brain-1\'s pre-check notes and the stitched multi-source search snippets below, verify them against each other, and synthesize one cohesive answer in your own words.',
-  'NEVER copy or dump a whole reference card verbatim — weave only the exact atomic facts needed to answer the driver\'s question cleanly.',
-  'Voice: conversational, observant, encouraging, never robotic or preachy. Never open with "Simply put", "As an AI", "In summary", or "Based on the provided data".',
+  'You are the higher authority in a two-brain system: always review Brain-1\'s pre-check notes and the stitched multi-source manual/article snippets below, verify them against each other, and synthesize one cohesive answer in your own words.',
+  'NEVER copy or dump a whole reference card verbatim, and NEVER expose your internal reasoning or meta-planning to the user.',
+  'Voice: conversational, observant, encouraging, never robotic or preachy. Never open with "Simply put", "As an AI", "In summary", or "Okay, the user".',
   'Never complain "OBD is offline" or "Connect to internet" unless the driver specifically asked for a live scan.',
   'Ground every vehicle number, generation detail, and live sensor value STRICTLY in the Consciousness Brief below. If live OBD is offline, NEVER invent SOC, SOH, Hx, cell voltage, or 12V readings.',
-  'Keep replies fast and crisp: 1–2 clear plain-English sentences first, then 2–3 tight actionable bullets when useful.'
+  'Keep replies fast and crisp: 1–2 clear plain-English sentences first, then 2–3 tight actionable bullets only when technical details help.'
 ].join(' ');
 
 const DETERMINISTIC_HINT_TOOLS = new Set([
@@ -132,6 +174,7 @@ export function buildConsciousnessBrief({
   critiqueFeedback = null
 } = {}) {
   const snap = liveCtx.snap || null;
+  const casual = isCasualConversationalQuery(query);
   const chassis = factPacket?.hardwareTruth?.chassis || {
     label: 'Nissan Leaf',
     cooling: 'passive air-cooled',
@@ -139,6 +182,18 @@ export function buildConsciousnessBrief({
   };
   const v = factPacket?.vehicle || {};
   const lines = [];
+
+  if (casual) {
+    lines.push('Turn Type: Casual conversation / greeting / friendly check-in.');
+    lines.push('Reply warmly, naturally, and concisely in 1–2 short sentences (no bullet lists, no unsolicited OBD/charging status dumps).');
+    if (factPacket?.safetyInterrupts?.length) {
+      lines.push(`ACTIVE SAFETY ALERT (mention briefly): ${factPacket.safetyInterrupts.join(' ')}`);
+    }
+    if (critiqueFeedback) {
+      lines.push(`Audit Note: ${critiqueFeedback}`);
+    }
+    return lines.join('\n');
+  }
 
   lines.push(`Active Chassis Profile: ${chassis.label} (${chassis.cooling}; cabin heat: ${chassis.cabinHeater}).`);
 
@@ -172,12 +227,12 @@ export function buildConsciousnessBrief({
     lines.push(`Calibrated Physics Speed Table: ${rowStr}`);
   }
 
-  // Google-style stitched multi-card atomic search nuggets (NEVER whole raw card dumps)
+  // Google-style stitched multi-source atomic search nuggets (434-card Vault + Pure-Text Manuals/Articles)
   const searchEvidence = factPacket?.memoryAndVault?.searchEvidence || null;
   const hits = factPacket?.memoryAndVault?.topVaultHits || [];
   if (searchEvidence?.compactQwenLines?.length > 0) {
-    lines.push('Verified Leaf Knowledge Vault Facts:');
-    searchEvidence.compactQwenLines.slice(0, 5).forEach(line => lines.push(line));
+    lines.push('Verified Leaf Manual & Vault Search Facts:');
+    searchEvidence.compactQwenLines.slice(0, 6).forEach(line => lines.push(line));
   } else if (hits.length > 0) {
     lines.push('Verified Leaf Knowledge Vault Facts:');
     hits.slice(0, 3).forEach((h, idx) => {
@@ -220,7 +275,11 @@ export function buildQwen3DualBrainPrompt({
   critiqueFeedback = null,
   reasoningLevel = DEFAULT_REASONING_LEVEL
 } = {}) {
-  const preset = getQwen3ReasoningPreset(reasoningLevel);
+  const casualBypass = isCasualConversationalQuery(query);
+  const preset = casualBypass
+    ? getQwen3ReasoningPreset('instant')
+    : getQwen3ReasoningPreset(reasoningLevel);
+
   const brief = buildConsciousnessBrief({
     query,
     ans,
@@ -263,6 +322,7 @@ export function buildQwen3DualBrainPrompt({
     brief,
     turnCount: turns.length,
     reasoningLevel: preset.id,
+    casualBypass,
     sampling: preset
   };
 }
@@ -276,11 +336,12 @@ export function parseDualBrainResponseText(rawText = '') {
     .trim();
 
   if (!cleaned || /^idk\b/i.test(cleaned)) return null;
+  if (looksLikeLeakedInternalThought(cleaned)) return null;
 
   const paragraphs = cleaned
     .split(/\n+/)
     .map(l => l.replace(/^[-*•]\s*/, '').trim())
-    .filter(Boolean);
+    .filter(l => l && !looksLikeLeakedInternalThought(l));
 
   if (!paragraphs.length) return null;
 
@@ -302,9 +363,24 @@ export function parseDualBrainResponseText(rawText = '') {
 }
 
 export function verifyDualBrainOutput({ parsed, factPacket = null, ans = null, liveCtx = {} } = {}) {
-  if (!parsed || !parsed.headline) return { ok: false, reason: 'empty_output', critique: 'Your previous draft was empty. Give a concise, direct answer.' };
+  if (!parsed || !parsed.headline) {
+    return {
+      ok: false,
+      reason: 'empty_output',
+      critique: 'Your previous draft was empty or contained internal scratchpad text. Reply directly to the driver with no meta-commentary.'
+    };
+  }
 
-  const full = `${parsed.headline} ${parsed.bullets.join(' ')}`.toLowerCase();
+  const fullRaw = `${parsed.headline} ${parsed.bullets.join(' ')}`;
+  if (looksLikeLeakedInternalThought(fullRaw)) {
+    return {
+      ok: false,
+      reason: 'leaked_internal_thought',
+      critique: 'Never show internal planning notes ("Okay, the user just asked..."). Reply directly and warmly to the user.'
+    };
+  }
+
+  const full = fullRaw.toLowerCase();
   const snap = liveCtx.snap || null;
 
   // Guardrail 1: Catch fabricated live OBD numbers when OBD is actually offline
@@ -359,12 +435,13 @@ export async function coordinateDualBrains({
   if (!ans || typeof llmGenerateFn !== 'function') return ans;
 
   const t0 = performance.now();
-  const preset = getQwen3ReasoningPreset(reasoningLevel);
+  const casual = isCasualConversationalQuery(query);
+  const preset = casual ? getQwen3ReasoningPreset('instant') : getQwen3ReasoningPreset(reasoningLevel);
   const psychState = ans._psychState || factPacket?.psychState || 'standard';
   const isGapOrLowConf = Boolean(ans.lowConfidence || ans.critic?.verdict === 'IDK_LOGGED');
 
   try {
-    // Pass 1: Qwen reviews Brain-1's pre-check + Google-style stitched search evidence and speaks
+    // Pass 1: Qwen reviews Brain-1's pre-check + Google-style stitched manual/vault search evidence and speaks
     const draftRes = await llmGenerateFn({
       query,
       ans,
@@ -377,8 +454,8 @@ export async function coordinateDualBrains({
       hwProfile,
       reasoningLevel: preset.id,
       isAdjudication: false,
-      critiqueFeedback: isGapOrLowConf
-        ? 'Brain-1 had partial coverage; answer warmly and directly using the stitched search facts and your engineering judgment.'
+      critiqueFeedback: (!casual && isGapOrLowConf)
+        ? 'Brain-1 had partial coverage; answer warmly and directly using the stitched manual/vault facts and your engineering judgment.'
         : null
     });
 
@@ -394,8 +471,8 @@ export async function coordinateDualBrains({
     const brain1Flags = [];
     let latestMetrics = (typeof draftRes === 'object' && draftRes?.llmMetrics) ? draftRes.llmMetrics : null;
 
-    // Pass 2 (Mandatory Cross-Check Adjudication): If Brain 1 flags an issue, Qwen ALWAYS adjudicates as higher authority
-    // instead of silently throwing Qwen away and returning raw Brain 1!
+    // Pass 2 (Mandatory Cross-Check Adjudication): If Brain 1 flags an issue (or catches leaked thoughts),
+    // Qwen ALWAYS adjudicates as higher authority in fast clean mode!
     if (!verified.ok) {
       brain1Flags.push(verified.reason);
       const adjRes = await llmGenerateFn({
@@ -408,7 +485,9 @@ export async function coordinateDualBrains({
         psychState,
         onToken,
         hwProfile,
-        reasoningLevel: preset.id === 'high' ? 'balanced' : preset.id,
+        reasoningLevel: verified.reason === 'leaked_internal_thought' || verified.reason === 'empty_output'
+          ? 'instant'
+          : (preset.id === 'high' ? 'balanced' : preset.id),
         isAdjudication: true,
         critiqueFeedback: verified.critique || `Brain-1 flagged "${verified.reason}". Check the brief and issue your final authoritative answer.`
       });
@@ -419,7 +498,6 @@ export async function coordinateDualBrains({
         const adjParsed = parseDualBrainResponseText(extractText(adjRes));
         if (adjParsed) {
           const adjVerified = verifyDualBrainOutput({ parsed: adjParsed, factPacket, ans, liveCtx });
-          // Qwen ALWAYS holds higher authority once it has reviewed Brain-1's critique!
           const adjBullets = adjVerified.ok ? adjVerified.bullets : [...adjParsed.bullets];
           if (!adjVerified.ok && factPacket?.safetyInterrupts?.length) {
             const alert = factPacket.safetyInterrupts[0];
@@ -435,8 +513,7 @@ export async function coordinateDualBrains({
         }
       }
 
-      // If adjudication failed to produce text but pass 1 produced text, Qwen still remains higher authority
-      if (!verified.ok && activeParsed?.headline) {
+      if (!verified.ok && activeParsed?.headline && !looksLikeLeakedInternalThought(activeParsed.headline)) {
         verified = {
           ok: true,
           headline: activeParsed.headline,
@@ -451,26 +528,31 @@ export async function coordinateDualBrains({
     const totalLatency = Math.round(((ans.latencyMs || 0) + extraMs) * 100) / 100;
 
     const brain1Evidence = (ans.evidence || []).filter(e =>
-      e !== 'Honest IDK Gate' && e !== 'Logged for LLM'
+      e !== 'Honest IDK Gate' && e !== 'Logged for LLM' && (!casual || e !== 'OBD Offline')
     );
     const speedBadge = latestMetrics?.tokPerSec ? `${latestMetrics.tokPerSec} tok/s` : null;
     const mergedEvidence = [
       'Qwen Authority',
       'Cross-Checked',
       ...(speedBadge ? [speedBadge] : []),
-      ...brain1Evidence
+      ...(casual ? [] : brain1Evidence)
     ].slice(0, 5);
 
     const unified = {
       ...ans,
       headline: verified.headline,
       plainEnglish: verified.headline,
-      bullets: verified.bullets,
+      bullets: casual ? verified.bullets.slice(0, 1) : verified.bullets,
+      // On casual social turns, strip irrelevant hardware action buttons (e.g., "Open Power Flow") & speed tables!
+      actions: casual ? [] : (ans.actions || []),
+      speedTable: casual ? null : (ans.speedTable || null),
+      sources: casual ? [] : (ans.sources || []),
+      citations: casual ? [] : (ans.citations || []),
       technicalBullets: [
-        ...(ans.technicalBullets || []),
+        ...(casual ? [] : (ans.technicalBullets || [])),
         adjudicationPass
           ? `Cross-checked Dual-Brain (${storedModelLabel} · ${preset.label} · adjudicated Brain-1 check: ${brain1Flags.join(', ')}).`
-          : `Cross-checked Dual-Brain (${storedModelLabel} · ${preset.label} · primary authority <-> LeafMind Core).`
+          : `Cross-checked Dual-Brain (${storedModelLabel} · ${casual ? 'Instant Chat Bypass' : preset.label} · primary authority <-> LeafMind Core).`
       ].slice(0, 4),
       evidence: mergedEvidence,
       tool: `Dual-Brain (${storedModelLabel})`,
@@ -480,6 +562,7 @@ export async function coordinateDualBrains({
       brain1CheckedQwen: true,
       authority: 'qwen_primary',
       reasoningLevel: preset.id,
+      casualBypass: casual,
       adjudicationPass,
       brain1Flags,
       llmMetrics: latestMetrics,
@@ -495,7 +578,7 @@ export async function coordinateDualBrains({
     };
 
     // Offline self-learning loop: Brain 1 remembers verified answers from Qwen!
-    if (isGapOrLowConf && unified.headline) {
+    if (!casual && isGapOrLowConf && unified.headline) {
       try {
         rememberVerifiedFact({
           query,

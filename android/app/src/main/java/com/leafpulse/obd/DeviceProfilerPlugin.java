@@ -61,6 +61,38 @@ public class DeviceProfilerPlugin extends Plugin {
         return big;
     }
 
+    private static long readProcMemAvailableMb() {
+        long memAvailKb = 0L;
+        long memFreeKb = 0L;
+        long cachedKb = 0L;
+        long reclaimKb = 0L;
+        try (BufferedReader br = new BufferedReader(new FileReader("/proc/meminfo"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("MemAvailable:")) {
+                    memAvailKb = parseMeminfoKb(line);
+                } else if (line.startsWith("MemFree:")) {
+                    memFreeKb = parseMeminfoKb(line);
+                } else if (line.startsWith("Cached:")) {
+                    cachedKb = parseMeminfoKb(line);
+                } else if (line.startsWith("SReclaimable:")) {
+                    reclaimKb = parseMeminfoKb(line);
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (memAvailKb > 0L) return memAvailKb / 1024L;
+        long estKb = memFreeKb + (long) ((cachedKb + reclaimKb) * 0.75);
+        return estKb > 0L ? (estKb / 1024L) : 0L;
+    }
+
+    private static long parseMeminfoKb(String line) {
+        String[] parts = line.trim().split("\\s+");
+        if (parts.length >= 2) {
+            try { return Long.parseLong(parts[1]); } catch (Throwable ignored) {}
+        }
+        return 0L;
+    }
+
     @PluginMethod
     public void getHardwareProfile(PluginCall call) {
         try {
@@ -68,6 +100,7 @@ public class DeviceProfilerPlugin extends Plugin {
             JSObject ret = new JSObject();
             double totalRamGb = 4.0;
             double availRamGb = 1.5;
+            double effectiveAvailGb = 2.0;
             boolean lowMem = false;
             if (ctx != null) {
                 ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
@@ -76,6 +109,12 @@ public class DeviceProfilerPlugin extends Plugin {
                     am.getMemoryInfo(mi);
                     totalRamGb = Math.round((mi.totalMem / (1024.0 * 1024.0 * 1024.0)) * 100.0) / 100.0;
                     availRamGb = Math.round((mi.availMem / (1024.0 * 1024.0 * 1024.0)) * 100.0) / 100.0;
+                    long procAvailMb = readProcMemAvailableMb();
+                    double procAvailGb = procAvailMb > 0 ? (procAvailMb / 1024.0) : availRamGb;
+                    // Android fills unused RAM with reclaimable page cache & empty background apps;
+                    // use the real reclaimable headroom (at least 55% of total RAM when not in lowMemory).
+                    double floorGb = mi.lowMemory ? availRamGb : (totalRamGb * 0.55);
+                    effectiveAvailGb = Math.round(Math.max(availRamGb, Math.max(procAvailGb, floorGb)) * 100.0) / 100.0;
                     lowMem = mi.lowMemory;
                 }
             }
@@ -112,9 +151,13 @@ public class DeviceProfilerPlugin extends Plugin {
                 }
             }
 
-            double maxOptionalRamBudgetGb = Math.round(Math.min(6.0, Math.max(0.5, availRamGb * 0.50)) * 100.0) / 100.0;
+            // Up to 6.0 GB max, capped at 50% of total physical RAM (or 65% of reclaimable RAM when larger)
+            double maxOptionalRamBudgetGb = Math.round(
+                    Math.min(6.0, Math.max(0.5, Math.max(totalRamGb * 0.50, effectiveAvailGb * 0.65))) * 100.0
+            ) / 100.0;
             ret.put("totalRamGb", totalRamGb);
-            ret.put("availRamGb", availRamGb);
+            ret.put("availRamGb", effectiveAvailGb);
+            ret.put("rawFreeRamGb", availRamGb);
             ret.put("maxOptionalRamBudgetGb", maxOptionalRamBudgetGb);
             ret.put("lowMemory", lowMem);
             ret.put("socManufacturer", socMfg);

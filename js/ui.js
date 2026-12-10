@@ -164,38 +164,45 @@ import {
 
 // --- DOM Initialization ---
 const kwhSegsEl = document.getElementById('kwhSegs');
-for (let i = 0; i < 10; i++) {
-  const s = document.createElement('div');
-  s.className = 'kwh-seg';
-  s.id = 'ks' + i;
-  kwhSegsEl.appendChild(s);
+if (kwhSegsEl) {
+  for (let i = 0; i < 10; i++) {
+    const s = document.createElement('div');
+    s.className = 'kwh-seg';
+    s.id = 'ks' + i;
+    kwhSegsEl.appendChild(s);
+  }
 }
 
 const hmLeft = document.getElementById('hmLeft');
 const hmRight = document.getElementById('hmRight');
 const hmRear = document.getElementById('hmRear');
-for (let i = 0; i < 96; i++) {
-  const cell = document.createElement('div');
-  cell.className = 'hm-cell';
-  cell.id = 'hm' + i;
-  cell.dataset.idx = String(i);
-  if (i < 24) hmLeft.appendChild(cell);
-  else if (i < 48) hmRight.appendChild(cell);
-  else hmRear.appendChild(cell);
+if (hmLeft && hmRight && hmRear) {
+  for (let i = 0; i < 96; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'hm-cell';
+    cell.id = 'hm' + i;
+    cell.dataset.idx = String(i);
+    if (i < 24) hmLeft.appendChild(cell);
+    else if (i < 48) hmRight.appendChild(cell);
+    else hmRear.appendChild(cell);
+  }
 }
 
 const cellsChartEl = document.getElementById('cellsChartCanvas');
 
 const histBarsEl = document.getElementById('histBars');
-for (let i = 0; i < 12; i++) {
-  const hb = document.createElement('div');
-  hb.className = 'h-bar';
-  hb.id = 'hb' + i;
-  hb.style.height = '4px';
-  histBarsEl.appendChild(hb);
+if (histBarsEl) {
+  for (let i = 0; i < 12; i++) {
+    const hb = document.createElement('div');
+    hb.className = 'h-bar';
+    hb.id = 'hb' + i;
+    hb.style.height = '4px';
+    histBarsEl.appendChild(hb);
+  }
 }
 
-document.getElementById('packProfile').value = state.selectedProfile;
+const packProfileEl = document.getElementById('packProfile');
+if (packProfileEl) packProfileEl.value = state.selectedProfile;
 
 // --- Core UI Helpers & Android Back / Swipe-Down Sheet Physics ---
 export function logNote(msg) {
@@ -3674,7 +3681,7 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   const tripEngPill = document.getElementById('tripCpEnginePill');
-  const ver = 'v16.1';
+  const ver = 'v18.0';
   const llmReady = isLocalLlmReady();
   if (tripEngPill) {
     tripEngPill.textContent = llmReady ? `Dual-Brain ${ver}` : (isCopilotVectorReady() ? `LeafMind ${ver}` : `Core ${ver}`);
@@ -3853,11 +3860,14 @@ function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
 
   if (ramEl) {
     const runtimeStats = getLatestLlmRuntimeStats();
+    const totalGb = Number.isFinite(llmStat?.totalRamMb) && llmStat.totalRamMb > 0
+      ? llmStat.totalRamMb / 1024
+      : (hw?.ramGb ?? latestHwProfile?.ramGb ?? (runtimeStats.totalRamMb > 0 ? runtimeStats.totalRamMb / 1024 : 6));
     const availGb = Number.isFinite(llmStat?.availRamMb) && llmStat.availRamMb > 0
       ? llmStat.availRamMb / 1024
       : (hw?.availRamGb ?? (runtimeStats.availRamMb > 0 ? runtimeStats.availRamMb / 1024 : null));
     const budget = computeAdaptiveRamBudget({
-      totalRamGb: hw?.ramGb ?? latestHwProfile?.ramGb ?? 6,
+      totalRamGb: totalGb,
       availRamGb: availGb,
       requestedGb: pref.targetGb,
       boostEnabled: pref.enabled
@@ -3866,7 +3876,7 @@ function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
     const speedTxt = (llmStat?.lastTokPerSec || runtimeStats.tokPerSec)
       ? ` · ${Number(llmStat?.lastTokPerSec || runtimeStats.tokPerSec).toFixed(1)} tok/s`
       : '';
-    ramEl.textContent = `${budget.budgetGb.toFixed(2)} GB allocated (max ${budget.maxAllowedGb.toFixed(2)} GB = 50% of ${budget.availRamGb.toFixed(1)} GB avail) · ctx ${budget.nCtx} · ${mlockTxt}${speedTxt}`;
+    ramEl.textContent = `${budget.budgetGb.toFixed(2)} GB allocated (max ${budget.maxAllowedGb.toFixed(2)} GB / ${budget.totalRamGb.toFixed(1)} GB RAM) · ctx ${budget.nCtx} · ${mlockTxt}${speedTxt}`;
   }
 
   if (llmDownloadInFlight) {
@@ -3995,7 +4005,7 @@ export async function refreshInspectorRuntime() {
     const tier = resolveHardwareTier(hw);
     if (siliconEl) {
       const modelTxt = hw.hardwareModel || (hw.isNative ? 'Android ARM64' : 'WebView / PWA');
-      const availStr = Number.isFinite(hw.availRamGb) ? ` · ${hw.availRamGb.toFixed(1)} GB avail` : '';
+      const availStr = Number.isFinite(hw.availRamGb) ? ` · ${hw.availRamGb.toFixed(1)} GB reclaimable` : '';
       siliconEl.textContent = `${modelTxt} · ${Number(hw.ramGb || 4).toFixed(1)} GB${availStr}`;
     }
     if (tierEl) {
@@ -4303,7 +4313,7 @@ export function openCopilotModal() {
     const llmTxt = isLocalLlmReady()
       ? 'Turbo Dual-Brain online — Qwen higher authority + LeafMind Core cross-checking every answer on-device.'
       : '100% offline Dual-Brain Core ready — grounded in your Nissan Leaf telemetry and Google-style multi-source search.';
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind v17.0 Ready</div><div>${escHtml(llmTxt)}</div></div>`;
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind v18.0 Ready</div><div>${escHtml(llmTxt)}</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -4648,7 +4658,17 @@ window.addEventListener('load', () => {
   renderAdapterInfo();
   renderAbrpStatus();
   renderServicePanel();
-  updateDockPill(state.activeTab || 'overview');
+  if (window.__lpPendingTab) {
+    const pt = window.__lpPendingTab;
+    window.__lpPendingTab = null;
+    switchTab(pt, true);
+  } else {
+    updateDockPill(state.activeTab || 'overview');
+  }
+  if (window.__lpPendingOpenCopilot) {
+    window.__lpPendingOpenCopilot = false;
+    openCopilotModal();
+  }
   if (!restoreLastSession()) {
     renderEmptyWidgets();
     renderVehiclePowerUI(computeVehiclePowerState(0, false, true));

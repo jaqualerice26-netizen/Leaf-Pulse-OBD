@@ -1,6 +1,8 @@
 // LeafPulse v10.2.0 — LeafMind Max Core: Pure-JS WordPiece + Sharded Int8 512-Dim Encoder (< 1 ms)
 // Zero ONNX/WASM/PyTorch runtime. Supports 4-shard lazy loading & low-memory BM25 fallback.
 
+import { initPureTextCorpus, getPureTextCorpusStats } from './corpus-engine.js';
+
 const WORD_RE = /[a-z0-9]+/g;
 
 const state = {
@@ -57,6 +59,7 @@ export function isVectorEmbedderReady() {
 }
 
 export function getEmbedderStatus() {
+  const pureTextCorpus = getPureTextCorpusStats();
   return {
     ready: state.ready,
     vectorReady: isVectorEmbedderReady(),
@@ -67,7 +70,8 @@ export function getEmbedderStatus() {
     vocabSize: state.vocabSize,
     shardCount: state.shards.length,
     cardCount: state.bundle?.cards?.length || 0,
-    intentPrototypeCount: state.bundle?.intentPrototypes?.length || 0
+    intentPrototypeCount: state.bundle?.intentPrototypes?.length || 0,
+    pureTextCorpus
   };
 }
 
@@ -80,7 +84,10 @@ export function trimEmbedderMemory() {
 }
 
 export async function initEmbedder(basePath = './ai/models', opts = {}) {
-  if (state.ready && (state.vectorReady || state.lowMemoryMode)) return true;
+  if (state.ready && (state.vectorReady || state.lowMemoryMode)) {
+    initPureTextCorpus(basePath).catch(() => {});
+    return true;
+  }
   if (state.loadingPromise) return state.loadingPromise;
 
   state.loadingPromise = (async () => {
@@ -90,7 +97,8 @@ export async function initEmbedder(basePath = './ai/models', opts = {}) {
         fetch(`${basePath}/manifest.json`),
         fetch(`${basePath}/kb-bundle.json`),
         fetch(`${basePath}/kb-vectors.int8.bin`),
-        fetch(`${basePath}/intent-prototypes.int8.bin`)
+        fetch(`${basePath}/intent-prototypes.int8.bin`),
+        initPureTextCorpus(basePath).catch(() => false)
       ]);
 
       if (manifestRes.ok) {

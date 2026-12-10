@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v164';
+const CACHE = 'leafpulse-v180';
 
 const PRECACHE_URLS = [
   './',
@@ -29,6 +29,8 @@ const PRECACHE_URLS = [
   './js/stage-fx.js',
   './js/num-roller.js',
   './ai/embedder.js',
+  './ai/corpus-engine.js',
+  './ai/search-stitcher.js',
   './ai/intent-router.js',
   './ai/retriever.js',
   './ai/cell-anomaly-net.js',
@@ -70,7 +72,8 @@ const PRECACHE_URLS = [
   './ai/models/manifest.json',
   './ai/models/kb-bundle.json',
   './ai/models/kb-vectors.int8.bin',
-  './ai/models/intent-prototypes.int8.bin'
+  './ai/models/intent-prototypes.int8.bin',
+  './ai/models/leaf-library.txt'
 ];
 
 // Heavy immutable neural weights, vocab & studio WebPs: cache-first lazy caching on first fetch

@@ -318,18 +318,18 @@ test('Mandatory bidirectional cross-check always runs Qwen as higher authority e
   assert.ok(adjAns.headline.includes('unplugged'), 'Qwen adjudicated answer must win as final higher authority');
 });
 
-test('Dynamic optional RAM allocator supports up to 6 GB while strictly capping at <=50% of available RAM', () => {
-  // 4 GB phone (~2.2 GB avail) requesting 6 GB -> clamped to 50% of 2.2 GB = 1.1 GB
-  const smallPhone = computeAdaptiveRamBudget({ totalRamGb: 4, availRamGb: 2.2, requestedGb: 6, boostEnabled: true });
-  assert.equal(smallPhone.budgetGb, 1.1);
-  assert.ok(smallPhone.budgetGb <= smallPhone.availRamGb * 0.5 + 0.001);
+test('Dynamic optional RAM allocator unlocks Pixel 8 GB reclaimable RAM (~3.7-4.0 GB) while staying hard-capped at 6.0 GB', () => {
+  // Google Pixel 8 GB (7.4 GB usable, Android ActivityManager reporting only 1.6 GB avail) requesting 4 GB -> unlocks 3.70 GB (50% of 7.4 GB!)
+  const pixel8 = computeAdaptiveRamBudget({ totalRamGb: 7.4, availRamGb: 1.6, requestedGb: 4, boostEnabled: true });
+  assert.ok(pixel8.budgetGb >= 3.5 && pixel8.budgetGb <= 4.0, `Expected Pixel 8 GB to unlock ~3.7 GB, got ${pixel8.budgetGb}`);
+  assert.equal(pixel8.useMlock, true);
+  assert.ok(pixel8.nCtx >= 4096);
 
-  // 8 GB phone (5.0 GB avail) requesting 6 GB -> clamped to 50% of 5.0 GB = 2.5 GB
-  const midPhone = computeAdaptiveRamBudget({ totalRamGb: 8, availRamGb: 5.0, requestedGb: 6, boostEnabled: true });
-  assert.equal(midPhone.budgetGb, 2.5);
-  assert.equal(midPhone.useMlock, true);
+  // 4 GB phone (~1.2 GB avail) requesting 6 GB -> clamped to 2.0 GB (50% of 4 GB)
+  const smallPhone = computeAdaptiveRamBudget({ totalRamGb: 4, availRamGb: 1.2, requestedGb: 6, boostEnabled: true });
+  assert.equal(smallPhone.budgetGb, 2.0);
 
-  // 16 GB flagship (13.0 GB avail) requesting 6 GB -> hits hard 6.0 GB ceiling (still <= 50% of 13 GB)
+  // 16 GB flagship (13.0 GB avail) requesting 6 GB -> hits hard 6.0 GB ceiling
   const flagship = computeAdaptiveRamBudget({ totalRamGb: 16, availRamGb: 13.0, requestedGb: 6, boostEnabled: true });
   assert.equal(flagship.budgetGb, 6.0);
   assert.equal(flagship.nCtx, 8192);
@@ -338,4 +338,72 @@ test('Dynamic optional RAM allocator supports up to 6 GB while strictly capping 
   // 16 GB flagship requesting 10 GB -> still hard-clamped to 6.0 GB max
   const overReq = computeAdaptiveRamBudget({ totalRamGb: 16, availRamGb: 14.0, requestedGb: 10, boostEnabled: true });
   assert.equal(overReq.budgetGb, 6.0);
+});
+
+test('Screenshot Regression: Thought-Leak Firewall blocks internal monologues & Casual Bypass strips irrelevant actions', async () => {
+  // 1) Unclosed Qwen internal planning monologue must NEVER pass parseDualBrainResponseText or verifyDualBrainOutput
+  const leaked = 'Okay, the user just asked "Hey how are you?" after I responded with a greeting. I need to make sure my reply is friendly and concise.\n- First, I should acknowledge their greeting.\n- Finally, keep it simple and positive.';
+  assert.equal(parseDualBrainResponseText(leaked), null, 'Leaked internal monologue must be blocked by parser');
+
+  const verifyBlocked = verifyDualBrainOutput({
+    parsed: { headline: 'Okay, the user just asked "Hey how are you?"', bullets: ['First, I should acknowledge their greeting.'] },
+    liveCtx: offlineCtx
+  });
+  assert.equal(verifyBlocked.ok, false);
+  assert.equal(verifyBlocked.reason, 'leaked_internal_thought');
+
+  // 2) Casual greeting ("Hey how are you") must auto-bypass <think> (/no_think) and strip irrelevant actions like "Open Power Flow"
+  const builtCasual = buildQwen3DualBrainPrompt({
+    query: 'Hey how are you',
+    liveCtx: offlineCtx,
+    reasoningLevel: 'high'
+  });
+  assert.equal(builtCasual.casualBypass, true);
+  assert.equal(builtCasual.reasoningLevel, 'instant');
+  assert.ok(builtCasual.prompt.startsWith('<|im_start|>system\n/no_think'));
+  assert.equal(builtCasual.sampling.maxThinkTokens, 0);
+
+  const casualAns = await coordinateDualBrains({
+    query: 'Hey how are you',
+    ans: {
+      headline: 'Not actively charging.',
+      bullets: ['Plug in OBD to inspect live charge power.'],
+      actions: [{ label: 'Open Power Flow', cmd: 'open_power_flow' }],
+      evidence: ['OBD Offline'],
+      latencyMs: 2.0
+    },
+    liveCtx: offlineCtx,
+    reasoningLevel: 'high',
+    llmGenerateFn: async (ctx) => {
+      assert.equal(ctx.reasoningLevel, 'instant', 'Casual chat must run in fast instant mode');
+      return 'Doing great, thanks for asking! Ready whenever you want to check on your Leaf or plan a drive.';
+    }
+  });
+  assert.equal(casualAns.casualBypass, true);
+  assert.deepEqual(casualAns.actions, [], 'Casual greeting must NEVER emit irrelevant hardware action buttons like Open Power Flow');
+  assert.ok(!casualAns.headline.toLowerCase().includes('okay, the user'));
+});
+
+test('Pure-Text Nissan Leaf Manual & Article Encyclopedia loads cleanly and fuses into stitchSearchEvidence', async () => {
+  const { initPureTextCorpus, getPureTextCorpusStats, searchPureTextCorpus } = await import('../ai/corpus-engine.js');
+  const loaded = await initPureTextCorpus('./ai/models');
+  assert.equal(loaded, true, 'Pure-text encyclopedia ai/models/leaf-library.txt must load');
+
+  const stats = getPureTextCorpusStats();
+  assert.ok(stats.sectionCount >= 40, `Expected >=40 pure-text sections, found ${stats.sectionCount}`);
+  assert.ok(stats.passageCount >= 220, `Expected >=220 indexed pure-text passages, found ${stats.passageCount}`);
+  assert.ok(stats.sourceTypes >= 10, `Expected >=10 distinct source domains, found ${stats.sourceTypes}`);
+
+  // Search for specific technical topics from Owner Manual / NHTSA / Charging Engineering / DIY Repair
+  const ccsHits = searchPureTextCorpus('Can I use a CCS to CHAdeMO adapter on Tesla Supercharger?', { topK: 3 });
+  assert.ok(ccsHits.length >= 1 && ccsHits[0].text.toLowerCase().includes('a2z'), 'Should retrieve CCS-to-CHAdeMO adapter guidance');
+
+  const axleHits = searchPureTextCorpus('front wheel click clack noise NTB12-055 torque spec', { topK: 3 });
+  assert.ok(axleHits.length >= 1 && axleHits.some(h => h.text.includes('92 ft-lbs') || h.text.includes('Molykote')), 'Should retrieve exact NTB12-055 torque & Molykote fix');
+
+  // Verify stitchSearchEvidence fuses pure-text corpus hits even with zero card hits!
+  const fused = stitchSearchEvidence('How do I change Nissan Leaf reduction gearbox ATF fluid and torque spec?', [], { maxNuggets: 5 });
+  assert.ok(fused.nuggets.length >= 2, 'Stitcher must extract atomic nuggets directly from pure-text manual corpus');
+  assert.ok(fused.contributingSources.length >= 1, 'Stitcher must preserve source badges');
+  assert.ok(fused.compactQwenLines.some(l => /matic|25 ft-lbs|fill plug/i.test(l)), 'Stitched Qwen lines must include exact FSM/DIY gearbox specs');
 });

@@ -380,9 +380,14 @@ export function gatherDistilledFactPacket({
       score: Math.round(h.score * 100) / 100
     }));
 
+  const activeDtcCodes = Array.isArray(liveCtx.activeDtcs)
+    ? liveCtx.activeDtcs.map(d => String(d?.code || d || '').toUpperCase()).filter(Boolean)
+    : [];
   const searchEvidence = stitchSearchEvidence(query, (hits || []).filter(h => h && h.score >= 0.22), {
-    maxNuggets: 6,
-    maxBullets: 3
+    maxNuggets: 7,
+    maxBullets: 3,
+    chassis: chassis.id,
+    dtcCodes: activeDtcCodes
   });
 
   const learnedMatches = retrieveLearnedFacts(query, chassis.id);

@@ -1,0 +1,546 @@
+# LEAFMIND PURE-TEXT KNOWLEDGE ENCYCLOPEDIA v18.0
+# Format: === [CATEGORY | SOURCE | CHASSIS] Section Title ===
+# Ultra-compact plain-text distillation of Nissan Leaf Owner's Manuals, Factory Service Manuals (FSM),
+# NHTSA Recalls & TSBs, DTC Diagnostic Trees, Battery Science, Charging Engineering, DIY Repair Articles,
+# Used-Buyer Fraud Playbooks, Pack Swap Engineering, CAN-Bus Protocol Specs & Owner Community Guides.
+
+=== [OWNER_MANUAL | Nissan Owner's Manual ZE0 2011-2012 | ze0_24] Starting, Power Switch & Shift Selector Operation ===
+To enter READY to drive mode on 2011-2012 ZE0 Leaf: depress brake pedal firmly and press the blue POWER switch once. Wait for the green car-with-arrows READY indicator light on the upper instrument cluster and the startup chime before shifting. Pressing POWER without pressing the brake cycles OFF -> ACC -> ON -> OFF. Never leave the vehicle in ON mode for extended periods without READY because the DC-DC converter only runs continuously in READY mode and leaving ON active drains the 12V auxiliary battery in 20-45 minutes.
+Shift selector is a momentary puck returning to center: slide left and back for Drive (D), slide left and back again for ECO mode (increases regen braking and softens throttle mapping, extending urban range 6-10%), slide left and forward for Reverse (R), push center P button for Park (engages electric parking pawl actuator on reduction gearbox), or hold left for 1.5 seconds for Neutral (N).
+Emergency Key Fob Dead Battery Start (ZE0/AZE0/ZE1): if the Intelligent Key battery (CR2025 on ZE0/AZE0, CR2032 on ZE1) is dead, hold the back of the Nissan logo on the key fob directly against the POWER switch while pressing the brake pedal; wait for the chime and press POWER within 10 seconds. Mechanical emergency key blade slides out of the fob by pressing the rear release latch to unlock the driver door manually.
+
+=== [OWNER_MANUAL | Nissan Owner's Manual AZE0 2013-2017 | aze0_24,aze0_30] B-Mode, ECO Mode, Charge Port Lock & 80% Long-Life Mode ===
+2013-2017 AZE0 introduced B-mode (Braking mode) on SV/SL and 2014+ S trims: pull the shift puck to D a second time to engage B-mode, which significantly increases regenerative deceleration off-throttle without dulling accelerator pedal response like ECO mode. ECO button moved onto the steering wheel right spoke on 2013+ models and can be combined with B-mode for maximum regen and reduced HVAC power draw.
+Charge Port Connector Lock Switch (left dash switch panel, 2013+): AUTO locks the J1772 plug while charging and automatically unlocks when charging finishes; LOCK keeps the connector locked even after completion so strangers cannot unplug the EVSE; UNLOCK disables locking. Emergency manual charge connector release lever is located under the front hood directly above the charge port housing (access through small plastic flap or under front cover depending on year).
+2013 AZE0 retained the 80% Long-Life Charge Mode option in the dashboard Energy Info timer menu (stops AC charging at 80% SOC to slow calendar aging). Nissan removed the 80% stop option on 2014-2025 US Leafs to boost EPA range rating, though owners can approximate an 80% cap using the Charge Timer end-time calculation or a smart EVSE.
+
+=== [OWNER_MANUAL | Nissan Owner's Manual ZE1 2018-2025 | ze1_40,ze1_62] e-Pedal, ProPILOT Assist & Intelligent Forward Collision ===
+2018-2025 ZE1 introduced e-Pedal (center console switch next to shift puck): enables true one-pedal driving up to ~0.2G deceleration by blending maximum regenerative braking with automatic hydraulic friction brake hold all the way to a complete stop, even on steep hills. Rear brake lights automatically illuminate when e-Pedal deceleration exceeds ~0.07G or while held stationary. Creep mode is disabled while e-Pedal is active. Always switch e-Pedal OFF in icy or slick snow conditions if rear traction control feels abrupt, or when entering automated conveyor car washes (car must roll freely in Neutral).
+ProPILOT Assist (ZE1 SV/SL with Tech Package): combines Intelligent Cruise Control (ICC) with Steering Assist using front radar behind the Nissan emblem and windshield camera above the rearview mirror. Press blue ProPILOT button on right steering spoke to arm, press SET- to engage. Automatically disengages if windshield camera is obscured by frost/mud, lane markings vanish, or driver hands leave steering wheel beyond warning cycle.
+ZE1 40 kWh vs 62 kWh Plus key manual distinctions: 62 kWh Plus uses EM57 motor with higher inverter current (160 kW / 214 hp, 250 lb-ft torque vs 110 kW / 147 hp, 236 lb-ft on 40 kWh), rides ~15 mm taller due to deeper battery case, has 100 kW peak CHAdeMO capability (vs 50 kW on 40 kWh), and requires 215/50R17 XL load-index tires on SV/SL Plus.
+
+=== [OWNER_MANUAL | Nissan Owner's Manual 2026+ Gen 3 | all] 2026 Third-Generation Leaf Architecture & NACS Port ===
+Third-generation 2026+ Nissan Leaf transitions from hatchback to aerodynamic crossover built on the CMF-EV (AmpR Medium) platform shared with the Nissan Ariya. Key structural shifts vs ZE0/AZE0/ZE1: adopts active liquid-cooled lithium-ion battery pack with heat-pump thermal scavenging, dual charge ports in North America (native NACS / J3400 port for DC fast charging up to ~150 kW on Tesla Supercharger V3/V4 networks plus J1772 AC port on opposite fender), eliminating CHAdeMO and Rapidgate thermal throttling. LeafPulse OBD CAN-bus decoding specifically targets ZE0 (2011-2012), AZE0 (2013-2017), and ZE1 (2018-2025) 96-cell LBC protocols; CMF-EV uses a different gateway-secured UDS architecture.
+
+=== [OWNER_MANUAL | Nissan Owner's Manual All Gens | all] Climate Control Timer, Preconditioning & In-Dash Setup ===
+All Leaf generations (2011-2025) include built-in In-Dash Climate Control Timers (Timer 1 and Timer 2) accessible without any cellular app or subscription. On ZE0/AZE0: press Zero Emission menu button -> Climate Ctrl Timer -> set departure time, active days, and target cabin temperature (or priority mode). On ZE1: use steering wheel D-pad on the 7-inch instrument cluster display -> Settings -> EV Settings -> Climate Ctrl Timer.
+Preconditioning while plugged into 240V Level 2 EVSE (3.6 kW or 6.6 kW): draws cabin heater power (2-5 kW on ZE0 PTC, 1.5-3.5 kW on AZE0/ZE1) directly from the wall grid instead of the traction battery, warming the cabin and defrosting windows before departure while preserving 100% SOC. On 120V Level 1 (1.4 kW), cabin preconditioning exceeds wall power so the car supplements from the HV battery (typically losing 3-6% SOC during 15 minutes of winter preheat, still worthwhile for defrosting and warm cabin thermal mass).
+2G/3G Telematics Sunset Note: AT&T shut down 2G in 2017 and 3G in February 2022, permanently disabling NissanConnect EV / CarWings remote phone apps on 2011-2017 Leafs (and 2018-2019 without TCU upgrade). Third-party OVMS (Open Vehicle Monitoring System) plugged into the OBD port restores 4G/Wi-Fi remote climate control and SOC monitoring on ZE0/AZE0.
+
+=== [OWNER_MANUAL | Nissan Owner's Manual All Gens | all] Complete Dashboard Warning Lights & Master Indicator Guide ===
+Red Master Warning Triangle + Yellow EV System Warning Light (Car with Exclamation Mark): indicates a high-voltage system, LBC, VCM, inverter, or isolation fault stored in memory. Vehicle may refuse READY mode or enter power limitation. Do not repeatedly cycle power; scan all 6 ECUs immediately.
+Turtle Mode Indicator (Yellow Tortoise Icon): traction motor output is strictly limited (typically under 10-20 kW, max ~25-35 mph) due to critically low cell voltage (<3.05V-3.15V under load), depleted pack SOC (below VLBW), severe pack overheating (temp bars 11-12), extreme cold (<-4°F), or inverter/LBC fault. Pull off high-speed roads immediately and glide smoothly to a safe stop.
+Yellow Brake System Warning + Slip/VDC + ABS Lights Simultaneously: classic signature of a failing 12V auxiliary battery sagging below 10.5V during boot-up (causing C1109/U1000 brownout across the hydraulic electric brake booster), or failing electric brake booster pressure sensor. Check 12V resting voltage before condemning the brake actuator.
+Low Battery Warning (LBW) & Very Low Battery Warning (VLBW): on ZE0/AZE0/ZE1, LBW sounds a voice/chime alert and turns range estimate amber at ~17-18% GIDs (~3.5-4.0 kWh remaining on 24 kWh; ~6.5 kWh on 40 kWh; ~10 kWh on 62 kWh). VLBW flashes "---" on the Guess-O-Meter at ~8-9% GIDs (~1.5-2.0 kWh remaining on 24 kWh; ~3.0 kWh on 40 kWh). Driving past VLBW rapidly approaches Turtle Mode within 4-12 miles depending on speed and weak-cell sag.
+12V Charge Warning Light (Red Battery Icon): illuminates when the DC-DC converter inside the PDM fails to supply 13.0-14.4V to the 12V bus in READY mode, or when the 12V battery voltage drops dangerously low. The car will shut down once the 12V battery drains completely (~15-30 min driving without DC-DC output).
+Pedestrian VSP Warning Light (Car with Sound Waves): indicates malfunction in the Vehicle Sound for Pedestrians speaker (behind front bumper) or VSP control module.
+Charge Status Blue Dash LEDs (3 LEDs centered on top of dashboard):
+- Flashing LED 1: charging 0-33% SOC.
+- Solid LED 1, Flashing LED 2: charging 33-66% SOC.
+- Solid LEDs 1 & 2, Flashing LED 3: charging 66-99% SOC.
+- All 3 LEDs solid then turning off after 15 min: charging complete (100%).
+- Center LED flashing alone when unplugged: 12V auxiliary battery is being automatically topped up by the traction battery via DC-DC converter (normal, occurs periodically every 5 days or when 12V drops below ~12.4V).
+- All 3 LEDs flashing rapidly simultaneously: charging timer active (waiting for scheduled start) OR charge fault if plugged in without timer; press Immediate Charge Override button on left dash to bypass active timer.
+
+=== [OWNER_MANUAL | Nissan Owner's Manual All Gens | all] Towing, Flatbed Rules, Jump-Starting & Emergency Shutdown ===
+Towing Rules (CRITICAL): Nissan Leaf is front-wheel drive with a permanent-magnet synchronous traction motor directly geared to the front axles (no mechanical clutch in Neutral). NEVER tow a Leaf with the front wheels on the ground (even in Neutral) because spinning the permanent-magnet motor generates high back-EMF voltage that can destroy the inverter and start a fire. ALWAYS tow on a flatbed truck or with front wheels raised on a wheel-lift dolly (rear wheels may roll on ground with parking brake released).
+Jump-Starting a Dead 12V Leaf: Leaf CAN be jump-started using a standard 12V jump pack or donor vehicle connected to the under-hood 12V battery terminals (positive red to +, negative black to unpainted strut-tower ground bolt — NEVER connect negative directly to the 12V current sensor clamp on the negative terminal post). NEVER use a Nissan Leaf to jump-start a gas/ICE car — the Leaf's DC-DC converter is fused at ~100-120A and a gas starter motor draws 250-500A, which can blow the expensive PDM DC-DC converter fuse or damage the inverter assembly.
+Emergency High-Voltage Service Plug: orange locking plug located beneath the rear center floor tunnel access cover (under rear carpet flap between front/rear seats). Only remove with insulated Class 0 (1000V) gloves after powering OFF and waiting 10 minutes for inverter DC-link capacitors to discharge below 60V.
+
+=== [OWNER_MANUAL | Nissan Maintenance Schedule All Gens | all] Official Service Intervals, Fluids, Capacities & Torque Specs ===
+Nissan Leaf requires zero engine oil changes, zero spark plugs, zero timing belts, zero exhaust/emissions maintenance, and zero transmission clutches. Actual required maintenance schedule:
+- Tire Rotation: every 7,500 miles (front-to-back cross pattern if non-directional); check tread depth and set cold tire pressure to 36 PSI door-placard minimum (38-40 PSI improves efficiency 3-5% and prevents outer shoulder wear on heavy EV front tires).
+- Cabin Air Filter (In-Cabin Microfilter): replace every 15,000 miles or 12 months. Located behind glovebox (ZE0/AZE0/ZE1) via vertical narrow access slot on left side of HVAC box; pinch filter accordion-style to insert.
+- Brake Fluid Flush (DOT 3 or DOT 4 LV): every 15,000 miles / 12 months under Schedule 1 (severe) or 30,000 miles / 24 months under Schedule 2. Moisture in brake fluid corrodes the expensive electric hydraulic brake booster (ACT/EBB unit). Because regen handles 80-90% of braking, friction pads often last 80,000-130,000 miles, but slide pins should be cleaned and silicone-lubricated every 2 years to prevent caliper seizure in salt-belt climates.
+- Reduction Gearbox Fluid (Single-Speed Transaxle): Nissan calls it "inspect", but master Leaf technicians strongly recommend draining and refilling every 50,000-60,000 miles (first change at 30,000 miles removes break-in iron dust from magnetic drain plug). Fluid spec: Nissan Matic S ATF (or Valvoline MaxLife Multi-Vehicle ATF / Redline D6 ATF — low-viscosity DEXRON-VI equivalent). Capacity: 1.4-1.6 liters (1.5-1.7 quarts) until fluid trickles from upper fill hole with car level. Drain & fill plug torque: 25 ft-lbs (34 Nm) with new 18mm crush washers. ALWAYS loosen the upper FILL plug BEFORE removing the lower DRAIN plug!
+- Inverter / Motor / OBC Coolant: Nissan Genuine Long Life Antifreeze/Coolant Blue (pre-mixed 50/50 phosphate-enhanced silicate-free). First change at 125,000 miles or 15 years, then every 75,000 miles or 5 years. Capacity: ~3.5-4.3 liters depending on year. Air-bleeding after coolant service requires running the electric water pump in ON/diagnostic mode and cracking the air relief plug on the inverter coolant line.
+- 12V Auxiliary Battery: Group 51R (reverse terminals, ~410-500 CCA flooded or AGM). Typical lifespan 3-5 years. Many owners upgrade to a 51R AGM battery (e.g., Optima YellowTop D51R, Ohmmu LiFePO4, or Interstate/EverStart 51R AGM) for deeper reserve and superior voltage stability during sleep/boot cycles.
+- Key Mechanical Torque Specs:
+  * Lug nuts (M12x1.25): 83 ft-lbs (113 Nm) star pattern.
+  * Front axle hub nut (32mm): 92 ft-lbs (125 Nm) — check/re-torque if front-end "click-clack" occurs during accel/regen transitions (Nissan TSB NTB12-055).
+  * Front strut top mount nuts: 23 ft-lbs (31 Nm); strut-to-knuckle bolts: 118 ft-lbs (160 Nm).
+  * Brake caliper bracket bolts: 72 ft-lbs (98 Nm); caliper guide pin bolts: 20 ft-lbs (27 Nm).
+  * HV Battery Pack mounting bolts (underbody): rear/side M12 bolts 65-75 ft-lbs (88-102 Nm), front M10 bolts 35 ft-lbs (48 Nm).
+- Wiper Blade Sizes: ZE0/AZE0 (2011-2017): 26" driver, 16" passenger, 10" rear. ZE1 (2018-2025): 26" driver, 16" passenger, 11" rear.
+
+=== [FSM | Nissan Factory Service Manual EVB/EVC | all] 6-ECU CAN-Bus Architecture & Module Responsibilities ===
+The Nissan Leaf uses three isolated CAN networks bridged by the Vehicle Control Module (VCM) and accessed via the 16-pin OBD-II DLC:
+1. LBC (Lithium-ion Battery Controller / BMS, CAN ID 0x79B request / 0x7BB response): mounted inside the HV traction battery pack. Monitors 96 cell-pair voltages (48 modules × 2 pairs), 3-4 pack temperature thermistors, HV pack current sensor, HV isolation resistance, calculates SOH, Hx, Ah, GIDs, SOC, and controls the 3 HV main contactors (Main+, Main-, Pre-charge) and passive balancing shunts.
+2. VCM (Vehicle Control Module, CAN ID 0x797 / 0x79A): master vehicle brain under the dash. Reads accelerator pedal sensors, shift puck, brake switches, coordinates torque requests to the Inverter, manages thermal pump speeds, controls the DC-DC converter charge schedule for the 12V battery, and runs charging handshakes.
+3. PDM (Power Delivery Module, CAN ID 0x792 / 0x793): integrates the 3.6 kW or 6.6 kW On-Board Charger (OBC), DC-DC converter (360V -> 14.4V), and HV Junction Box (relays for CHAdeMO, PTC heater, A/C compressor). On ZE0 (2011-2012), the OBC sits separately in the rear cargo hump (Nichia/Nichicon unit prone to diode/capacitor failure); on 2013+ AZE0/ZE1, Nissan integrated the OBC+DC-DC+Junction Box into one aluminum stack directly over the front traction motor.
+4. INV / Motor Controller (Traction Motor Inverter, CAN ID 0x784 / 0x78C): converts 300-405V DC from HV pack into 3-phase variable-frequency AC driving the EM61 (ZE0) or EM57 (AZE0/ZE1) permanent-magnet synchronous motor, and rectifies AC back to DC during regenerative braking.
+5. HVAC / Heat Pump Controller (CAN ID 0x744 / 0x764): controls the high-voltage electric A/C scroll compressor, resistive PTC cabin heater (liquid-loop on ZE0, air-core on AZE0/ZE1), and 3-way heat-pump refrigerant valves on 2013+ SV/SL trims.
+6. ABS / EBB / BCM (Brake Actuator 0x740/0x760 & Body Control Module 0x745/0x765): manages regenerative-to-friction brake blending, VDC traction control, TPMS sensors (315 MHz in North America, 433 MHz in Europe), Intelligent Key immobilizer, and interior lighting.
+
+=== [FSM | Nissan Factory Service Manual EVB | all] High-Voltage Interlock Loop (HVIL) & Isolation Resistance Testing ===
+Every high-voltage connector (Orange cables: inverter, PDM, A/C compressor, PTC heater, CHAdeMO harness, service plug) contains a low-voltage 12V sense loop called the High-Voltage Interlock Loop (HVIL). If any orange connector is partially unseated, cracked, or missing its locking bail, the HVIL circuit opens and the VCM immediately drops the HV contactors and sets P311C / P3176 / P316C, preventing READY mode.
+HV Isolation (Ground Fault) Monitoring: the LBC continuously measures electrical insulation resistance between the HV+ / HV- rails and the 12V chassis ground. Normal healthy isolation resistance exceeds 50-100 Megaohms. Warning threshold (P312F / P3173) triggers below ~1-2 Megaohms; hard shutdown threshold triggers below ~500 Ohms/Volt (~200 kOhms).
+Most common real-world causes of HV Isolation Fault (P312F / P3173) on Nissan Leafs:
+1. Failed ceramic PTC cabin heater element (especially 2011-2012 ZE0 liquid PTC heater and 2013-2015 AZE0 dry PTC heater): unplugging the orange PTC heater connector at the junction box (with HV powered down safely) and re-testing isolation isolates it immediately.
+2. Water intrusion into the HV battery pack (damaged bottom skid plate, rusted pack perimeter seal, or flooded deep puddle driving) causing electrolyte/moisture bridging to the steel case.
+3. Failed A/C electric compressor internal winding insulation breakdown (often after using conductive non-POE/wrong PAG oil during A/C service — NEVER use PAG oil in a Leaf A/C system! Only Nissan Genuine Type-S / ND-11 POE non-conductive dielectric oil is permitted).
+4. Corroded CHAdeMO inlet pins or water inside the front charge port orange harness.
+
+=== [FSM | Nissan Factory Service Manual | all] 12V Charging Algorithm & Solar Spoiler Truth ===
+The Leaf's DC-DC converter charges the 12V auxiliary battery using a variable-voltage smart charging strategy controlled by the VCM via the battery current sensor on the negative post:
+- Bulk / Cold / Wipers-On / Headlights-On / Startup: 14.2V - 14.4V for rapid recharge.
+- Float / Warm Cruise (headlights & wipers off): drops to 13.0V - 13.1V to save ~50W of energy. Unfortunately, prolonged 13.0V float undercharges flooded lead-acid batteries in short-trip driving, shortening 12V life to 2-3 years.
+- Workaround known to Leaf enthusiasts: unplugging the small 2-pin gray current-sensor plug on the 12V negative terminal forces the VCM into failsafe constant 14.0-14.2V charging whenever in READY mode (no warning light on ZE0/AZE0; test on ZE1 as some trims monitor it). Alternatively, turn headlights ON or use an AGM battery with a monthly smart tender.
+- Parked Auto-Maintenance: when parked unplugged, the Leaf wakes up briefly (center blue dash LED blinks) to top up the 12V battery for ~5-15 minutes whenever 12V drops below ~12.4V, OR every 5 days (120 hours) while HV SOC is above ~30%. Note: if the car stays plugged into a J1772 EVSE after charging reaches 100%, 2011-2017 Leafs DO NOT top up the 12V battery while plugged in idle, which can drain a weak 12V battery over several days! Unplug once charged if leaving the car parked for days.
+- Rear Spoiler Solar Panel (2011-2017 SL trim): tiny ~5W photovoltaic panel wired only to a trickle boost converter for the 12V battery (~0.1-0.3A in direct midday sun). It NEVER charges the main HV traction battery and only offsets parasitic standby draw slightly.
+
+=== [NHTSA_RECALL | NHTSA Campaign Database | ze1_40,ze1_62] Recall 24V700 / 25Vxxx — 2019-2022 ZE1 Quick Charge Battery Fire Risk ===
+NHTSA Campaign 24V700 (October 2024, expanded in 2025) affects ~23,887+ US-built (Smyrna, TN) 2019-2020 (and selected 2021-2022) ZE1 Nissan Leafs equipped with AESC cells built at Smyrna. Defect: excessive lithium plating deposits inside battery cells can increase internal electrical resistance and cause rapid self-heating during Level 3 CHAdeMO DC fast charging, potentially leading to thermal runaway and fire.
+Interim Owner Action: Nissan strictly instructs affected VIN owners NOT to use Level 3 CHAdeMO fast chargers until the remedy software update is installed (Level 1 120V and Level 2 240V AC charging remain permitted and safe).
+Remedy: Dealer installs updated LBC diagnostic software that detects rapid resistance/voltage anomalies during DC charging and restricts charging or triggers MIL before thermal runaway; packs failing the resistance diagnostic receive free module or pack replacement. Check any VIN free at nhtsa.gov/recalls.
+
+=== [NHTSA_RECALL | NHTSA Campaign Database | ze1_40,ze1_62] Recall 23V525 — 2018-2023 ZE1 Unintended Acceleration After Cruise Cancel ===
+NHTSA Campaign 23V525 affects ~66,000+ 2018-2023 ZE1 Nissan Leafs. Defect: if the driver switches drive mode (e.g., from D to B or ECO, or toggling e-Pedal) immediately after disengaging Cruise Control / ProPILOT Assist, a VCM software bug can cause unexpected vehicle acceleration when the accelerator pedal is released. Remedy: free dealer VCM software reprogramming (takes ~45 minutes).
+
+=== [NHTSA_RECALL | NHTSA Campaign Database | ze0_24,aze0_24,aze0_30] Recall 20V569, 16V029, 13V098 & Key Historical Recalls ===
+- Recall 18Vxxx / NTB18-039 (2016-2017 30 kWh LBC BMS Software Update — CRITICAL!): 2016-2017 30 kWh AZE0 Leafs shipped with buggy LBC firmware that dramatically over-reported battery degradation (showing 70% SOH / 8-9 bars when actual capacity was 85%+). Applying dealer recall/service campaign PC630 (NTB18-039) recalculates true SOH, often restoring 10-15% SOH and 2-3 capacity bars immediately! Check LeafSpy/LeafPulse LBC firmware version (4NP4A/4NP4B = buggy old firmware; 4NP4C or later = fixed). Never buy a 2016-2017 30 kWh without checking whether NTB18-039 was already applied!
+- Recall 16V029 (2013-2015 AZE0 Brake Booster Relay Freezing): moisture could freeze the electric brake booster relay at temperatures below -4°F (-20°C), causing stiff brake pedal requiring extra foot force. Remedy: updated brake booster relay & VCM software.
+- Recall 13V098 / 12V-series (2011-2012 ZE0 Air Bag OCS & Brake/PDM): Occupant Classification System (OCS) passenger airbag sensor mat replacement and early ZE0 PDM/OBC diode reliability update (P3170/P3171).
+- Recall 21Vxxx / Corrosion Plate Ground Bonding (ZE0/AZE0/ZE1): HV battery bonding plate corrosion in salt-belt states can degrade chassis grounding; inspect and replace rusted aluminum ground straps between pack and body during underbody inspection.
+- TSB NTB12-055 (Front Axle Hub Clicking Noise — ALL YEARS 2011-2025!): very common metallic "click" or "clack" from front wheels when transitioning from acceleration to regenerative braking or shifting D to R. Caused by microscopic fretting movement between front CV axle splines and wheel hub bearing splines. Official Nissan fix: remove front axle nut, apply Molykote M77 molybdenum disulfide grease to axle splines and hub mating face, install updated hardened spacer washer + new cotter pin, and torque hub nut to 92 ft-lbs (125 Nm). Safe to drive temporarily, ~1 hour DIY repair.
+- TSB NTB18-071 / Rapidgate Update (2018-2019 40 kWh ZE1): updated LBC thermal throttling curves so second consecutive CHAdeMO fast charge charges 15-30% faster (~30-35 kW instead of dropping straight to 18-20 kW).
+
+=== [DTC_TREE | Nissan FSM Diagnostic Compendium | all] LBC High-Voltage Battery DTCs (P30xx, P31xx, P32xx, P33xx) ===
+- P3102 (LBC Li-ion Battery EVC-139): Internal LBC communication or voltage sensing error; often paired with P3176. Check 12V first, then LBC harness.
+- P311C (HV System Interlock Error): Open HVIL circuit. Inspect orange service plug lock slide (must click twice: push in, then slide lever sideways until seated!), PTC heater plug, A/C plug, and PDM cover microswitch.
+- P312F / P3173 (HV System Isolation / Ground Fault): Leakage current detected between HV rail and chassis (<500 ohm/V). Top culprit #1: PTC cabin heater element (disconnect orange PTC connector to test). Top culprit #2: A/C compressor internal short. Top culprit #3: water inside HV battery tray.
+- P3131 / P3132 / P3133 (Main Contactor Welded / Stuck Open / Pre-charge Failure): HV relay inside traction pack failed to close or welded shut. Often triggered by attempting repeated startups with a weak 12V battery or failing pre-charge resistor. Requires dropping pack and opening junction box to replace contactor/resistor.
+- P316C / P3170 / P3171 (PDM / OBC Internal Fault / Diode Failure — classic 2011-2012 ZE0): On-board charger diode short or IGBT failure; car drives normally but refuses L1/L2 AC charging (CHAdeMO still works!). Fix: replace OBC (used ZE0 charger ~$400-$800 or upgrade to Brusa/Elcon) or repair failed internal snubber diode/capacitor on PDM board.
+- P3176 (Inverter / Motor Control Fail-Safe) & P3177 (VCM-Inverter Timeout): Vehicle refuses READY mode. Always check 12V voltage first (>12.4V); if 12V is good, check inverter coolant pump operation and motor resolver connector.
+- P31E7 / P31E0 (Restart Inhibited / Charging System Fault): Locks out READY mode after repeated HV fault trips. Must clear stored LBC/VCM DTCs after fixing root cause.
+- P3240 / P3241 / P3242 (Cell Voltage Sensor / Weak Module Fault): LBC detected a cell pair voltage far outside normal range (<2.5V or >4.3V) or broken sense wire inside the pack. Inspect LeafPulse 96-Cell Map immediately to identify the exact cell pair index (#1-#96).
+- P33A0 / P33A1 / P33A2 (Cell Pair Over-Voltage / Under-Voltage / Severe Imbalance): One or more modules have degraded far faster than the pack (high internal resistance / swollen pouch). Module replacement or full pack swap required.
+- P33B0 - P33BF (Battery Temperature Sensor Open/Short): One of the 3-4 NTC thermistors inside the HV pack reads -40°F or 250°F, triggering false overheat/cold power limit. Check sensor reading in LeafPulse Pack Temps.
+- P0AA6 (Hybrid/EV Battery Voltage System Isolation Fault): Generic SAE mirror of P312F/P3173 ground fault. Do not ignore; vehicle may lock out READY after 2 drive cycles.
+
+=== [DTC_TREE | Nissan FSM Diagnostic Compendium | all] VCM, PDM, Inverter, Brake, HVAC & 12V Ghost DTCs ===
+- U1000 / U1001 / U1002 (CAN Communication Circuit Fault): Almost ALWAYS caused by a weak 12V auxiliary battery sagging below 10.5V during boot-up, or a cheap ELM327 v2.1 OBD dongle corrupting CAN frames. Test 12V under load, unplug cheap OBD adapter, clear all ECUs, and re-scan.
+- C1109 (Battery Voltage Abnormal — ABS/Brake Module): Definitively confirms 12V battery voltage dipped below 9.5-10.0V during ABS self-test. Replace or charge 12V battery.
+- C1A6E / C1A70 / C118C (Electric Brake Booster / Stroke Sensor / Pressure Control): If accompanied by U1000/C1109, check 12V battery first. If standalone and persistent with solid 12.6V+, indicates failing EBB hydraulic actuator motor or pressure sensor (costly dealer repair ~$1,500-$2,500; used salvage unit + brake bleed ~$400).
+- P3196 / P3197 (EV System Motor Resolver / Inverter IGBT Overtemp): Check inverter coolant reservoir level and listen for electric coolant pump hum in ON mode; air bubble or dead coolant pump causes rapid inverter overheating and power cut.
+- B2775 / B2776 / B2777 (PTC Cabin Heater Circuit / Element Failure): Cabin blows cold air while A/C works. Common on 2011-2012 ZE0 liquid PTC (~$300-$600 used unit, mounts under center floor/dash) and 2013-2017 AZE0 dry PTC heater core. Note: a shorted PTC heater also blows the 20A/30A HV heater fuse inside the PDM Junction Box!
+- B2840 / B2841 (PDM Charger Pilot Signal / EVSE Handshake Error): Dirty J1772 proximity pin, bad wall EVSE ground fault, or loose charge port latch microswitch. Try a different public L2 charger before diagnosing the car's PDM.
+- B29C1 (EVSE Pilot Control Circuit) & P31B1 (Quick Charge Communication Timeout): CHAdeMO handshake failure. Usually caused by dirty/bent CHAdeMO connector latch, station software fault, or heavy cable pulling down on the inlet (pro-tip: lift up gently on the CHAdeMO handle during the first 15 seconds of locking/handshake!).
+- C1704 - C1707 (TPMS Low Tire Pressure FL/FR/RR/RL) & C1708 - C1711 (No Data from TPMS Sensor): Battery inside TPMS wheel sensor lasts 7-10 years. LeafPulse can read individual PSI; replacement requires 315 MHz (US) sensors + TPMS relearn tool.
+- B2562 (Low 12V Voltage BCM) & B260F / B2612 (Steering Lock / I-Key Fault): Weak 12V battery or failing steering column lock actuator (2011-2012 ZE0).
+
+=== [BATTERY_SCIENCE | Empirical Fleet & Lab Electrochemistry | all] Nissan Leaf Battery Chemistry by Generation (2011-2025) ===
+1. 2011-2012 ZE0 24 kWh ("Canary" LMO Chemistry — AESC Gen 1): Lithium Manganese Oxide (LiMn2O4) + minor LiNiO2. Very low internal resistance when new, but high temperature sensitivity (>85°F ambient accelerates Mn dissolution and SEI layer growth sharply). Real-world degradation: 4-7% SOH/year in hot climates (AZ/TX/FL), 2.5-3.5%/year in cool climates (PNW/UK/Norway). 96 cell pairs (48 modules, 2P2S each), 192 pouch cells total, ~21.3 kWh usable new, ~65.6 Ah nominal.
+2. 2013-2017 AZE0 24 kWh ("Lizard" Chemistry — AESC Gen 2, introduced mid-2013 / April 2013 build onward): Reformulated LMO/NMC blend engineered specifically for Phoenix heat resilience after the ZE0 class-action lawsuit. Cuts thermal degradation rate roughly in half (~2.0-3.0% SOH/year in temperate zones, ~3.5%/year in hot zones). Best-value budget used Leaf pack! Same 48-module footprint (192 cells, 96S2P, ~21.3 kWh usable new).
+3. 2016-2017 AZE0 30 kWh (AESC Gen 3 NMC-rich): Higher-density NMC cathode in the exact same 48-module physical enclosure (79.5 Ah nominal, ~27.5 kWh usable new). Known for faster initial apparent SOH drop BEFORE applying mandatory firmware update NTB18-039; even after update, tends to degrade slightly faster (~3.5-4.5%/year) than 24 kWh Lizard packs because of higher energy density in an uncooled case. Many qualified for Nissan's 8-year/100,000-mile warranty replacement with a brand-new 40 kWh pack!
+4. 2018-2025 ZE1 40 kWh (AESC Gen 4 NMC 523/622): 24 larger modules (8 cells per module = 192 cells total, 96S2P, ~115 Ah nominal, ~36.0-37.0 kWh usable new). High-resistance pouch chemistry with thicker separators causes significant heat buildup during consecutive 50 kW CHAdeMO sessions ("Rapidgate"). Calendar/cycle degradation averages ~2.2-3.0%/year; watch for high cell spread under heavy load (>80-150 mV) on high-mileage 2018-2020 Smyrna packs showing early weak-cell swelling.
+5. 2019-2025 ZE1 Plus 62 kWh (AESC Gen 5 NMC 622/811): 288 pouch cells arranged in 96S3P (~176 Ah nominal, ~56.0-59.0 kWh usable new, 350V nominal / 403V max). Because 3 cells sit in parallel per series group, internal resistance is ~33% lower than the 40 kWh pack, dramatically reducing heat generation and allowing 75-100 kW CHAdeMO speeds with much less Rapidgate and slower cycle degradation (~1.8-2.5%/year).
+
+=== [BATTERY_SCIENCE | Nissan SOH Capacity Bar Table | all] Exact Capacity Bars (12-Bar Gauge) to SOH % Mapping ===
+Nissan's 12-segment Capacity Gauge on the right side of the ZE0/AZE0 dash (and in the ZE1 Battery Capacity menu) is NON-LINEAR — the 12th (top) bar represents ~15% capacity loss while each lower bar represents ~6.25% loss:
+- 12 Bars: 85.0% to 100% SOH (top bar drops around 84.5-85.0% SOH)
+- 11 Bars: 78.75% to 84.9% SOH (11th bar drops ~78.75%)
+- 10 Bars: 72.50% to 78.74% SOH (10th bar drops ~72.5%)
+-  9 Bars: 66.25% to 72.49% SOH (9th bar drops ~66.25% — CRITICAL THRESHOLD: dropping to 8 bars triggers Nissan's Battery Capacity Warranty!)
+-  8 Bars: 60.00% to 66.24% SOH (Warranty replacement threshold: 5yr/60k mi on 24 kWh; 8yr/100k mi on 30/40/62 kWh!)
+-  7 Bars: 53.75% to 59.99% SOH (~35-45 real-world miles on 24 kWh)
+-  6 Bars: 47.50% to 53.74% SOH (~28-38 real-world miles on 24 kWh)
+-  5 Bars: 41.25% to 47.49% SOH (~22-30 real-world miles on 24 kWh)
+-  4 Bars: 35.00% to 41.24% SOH (~16-24 real-world miles on 24 kWh)
+Important: A 12-bar Leaf can be anywhere from 85.5% to 99% SOH — a huge real-world difference. Always check exact SOH %, Ah, and Hx via OBD instead of trusting dashboard bars alone.
+
+=== [BATTERY_SCIENCE | Electrochemistry & Diagnostics | all] Understanding SOH, Hx (Conductance), Internal Resistance & Cell Spread ===
+- SOH (State of Health %): measures remaining Ampere-hour (Ah) energy storage capacity relative to factory spec. Determines how many total kWh fit in the pack.
+- Hx (Battery Conductance %): inversely proportional to internal DC resistance (R0). New packs start at ~95-102% Hx (~65-80 mOhm total pack R0). As cells age or suffer heat stress, internal resistance rises and Hx falls faster than SOH!
+  * Healthy Hx (>75%): crisp power delivery, minimal voltage sag under highway acceleration, full regen braking available, fast CHAdeMO acceptance.
+  * Aging Hx (50-75%): noticeable voltage sag on steep grades, slightly reduced regen when cool, earlier heat generation during fast charging.
+  * High-Resistance / Degraded Hx (<45%): severe voltage sag under load (pack drops 30-50V during acceleration!), sudden SOC percentage plunge on hills (e.g., 40% -> 18% -> recovers to 34% when lifting throttle!), early Turtle Mode even with 20-30% SOC remaining, and heavy self-heating during CHAdeMO.
+- Cell Voltage Spread (Max cell - Min cell in mV):
+  * Resting / Steady Cruise (<20 mV): excellent pack balance.
+  * Normal Aged Pack (20-45 mV): completely usable; passive shunts will equalize slowly near 100% SOC.
+  * Warning Zone (50-80 mV under light load): indicates at least one cell pair has lower capacity or elevated impedance.
+  * Weak / Failing Module (>100 mV under load, or >50 mV at rest below 30% SOC): that single weak cell pair hits the 3.00-3.05V LBC floor first and forces the ENTIRE pack into Turtle Mode while the other 95 cell pairs still have plenty of charge!
+  * How to Test Weak Cells Accurately: NEVER test cell spread only at 100% SOC (cells look falsely balanced at 4.10V!). Test at 15-25% SOC while accelerating steadily at 30-50 kW (up a hill or highway on-ramp) — a weak cell immediately plunges 100-400 mV below the pack average!
+
+=== [BATTERY_SCIENCE | Battery Longevity Best Practices | all] Maximizing Leaf Battery Lifespan (Heat, SOC & Storage Rules) ===
+Two physics mechanisms age Leaf lithium-ion cells: Calendar Aging (dominated by TEMPERATURE + HIGH SOC voltage stress) and Cycle Aging (dominated by depth of discharge + high C-rate heat).
+1. Heat is the #1 enemy of passive air-cooled Leaf batteries: every 18°F (10°C) increase in average pack temperature roughly DOUBLES calendar degradation rate (Arrhenius kinetics). Parking in shade/garage on 95°F+ days and charging overnight during cool hours (2 AM - 6 AM) cuts summer degradation dramatically.
+2. High-SOC Storage Rule: storing a Leaf at 100% SOC (~4.12V/cell) in summer heat accelerates electrolyte oxidation rapidly. For daily commuting, charge to 75-85% SOC whenever full range isn't needed; only charge to 100% right before departure (use Charge Timer to finish 15-30 min before you leave).
+3. Periodic 100% Top-Balancing: Nissan's LBC passive shunts (~10-15 mA tiny bleed resistors) perform cell balancing primarily near 95-100% SOC. Charging to 100% and leaving plugged in for 1-2 extra hours once every 2-4 weeks keeps cell spread tight without causing calendar-aging heat stress.
+4. Long-Term Storage (2+ weeks): leave the HV battery at 45-60% SOC, UNPLUGGED from the wall EVSE (so the car can auto-maintain the 12V battery!), or attach a smart 12V Battery Tender Jr. to the 12V posts if storing >1 month. Never store a Leaf below 15% SOC or above 90% SOC for weeks.
+5. Fast Charging (CHAdeMO): occasional CHAdeMO use when pack temp is <90°F causes negligible extra wear (Geotab/Idaho National Lab fleet data confirms ambient climate dominates over DCFC count). Back-to-back CHAdeMO sessions pushing pack temp above 115-125°F DO accelerate impedance rise (Hx drop).
+
+=== [RANGE_PHYSICS | Aerodynamics & Elevation Engineering | all] Speed, Aerodynamic Drag, Rolling Resistance & Grade Physics ===
+Aerodynamic drag power scales with the CUBE of airspeed (P_drag = 0.5 * rho * Cd * A * v^3; energy per mile scales with v^2!). Nissan Leaf frontal area A ≈ 2.27 m^2 (ZE0/AZE0 Cd 0.28-0.29; ZE1 Cd 0.28). Real-world flat-road consumption at 68°F with HVAC off:
+- 35 mph city steady: ~175-190 Wh/mi (~5.4 mi/kWh)
+- 45 mph suburban: ~195-210 Wh/mi (~4.9 mi/kWh)
+- 55 mph rural highway: ~235-255 Wh/mi (~4.0 mi/kWh)
+- 65 mph interstate: ~295-320 Wh/mi (~3.2 mi/kWh)
+- 70 mph fast interstate: ~335-365 Wh/mi (~2.8 mi/kWh)
+- 75 mph high-speed: ~380-420 Wh/mi (~2.5 mi/kWh)
+Slowing from 70 mph down to 58 mph reduces energy consumption ~25-28% immediately — the single most powerful emergency range-extension lever on any Leaf!
+Headwind Rule: a 15 mph direct headwind while driving 60 mph gives 75 mph effective airspeed, increasing aerodynamic drag by ~56% (adding ~65-80 Wh/mi). Rain/standing water adds ~10-15% rolling drag from hydrodynamic tire displacement.
+Elevation & Mountain Grade Physics: lifting a 3,500 lb (1,588 kg) Leaf by 1,000 feet (305 m) requires ~1.32 kWh of gravitational potential energy (~1.50 kWh drawn from pack at 88% drivetrain efficiency). Descending that same 1,000 feet recovers ~65-72% (~0.90-0.95 kWh) via regenerative braking — provided the battery is below ~92% SOC and warmer than 45°F! Never start at the top of a mountain pass at 100% SOC because regen is disabled when full and friction brakes must absorb all energy.
+
+=== [RANGE_PHYSICS | Winter Thermal & Cabin HVAC Guide | all] Winter Range Loss, Heat Pump vs PTC Heater & Cold Regen ===
+Winter range drops 25-45% on Nissan Leafs due to three compounding effects:
+1. Cabin Heating Power:
+   - 2011-2012 ZE0 (Liquid-loop resistive PTC heater only, NO heat pump): draws 2.5-5.0 kW during initial warmup, settling to 1.5-2.5 kW steady (~10-15 miles of range lost per hour of heating!).
+   - 2013-2025 AZE0/ZE1 S Trim (Air-core resistive PTC heater, NO heat pump): draws 1.8-4.0 kW.
+   - 2013-2025 AZE0/ZE1 SV/SL Trim (Hybrid Heat Pump + PTC backup): draws only 0.6-1.2 kW above ~25°F (COP ~2.0-2.5, saving ~50% heating energy vs PTC). Below ~15-20°F, heat pump efficiency drops and the car automatically blends in the resistive PTC booster (2.0-3.5 kW).
+2. Cold Battery Chemistry & Higher Internal Resistance: below 40°F, lithium-ion electrolyte viscosity rises, increasing internal resistance (R0 climbs 40-100%), temporarily locking ~8-12% of usable capacity until cells self-warm, and sharply limiting regenerative braking bubbles until pack temp exceeds ~45-50°F.
+3. Denser Cold Air & Snow/Slush Tires: 20°F air is ~10% denser than 70°F air (10% more aero drag), plus winter tires add ~8-12% rolling resistance.
+Top Winter Range Hacks:
+- Use heated seats (~40W each) and heated steering wheel (~35W) instead of cabin heat (~2,500W) — 30x more efficient!
+- Precondition cabin while plugged into wall power 15-20 min before departure via Climate Control Timer.
+- Use "Driver Only" / Recirculate (briefly, cracking defrost when windows fog) and keep cabin set to 64-66°F instead of 74°F.
+- Leaf Battery Warmer (Cold Weather Package — standard on 2012+ US Leafs): tiny 300W heating pad inside pack ONLY activates automatically at extreme cold (-1°F / -17°C to prevent electrolyte freezing, shutting off at +14°F / -10°C) when SOC > 30% or plugged in. It does NOT preheat the battery for faster charging!
+
+=== [RANGE_PHYSICS | Tire Engineering & Efficiency | all] Best Replacement Tires, PSI Tuning & Efficiency Impact ===
+Factory OEM tires (Bridgestone Ecopia EP422 Plus / Michelin Energy Saver A/S) are ultra-low rolling resistance (LRR) compounds. Switching to sticky performance or heavy all-terrain tires can slash Leaf range by 12-18% immediately!
+Proven Owner-Tested Tire Recommendations (205/55R16 on S/SV 16", 215/50R17 on SL/Plus 17"):
+- Maximum Range / Dry-Temperate: Michelin Energy Saver A/S, Bridgestone Ecopia EP422 Plus, Hankook Kinergy Eco2 / iON evo AS (EV-specific LRR with foam acoustic liner).
+- Best All-Weather / Wet & Snow Safety: Michelin CrossClimate 2 (outstanding rain/snow traction and long 60k treadwear; expect ~5-8% range penalty vs Ecopia, well worth it in wet/snowy climates).
+- Best Budget Quiet EV Tire: Continental PureContact LS or Sailun ERange EV.
+Tire Pressure Rule: Door placard says 36 PSI cold (prioritizing plush ride). Most experienced Leaf owners run 38-40 PSI cold (well below the 44-51 PSI sidewall max): reduces rolling resistance 3-5%, tightens steering feel, and prevents premature outer-shoulder tread wear caused by the Leaf's heavy front motor/inverter weight.
+
+=== [CHARGING_GUIDE | AC Level 1 & Level 2 Engineering | all] J1772 Charging Speeds, 3.6 kW vs 6.6 kW OBC & Home EVSE Setup ===
+AC Charging Rates by On-Board Charger (OBC):
+- Level 1 (120V / 12A standard wall outlet, NEMA 5-15): delivers ~1.44 kW from wall (~1.1-1.2 kW into battery after ~250W vehicle computer overhead -> ~4-5 miles of range per hour; ~18-20 hours for 0-100% on 24 kWh, ~32 hours on 40 kWh, ~50 hours on 62 kWh). Always use a dedicated 15A/20A circuit in good condition; warm plugs or loose outlets are fire hazards!
+- Level 2 (240V / 16A -> 3.6 kW OBC on all 2011-2012 ZE0 & base 2013-2017 S without Charge Package): adds ~11-13 miles/hour (~6-7 hrs empty-to-full on 24 kWh).
+- Level 2 (240V / 27.5A-30A -> 6.6 kW OBC on 2013-2025 SV/SL & S with Charge Package): draws 27.5A continuous (requires 40A breaker / NEMA 14-50 or hardwired 32A-48A EVSE). Adds ~22-25 miles/hour (~3.5 hrs on 24 kWh, ~6-7 hrs on 40 kWh, ~9.5-11 hrs on 62 kWh).
+- 2018-2025 ZE1 Dual-Voltage Nissan OEM Portable EVSE: includes removable NEMA 14-50 (240V/30A -> 6.6 kW) plug plus snap-on NEMA 5-15 (120V/12A) adapter! WARNING: Never plug the OEM 14-50 EVSE into a 30A dryer outlet (NEMA 14-30) with a cheap adapter unless your EVSE is adjustable to <=24A — drawing 27.5A-30A continuously trips 30A breakers and melts outlets!
+- Charging Efficiency Note: Level 2 (240V) is ~88-90% wall-to-battery efficient, whereas Level 1 (120V) is only ~75-80% efficient because the Leaf's computers and coolant pump draw ~250-300W continuously regardless of charge speed.
+
+=== [CHARGING_GUIDE | CHAdeMO DC Fast Charging & Rapidgate | all] CHAdeMO Speed Curves, Rapidgate Thermal Throttling & Road-Trip Strategy ===
+CHAdeMO DC Fast Charging bypasses the AC on-board charger and feeds regulated DC power straight into the HV battery via dedicated CHAdeMO contactors:
+- 24 kWh ZE0/AZE0: peaks ~44-48 kW (125A @ 360-390V) from 10-55% SOC, tapering smoothly down to ~15 kW by 80% (~20-25 min for 20-80%).
+- 30 kWh AZE0: peaks ~46-48 kW and holds >40 kW all the way to ~75% SOC (~25-30 min for 20-80%).
+- 40 kWh ZE1: peaks ~46-48 kW when battery temp is 65-95°F (~35-40 min for 20-80%).
+- 62 kWh ZE1 Plus: peaks ~70-76 kW on 200A CHAdeMO stations (~100 kW peak only on rare 250A+ CHAdeMO units; ~40-45 min for 20-80%).
+Rapidgate Thermal Throttling Explained:
+Because the Leaf battery pack is passively air-cooled, high-current DC fast charging (I^2*R internal heating) raises pack temperature +18 to +28°F per session. Once pack temperature exceeds ~105-115°F (temp gauge bar 8-9), the LBC aggressively throttles CHAdeMO power down to ~22 kW, and above ~122°F (bar 10, red zone) down to ~12-18 kW to protect cell life. Pack cools slowly (~1-2°F per hour parked, slightly faster at 50-55 mph airflow).
+Best Leaf Road-Trip Strategy to Beat Rapidgate:
+1. Drive 55-60 mph between stops (reduces I^2*R discharge heating by half compared to 70 mph!).
+2. Stop charging at 70-75% SOC instead of pushing to 90%+ (the last 15% generates disproportionate heat for slow speed).
+3. Start long summer trips early in the cool morning when the pack is 60-70°F.
+
+=== [CHARGING_GUIDE | CCS-to-CHAdeMO & NACS Adapters | all] Active CCS1/CCS2-to-CHAdeMO Adapters & Tesla Supercharger Compatibility ===
+As CHAdeMO public stations become rarer in North America and Europe, active protocol-translating **CCS1-to-CHAdeMO** (and CCS2-to-CHAdeMO) adapters have become a game-changer for Nissan Leaf owners!
+How They Work: CHAdeMO speaks CAN-bus while CCS speaks PLC (Power Line Communication / ISO 15118 / DIN 70121). A passive plug adapter CANNOT work; active adapters contain an internal microprocessor, 12V Li-ion/AA wakeup battery, CAN transceiver, and PLC modem that translates handshakes in real time (rated up to 200-250A / 50-100 kW).
+Leading Proven Adapters (2024-2026):
+- A2Z EV CCS1-to-CHAdeMO Adapter (~$850-$999): widely tested on ZE0, AZE0, and ZE1 (40 & 62 kWh) at Electrify America, EVgo, ChargePoint, Shell Recharge, and Francis Energy. USB-C firmware-updatable.
+- Electway / Accraine / Dongguan Longood CCS1/CCS2-to-CHAdeMO Adapters (~$700-$950): proven across 24/30/40/62 kWh Leafs with regular firmware updates for new charger brands.
+- Can a Leaf use Tesla Superchargers? YES with TWO adapters stacked ONLY on Tesla V3/V4 Superchargers that support Magic Dock OR non-Tesla NACS CCS protocol (check Tesla app "Charge Your Other EV" — Nissan officially gained Tesla Supercharger network access in late 2024): NACS-to-CCS1 adapter -> CCS1-to-CHAdeMO active adapter! (Tesla V2 150kW Superchargers are incompatible forever; V3/V4 open sites work with updated A2Z/Electway firmware).
+- Best Practice: keep the adapter's internal USB-C battery charged, update firmware via USB thumb drive if a station fails handshake, and press the adapter's wake button before plugging into the car.
+
+=== [BUYER_FRAUD | Used Nissan Leaf Inspection & Fraud Playbook | all] How to Spot BMS / LBC Resets & Tampered Capacity Bars ===
+CRITICAL USED-BUYER WARNING: Unscrupulous dealers and flippers can run a software "BMS / LBC Reset" (using Consult-III+, Autel, or EEPROM flasher) that artificially wipes the LBC's degradation table, making a worn-out 55% SOH (7-bar) battery temporarily display **100% SOH and 12 Full Capacity Bars** for 2-6 weeks (~200-500 miles) before the bars rapidly crash back down!
+5 Foolproof Ways to Catch a Fake BMS Reset Using LeafPulse OBD BEFORE Buying:
+1. Check the SOH vs Hx Ratio: A genuine 95-100% SOH pack has Hx > 85-95%. A reset pack often shows fake 98-100% SOH while Hx remains depressed (40-70%) OR jumps artificially to 100% while pack voltage still sags wildly under acceleration!
+2. Check Ah (Ampere-Hours) vs Mileage & Model Year: A 2012-2015 Leaf with 75,000 miles claiming 65+ Ah / 99% SOH with original VIN-matched pack is physically impossible unless Nissan replaced the pack (demand Nissan dealer paperwork or inspect the pack serial label under the car!).
+3. Perform the 15-Minute Highway Discharge Test: Drive 10-15 miles at 60 mph and watch GIDs / kWh consumed vs SOC drop. A tampered 55% pack claiming 100% SOH will drop from 90% to 50% in just 12 miles and show sudden 80-200 mV cell voltage sag!
+4. Check QC (Quick Charge) & L1/L2 Charge Counters: Some EEPROM resets wipe L1/L2 and QC counters to 0 on an 80,000-mile car — instant red flag! A genuine 80k-mile Leaf typically has 1,500-4,000+ L1/L2 charges.
+5. Check 2016-2017 30 kWh Firmware (NTB18-039): Verify LBC firmware is 4NP4C or later (not unpatched 4NP4A/4NP4B) so you know the true SOH.
+
+=== [BUYER_FRAUD | Used Nissan Leaf Buying Guide | all] Best & Worst Used Leaf Model Years, Trim Codes & Pre-Purchase Checklist ===
+Model-Year Buying Matrix:
+- 2011-2012 ZE0 24 kWh: Lowest purchase price ($2,000-$4,000), great for 20-35 mile local errands if SOH > 55%. Watch for: older 3.6 kW charger only, resistive PTC heater (no heat pump), rear-hump OBC diode failures (P3170), degraded Canary chemistry.
+- 2013-2015 AZE0 24 kWh (BEST BUDGET SWEET SPOT! Look for build date April 2013+ "Lizard" pack): SV/SL trims add 6.6 kW charger, hybrid heat pump, B-mode, improved cargo space (OBC moved to front motor stack), and far tougher battery chemistry. Often 9-11 bars even at 10+ years old ($3,500-$6,000).
+- 2016-2017 AZE0 30 kWh: Watch for battery warranty replacements — many received brand-new 40 kWh packs from Nissan! Confirm NTB18-039 firmware applied and check cell spread under load.
+- 2018-2025 ZE1 40 kWh: Modern styling, e-Pedal, Apple CarPlay/Android Auto, 140-150 mi range new. Check NHTSA Recall 24V700 (2019-2022 fast-charge fire recall) and test cell spread at <30% SOC under full throttle (some high-mileage 2018-2020 Smyrna 40 kWh packs develop weak swollen modules showing 150-400 mV sag!).
+- 2019-2025 ZE1 Plus 62 kWh (BEST ALL-AROUND LEAF): 215-226 mi EPA range, 214 hp motor, far lower internal resistance, slower degradation, and much better highway/winter margin.
+Used Leaf Pre-Purchase 10-Point Inspection:
+1. Scan with LeafPulse OBD: verify SOH %, Hx %, Ah, cell spread at <35% SOC under acceleration, and 0 active LBC/VCM/PDM DTCs.
+2. Check 12V battery voltage (>12.4V resting, 13.5-14.4V READY) and manufacture date sticker.
+3. Test Level 2 AC charging AND CHAdeMO DC fast charging (confirms PDM/OBC diodes and CHAdeMO contactors both work!).
+4. Test cabin HEAT (verify kW rises on Energy screen and hot air blows — catches blown PTC heater!) AND A/C cold air.
+5. Listen for front-axle "click-clack" shifting D -> R or accel -> regen (NTB12-055 spline grease fix, great negotiation point).
+6. Inspect front strut-tower top bolts under wiper cowl for pooled rainwater rust! (Very common Leaf quirk — install cheap plastic strut bolt caps + grease).
+7. Check underbody battery tray perimeter & rear ground bonding straps for severe rust in snow-belt states.
+8. Confirm both Intelligent Key fobs work and check OEM portable EVSE brick is in the trunk.
+9. Run VIN on nhtsa.gov/recalls for 24V700, 23V525, and older open campaigns.
+10. Verify rear brake rotors aren't heavily pitted/seized from lack of friction use.
+
+=== [PACK_SWAP | Battery Upgrade & CAN-Bridge Engineering | all] Swapping a 40 kWh or 62 kWh Pack into an Older ZE0/AZE0 Leaf ===
+One of the Nissan Leaf's biggest superpowers is physical battery cross-compatibility across 2011-2025! All Leaf HV packs (24, 30, 40, and 62 kWh) share the same core underbody mounting footprint (62 kWh requires minor 15 mm spacer blocks + longer bolts and slightly stiffer rear springs for its +110 kg weight).
+Electrical & Software Requirements for Pack Swaps:
+- Same-generation swap (e.g., 24 kWh AZE0 -> 24 kWh AZE0): requires pairing the replacement LBC to the car's VCM (using Nissan Consult-III+ or LeafSpy Pro / LeafHacker CAN pairing tool).
+- Cross-capacity upgrade (e.g., 40 kWh or 62 kWh ZE1 pack into a 2011-2017 ZE0/AZE0): requires an inline **CAN Bridge** (e.g., Dala's EV Repair open-source Battery-Emulator / LilyGO CAN bridge, Muxsan CAN bridge, or EVs Enhanced CAN translator) wired into the EV-CAN harness between the new pack's LBC and the car's VCM. The CAN bridge translates GIDs, SOC, max charge/discharge limits, and pairing handshake so the older dashboard displays accurate range and charges cleanly!
+- ZE0 (2011-2012) Mechanical Adapter Note: ZE0 uses a different rear HV battery plug layout and mounting brackets than 2013+ AZE0/ZE1 packs; conversion harness adapter kits (available from EVs Enhanced / Dala's community) make it plug-and-play.
+- Typical Independent Shop / DIY Costs: salvaged low-mile 40 kWh pack ($3,500-$6,500) + CAN bridge ($250-$500) + installation ($1,000-$2,000) transforms a $3,000 2013-2015 Leaf into a 150-mile modern commuter!
+- Individual Weak Module Replacement: possible on 24/30 kWh packs (48 bolted modules) and 40 kWh packs (24 modules), PROVIDED the replacement module closely matches the remaining pack's SOH, internal resistance, AND exact open-circuit voltage (within 20 mV before bolting busbars!). Never mix a brand-new 100% SOH module into a 60% SOH pack without balancing expectations — the weakest module always sets pack capacity.
+
+=== [PACK_SWAP | Second-Life Home Solar Storage | all] Repurposing Degraded Leaf Packs for Off-Grid Solar & V2H ===
+Even when a Leaf traction pack drops to 50-65% SOH (11-14 kWh usable — too short for highway driving), its pouch cells still have 5-10+ years of gentle stationary life left for home solar energy storage!
+- Whole-Pack Reuse (No Disassembly): open-source **Dala's Battery-Emulator** (ESP32 LilyGO T-CAN485 board) speaks directly to an unmodified Nissan Leaf LBC over CAN-bus and translates it into Pylontech / SMA / Solis / Fronius / GoodWe / Deye high-voltage hybrid solar inverter protocols — keeping the original steel enclosure, contactors, and 96-cell monitoring intact!
+- 48V Module Breakdown (24/30 kWh AESC Modules): each standard 24 kWh Leaf module is 2S2P (7.4V nominal, 8.3V max, ~500 Wh). Wiring 7 modules in series (14S = 51.8V nominal, 58.1V max) matches standard 48V Li-ion solar inverters (Victron, EG4, Sol-Ark) with a 14S BMS (JK-BMS / Daly / Batrium). Always compress Leaf pouch modules firmly inside a rigid steel/threaded-rod frame to prevent pouch swelling!
+- Vehicle-to-Home (V2H) via CHAdeMO: ALL 2013-2025 Nissan Leafs natively support bidirectional DC power output (up to 6-10 kW) right out of the CHAdeMO port! Compatible bidirectional units include Wallbox Quasar (limited markets), Fermata Energy (commercial), Nichicon EV Power Station (Japan), and open-source CHAdeMO V2H projects (Setec Power / Dala V2L).
+
+=== [CAN_PROTOCOL | LeafSpy & OBD-II Technical Reference | all] Nissan Leaf CAN-Bus PIDs, Frame Lengths & Recommended OBD Dongles ===
+Leaf OBD-II Architecture: unlike gas cars, the Leaf does NOT answer standard SAE OBD-II Mode 01 PIDs. It uses Nissan proprietary ISO-TP (ISO 15765-2) multi-frame UDS/Mode 21 queries directed to individual ECU CAN IDs:
+- LBC Request 0x79B -> Response 0x7BB:
+  * Group 0x01 (`21 01`): Pack voltage, pack current (signed 32-bit), HX, SOC (0.0001% resolution), Ah (0.0001 Ah resolution), SOH (2013+ byte offset differs slightly from ZE0), max/min charge power limits. Frame length automatically distinguishes pack architecture: 24 kWh ZE0/AZE0 returns ~35-39 bytes; 30/40/62 kWh returns extended 41-47+ byte frames!
+  * Group 0x02 (`21 02`): All 96 individual cell-pair voltages (16-bit big-endian in mV, 192 bytes across ~28 ISO-TP consecutive frames — requires flow-control `ATCAF1`/`ATFC` hardware support!).
+  * Group 0x04 (`21 04`): 4 pack thermistor temperatures (3 active sensors on 2013+ AZE0/ZE1, 4 on ZE0) + passive shunt active bitmask (shows which cells are currently bleeding down during balancing!).
+  * Group 0x05 (`21 05`): Pack GIDs, capacity bars, QC count, L1/L2 count, and battery heater state.
+- VCM (`0x797`/`0x79A`), PDM (`0x792`/`0x793`), HVAC (`0x744`/`0x764`), ABS (`0x740`/`0x760`), BCM (`0x745`/`0x765`): support Mode `19 02 FF` / `13` DTC reads and Mode `14` DTC clears.
+Recommended vs Problematic OBD-II Adapters for LeafPulse:
+- GOLD STANDARD (Fast, Zero Frame Drops, Safe Sleep Mode): OBDLink LX (Bluetooth Classic), OBDLink MX+, OBDLink CX (BLE 5.1 — native iOS/Android), vLinker MC+ / vLinker FD+ / vLinker BM+ (BLE & BT Classic, auto-sleep protects 12V battery!).
+- BUDGET WORKING: LELink2 (BLE), Konnwei KW902 (genuine PIC18F25K80 chip ONLY — many clones are fake).
+- AVOID / BROKEN: Cheap $5-$12 translucent blue "ELM327 v2.1" clones! They lack full ISO-TP multi-frame flow control (`ATCFC1` / `ATFCSH`), truncate the 96-cell `21 02` response, drop CAN frames, and can inject U1000 CAN bus errors or drain your 12V battery overnight because they never sleep.
+
+=== [DIY_REPAIR | Owner DIY Maintenance & Repair Articles | all] Fixing Strut Tower Bolt Rust, Axle Click, Key Fob & Cabin Filter ===
+1. Front Strut Top-Nut Water Pooling & Rust Prevention (ALL YEARS 2011-2025):
+   Because the Leaf has no hot gasoline engine under the hood, rainwater drips through the windshield cowl directly into the recessed rubber cups atop both front strut mounts, rusting the center strut shaft nut solid. Fix: blow dry the cups, spray with Fluid Film / Woolwax / silicone grease, and snap on cheap 4" PVC plunger/rubber dust caps (or official Nissan plunger cap part #54330-ED000 / aftermarket Leaf strut covers). Takes 5 minutes and saves hundreds during future strut replacement!
+2. Front Axle Hub "Click-Clack" Repair (TSB NTB12-055):
+   Symptom: sharp metallic single "click" from front wheel when pressing accelerator after coasting/regen or shifting D to R. Fix: jack front corner safely, remove wheel, pull cotter pin and castle lock cap, loosen 32mm axle nut (impact wrench or breaker bar with brake pressed), push CV axle shaft inward 1 inch to expose spline hub face, brush Molykote M77 paste onto mating face and splines, reinstall washer/spacer and torque nut to 92 ft-lbs (125 Nm) with a fresh cotter pin.
+3. Cabin Air Filter Replacement (10 Minutes, ~$12 Filter):
+   Open glovebox (no tools required on ZE0/AZE0, remove small trim panel on left footwell side of HVAC box), pop the narrow vertical white/black plastic latch door, pull out dirty filter, note airflow arrow direction (points toward rear of car), pinch new pleated carbon filter gently into a bow-tie shape to feed through the narrow slot, let it expand inside, and snap the door closed.
+4. Rear Hatch Struts & Charge Port Door Stuck Closed:
+   If the front charge port flap freezes shut or latch sticks in winter: have a helper gently press inward on the door while you pull the dash release switch (or push fob charge-door button), then lubricate the plastic striker pin with silicone spray. Never pry the painted flap with a screwdriver.
+5. Reduction Gearbox Oil Change (30 Minutes, ~$25):
+   Park on level ground (or 4 jack stands level). Remove front underbody plastic splash tray (10mm bolts & plastic clips). Locate the lower 10mm hex drain plug and upper 10mm hex fill plug on the driver-side aluminum reduction housing. Crack the UPPER FILL PLUG FIRST so you never drain the box without a way to refill it! Drain old dark fluid (wipe metallic fuzz off magnetic drain plug), replace drain crush washer and torque to 25 ft-lbs. Pump 1.5-1.6 quarts of Nissan Matic S (or Valvoline MaxLife ATF) into upper fill hole until a thin steady stream trickles out, install upper plug with new crush washer, torque to 25 ft-lbs.
+
+=== [DIY_REPAIR | HVAC & Electrical Troubleshooting Articles | all] Fixing No Cabin Heat (PTC Heater), Dead 12V & Broken Charge Port Lock ===
+1. No Cabin Heat / Blowing Cold Air in Winter:
+   First check LeafPulse / dash Energy Info screen while turning climate to 90°F MAX heat:
+   - If Climate Heater Power stays at 0.0 kW: on 2011-2012 ZE0, check the 20A HV heater fuse inside the rear junction box and check for DTC B2775 / P312F (failed liquid PTC ceramic heater — common failure at 8-12 years). On 2013+ SV/SL heat pump models, if heat works mildly above 35°F but blows cold below 25°F, the resistive PTC booster core or its HV fuse has failed; if BOTH A/C and heat fail, suspect low R-134a/R-1234yf refrigerant charge or A/C pressure sensor.
+   - If Climate Heater Power jumps to 3-4 kW yet vents blow cold on 2011-2012 ZE0: suspect failed electric cabin heater coolant circulation pump (under hood) or airlock in the small heater coolant loop!
+2. Car Won't Enter READY Mode — Clicking Relays & Flashing Dash Lights:
+   90% of the time this is a dead or sulfated 12V auxiliary battery (<11.8V resting, dropping below 9.5V when pressing POWER). Jump-start with a portable 12V lithium jump starter (positive to red +, negative to unpainted strut tower ground bolt), enter READY mode, leave car in READY for 30+ minutes to charge 12V, then load-test and replace the 51R 12V battery. Clear ghost codes U1000/C1109 afterward.
+3. J1772 Charge Plug Stuck / Won't Release from Car:
+   Check the Charge Port Lock switch on the left lower dash — press UNLOCK (or unlock doors twice with key fob). If electric lock actuator motor is jammed, pop the front hood, locate the small plastic emergency release hole/lever directly above the J1772 inlet behind the latch bar, and pull/twist with a flathead screwdriver per the under-hood diagram to retract the locking pin manually.
+4. Brake Pedal Feels Stiff / Sudden Loss of Power Assist in Sub-Zero Weather (2013-2015 AZE0):
+   Verify NHTSA Recall 16V029 (electric brake booster relay freezing) was completed; check 12V battery voltage and brake fluid moisture level.
+
+=== [OWNER_COMMUNITY | Real-World Owner Wisdom & Driving Guides | all] Guess-O-Meter (GOM) Reality, Turtle Survival & Daily Best Practices ===
+1. Why the Dashboard Range ("Guess-O-Meter" / GOM) Jumps Wildly:
+   Nissan's GOM projects remaining range based on your LAST 10-15 minutes of driving efficiency! Climbing a steep hill for 5 miles makes the GOM plunge 25 miles; coasting downhill makes it soar 30 miles. Experienced Leaf drivers NEVER trust the GOM on marginal trips — instead, multiply your live usable kWh (from LeafPulse OBD) by your realistic speed efficiency (e.g., 3.2 mi/kWh at 65 mph, 4.0 mi/kWh at 55 mph, 4.8 mi/kWh in city)!
+2. Surviving Low Battery / VLBW / Approaching Turtle Mode:
+   If you hit LBW (~17% SOC) or VLBW ("---" at ~8% SOC) before reaching your charger:
+   - Turn OFF cabin heater and A/C immediately (saves 1-4 kW -> adds 15-30% extra miles instantly!).
+   - Drop speed to 35-45 mph on right lane or secondary roads (cutting speed from 65 to 40 mph nearly DOUBLES remaining miles!).
+   - Accelerate gently like an egg is under the pedal — heavy throttle spikes cause voltage sag on the weakest cell pair and trigger premature Turtle Mode!
+   - Watch LeafPulse's Minimum Cell Voltage (`vMin`): as long as `vMin` stays above 3.25V under light throttle, you still have usable cushion; once `vMin` dips toward 3.05-3.10V, Turtle Mode is seconds away — pull into the nearest safe parking lot or 120V wall outlet.
+3. Car Wash & Neutral Mode Trick:
+   To stay in Neutral (N) inside a conveyor car wash without the car shifting to Park: turn OFF e-Pedal (ZE1) and Auto Hold, hold the shift puck left toward N for 1.5-2 seconds until "N" appears on dash, leave car in READY mode, keep foot off brake, and do NOT unbuckle/open driver door (opening the door can auto-shift to P on some trims).
+4. Long-Distance Ownership & Cost of Ownership Reality:
+   Aside from battery aging and routine tires/12V/wipers/cabin filter, Nissan Leafs routinely exceed 150,000-250,000+ miles on their original traction motor, inverter, reduction gearbox, and even original factory brake pads! Electricity at $0.14/kWh at 4.0 mi/kWh costs ~$0.035/mile (roughly equivalent to a 100+ MPG gas car), with zero oil changes, zero catalytic converters, zero mufflers, and zero transmission rebuilds.
+
+=== [OWNER_MANUAL | Nissan Trim & Feature Decoder 2011-2025 | all] Exact Equipment by Model Year & Trim (S, SV, SL, Plus) ===
+2011-2012 ZE0 Trims (24 kWh, 3.6 kW OBC, resistive liquid PTC heater, NO heat pump):
+- SV: 16" alloy wheels, cloth seats, navigation head unit, CarWings (2G retired), NO backup camera/CHAdeMO standard (optional Quick Charge port on 2011, standard Cold Weather Package with heated front/rear seats + heated steering wheel + battery warmer on ALL 2012 US models).
+- SL: adds CHAdeMO quick-charge port, rear backup camera, fog lights, rear spoiler solar panel, HomeLink mirror, cargo cover, auto LED headlights.
+2013-2017 AZE0 Trims (24 kWh 2013-2015, 24 kWh S / 30 kWh SV+SL in 2016, all 30 kWh in 2017):
+- S Trim: 16" steel wheels with covers, 3.6 kW OBC standard (6.6 kW + CHAdeMO ONLY if equipped with optional Charge Package — look for 2 plugs under nose flap!), resistive air-core PTC heater (NO heat pump), heated front/rear seats & steering wheel standard, B-mode added 2014+.
+- SV Trim: 16" alloy wheels, 6.6 kW OBC standard, Hybrid Heat Pump standard, cruise control, B-mode, navigation touchscreen, CHAdeMO optional (or standard in later years).
+- SL Trim: 17" alloy wheels, leather seats, LED headlights, fog lights, CHAdeMO standard, solar spoiler, Around View 360° camera (optional/Premium Package), Bose 7-speaker audio (optional/Premium).
+2018-2025 ZE1 Trims (40 kWh Standard 147 hp; 62 kWh Plus 214 hp starting 2019):
+- S / S Plus: 16" steel (S) or 16" alloy (S Plus), 6.6 kW OBC, e-Pedal, Apple CarPlay/Android Auto (2020+), resistive PTC heater (NO heat pump on US S trims unless All-Weather Package added in Canada), CHAdeMO optional on early 2018 S, standard 2020+.
+- SV / SV Plus: 17" alloy wheels, Hybrid Heat Pump (standard on SV Tech / 2022+ SV Plus — check window sticker/under-hood 3-way valve on 2018-2021 SV!), ProPILOT Assist (available/standard 2022+), Intelligent Around View Monitor, heated seats & wheel (with All-Weather/Tech pkg).
+- SL / SL Plus (2018-2022; consolidated into SV Plus for 2023-2025): leather interior, Bose 7-speaker audio, ProPILOT Assist, Around View Monitor, Hybrid Heat Pump, auto-dimming mirror, cargo cover.
+
+=== [FSM | Electrical Fuse & Relay Reference | all] Key Fuse Locations & Amperages (OBD-II, 12V Outlet, Charge Lock, PTC, Wipers) ===
+Three primary 12V fuse panels exist on ZE0/AZE0/ZE1 Nissan Leafs (plus internal HV fuses inside the PDM/Junction Box):
+1. Interior Cabin Fuse Block (left side of instrument panel behind snap-off end cover on driver's dash edge):
+   - OBD-II Data Link Connector (DLC Pin 16 constant 12V): 10A fuse (labeled ELEC PARTS / OBD / ROOM LAMP). If OBD adapter gets zero LED power, check this 10A fuse first!
+   - 12V Center Console Power Socket (cigarette lighter): 15A fuse (labeled POWER SOCKET).
+   - Interior Dome/Map Lights & Keyless Receiver: 10A ROOM LAMP fuse.
+   - Audio / Navigation / Display Screen: 15A or 20A AUDIO fuse.
+   - Heated Seats / Heated Steering Wheel: 15A / 20A fuses.
+2. Under-Hood IPDM/ER (Intelligent Power Distribution Module, black rectangular box behind left headlight / next to 12V battery):
+   - Front Windshield Wiper Motor: 30A fuse.
+   - Front Cooling Fan / A/C Condenser Fan: 40A fusible link.
+   - Horn: 15A fuse.
+   - Headlights (Low/High beam LED or Halogen): 15A/20A separate L/R fuses.
+   - Electric Water Pumps (Inverter & Heater coolant loops): 15A/20A fuses + water pump relays.
+   - Charge Port Actuator & Interlock Control: 10A/15A fuses.
+3. 12V Battery Positive Terminal Fusible Link Block (bolted directly to the red positive 12V battery post):
+   - Main DC-DC Converter output link: 100A / 120A mega-fuse! (Blows if someone reverse-polarities jumper cables or tries to jump-start a gas car with the Leaf!).
+   - Electric Power Steering (EPS): 60A-80A fusible link.
+   - ABS / Electric Brake Booster (EBB): 40A + 30A fusible links.
+4. High-Voltage Internal Fuses (inside rear Junction Box on ZE0 or front PDM on AZE0/ZE1 — Class 0 HV PPE required!):
+   - HV PTC Cabin Heater Fuse: 20A-30A 450V ceramic fuse (frequently blows when PTC heater ceramic element shorts out!).
+   - HV A/C Compressor Fuse: 20A-30A 450V ceramic fuse.
+   - HV DC-DC Converter Input Fuse: 20A 450V ceramic fuse.
+
+=== [OWNER_MANUAL | Nissan Warranty & Battery Capacity Coverage | all] Official Battery Defect, Capacity Warranty & Replacement Rules ===
+Nissan provides TWO separate HV battery warranties in North America (transferable automatically to subsequent used owners by VIN):
+1. Lithium-Ion Battery Defect Warranty (8 years / 100,000 miles on ALL 2011-2025 Leafs): covers manufacturing defects, dead/shorted cells, failed LBC, failed internal contactors, and isolation faults inside the pack.
+2. Lithium-Ion Battery Capacity Warranty (protects against excessive range loss — triggers ONLY when the dashboard Capacity Gauge drops from 9 bars down to **8 bars or fewer**, i.e., below ~66.25% SOH):
+   - 2011-2015 24 kWh (ZE0/AZE0): 5 years / 60,000 miles (all now expired).
+   - 2016-2017 30 kWh (AZE0): 8 years / 100,000 miles! (Must have NTB18-039 firmware installed first; qualifying 8-bar packs were replaced by Nissan with brand-new 40 kWh packs or offered a buyback!).
+   - 2018-2025 40 kWh & 62 kWh (ZE1): 8 years / 100,000 miles (drops to 8 bars / <66.25% SOH qualifies for free repair/replacement restoring at least 9 bars).
+   - Powertrain / EV System Warranty (Motor, Inverter, VCM, PDM/OBC, Reduction Gearbox): 5 years / 60,000 miles.
+   - Important Warranty Tip: Before visiting a dealer for an 8-bar capacity claim, document your SOH and capacity bars with photos + LeafPulse log and verify your 30 kWh firmware update (NTB18-039) is already on file so the dealer cannot delay the claim.
+
+=== [CHARGING_GUIDE | Home Electrical & EVSE Troubleshooting | all] Home Level 2 Installation, NEC 80% Rule, GFCI Tripping & Tesla J1772 ===
+1. NEC Continuous Load 80% Rule (Electrical Safety):
+   EV charging is classified as a continuous load (>3 hours). Circuit breakers must be sized at 125% of charger amperage (meaning charger current must NEVER exceed 80% of breaker rating):
+   - 20A 240V circuit (NEMA 6-20): max 16A EVSE (3.8 kW — perfect match for 2011-2012 3.6 kW ZE0 Leafs using cheap 12 AWG wire!).
+   - 30A 240V dryer circuit (NEMA 14-30 / 10-30): max 24A EVSE (5.7 kW — requires an adjustable EVSE dialed down to 24A!).
+   - 40A 240V circuit (NEMA 14-50 or hardwired): max 32A EVSE (7.6 kW — delivers full 6.6 kW / 27.5A to any AZE0/ZE1 Leaf!).
+   - 50A 240V circuit (NEMA 14-50): max 40A EVSE (9.6 kW — future-proof for faster EVs).
+2. NEMA 14-50 Outlet Melting Prevention:
+   NEVER use a cheap $10 builder-grade Leviton 279 NEMA 14-50 receptacle for EV charging — thin half-height brass contacts overheat and melt under 30-40A continuous load! ALWAYS install an EV-rated heavy-duty industrial receptacle (Hubbell HBL9450A, Bryant 9450FR, or Leviton 1450R EV-marked) torqued to exact inch-pound screw spec, OR hardwire the EVSE directly (hardwiring also eliminates nuisance GFCI breaker trips!).
+3. GFCI Breaker Nuisance Tripping:
+   All UL-listed Level 2 EVSEs already contain built-in 20 mA CCID ground-fault protection. Plugging an EVSE into a NEC-2020 GFCI-protected 240V outlet sometimes causes nuisance breaker trips during the Leaf's initial ground check pulse. Hardwiring the EVSE onto a standard non-GFCI 40A/50A breaker (where local code permits) eliminates double-GFCI conflict completely.
+4. Charging a Nissan Leaf at Tesla Destination Chargers (Level 2):
+   YES! Any 2011-2025 Nissan Leaf can charge at 240V Tesla Wall Connectors / hotel Tesla Destination Chargers using a simple passive **Tesla-to-J1772 (NACS-to-J1772) AC Adapter** (such as Lectron, TeslaTap Mini 60A, or A2Z Stellar Plug, ~$120-$200). Plug adapter onto Tesla handle first, wait 15-30 seconds for Wall Connector handshake (if needed on Gen 2 units), then plug into the Leaf's J1772 port! Note: AC adapters NEVER work on Tesla DC Superchargers (only Level 2 AC Destination/Wall Connectors).
+
+=== [DIY_REPAIR | Chassis, Suspension, Brakes & Sensors Guide | all] Common Mechanical Wear Items, Parasitic Draw & Sensor Resets ===
+1. Front Suspension Clunks Over Bumps (70k-120k miles):
+   Top wear items on heavy front-wheel-drive Leafs: front sway bar end links (quick $35 DIY swap, eliminates rattle over small sharp bumps), lower control arm rear compliance bushings & ball joints (clunk during braking/turning), and front strut mounts.
+2. Brake Rotor Rust & Caliper Slide Pin Seizure:
+   Because Leaf regenerative braking does 85%+ of stopping, brake rotors build up heavy surface rust in humid/winter climates, and rear caliper slide pins can freeze shut, dragging a pad and slashing range by 15-25%! Monthly Tip: once a week, shift into Neutral (N) safely on an empty downhill or exit ramp at 35 mph and brake smoothly to 5 mph — Neutral disables regen so friction pads scrub surface rust clean off all 4 rotors! Also feel all 4 wheel hubs carefully after a highway drive: one scalding-hot wheel indicates a dragging brake caliper!
+3. 12V Parasitic Draw Diagnostics:
+   Normal Leaf sleep current after 15 minutes with doors locked and key fob >15 feet away: 15-35 mA (0.015-0.035A). If your 12V battery dies in 2-3 days, suspect: (a) cheap OBD dongle left plugged in without auto-sleep (draws 80-150 mA!), (b) stuck glovebox/trunk bulb, (c) failing Telematics Control Unit (TCU) stuck retrying dead 2G/3G cell towers (unplug TCU fuse/connector behind glovebox on 2011-2017 Leafs!), or (d) aftermarket dashcam hardwired without low-voltage cutoff.
+4. TPMS Sensor Relearn & Tire Rotation:
+   Leaf TPMS runs at 315 MHz (North America). After rotating tires, dash TPMS positions won't auto-update until reset with LeafSpy Pro / diagnostic TPMS tool or by triggering the TPMS service plug near the OBD port (grounding pin 5x within 10 sec while driving per FSM). Keep spare/winter tire sets within 2 PSI across each axle to preserve ABS/VDC regen calibration.
+5. Windshield Wiper Linkage & HVAC Blower Motor:
+   Squeaking/groaning cabin fan behind glovebox: leaf debris or worn blower motor bushings (drop motor underneath glovebox, clean squirrel cage or swap $60 replacement motor). Clogged cowl drain holes under wipers can overflow rainwater into the cabin air intake — clear leaves from cowl drains every autumn!
+
+=== [OWNER_COMMUNITY | Emergency & Practical Leaf Hacks | all] Towing, Cold-Weather Tricks, Key Fob & Trip Planning Mastery ===
+1. Planning Long Trips in a Leaf (ABRP + PlugShare + LeafPulse):
+   Always verify CHAdeMO stations on PlugShare BEFORE leaving — check recent 7-day owner check-ins and photos because broken CHAdeMO handles are common. Always have a backup Level 2 (J1772) station within 10 miles of every CHAdeMO stop in case the fast charger is down.
+2. Why Charge Stops at 80% or Refuses to Start:
+   If your Leaf stops charging at 80% (2011-2013): Long-Life Mode is enabled in the dash Energy menu. If your Leaf flashes all 3 blue dash LEDs rapidly and won't start charging immediately: a Charge Timer is active! Press the Immediate Charge Override button (clock-with-plug icon on the left lower dash) BEFORE plugging in (or within 15 minutes) to start charging right away.
+3. 12V Battery Quick Health Rule of Thumb (Multimeter or LeafPulse):
+   - 12.6V - 12.8V resting (car OFF >1 hr): 100% healthy full charge.
+   - 12.4V resting: ~75% charged, healthy.
+   - 12.1V - 12.2V resting: ~50% discharged — recharge immediately with smart charger.
+   - <=11.9V resting: critically discharged or failing cell — expect random U1000/C1109 warnings and no-READY failures soon; replace Group 51R battery promptly.
+   - 13.0V - 14.4V in READY mode: DC-DC converter is operating normally. If READY voltage stays <=12.2V, the DC-DC converter or its 100A/120A positive-post fuse has failed!
+4. Decoding Leaf Capacity Bar Loss vs Real-World Highway Miles (60 mph, 70°F, flat):
+   - 24 kWh @ 100% SOH (12 bars, ~21 kWh usable): ~72-78 mi
+   - 24 kWh @ 80% SOH (11 bars, ~17 kWh usable): ~58-63 mi
+   - 24 kWh @ 68% SOH (9 bars, ~14 kWh usable): ~46-52 mi
+   - 24 kWh @ 55% SOH (7 bars, ~11 kWh usable): ~35-41 mi
+   - 30 kWh @ 80% SOH (11 bars, ~22 kWh usable): ~76-84 mi
+   - 40 kWh @ 90% SOH (12 bars, ~33 kWh usable): ~118-130 mi
+   - 40 kWh @ 75% SOH (10 bars, ~27 kWh usable): ~96-106 mi
+   - 62 kWh Plus @ 92% SOH (12 bars, ~52 kWh usable): ~185-205 mi
+   - 62 kWh Plus @ 80% SOH (11 bars, ~45 kWh usable): ~160-175 mi
+   (Subtract 25-35% in freezing winter weather with cabin heat, or add 20-30% for 35-45 mph city driving!)
+
+=== [OWNER_MANUAL | Nissan Leaf VIN Decoder & Spec Matrix 2011-2026 | all] Decoding Any Nissan Leaf VIN (Plant, Year, Pack Size & Chemistry) ===
+Every 17-character Nissan Leaf VIN reveals the exact build factory, model year, and battery generation:
+- Digits 1-3 (WMI — Assembly Plant):
+  * `JN1` = Oppama Plant, Yokosuka, Japan (all 2011-2012 ZE0 + some early 2013; ultra-consistent build quality).
+  * `1N4` = Smyrna Plant, Tennessee, USA (most 2013-2025 North American AZE0/ZE1).
+  * `SJN` = Sunderland Plant, United Kingdom (European-market AZE0/ZE1).
+- Digit 4 (Motor / Pack Identifier on AZE0 & ZE1):
+  * `A` (2011-2017): 24 kWh pack (2011-2015 all, 2016 S trim).
+  * `B` (2016-2017): 30 kWh pack (2016 SV/SL, all 2017 trims — confirm NTB18-039!).
+  * `A` (2018-2025 ZE1): 40 kWh Standard (EM57 110 kW / 147 hp).
+  * `B` (2019-2025 ZE1): 62 kWh Plus (EM57 160 kW / 214 hp).
+- Digit 10 (Model Year Code):
+  * `B`=2011, `C`=2012, `D`=2013, `E`=2014, `F`=2015, `G`=2016, `H`=2017, `J`=2018, `K`=2019, `L`=2020, `M`=2021, `N`=2022, `P`=2023, `R`=2024, `S`=2025, `T`=2026.
+- Physical Pack Weights & Curb Weights:
+  * 24 kWh pack: ~648 lbs (294 kg); car curb weight ~3,290 lbs (1,492 kg).
+  * 30 kWh pack: ~650 lbs (295 kg); car curb weight ~3,300 lbs (1,497 kg).
+  * 40 kWh pack: ~668 lbs (303 kg); car curb weight ~3,490 lbs (1,583 kg).
+  * 62 kWh Plus pack: ~904 lbs (410 kg); car curb weight ~3,850 lbs (1,746 kg).
+- Wheel Bolt Pattern & Hub Spec (ALL 2011-2025 Leafs): 5x114.3 mm (5x4.5"), center bore 66.1 mm, lug thread M12x1.25, torque 83 ft-lbs (113 Nm). Shares wheel fitment with Nissan Altima/Sentra/Rogue (verify brake caliper clearance on 16" rims).
+
+=== [FSM | Symptom-to-Root-Cause Quick Triage Matrix | all] Master Mechanic Rapid Diagnostic Matrix (Top 20 Leaf Symptoms) ===
+1. Car won't enter READY, dash flickers, relays click rapidly -> 12V battery dead/weak (<11.8V); jump-start at strut ground, replace 51R battery, clear U1000/C1109.
+2. Car drives fine and CHAdeMO works, but L1/L2 AC charging fails immediately -> Blown On-Board Charger diode/IGBT (P3170/P3171 on ZE0) OR bad home EVSE / tripped GFCI. Test on a public J1772 station first!
+3. Car charges on L1/L2 AC fine, but CHAdeMO fails handshake -> Dirty latch / heavy cable sagging (lift handle gently during first 15 sec!) OR station fault OR P31B1 communication error.
+4. Range percentage plunges steeply accelerating uphill then bounces back up when coasting -> Severe high internal resistance (low Hx <45%) OR single weak cell module sagging >150 mV under load (check 96-Cell Map at 20% SOC under load).
+5. Sudden Turtle Mode while dash still shows 20-40% SOC -> One weak cell pair hit 3.00-3.05V floor under load! Ease off accelerator immediately; scan cell spread to pinpoint failing module #.
+6. Sharp metallic "click" or "clack" from front wheel shifting D/R or accel/regen -> Dry front CV axle-to-hub splines (TSB NTB12-055). Grease splines with Molykote M77 + re-torque 32mm hub nut to 92 ft-lbs.
+7. Blowing cold air with heat on MAX -> Check kW draw: 0.0 kW = blown PTC heater element or 20A/30A HV heater fuse (B2775/P312F); 3+ kW draw with cold air (ZE0) = dead electric heater coolant pump or airlock.
+8. Yellow Brake + ABS + Slip lights all on together -> 12V startup brownout (C1109/U1000) OR frozen brake booster relay (Recall 16V029) OR failing electric brake booster unit.
+9. Red EV Warning + P312F / P0AA6 Isolation Fault -> Unplug HV PTC cabin heater first (top failure), then inspect A/C compressor (check for wrong PAG oil contamination!) and underbody HV battery tray moisture.
+10. All 3 blue dash charging LEDs blink fast when plugged in and charging won't start -> Charge Timer is active! Press Immediate Charge Override switch on lower left dash.
+11. Charging stops at 80% automatically (2011-2013) -> Long-Life 80% Charge Mode is enabled in Zero Emission menu.
+12. 12V battery dies every 2-4 days when parked -> Unplug cheap non-sleeping OBD dongle, unplug dead 2G/3G TCU behind glovebox, don't leave car plugged into EVSE for days after reaching 100%, or load-test aged 51R battery.
+13. Slow CHAdeMO (~18-22 kW) on summer highway trip -> Rapidgate thermal throttling (>105-115°F pack temp). Drive 55-58 mph and stop charging at 70-75% SOC.
+14. Very little regenerative braking (hollow regen circles) -> Normal when battery SOC > 92% OR pack temperature < 45°F! Regen returns automatically as SOC drops below 85% and cells warm up.
+15. Squealing or grinding from brakes + 15-20% sudden range drop -> Seized rear caliper slide pin dragging a pad! Feel wheel hubs after a drive; service and silicone-grease caliper pins.
+16. Loud whine or hum from front motor/gearbox at 30-50 mph -> Low or degraded reduction gearbox ATF OR worn front wheel bearing (wheel bearing pitch changes when swerving gently left vs right!).
+17. Front strut tower top bolt rusted solid in pool of water -> Normal cowl drip quirk; dry, grease, and cap with 4" rubber dust cap / part #54330-ED000.
+18. Charge door frozen or stuck shut -> Have helper push gently inward on door while pressing interior release switch; lubricate latch pin with silicone spray.
+19. Steering wheel feels heavy / EPS warning light -> Weak 12V battery voltage sag OR blown 60A-80A EPS fusible link on positive 12V battery terminal block.
+20. Car won't shift out of Park when pressing brake -> Dead 12V battery, failed brake light switch above pedal (check if rear brake lights turn on!), or jammed parking pawl actuator on steep hill (rock vehicle gently while shifting).
+
+=== [OWNER_MANUAL | Nissan Owner's Manual Cabin, Infotainment & Cargo | all] Infotainment, Hidden Diagnostic Menu, SD Card Lock & Cargo Specs ===
+1. Hidden Infotainment / Clarion Service Diagnostic Menu (2011-2017 ZE0/AZE0 SV/SL):
+   Turn audio OFF -> press and hold the physical MAP button (or Audio Power) while rotating the Volume knob or tapping MAP 3x -> Power 2x -> MAP 1x (exact sequence on ZE0/AZE0: Audio OFF -> press MAP 3 times -> press POWER 2 times -> press MAP 1 time). Opens the hidden Nissan Service Menu showing 12V bus voltage, GPS satellite lock, backup camera calibration, microphone test, and speaker self-test!
+2. Navigation SD Card Locking (2011-2017 ZE0/AZE0):
+   The map SD card behind the tilting Clarion screen is cryptographically locked to the specific head unit's serial ID — swapping an SD card from another Leaf shows "Invalid SD Card" and disables radio/backup camera on some units! Never lose or format the original Clarion SD card; upgrading to an aftermarket Android Auto / Apple CarPlay double-DIN head unit (using Metra/Crux wiring harness + steering wheel adapter) works cleanly on S trims (SV/SL requires retaining HVAC climate display or using a Leaf-specific CAN decoder box).
+3. ZE1 (2018-2025) Apple CarPlay & Android Auto:
+   Wired USB CarPlay/Android Auto is standard on 2018-2019 SV/SL (and ALL 2020-2025 trims including S). If CarPlay disconnects randomly: replace worn cable with a short certified USB-IF data cable (USB-A or USB-C depending on year) and soft-reboot the head unit by holding the Volume/Power knob down for 12-15 seconds until the Nissan logo reappears.
+4. Cargo Dimensions, Roof Racks & Hitch Towing Rules:
+   - Official Nissan Towing Rating: 0 lbs (Nissan does NOT rate the Leaf for trailer towing in North America due to inverter/regenerative braking thermal limits and rear unibody structure).
+   - Bike Racks / Cargo Trays: Torklift EcoHitch (1.25" or 2" hidden receiver bolted to rear bumper beam) is widely used by Leaf owners for 2-bike racks (keep tongue weight <= 150-200 lbs; expect 8-15% highway range loss from aero drag behind the hatchback!).
+   - Roof Racks: Yakima/Thule clamp racks fit the bare roof (no factory rails); roof boxes cut highway range by 15-22% due to increased frontal area and turbulence.
+   - Cargo Volume: 23.6 cu ft behind rear seats (~30 cu ft with 60/40 seats folded; seats do NOT fold completely flat on ZE0/AZE0/ZE1 due to the raised rear floor hump over the HV battery rear module stack — aftermarket flat-floor organizer trays level the trunk nicely).
+
+=== [OWNER_MANUAL | Exterior Lighting, Bulbs & Key Fob Specs | all] Headlight Bulbs, Wipers & Intelligent Key Programming ===
+Exterior Bulb Reference (North American Leaf):
+- 2011-2012 ZE0: Low beam = factory LED integrated module (non-replaceable bulb, full housing); High beam = H9 halogen; Fog lights = H11; Front turn = 7440A; Reverse = 921; License plate = 168/W5W.
+- 2013-2017 AZE0 S/SV (Halogen): Dual-beam H13 (9008) halogen (upgrading to properly aimed Philips/Osram high-output H13 or DOT-compliant projector retrofit improves dim stock night visibility massively). AZE0 SL / LED Package: factory LED low beam + H9 halogen high beam.
+- 2018-2025 ZE1 S/SV (Halogen): Low beam = H11, High beam = 9005 (HB3). ZE1 SL / Tech LED: integrated LED projector assembly.
+Intelligent Key (I-Key) Replacement & Programming:
+- Key fob battery: CR2025 (2011-2017 ZE0/AZE0) or CR2032 (2018-2025 ZE1). Replace when dash warns "Key Battery Low" or unlock range shrinks under 10 feet.
+- Programming a New Spare Key Fob: Nissan Leaf uses rolling NATS immobilizer encryption requiring a locksmith or dealer tool (Autel IM508/IM608, Consult-III+, or Nissan BCM 20-digit PIN calculator). ALL existing fobs must be present during programming because the procedure wipes and re-registers every key (up to 4 keys max). Always buy an OEM refurbished fob matching the exact FCC ID (CWTWB1U808 / CWTWB1U840 on ZE0/AZE0; KR5TXN1 / KR5S180144014 on ZE1).
+
+=== [BATTERY_SCIENCE | OCV Curve, GIDs & Cold Charging Electrochemistry | all] Exact Cell Voltage-to-SOC Table, GIDs Math & Lithium Plating ===
+1. Nissan Leaf Cell Open-Circuit Voltage (OCV) vs Real SOC Reference (Resting, 70°F, 96-cell pack voltage = cell × 96):
+   - 4.10V - 4.12V / cell (394V - 396V pack): 97% - 100% SOC (full charge; Nissan caps below 4.20V to protect cell longevity!)
+   - 4.02V / cell (386V pack): ~85% SOC
+   - 3.92V / cell (376V pack): ~70% SOC
+   - 3.80V / cell (365V pack): ~50% SOC (ideal long-term storage voltage!)
+   - 3.74V / cell (359V pack): ~35% SOC
+   - 3.68V / cell (353V pack): ~20% SOC (approaching LBW)
+   - 3.55V / cell (341V pack): ~10% SOC (near VLBW)
+   - 3.30V - 3.40V / cell (317V - 326V pack): ~2% - 5% SOC (urgent charge needed)
+   - 3.00V - 3.05V / cell (288V - 293V pack): Turtle Mode hard cutoff floor (LBC shuts down main contactors near ~2.75V-2.85V to prevent irreversible copper dendrite dissolution!).
+2. Decoding GIDs (Nissan LBC Energy Units):
+   Each GID represents roughly 77.5 Wh of usable discharge energy (~80 Wh gross stored energy) reported directly on CAN ID 0x5BC:
+   - 24 kWh pack (new): ~281 GIDs (~21.8 kWh) | LBW = 49 GIDs (~3.8 kWh) | VLBW = 24 GIDs (~1.9 kWh) | Turtle = ~8-12 GIDs.
+   - 30 kWh pack (new): ~363 GIDs (~28.1 kWh) | LBW = ~50 GIDs | VLBW = ~24 GIDs.
+   - 40 kWh pack (new): ~502 GIDs (~38.9 kWh) | LBW = ~80 GIDs | VLBW = ~40 GIDs.
+   - 62 kWh Plus pack (new): ~775 GIDs (~60.0 kWh) | LBW = ~120 GIDs | VLBW = ~60 GIDs.
+3. Cold-Weather Lithium Plating Risk:
+   Fast-charging (CHAdeMO) a frozen lithium-ion cell (<32°F / 0°C) at high current forces lithium ions to plate as metallic lithium on the graphite anode instead of intercalating cleanly, permanently reducing capacity and creating internal short-circuit risk (the exact electrochemical mechanism behind NHTSA Recall 24V700!). Nissan's LBC automatically tapers CHAdeMO current in freezing temperatures, and gentle Level 1/Level 2 AC charging (<0.2C) is completely safe even at 0°F while gently warming the pack.
+4. EV Battery Fire Safety Reality:
+   Across over 650,000+ Nissan Leafs sold worldwide since 2010, the Leaf holds one of the best real-world thermal safety records of any mass-produced EV (laminated AESC manganese-spinel/NMC pouch cells inside a sealed double-walled steel armor tray). Almost all documented Leaf thermal incidents involve either external severe collision piercing the steel tray, submerged saltwater flooding, or the specific 2019-2022 Smyrna Smyrna-cell fast-charge defect covered by Recall 24V700.
+
+=== [CHARGING_GUIDE | International Regional Standards & Cold-Climate Care | all] US vs EU/UK vs Japan Leaf Charging & Cold-Climate Rustproofing ===
+1. Regional AC & DC Charging Ports:
+   - North America & Japan (2011-2025): J1772 (SAE Type 1) single-phase AC (3.6 kW or 6.6 kW) + CHAdeMO DC fast charge.
+   - Europe & UK (2013-2017 AZE0): J1772 Type 1 AC + CHAdeMO DC.
+   - Europe & UK (2018-2025 ZE1): Mennekes Type 2 single-phase AC (max 6.6 kW / 32A on 1 phase — Leaf does NOT support 3-phase 11 kW/22 kW AC charging!) + CHAdeMO DC.
+   - Nissan e-NV200 Electric Van (EU/JP): shares the exact AZE0/ZE1 Leaf powertrain, LBC, and 24/40 kWh battery modules — PLUS adds an active air-conditioned pack cooling blower fed from the cabin A/C evaporator during CHAdeMO fast charging!
+2. Cold-Climate Winterization & Rustproofing (Canada, Midwest, Northeast, Nordic Countries):
+   - NEVER apply conductive asphalt/rubberized undercoating directly over orange HV cables, HV connectors, or pack vent valves! Use clear lanolin/oil-based rustproofing (Fluid Film, Woolwax, Krown) sprayed carefully on steel subframes, brake lines, rear axle beam, and battery mounting bolt heads (mask off orange HV harnesses).
+   - Install front strut tower top rubber caps (#54330-ED000) to stop salt water pooling on the strut shaft nuts.
+   - Use a charging port rain/snow cover (magnetic or suction-cup nylon boot around the front nose flap) when charging outdoors overnight in freezing rain so ice doesn't weld the J1772 latch button solid.
+
+=== [DIY_REPAIR | Parts Cross-Reference, Salvage Pack Audit & Repair Costs | all] OEM Part Interchange, Junkyard Pack Inspection & Repair Cost Guide ===
+1. Affordable Mechanical Parts Interchange (Nissan Shared B/C-Platform Hardware):
+   Many Nissan Leaf chassis wear parts are shared with high-volume Nissan Sentra, Rogue, Juke, and Altima models — dramatically lowering aftermarket parts cost:
+   - Front/rear brake pads & rotors: standard Nissan disc hardware (Akebono ProACT ceramic pads prevent squeal and rotor rust buildup).
+   - 12V Auxiliary Battery: universal Group 51R (same size as Honda Civic/CR-V/Accord — available at Costco, Walmart, AutoZone for $130-$220).
+   - Cabin Air Filter: Nissan #27277-3NA0A / Fram CF11177 / Wix 24012 ($12-$18).
+   - Front Wheel Hub Bearing Assembly: bolts on cleanly with 4 hub bolts (~$65-$110 aftermarket Timken/SKF/Moog part).
+   - Electric Water Pumps (Inverter & Heater): shared Nissan/Bosch brushless 12V coolant pumps (~$90-$180 used/OEM).
+2. Inspecting a Salvage / Junkyard Leaf Battery Pack Before Buying:
+   Before paying $2,000-$6,000 for a used replacement battery pack:
+   - Read the exact VIN of the donor car (verify model year, 24 vs 30 vs 40 vs 62 kWh digit 4, and check if Recall 24V700 applies!).
+   - Inspect the aluminum/steel pack casing for deep dents, punctured bottom pan, or flood mud lines.
+   - Check the white moisture-indicator patch or breather vents if accessible, and confirm the main HV connectors aren't cracked or melted.
+   - Best test: power up the donor pack's LBC on the bench (12V to LBC wake pin + CAN-H/CAN-L to LeafPulse/OBD dongle) to read exact SOH %, Hx %, Ah, 96-cell voltage spread, and stored DTCs BEFORE bolting it into your car!
+3. Typical Independent Shop vs Dealer Repair Cost Benchmarks (USD):
+   - 12V Group 51R Battery replacement: $140-$230 DIY / $250-$350 shop.
+   - Front Axle Click Grease & Re-torque (NTB12-055): $20 DIY / $150-$250 shop.
+   - Reduction Gearbox Fluid Drain & Fill: $25 DIY / $120-$180 shop.
+   - PTC Cabin Heater Replacement (ZE0/AZE0): $350-$600 used part DIY / $1,400-$2,600 dealer.
+   - 2011-2012 ZE0 On-Board Charger (OBC) Replacement: $500-$900 used part DIY / $2,500-$3,800 dealer.
+   - Electric Brake Booster (EBB / Master Cylinder Actuator): $400-$700 salvage unit + bleed / $1,800-$2,800 dealer.
+   - 40 kWh Battery Upgrade Swap (pack + CAN bridge + labor): $5,000-$8,500 independent EV specialist.
+   - 62 kWh Plus Battery Upgrade Swap (pack + springs + CAN bridge + labor): $8,000-$12,500 independent EV specialist.

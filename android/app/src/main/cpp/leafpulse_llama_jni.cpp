@@ -179,6 +179,7 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         jlong ctxPtr,
         jstring jPrompt,
         jint maxTokens,
+        jint maxThinkTokens,
         jfloat temperature,
         jfloat topP,
         jint topK,
@@ -330,6 +331,10 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
     pending_stream.reserve(64);
     int cur_pos = n_tok;
     int generated_tokens = 0;
+    bool in_think = (maxThinkTokens > 0);
+    int think_budget = std::max(0, static_cast<int>(maxThinkTokens));
+    int think_tokens_used = 0;
+    bool forced_think_close = false;
     auto t_first_tok = t_start;
 
     for (int step = 0; step < gen_budget; ++step) {
@@ -354,9 +359,11 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
                 else out_text.resize(out_text.size() - 13);
                 break;
             }
+            if (in_think && out_text.find("</think>") != std::string::npos) {
+                in_think = false;
+            }
             if (on_token_mid != nullptr) {
                 pending_stream.append(buf, static_cast<size_t>(n_chars));
-                // Batch stream callbacks every ~2 tokens or on punctuation/space to minimize JNI bridge overhead
                 if (pending_stream.size() >= 10 || buf[n_chars - 1] == ' ' || buf[n_chars - 1] == '\n') {
                     jstring jChunk = env->NewStringUTF(pending_stream.c_str());
                     if (jChunk != nullptr) {
@@ -370,7 +377,8 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         }
 
         ++generated_tokens;
-        if (cur_pos >= handle->n_ctx - 2) {
+        if (in_think) ++think_tokens_used;
+        if (cur_pos >= handle->n_ctx - 8) {
             break;
         }
 
@@ -385,6 +393,39 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
             break;
         }
         handle->cached_tokens.push_back(next_tok);
+
+        // PROVEN BUDGET FORCING (Qwen3 / s1):
+        // If Qwen hasn't closed </think> within maxThinkTokens, inject \n</think>\n\n into KV cache
+        // so Qwen immediately transitions to a crisp, complete user-facing final answer (zero leaked thoughts!).
+        if (in_think && !forced_think_close && think_tokens_used >= think_budget && cur_pos < handle->n_ctx - 16) {
+            forced_think_close = true;
+            in_think = false;
+            const char* close_str = "\n</think>\n\n";
+            int close_len = static_cast<int>(std::strlen(close_str));
+            int req_c = -llama_tokenize(handle->vocab, close_str, close_len, nullptr, 0, false, true);
+            if (req_c > 0 && req_c <= 16) {
+                std::vector<llama_token> close_toks(static_cast<size_t>(req_c));
+                int nc = llama_tokenize(handle->vocab, close_str, close_len, close_toks.data(), req_c, false, true);
+                if (nc > 0) {
+                    llama_batch_ext_clear(batch);
+                    bool ok_close = true;
+                    for (int ci = 0; ci < nc; ++ci) {
+                        int32_t cidx = llama_batch_ext_add_token(batch, 0, close_toks[static_cast<size_t>(ci)]);
+                        if (cidx < 0) { ok_close = false; break; }
+                        llama_pos cpos = static_cast<llama_pos>(cur_pos++);
+                        llama_batch_ext_set_pos(batch, cidx, &cpos);
+                        if (ci == nc - 1) llama_batch_ext_set_output_logits(batch, cidx, true);
+                        handle->cached_tokens.push_back(close_toks[static_cast<size_t>(ci)]);
+                    }
+                    if (ok_close && llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0) {
+                        out_text.append(close_str);
+                        if (on_token_mid != nullptr) {
+                            pending_stream.append(close_str);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (on_token_mid != nullptr && !pending_stream.empty()) {
@@ -401,14 +442,14 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
     handle->last_tok_per_sec = (generated_tokens > 0 && gen_sec > 0.001)
             ? (static_cast<double>(generated_tokens) / gen_sec)
             : 0.0;
-    LOGI("Infer done: reuse=%zu/%d tok, gen=%d tok, TTFT=%.1fms, speed=%.1f tok/s",
-         common_len, n_tok, generated_tokens, handle->last_ttft_ms, handle->last_tok_per_sec);
+    LOGI("Infer done: reuse=%zu/%d tok, gen=%d tok, think=%d, TTFT=%.1fms, speed=%.1f tok/s",
+         common_len, n_tok, generated_tokens, think_tokens_used, handle->last_ttft_ms, handle->last_tok_per_sec);
 
     llama_sampler_free(smpl);
     llama_batch_ext_free(batch);
     return env->NewStringUTF(out_text.c_str());
 #else
-    (void)env; (void)ctxPtr; (void)jPrompt; (void)maxTokens;
+    (void)env; (void)ctxPtr; (void)jPrompt; (void)maxTokens; (void)maxThinkTokens;
     (void)temperature; (void)topP; (void)topK; (void)presencePenalty; (void)tokenCallback;
     return env->NewStringUTF("");
 #endif

@@ -66,7 +66,9 @@ export const OPTIONAL_HIGH_RAM_MODELS = {
 
 /**
  * Computes the safe dynamic RAM allocation for on-device Qwen inference.
- * Optional boost allows up to 6.0 GB, strictly hard-capped at <= 50% of live available RAM.
+ * Works around Android's conservative ActivityManager.availMem (which excludes reclaimable Linux page cache)
+ * so 8 GB phones (e.g. Pixel Tensor G4, 7.4 GB usable) unlock ~3.7–4.0 GB (50% of device RAM),
+ * while staying strictly hard-capped at <= 6.0 GB on 12–16 GB flagships.
  */
 export function computeAdaptiveRamBudget({
   totalRamGb = 6,
@@ -77,13 +79,17 @@ export function computeAdaptiveRamBudget({
   const safeTotal = Number.isFinite(Number(totalRamGb)) && Number(totalRamGb) > 0
     ? Number(totalRamGb)
     : 6.0;
-  const safeAvail = Number.isFinite(Number(availRamGb)) && Number(availRamGb) > 0
+  const rawAvail = Number.isFinite(Number(availRamGb)) && Number(availRamGb) > 0
     ? Number(availRamGb)
     : Math.max(1.0, Math.round(safeTotal * 0.55 * 100) / 100);
 
-  // Hard safety cap: NEVER exceed 6.0 GB AND NEVER exceed 50% of live available RAM
+  // Android caches aggressive background pages; reclaimable memory is at least ~55% of total RAM
+  const effectiveAvailGb = Math.round(Math.max(rawAvail, safeTotal * 0.55) * 100) / 100;
+
+  // Hard safety cap: up to 6.0 GB, scaling with 50% of total physical RAM (or 65% of live reclaimable RAM)
+  const rawMaxGb = Math.max(safeTotal * MAX_AVAIL_RAM_RATIO, effectiveAvailGb * 0.65);
   const maxAllowedGb = Math.round(
-    Math.min(MAX_OPTIONAL_RAM_GB, Math.max(0.5, safeAvail * MAX_AVAIL_RAM_RATIO)) * 100
+    Math.min(MAX_OPTIONAL_RAM_GB, Math.max(0.5, rawMaxGb)) * 100
   ) / 100;
   const maxAllowedMb = Math.floor(maxAllowedGb * 1024);
 
@@ -92,8 +98,8 @@ export function computeAdaptiveRamBudget({
     const req = Number(requestedGb) > 0 ? Number(requestedGb) : maxAllowedGb;
     budgetGb = Math.round(Math.min(req, maxAllowedGb) * 100) / 100;
   } else {
-    // Fast default profile: up to 2.0 GB or 35% of available RAM (still strictly <= maxAllowedGb)
-    const autoGb = Math.min(2.0, Math.max(0.75, safeAvail * 0.35));
+    // Fast default profile: up to 2.5 GB or 35% of device RAM (still strictly <= maxAllowedGb)
+    const autoGb = Math.min(2.5, Math.max(0.75, safeTotal * 0.35));
     budgetGb = Math.round(Math.min(autoGb, maxAllowedGb) * 100) / 100;
   }
   const budgetMb = Math.max(512, Math.floor(budgetGb * 1024));
@@ -111,7 +117,8 @@ export function computeAdaptiveRamBudget({
     budgetMb,
     maxAllowedGb,
     maxAllowedMb,
-    availRamGb: Math.round(safeAvail * 100) / 100,
+    availRamGb: effectiveAvailGb,
+    rawAvailRamGb: Math.round(rawAvail * 100) / 100,
     totalRamGb: Math.round(safeTotal * 100) / 100,
     capRatio: MAX_AVAIL_RAM_RATIO,
     maxCeilingGb: MAX_OPTIONAL_RAM_GB,
@@ -170,9 +177,10 @@ export function normalizeNativeHardwareProfile(p = {}, baseHw = {}) {
   const ramGb = Number.isFinite(p.totalRamGb)
     ? p.totalRamGb
     : (Number.isFinite(p.ramGb) ? p.ramGb : (baseHw.ramGb ?? 4));
-  const availRamGb = Number.isFinite(p.availRamGb)
+  const rawAvail = Number.isFinite(p.availRamGb)
     ? p.availRamGb
     : (Number.isFinite(baseHw.availRamGb) ? baseHw.availRamGb : Math.round(ramGb * 0.55 * 100) / 100);
+  const availRamGb = Math.round(Math.max(rawAvail, ramGb * 0.55) * 100) / 100;
   const freeDiskMb = Number.isFinite(p.freeDiskGb)
     ? Math.round(p.freeDiskGb * 1024)
     : (Number.isFinite(p.freeDiskMb) ? p.freeDiskMb : (baseHw.freeDiskMb ?? 4096));
@@ -184,7 +192,7 @@ export function normalizeNativeHardwareProfile(p = {}, baseHw = {}) {
   );
   const maxOptionalRamBudgetGb = Number.isFinite(p.maxOptionalRamBudgetGb)
     ? p.maxOptionalRamBudgetGb
-    : Math.round(Math.min(MAX_OPTIONAL_RAM_GB, Math.max(0.5, availRamGb * MAX_AVAIL_RAM_RATIO)) * 100) / 100;
+    : Math.round(Math.min(MAX_OPTIONAL_RAM_GB, Math.max(0.5, Math.max(ramGb * MAX_AVAIL_RAM_RATIO, availRamGb * 0.65))) * 100) / 100;
 
   return {
     ...baseHw,

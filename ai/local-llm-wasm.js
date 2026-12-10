@@ -77,6 +77,7 @@ let _lastRuntimeMetrics = {
   tokPerSec: 0,
   nCtx: 2048,
   ramBudgetMb: 0,
+  totalRamMb: 0,
   availRamMb: 0,
   maxAllowedRamMb: 0,
   mlockActive: false,
@@ -193,6 +194,7 @@ export function syncVoiceModelStateFromCapabilities(caps = null, specId = null) 
   if (!caps || typeof caps !== 'object') return getStoredVoiceModelMeta();
   _cachedCaps = caps;
   _cachedCapsTs = Date.now();
+  if (Number.isFinite(caps.totalRamMb)) _lastRuntimeMetrics.totalRamMb = caps.totalRamMb;
   if (Number.isFinite(caps.availRamMb)) _lastRuntimeMetrics.availRamMb = caps.availRamMb;
   if (Number.isFinite(caps.maxAllowedRamMb)) _lastRuntimeMetrics.maxAllowedRamMb = caps.maxAllowedRamMb;
   if (Number.isFinite(caps.ramBudgetMb) && caps.ramBudgetMb > 0) _lastRuntimeMetrics.ramBudgetMb = caps.ramBudgetMb;
@@ -468,7 +470,7 @@ export async function generateGroundedLocalLlmReply({
       });
     }
 
-    const { systemPrompt, prompt } = buildQwen3DualBrainPrompt({
+    const built = buildQwen3DualBrainPrompt({
       query,
       ans,
       factPacket,
@@ -478,52 +480,88 @@ export async function generateGroundedLocalLlmReply({
       critiqueFeedback,
       reasoningLevel: preset.id
     });
+    const effectivePreset = built.sampling || preset;
+    const { systemPrompt, prompt } = built;
 
-    // Reasoning-aware token budgets: High Reasoning needs headroom for <think>...</think> + final answer
-    const baseMax = preset.thinking
-      ? (isAdjudication ? 360 : (psychState === 'deep_dive' ? Math.min(768, preset.maxTokens + 120) : preset.maxTokens))
+    // Reasoning-aware token budgets paired with native C++ maxThinkTokens budget forcing
+    const baseMax = effectivePreset.thinking
+      ? (isAdjudication ? 320 : (psychState === 'deep_dive' ? Math.min(700, effectivePreset.maxTokens + 80) : effectivePreset.maxTokens))
       : (isAdjudication ? 140 : (psychState === 'deep_dive' ? 220 : QWEN3_OPTIMAL_SAMPLING.maxTokens));
-    const maxTokens = preset.thinking
-      ? Math.min(900, Math.max(260, baseMax))
-      : Math.min(240, Math.max(115, factPacket?.toggleBudget?.maxTokens
+    const maxTokens = effectivePreset.thinking
+      ? Math.min(760, Math.max(260, baseMax))
+      : Math.min(220, Math.max(100, factPacket?.toggleBudget?.maxTokens
         ? Math.min(factPacket.toggleBudget.maxTokens, baseMax)
         : baseMax));
 
-    const rawRes = await genFn.call(llm, {
-      filename: stored.filename,
-      ramBudgetMb: budget.budgetMb,
-      nCtx: budget.nCtx,
-      nBatch: budget.nBatch,
-      useMlock: budget.useMlock,
-      prompt,
-      systemPrompt,
-      userPrompt: query,
-      maxTokens,
-      temperature: isAdjudication ? Math.min(0.5, preset.temperature) : preset.temperature,
-      topP: preset.topP,
-      topK: preset.topK,
-      presencePenalty: preset.presencePenalty,
-      stream: Boolean(streamId),
-      streamId,
-      stop: ['<|im_end|>', '<|endoftext|>']
-    });
+    const runNativePass = async ({ passPrompt, passSys, passPreset, passMaxTokens, passStreamId }) => {
+      const res = await genFn.call(llm, {
+        filename: stored.filename,
+        ramBudgetMb: budget.budgetMb,
+        nCtx: budget.nCtx,
+        nBatch: budget.nBatch,
+        useMlock: budget.useMlock,
+        prompt: passPrompt,
+        systemPrompt: passSys,
+        userPrompt: query,
+        maxTokens: passMaxTokens,
+        maxThinkTokens: passPreset.thinking ? (passPreset.maxThinkTokens || 160) : 0,
+        temperature: isAdjudication ? Math.min(0.5, passPreset.temperature) : passPreset.temperature,
+        topP: passPreset.topP,
+        topK: passPreset.topK,
+        presencePenalty: passPreset.presencePenalty,
+        stream: Boolean(passStreamId),
+        streamId: passStreamId,
+        stop: ['<|im_end|>', '<|endoftext|>']
+      });
+      if (res && typeof res === 'object') {
+        if (Number.isFinite(res.ttftMs)) _lastRuntimeMetrics.ttftMs = res.ttftMs;
+        if (Number.isFinite(res.tokPerSec)) _lastRuntimeMetrics.tokPerSec = res.tokPerSec;
+        if (Number.isFinite(res.ramBudgetMb)) _lastRuntimeMetrics.ramBudgetMb = res.ramBudgetMb;
+        if (Number.isFinite(res.totalRamMb)) _lastRuntimeMetrics.totalRamMb = res.totalRamMb;
+        if (Number.isFinite(res.availRamMb)) _lastRuntimeMetrics.availRamMb = res.availRamMb;
+        if (Number.isFinite(res.maxAllowedRamMb)) _lastRuntimeMetrics.maxAllowedRamMb = res.maxAllowedRamMb;
+        if (Number.isFinite(res.nCtx)) _lastRuntimeMetrics.nCtx = res.nCtx;
+        if (typeof res.mlockActive === 'boolean') _lastRuntimeMetrics.mlockActive = res.mlockActive;
+        if (Number.isFinite(res.kvCachedTokens)) _lastRuntimeMetrics.kvCachedTokens = res.kvCachedTokens;
+        _lastRuntimeMetrics.loadedModel = stored.filename;
+      }
+      return typeof res === 'string'
+        ? res
+        : (res?.text || res?.output || res?.response || '');
+    };
 
-    if (rawRes && typeof rawRes === 'object') {
-      if (Number.isFinite(rawRes.ttftMs)) _lastRuntimeMetrics.ttftMs = rawRes.ttftMs;
-      if (Number.isFinite(rawRes.tokPerSec)) _lastRuntimeMetrics.tokPerSec = rawRes.tokPerSec;
-      if (Number.isFinite(rawRes.ramBudgetMb)) _lastRuntimeMetrics.ramBudgetMb = rawRes.ramBudgetMb;
-      if (Number.isFinite(rawRes.availRamMb)) _lastRuntimeMetrics.availRamMb = rawRes.availRamMb;
-      if (Number.isFinite(rawRes.maxAllowedRamMb)) _lastRuntimeMetrics.maxAllowedRamMb = rawRes.maxAllowedRamMb;
-      if (Number.isFinite(rawRes.nCtx)) _lastRuntimeMetrics.nCtx = rawRes.nCtx;
-      if (typeof rawRes.mlockActive === 'boolean') _lastRuntimeMetrics.mlockActive = rawRes.mlockActive;
-      if (Number.isFinite(rawRes.kvCachedTokens)) _lastRuntimeMetrics.kvCachedTokens = rawRes.kvCachedTokens;
-      _lastRuntimeMetrics.loadedModel = stored.filename;
+    let rawText = await runNativePass({
+      passPrompt: prompt,
+      passSys: systemPrompt,
+      passPreset: effectivePreset,
+      passMaxTokens: maxTokens,
+      passStreamId: streamId
+    });
+    let parsed = parseDualBrainResponseText(stripThinkTags(rawText));
+
+    // Automatic clean recovery: if a thinking pass got blocked by the unclosed-monologue firewall,
+    // immediately run ONE fast /no_think pass so the user ALWAYS gets a crisp Qwen answer!
+    if (!parsed && effectivePreset.thinking) {
+      const fastBuilt = buildQwen3DualBrainPrompt({
+        query,
+        ans,
+        factPacket,
+        conscious,
+        liveCtx,
+        convMemory,
+        critiqueFeedback,
+        reasoningLevel: 'instant'
+      });
+      rawText = await runNativePass({
+        passPrompt: fastBuilt.prompt,
+        passSys: fastBuilt.systemPrompt,
+        passPreset: fastBuilt.sampling,
+        passMaxTokens: 175,
+        passStreamId: streamId
+      });
+      parsed = parseDualBrainResponseText(stripThinkTags(rawText));
     }
 
-    const rawText = typeof rawRes === 'string'
-      ? rawRes
-      : (rawRes?.text || rawRes?.output || rawRes?.response || '');
-    const parsed = parseDualBrainResponseText(stripThinkTags(rawText));
     if (!parsed) return null;
 
     return {
@@ -533,7 +571,7 @@ export async function generateGroundedLocalLlmReply({
       rawClean: parsed.rawClean,
       llmMetrics: { ..._lastRuntimeMetrics },
       technicalBullets: [
-        `On-device ${stored.shortLabel || stored.label.split(' ')[0]} · ${_lastRuntimeMetrics.tokPerSec ? `${_lastRuntimeMetrics.tokPerSec} tok/s` : 'fast SIMD'} · ${Math.round(budget.budgetGb * 10) / 10} GB RAM cap.`
+        `On-device ${stored.shortLabel || stored.label.split(' ')[0]} · ${_lastRuntimeMetrics.tokPerSec ? `${_lastRuntimeMetrics.tokPerSec} tok/s` : 'KleidiAI SIMD'} · ${Math.round(budget.budgetGb * 10) / 10} GB RAM cap.`
       ],
       tool: `Dual-Brain (${stored.shortLabel || stored.label.split(' ')[0]})`,
       lowConfidence: false,

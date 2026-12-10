@@ -7,6 +7,8 @@
 //   4. MMR Cross-Document Deduplication (suppresses overlapping facts across multiple cards)
 //   5. Query-Focused Evidence Stitching (natural fused summary + compact Qwen evidence nuggets)
 
+import { searchPureTextCorpus, isPureTextCorpusReady } from './corpus-engine.js';
+
 const SEARCH_STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'but', 'if', 'of', 'in', 'on', 'at', 'to', 'for', 'from', 'with',
   'by', 'about', 'as', 'into', 'how', 'many', 'much', 'what', 'which', 'who', 'when', 'where', 'why',
@@ -158,18 +160,24 @@ function ensureSentenceEnd(text = '') {
 }
 
 /**
- * Multi-Document Google-Style Passage Extraction & Evidence Stitching.
- * Never returns a whole card verbatim; extracts, ranks, deduplicates, and weaves
- * atomic facts across multiple Knowledge Vault documents.
+ * Multi-Document Google-Style Passage Extraction & Evidence Stitching (v18.0).
+ * Fuses BOTH the 434-card Vector Vault AND the Pure-Text Nissan Leaf Manual/Article Encyclopedia.
+ * Never returns a whole card verbatim; extracts, ranks, deduplicates, and weaves atomic facts.
  */
-export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, maxBullets = 3 } = {}) {
-  if (!Array.isArray(hits) || !hits.length) {
+export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, maxBullets = 3, chassis = null, dtcCodes = [] } = {}) {
+  const safeHits = Array.isArray(hits) ? hits : [];
+  const corpusHits = isPureTextCorpusReady()
+    ? searchPureTextCorpus(query, { topK: 6, chassis, dtcCodes })
+    : [];
+
+  if (!safeHits.length && !corpusHits.length) {
     return {
       nuggets: [],
       stitchedHeadline: '',
       stitchedBullets: [],
       compactQwenLines: [],
       contributingCardIds: [],
+      contributingSources: [],
       topPassageScore: 0
     };
   }
@@ -178,9 +186,10 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
   const { baseTerms, expandedTerms, bigrams } = expandSearchTerms(ql);
   const queryNeed = inferQueryNeed(ql);
 
-  // Decompose top 6 cards into individual atomic passages (gist sentences + facts + actions)
   const rawPassages = [];
-  const topCards = hits.slice(0, 6);
+
+  // 1) Decompose top 6 Vector Vault cards into atomic passages
+  const topCards = safeHits.slice(0, 6);
   for (let rank = 0; rank < topCards.length; rank++) {
     const h = topCards[rank];
     const card = h?.card;
@@ -191,7 +200,8 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
       rawPassages.push({
         cardId: card.id,
         cardTitle: card.title,
-        category: card.category,
+        category: card.category || 'Vault',
+        sourceBadge: card.category || 'Vault',
         role: 'gist',
         rank,
         parentAuthority,
@@ -204,7 +214,8 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
         rawPassages.push({
           cardId: card.id,
           cardTitle: card.title,
-          category: card.category,
+          category: card.category || 'Vault',
+          sourceBadge: card.category || 'Vault',
           role: 'fact',
           rank,
           parentAuthority,
@@ -218,13 +229,35 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
         rawPassages.push({
           cardId: card.id,
           cardTitle: card.title,
-          category: card.category,
+          category: card.category || 'Vault',
+          sourceBadge: card.category || 'Vault',
           role: 'action',
           rank,
           parentAuthority,
           text: cleaned
         });
       }
+    }
+  }
+
+  // 2) Decompose top Pure-Text Encyclopedia passages (Owner Manuals, FSM, NHTSA Recalls, DTC Trees, DIY Articles)
+  for (let rank = 0; rank < corpusHits.length; rank++) {
+    const ch = corpusHits[rank];
+    const sents = splitIntoAtomicSentences(ch.text || '');
+    const items = sents.length ? sents : [cleanPassageText(ch.text || '')];
+    for (const s of items) {
+      const cleaned = cleanPassageText(s);
+      if (cleaned.length < 18) continue;
+      rawPassages.push({
+        cardId: ch.id,
+        cardTitle: ch.sectionTitle,
+        category: ch.sourceBadge,
+        sourceBadge: ch.sourceBadge,
+        role: /^(fix|check|verify|always|never|replace|remove|torque|unplug|test|press|drop|slow|stop|use)\b/i.test(cleaned) ? 'action' : 'fact',
+        rank,
+        parentAuthority: Math.min(1, Number(ch.score || 0) * 1.04),
+        text: cleaned
+      });
     }
   }
 
@@ -242,19 +275,19 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
 
   scored.sort((a, b) => b.score - a.score);
 
-  // MMR Cross-Document Deduplication (spreads evidence across distinct cards, never repeats facts)
+  // MMR Cross-Document Deduplication (spreads evidence across distinct docs & source types)
   const selected = [];
   const perCardCount = new Map();
+  const totalDocs = topCards.length + corpusHits.length;
   for (const cand of scored) {
     if (selected.length >= maxNuggets) break;
-    // Cap at 2 nuggets per single card so answers weave MULTIPLE sources instead of dumping 1 card
     const cardUsed = perCardCount.get(cand.cardId) || 0;
-    if (cardUsed >= 2 && topCards.length > 1) continue;
+    if (cardUsed >= 2 && totalDocs > 1) continue;
 
     let redundant = false;
     for (const prev of selected) {
       const jac = tokenJaccard(cand.tokenSet, prev.tokenSet);
-      if (jac >= 0.50 || prev.text.toLowerCase().includes(cand.text.toLowerCase()) || cand.text.toLowerCase().includes(prev.text.toLowerCase())) {
+      if (jac >= 0.48 || prev.text.toLowerCase().includes(cand.text.toLowerCase()) || cand.text.toLowerCase().includes(prev.text.toLowerCase())) {
         redundant = true;
         break;
       }
@@ -272,11 +305,12 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
       stitchedBullets: [],
       compactQwenLines: [],
       contributingCardIds: [],
+      contributingSources: [],
       topPassageScore: 0
     };
   }
 
-  // Weave a natural, Google-AI-Overview-style stitched headline from the top 1-2 distinct facts
+  // Weave a natural Google-AI-Overview-style stitched headline from the top 1-2 distinct facts
   const primary = selected[0];
   const secondary = selected.find(n => n.cardId !== primary.cardId && n.role !== 'action' && (primary.text.length + n.text.length) <= 235);
   const stitchedHeadline = secondary
@@ -285,17 +319,16 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
 
   const usedInHeadline = new Set([primary.text, ...(secondary ? [secondary.text] : [])]);
 
-  // Remaining distinct nuggets become crisp supporting bullets (prioritizing actions when relevant)
   const remaining = selected.filter(n => !usedInHeadline.has(n.text));
   if (queryNeed === 'action') {
     remaining.sort((a, b) => (b.role === 'action' ? 1 : 0) - (a.role === 'action' ? 1 : 0) || b.score - a.score);
   }
   const stitchedBullets = remaining.slice(0, maxBullets).map(n => ensureSentenceEnd(n.text));
 
-  // Ultra-compact evidence lines for Qwen (keeps prompt tokens minimal for rapid prefill!)
-  const compactQwenLines = selected.slice(0, 5).map(n => {
-    const tag = n.role === 'action' ? 'Action' : (n.category || 'Fact');
-    const clipped = n.text.length > 155 ? `${n.text.slice(0, 152).replace(/\s+\S*$/, '')}...` : n.text;
+  // Ultra-compact source-attributed evidence lines for Qwen (keeps prefill tokens tight & fast!)
+  const compactQwenLines = selected.slice(0, 6).map(n => {
+    const tag = n.sourceBadge || (n.role === 'action' ? 'Action' : 'Fact');
+    const clipped = n.text.length > 165 ? `${n.text.slice(0, 162).replace(/\s+\S*$/, '')}...` : n.text;
     return `- [${tag}] ${clipped}`;
   });
 
@@ -303,6 +336,7 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
     nuggets: selected.map(n => ({
       cardId: n.cardId,
       cardTitle: n.cardTitle,
+      sourceBadge: n.sourceBadge,
       role: n.role,
       score: n.score,
       text: ensureSentenceEnd(n.text)
@@ -311,6 +345,7 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
     stitchedBullets,
     compactQwenLines,
     contributingCardIds: [...new Set(selected.map(n => n.cardId))],
+    contributingSources: [...new Set(selected.map(n => n.sourceBadge).filter(Boolean))],
     topPassageScore: selected[0].score
   };
 }

@@ -318,7 +318,7 @@
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
           <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Dual-Brain offline mode — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>DUAL-BRAIN · Core</span></button>
-          <span class="trip-conf-pill" id="tripCpEnginePill">LeafMind v16.1</span>
+          <span class="trip-conf-pill" id="tripCpEnginePill">LeafMind v18.0</span>
         </div>
       </div>
       <div class="cp-chips" id="tripCpChips" style="margin-bottom:8px;"></div>
@@ -966,7 +966,7 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Co-Pilot</div>
-          <div class="cp-ctx-strip" id="cpContextStrip">Dual-Brain v16.1 · Consciousness + Self-Learning</div>
+          <div class="cp-ctx-strip" id="cpContextStrip">Dual-Brain v18.0 · KleidiAI Turbo + Manual Corpus</div>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
           <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Dual-Brain offline mode — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>DUAL-BRAIN · Core</span></button>
@@ -1003,7 +1003,7 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Conscious Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">Dual-Brain v16.1 · Qwen3 + 434-Card Vault</div>
+          <div class="cp-ctx-strip" id="lmInspSub">Dual-Brain v18.0 · Qwen3 + Pure-Text Leaf Manuals</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close" aria-label="Close Inspector">
           <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1168,6 +1168,22 @@
     </button>
   </nav>
 
+  <script>
+    window.__lpPendingTab = null;
+    window.__lpPendingOpenCopilot = false;
+    window.switchTab = function(name) {
+      window.__lpPendingTab = name;
+      document.querySelectorAll('.tab-panel').forEach(function(p) {
+        p.classList.toggle('active', p.id === 'panel-' + name);
+      });
+      document.querySelectorAll('.dock-btn').forEach(function(b) {
+        b.classList.toggle('active', b.id === 'tab-' + name);
+      });
+    };
+    window.openCopilotModal = function() {
+      window.__lpPendingOpenCopilot = true;
+    };
+  </script>
   <script type="module" src="js/ui.js"></script>
 </body>
 </html>
