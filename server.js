@@ -13,6 +13,11 @@ const staticOpts = {
   dotfiles: 'ignore',
   etag: true,
   lastModified: true,
+  setHeaders(res, filePath) {
+    if (/\.(?:html|js|mjs|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  },
 };
 
 // Serve web asset directories
@@ -32,12 +37,16 @@ const rootFiles = new Set([
 ]);
 
 app.get('/', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 app.get('/:file', (req, res, next) => {
   const file = req.params.file;
   if (rootFiles.has(file)) {
+    if (/\.(?:html|js|mjs|css)$/i.test(file)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
     return res.sendFile(path.join(__dirname, file));
   }
   return next();

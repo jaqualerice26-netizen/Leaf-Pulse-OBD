@@ -3877,6 +3877,13 @@ function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
       ? ` · ${Number(llmStat?.lastTokPerSec || runtimeStats.tokPerSec).toFixed(1)} tok/s`
       : '';
     ramEl.textContent = `${budget.budgetGb.toFixed(2)} GB allocated (max ${budget.maxAllowedGb.toFixed(2)} GB / ${budget.totalRamGb.toFixed(1)} GB RAM) · ctx ${budget.nCtx} · ${mlockTxt}${speedTxt}`;
+    if (selEl) {
+      Array.from(selEl.options || []).forEach((opt) => {
+        const base = LOCAL_VOICE_MODELS[opt.value]?.label;
+        if (!base) return;
+        opt.textContent = opt.value === budget.recommendedModelId ? `${base} ★ Recommended` : base;
+      });
+    }
   }
 
   if (llmDownloadInFlight) {
@@ -4600,7 +4607,7 @@ window.addEventListener('leafpulse:trimMemory', () => {
 });
 
 // --- Startup ---
-window.addEventListener('load', () => {
+const runStartup = () => {
   bindSheetDrag('controlsModal', closeControlsModal);
   bindSheetDrag('learnModal', closeLearn);
   bindSheetDrag('autoConnectModal', closeAutoConnectModal);
@@ -4658,17 +4665,6 @@ window.addEventListener('load', () => {
   renderAdapterInfo();
   renderAbrpStatus();
   renderServicePanel();
-  if (window.__lpPendingTab) {
-    const pt = window.__lpPendingTab;
-    window.__lpPendingTab = null;
-    switchTab(pt, true);
-  } else {
-    updateDockPill(state.activeTab || 'overview');
-  }
-  if (window.__lpPendingOpenCopilot) {
-    window.__lpPendingOpenCopilot = false;
-    openCopilotModal();
-  }
   if (!restoreLastSession()) {
     renderEmptyWidgets();
     renderVehiclePowerUI(computeVehiclePowerState(0, false, true));
@@ -4676,8 +4672,17 @@ window.addEventListener('load', () => {
   }
   renderTripIntelUI();
   renderTripCopilotChips();
+  if (typeof window.__lpFlushPendingCalls === 'function') {
+    window.__lpFlushPendingCalls();
+  }
+  updateDockPill(state.activeTab || 'overview');
   if (state.bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 220);
-});
+};
+if (document.readyState === 'complete') {
+  runStartup();
+} else {
+  window.addEventListener('load', runStartup, { once: true });
+}
 
 const isNativeCap = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 if ('serviceWorker' in navigator && !isNativeCap) {

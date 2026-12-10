@@ -132,7 +132,9 @@ export function classifyIntent(rawText, queryVec512 = null, liveCtx = {}) {
     }
   }
 
+  let hasDomainAnchor = false;
   const boost = (fam, delta) => {
+    hasDomainAnchor = true;
     familyScores[fam] = (familyScores[fam] || 0) + delta;
   };
 
@@ -187,15 +189,31 @@ export function classifyIntent(rawText, queryVec512 = null, liveCtx = {}) {
     boost('pack_swap_secondlife', 0.36);
   }
 
+  const hasNumericSlot = Boolean(
+    slots.year || slots.packKwh || slots.hasExplicitSoh || slots.socPct !== null ||
+    slots.miles !== null || slots.speedMph !== null || slots.tempF !== null ||
+    slots.gradePct !== null || slots.spreadMv !== null ||
+    slots.dtcCodes.length > 0 || slots.recallCodes.length > 0 || matchedPin
+  );
+
+  // Systemic minimum-confidence floor: never force weak cosine noise into a specialized EV hardware intent
+  const MIN_SPECIALIZED_CONF = 0.34;
   const ranked = Object.entries(familyScores).sort((a, b) => b[1] - a[1]);
-  const primaryIntent = ranked[0]?.[0] || 'general_kb';
-  const secondaryIntent = ranked[1]?.[0] || null;
-  const confidence = Math.min(0.99, Math.round((ranked[0]?.[1] || 0.25) * 100) / 100);
+  const topFam = ranked[0]?.[0] || 'general_kb';
+  const topScore = ranked[0]?.[1] || 0;
+  const passesGate = hasDomainAnchor || topScore >= MIN_SPECIALIZED_CONF;
+
+  const primaryIntent = passesGate ? topFam : 'general_kb';
+  const secondaryIntent = (passesGate && ranked[1]?.[1] >= 0.28) ? ranked[1][0] : null;
+  const confidence = Math.min(0.99, Math.round(topScore * 100) / 100);
+  const inDomain = Boolean(hasDomainAnchor || hasNumericSlot || topScore >= MIN_SPECIALIZED_CONF);
 
   return {
     primaryIntent,
     secondaryIntent,
     confidence,
+    inDomain,
+    hasDomainAnchor,
     familyScores,
     slots
   };

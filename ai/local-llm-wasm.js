@@ -439,13 +439,31 @@ export async function generateGroundedLocalLlmReply({
 
     if (typeof onToken === 'function' && typeof llm.addListener === 'function') {
       let accumulated = '';
+      let thinkBeats = 0;
+      let thinkDone = !preset.thinking;
       streamHandle = await llm.addListener('llmToken', (ev) => {
         try {
           if (ev?.streamId && ev.streamId !== streamId) return;
           const chunk = String(ev?.chunk || '');
           if (!chunk) return;
+          if (chunk === '<think>') {
+            thinkBeats++;
+            onToken({
+              phase: 'thinking',
+              chunk: '',
+              text: '',
+              thinkChars: thinkBeats * 24,
+              reasoningLevel: preset.id,
+              isAdjudication
+            });
+            return;
+          }
+          if (chunk === '</think>') {
+            thinkDone = true;
+            return;
+          }
           accumulated += chunk;
-          if (preset.thinking && !accumulated.includes('</think>')) {
+          if (!thinkDone && !accumulated.includes('</think>')) {
             onToken({
               phase: 'thinking',
               chunk: '',
@@ -456,6 +474,7 @@ export async function generateGroundedLocalLlmReply({
             });
             return;
           }
+          thinkDone = true;
           const clean = stripThinkTags(accumulated);
           if (clean) {
             onToken({

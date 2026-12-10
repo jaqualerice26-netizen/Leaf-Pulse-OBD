@@ -1169,20 +1169,58 @@
   </nav>
 
   <script>
-    window.__lpPendingTab = null;
-    window.__lpPendingOpenCopilot = false;
-    window.switchTab = function(name) {
-      window.__lpPendingTab = name;
-      document.querySelectorAll('.tab-panel').forEach(function(p) {
-        p.classList.toggle('active', p.id === 'panel-' + name);
-      });
-      document.querySelectorAll('.dock-btn').forEach(function(b) {
-        b.classList.toggle('active', b.id === 'tab-' + name);
-      });
-    };
-    window.openCopilotModal = function() {
-      window.__lpPendingOpenCopilot = true;
-    };
+    (function() {
+      var queue = window.__lpBootQueue = [];
+      var RESERVED = {
+        if: 1, for: 1, while: 1, switch: 1, return: 1, new: 1, typeof: 1,
+        event: 1, document: 1, window: 1, this: 1, Math: 1, Number: 1,
+        String: 1, Boolean: 1, parseInt: 1, parseFloat: 1, preventDefault: 1,
+        stopPropagation: 1
+      };
+      var attrs = ['onclick', 'onchange', 'oninput', 'onsubmit', 'onkeydown'];
+      var els = document.querySelectorAll('[onclick],[onchange],[oninput],[onsubmit],[onkeydown]');
+      var seen = {};
+      for (var i = 0; i < els.length; i++) {
+        for (var j = 0; j < attrs.length; j++) {
+          var expr = els[i].getAttribute(attrs[j]);
+          if (!expr) continue;
+          var re = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
+          var m;
+          while ((m = re.exec(expr)) !== null) {
+            var fn = m[1];
+            if (!RESERVED[fn] && !seen[fn] && typeof window[fn] !== 'function') {
+              seen[fn] = true;
+              (function(name) {
+                var stub = function() {
+                  var args = Array.prototype.slice.call(arguments);
+                  queue.push({ name: name, args: args });
+                  if (name === 'switchTab' && args[0]) {
+                    document.querySelectorAll('.tab-panel').forEach(function(p) {
+                      p.classList.toggle('active', p.id === 'panel-' + args[0]);
+                    });
+                    document.querySelectorAll('.dock-btn').forEach(function(b) {
+                      b.classList.toggle('active', b.id === 'tab-' + args[0]);
+                    });
+                  }
+                };
+                stub.__lpBootStub = true;
+                window[name] = stub;
+              })(fn);
+            }
+          }
+        }
+      }
+      window.__lpFlushPendingCalls = function() {
+        var pending = queue.splice(0, queue.length);
+        for (var k = 0; k < pending.length; k++) {
+          var item = pending[k];
+          var realFn = window[item.name];
+          if (typeof realFn === 'function' && !realFn.__lpBootStub) {
+            try { realFn.apply(window, item.args); } catch (e) {}
+          }
+        }
+      };
+    })();
   </script>
   <script type="module" src="js/ui.js"></script>
 </body>

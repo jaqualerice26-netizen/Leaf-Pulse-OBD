@@ -227,6 +227,11 @@ export function buildHonestIdkResponse(query = '', factPacket = null, liveCtx = 
     lowConfidence: true,
     needsWebGrounding: false,
     latencyMs: 0.4,
+    proof: {
+      intent: 'general_kb',
+      intentConfidence: 0,
+      inDomain: false
+    },
     critic: {
       verdict: 'IDK_LOGGED',
       rlvrPass: false,

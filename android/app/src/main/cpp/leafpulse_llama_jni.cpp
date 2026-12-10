@@ -331,11 +331,26 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
     pending_stream.reserve(64);
     int cur_pos = n_tok;
     int generated_tokens = 0;
-    bool in_think = (maxThinkTokens > 0);
-    int think_budget = std::max(0, static_cast<int>(maxThinkTokens));
+    // Always reserve >=55% of gen_budget for the user-facing answer so Qwen never runs out of tokens mid-thought.
+    int max_safe_think = std::max(0, (gen_budget * 45) / 100);
+    int think_budget = std::min(std::max(0, static_cast<int>(maxThinkTokens)), max_safe_think);
+    bool in_think = (think_budget > 0);
     int think_tokens_used = 0;
     bool forced_think_close = false;
+    size_t answer_start_pos = 0;
     auto t_first_tok = t_start;
+
+    auto flush_stream = [&](bool force) {
+        if (on_token_mid == nullptr || pending_stream.empty()) return;
+        if (!force && pending_stream.size() < 12) return;
+        jstring jChunk = env->NewStringUTF(pending_stream.c_str());
+        if (jChunk != nullptr) {
+            env->CallVoidMethod(tokenCallback, on_token_mid, jChunk);
+            env->DeleteLocalRef(jChunk);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+        pending_stream.clear();
+    };
 
     for (int step = 0; step < gen_budget; ++step) {
         llama_token next_tok = llama_sampler_sample(smpl, handle->ctx, -1);
@@ -353,25 +368,62 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         char buf[256];
         int n_chars = llama_token_to_piece(handle->vocab, next_tok, buf, sizeof(buf), 0, true);
         if (n_chars > 0) {
+            size_t prev_len = out_text.size();
             out_text.append(buf, static_cast<size_t>(n_chars));
             if (ends_with(out_text, "<|im_end|>") || ends_with(out_text, "<|endoftext|>")) {
                 if (ends_with(out_text, "<|im_end|>")) out_text.resize(out_text.size() - 10);
                 else out_text.resize(out_text.size() - 13);
                 break;
             }
-            if (in_think && out_text.find("</think>") != std::string::npos) {
-                in_think = false;
+
+            // Catch spontaneous <think> even when running in /no_think mode (maxThinkTokens == 0)
+            if (!in_think && answer_start_pos == 0 && out_text.find("<think>") != std::string::npos) {
+                in_think = true;
+                pending_stream.clear();
             }
-            if (on_token_mid != nullptr) {
-                pending_stream.append(buf, static_cast<size_t>(n_chars));
-                if (pending_stream.size() >= 10 || buf[n_chars - 1] == ' ' || buf[n_chars - 1] == '\n') {
-                    jstring jChunk = env->NewStringUTF(pending_stream.c_str());
-                    if (jChunk != nullptr) {
-                        env->CallVoidMethod(tokenCallback, on_token_mid, jChunk);
-                        env->DeleteLocalRef(jChunk);
+
+            if (in_think) {
+                size_t close_pos = out_text.find("</think>");
+                if (close_pos != std::string::npos) {
+                    in_think = false;
+                    if (on_token_mid != nullptr) {
+                        jstring jEnd = env->NewStringUTF("</think>");
+                        if (jEnd != nullptr) {
+                            env->CallVoidMethod(tokenCallback, on_token_mid, jEnd);
+                            env->DeleteLocalRef(jEnd);
+                            if (env->ExceptionCheck()) env->ExceptionClear();
+                        }
+                    }
+                    answer_start_pos = close_pos + 8;
+                    while (answer_start_pos < out_text.size() &&
+                           (out_text[answer_start_pos] == '\n' || out_text[answer_start_pos] == '\r' || out_text[answer_start_pos] == ' ')) {
+                        ++answer_start_pos;
+                    }
+                    if (answer_start_pos < out_text.size()) {
+                        pending_stream.append(out_text.data() + answer_start_pos, out_text.size() - answer_start_pos);
+                        flush_stream(true);
+                    }
+                } else if (on_token_mid != nullptr && (think_tokens_used == 0 || (think_tokens_used % 24) == 0)) {
+                    // Lightweight reasoning heartbeat only — eliminates 95%+ of useless JNI->WebView IPC during <think>
+                    jstring jBeat = env->NewStringUTF("<think>");
+                    if (jBeat != nullptr) {
+                        env->CallVoidMethod(tokenCallback, on_token_mid, jBeat);
+                        env->DeleteLocalRef(jBeat);
                         if (env->ExceptionCheck()) env->ExceptionClear();
                     }
-                    pending_stream.clear();
+                }
+            } else {
+                // Only stream verified post-</think> answer characters (trim leading whitespace right after </think>)
+                size_t chunk_start = std::max(prev_len, answer_start_pos);
+                while (chunk_start == answer_start_pos && chunk_start < out_text.size() &&
+                       (out_text[chunk_start] == '\n' || out_text[chunk_start] == '\r' || out_text[chunk_start] == ' ')) {
+                    ++chunk_start;
+                    answer_start_pos = chunk_start;
+                }
+                if (chunk_start < out_text.size()) {
+                    pending_stream.append(out_text.data() + chunk_start, out_text.size() - chunk_start);
+                    bool boundary = (out_text.back() == ' ' || out_text.back() == '\n' || out_text.back() == '.');
+                    flush_stream(boundary);
                 }
             }
         }
@@ -395,8 +447,8 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         handle->cached_tokens.push_back(next_tok);
 
         // PROVEN BUDGET FORCING (Qwen3 / s1):
-        // If Qwen hasn't closed </think> within maxThinkTokens, inject \n</think>\n\n into KV cache
-        // so Qwen immediately transitions to a crisp, complete user-facing final answer (zero leaked thoughts!).
+        // If Qwen hasn't closed </think> within think_budget (<=45% of gen_budget), inject \n</think>\n\n
+        // into KV cache so Qwen immediately transitions to a crisp, complete user-facing final answer.
         if (in_think && !forced_think_close && think_tokens_used >= think_budget && cur_pos < handle->n_ctx - 16) {
             forced_think_close = true;
             in_think = false;
@@ -419,8 +471,14 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
                     }
                     if (ok_close && llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0) {
                         out_text.append(close_str);
+                        answer_start_pos = out_text.size();
                         if (on_token_mid != nullptr) {
-                            pending_stream.append(close_str);
+                            jstring jEnd = env->NewStringUTF("</think>");
+                            if (jEnd != nullptr) {
+                                env->CallVoidMethod(tokenCallback, on_token_mid, jEnd);
+                                env->DeleteLocalRef(jEnd);
+                                if (env->ExceptionCheck()) env->ExceptionClear();
+                            }
                         }
                     }
                 }
@@ -428,13 +486,23 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
         }
     }
 
-    if (on_token_mid != nullptr && !pending_stream.empty()) {
-        jstring jChunk = env->NewStringUTF(pending_stream.c_str());
-        if (jChunk != nullptr) {
-            env->CallVoidMethod(tokenCallback, on_token_mid, jChunk);
-            env->DeleteLocalRef(jChunk);
-            if (env->ExceptionCheck()) env->ExceptionClear();
-        }
+    flush_stream(true);
+
+    // Source-level anti-leak guarantee: never return unclosed <think> scratchpad text to Java/JS!
+    std::string final_answer;
+    if (in_think) {
+        final_answer.clear();
+    } else if (answer_start_pos > 0 && answer_start_pos <= out_text.size()) {
+        final_answer = out_text.substr(answer_start_pos);
+    } else {
+        final_answer = out_text;
+    }
+    // Trim leading whitespace/newlines
+    size_t first_non_ws = final_answer.find_first_not_of(" \t\r\n");
+    if (first_non_ws == std::string::npos) {
+        final_answer.clear();
+    } else if (first_non_ws > 0) {
+        final_answer.erase(0, first_non_ws);
     }
 
     const auto t_end = std::chrono::steady_clock::now();
@@ -442,12 +510,13 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
     handle->last_tok_per_sec = (generated_tokens > 0 && gen_sec > 0.001)
             ? (static_cast<double>(generated_tokens) / gen_sec)
             : 0.0;
-    LOGI("Infer done: reuse=%zu/%d tok, gen=%d tok, think=%d, TTFT=%.1fms, speed=%.1f tok/s",
-         common_len, n_tok, generated_tokens, think_tokens_used, handle->last_ttft_ms, handle->last_tok_per_sec);
+    LOGI("Infer done: reuse=%zu/%d tok, gen=%d tok, think=%d/%d, forced=%d, TTFT=%.1fms, speed=%.1f tok/s",
+         common_len, n_tok, generated_tokens, think_tokens_used, think_budget, forced_think_close ? 1 : 0,
+         handle->last_ttft_ms, handle->last_tok_per_sec);
 
     llama_sampler_free(smpl);
     llama_batch_ext_free(batch);
-    return env->NewStringUTF(out_text.c_str());
+    return env->NewStringUTF(final_answer.c_str());
 #else
     (void)env; (void)ctxPtr; (void)jPrompt; (void)maxTokens; (void)maxThinkTokens;
     (void)temperature; (void)topP; (void)topK; (void)presencePenalty; (void)tokenCallback;

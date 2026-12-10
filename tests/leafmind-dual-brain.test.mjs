@@ -97,7 +97,7 @@ test('Dual-Brain Qwen3 Prompt & Sampling enforce /no_think, Consciousness Brief,
       learnedMatches: []
     }
   };
-  // Default is High Reasoning (/think + open <think>\n for deep chain-of-thought)
+  // Default is High Reasoning (/think on user turn + open <think>\n + official Qwen3 thinking sampling)
   const builtHigh = buildQwen3DualBrainPrompt({
     query: 'Should I worry about my 12V?',
     liveCtx: liveCtxWithLow12v,
@@ -107,13 +107,15 @@ test('Dual-Brain Qwen3 Prompt & Sampling enforce /no_think, Consciousness Brief,
   });
   assert.equal(DEFAULT_REASONING_LEVEL, 'high');
   assert.equal(builtHigh.reasoningLevel, 'high');
-  assert.ok(builtHigh.prompt.startsWith('<|im_start|>system\n/think'));
+  assert.ok(builtHigh.prompt.startsWith('<|im_start|>system\n<role>'));
+  assert.ok(builtHigh.prompt.includes('Should I worry about my 12V? /think<|im_end|>'));
   assert.ok(builtHigh.prompt.endsWith('<|im_start|>assistant\n<think>\n'));
   assert.equal(builtHigh.sampling.temperature, 0.6);
   assert.equal(builtHigh.sampling.topP, 0.95);
+  assert.equal(builtHigh.sampling.presencePenalty, 0.0, 'Official Qwen3 thinking spec requires presencePenalty=0.0');
   assert.ok(builtHigh.sampling.maxTokens >= 600);
 
-  // Instant mode enforces /no_think + pre-filled empty think tags
+  // Instant mode enforces /no_think + pre-filled empty think tags AND shares byte-identical static prefix for 100% LCP KV-cache reuse!
   const built = buildQwen3DualBrainPrompt({
     query: 'Should I worry about my 12V?',
     liveCtx: liveCtxWithLow12v,
@@ -123,23 +125,33 @@ test('Dual-Brain Qwen3 Prompt & Sampling enforce /no_think, Consciousness Brief,
     reasoningLevel: 'instant'
   });
 
-  assert.ok(built.brief.includes('Live Car Telemetry (CONNECTED):'));
+  // LCP KV-cache invariance: static XML system directive + examples MUST be byte-identical across instant/balanced/high!
+  const staticPrefixEnd = builtHigh.prompt.indexOf('</examples>');
+  assert.ok(staticPrefixEnd > 200, 'Structured XML static directive + examples must be present');
+  assert.equal(
+    builtHigh.prompt.slice(0, staticPrefixEnd),
+    built.prompt.slice(0, staticPrefixEnd),
+    'Static system prompt prefix MUST be byte-identical across /think and /no_think for 100% native LCP KV-cache reuse'
+  );
+
+  assert.ok(built.brief.includes('<live_obd status="CONNECTED">'));
   assert.ok(built.brief.includes('SOC 54%'));
   assert.ok(built.brief.includes('SOH 72.4%'));
-  assert.ok(built.brief.includes('ACTIVE SAFETY ALERT (must mention):'));
-  assert.ok(built.brief.includes('Verified Leaf Knowledge Vault Facts:'));
+  assert.ok(built.brief.includes('<safety_alert>'));
+  assert.ok(built.brief.includes('<manual_and_vault_facts>'));
 
-  assert.ok(built.prompt.startsWith('<|im_start|>system\n/no_think'));
+  assert.ok(built.prompt.includes('Should I worry about my 12V? /no_think<|im_end|>'));
   assert.ok(built.prompt.includes('<|im_start|>user\nHow is my battery?<|im_end|>'));
-  assert.ok(built.prompt.includes('Your 2015 pack sits at 72.4% SOH.<|im_end|>'));
+  assert.ok(built.prompt.includes('<|im_start|>assistant\nYour 2015 pack sits at 72.4% SOH.<|im_end|>'), 'History assistant turns must omit <think> clutter per Qwen3 spec');
   assert.ok(built.prompt.endsWith('<|im_start|>assistant\n<think>\n\n</think>\n\n'));
 
-  // Sampling contract from Qwen3 non-thinking guidance
+  // Sampling contract from Qwen3 official guidance
   assert.equal(QWEN3_OPTIMAL_SAMPLING.temperature, 0.7);
   assert.equal(QWEN3_OPTIMAL_SAMPLING.topP, 0.8);
   assert.equal(QWEN3_OPTIMAL_SAMPLING.topK, 20);
   assert.equal(QWEN3_OPTIMAL_SAMPLING.presencePenalty, 1.5);
   assert.equal(getQwen3ReasoningPreset('balanced').thinking, true);
+  assert.equal(getQwen3ReasoningPreset('balanced').presencePenalty, 0.0);
 });
 
 test('Dual-Brain RLVR Verifier strips <think>, rejects offline hallucinations, and injects active safety alerts', async () => {
@@ -271,7 +283,7 @@ test('Mandatory bidirectional cross-check always runs Qwen as higher authority e
     llmGenerateFn: async (ctx) => {
       qwenCalls++;
       const built = buildQwen3DualBrainPrompt(ctx);
-      if (built.brief.includes('Brain-1 Pre-Check')) sawBrain1Precheck = true;
+      if (built.brief.includes('<brain1_precheck')) sawBrain1Precheck = true;
       return 'Good catch checking — your 2012 ZE0 actually uses a PTC resistive heater rather than a heat pump.\n- Preheat while plugged into L2 and lean on seat and steering-wheel heaters to protect winter range.';
     }
   });
@@ -360,7 +372,7 @@ test('Screenshot Regression: Thought-Leak Firewall blocks internal monologues & 
   });
   assert.equal(builtCasual.casualBypass, true);
   assert.equal(builtCasual.reasoningLevel, 'instant');
-  assert.ok(builtCasual.prompt.startsWith('<|im_start|>system\n/no_think'));
+  assert.ok(builtCasual.prompt.includes('Hey how are you /no_think<|im_end|>'));
   assert.equal(builtCasual.sampling.maxThinkTokens, 0);
 
   const casualAns = await coordinateDualBrains({
@@ -384,7 +396,7 @@ test('Screenshot Regression: Thought-Leak Firewall blocks internal monologues & 
   assert.ok(!casualAns.headline.toLowerCase().includes('okay, the user'));
 });
 
-test('Pure-Text Nissan Leaf Manual & Article Encyclopedia loads cleanly and fuses into stitchSearchEvidence', async () => {
+test('Pure-Text Nissan Leaf Manual & Article Encyclopedia loads cleanly and fuses into stitchSearchEvidence & Brain 1', async () => {
   const { initPureTextCorpus, getPureTextCorpusStats, searchPureTextCorpus } = await import('../ai/corpus-engine.js');
   const loaded = await initPureTextCorpus('./ai/models');
   assert.equal(loaded, true, 'Pure-text encyclopedia ai/models/leaf-library.txt must load');
@@ -406,4 +418,60 @@ test('Pure-Text Nissan Leaf Manual & Article Encyclopedia loads cleanly and fuse
   assert.ok(fused.nuggets.length >= 2, 'Stitcher must extract atomic nuggets directly from pure-text manual corpus');
   assert.ok(fused.contributingSources.length >= 1, 'Stitcher must preserve source badges');
   assert.ok(fused.compactQwenLines.some(l => /matic|25 ft-lbs|fill plug/i.test(l)), 'Stitched Qwen lines must include exact FSM/DIY gearbox specs');
+
+  // End-to-end Brain 1 askLeafMind must answer pure-text manual questions confidently
+  const gbAns = askLeafMind('How do I change the reduction gearbox fluid and plug torque?', offlineCtx);
+  const gbTxt = `${gbAns.headline} ${(gbAns.bullets || []).join(' ')}`.toLowerCase();
+  assert.equal(gbAns.lowConfidence, false, 'Pure-text gearbox question must be answered confidently by Brain 1');
+  assert.ok(/matic|25 ft-lb|1\.3|1\.5|drain/.test(gbTxt), `Expected gearbox fluid spec in Brain-1 reply, got: ${gbTxt}`);
+});
+
+test('Systemic Invariant: arbitrary out-of-domain queries never hijack EV intents or emit hardware actions', async () => {
+  const { initPureTextCorpus } = await import('../ai/corpus-engine.js');
+  await initPureTextCorpus('./ai/models');
+
+  const nonLeafQueries = [
+    'Tell me a quick joke about coffee',
+    'Why do cats purr when they are happy?',
+    'What is a good dinner idea tonight?'
+  ];
+  for (const q of nonLeafQueries) {
+    const b1 = askLeafMind(q, offlineCtx);
+    const txt = `${b1.headline} ${(b1.bullets || []).join(' ')}`.toLowerCase();
+    assert.ok(!txt.includes('not actively charging'), `"${q}" must NEVER hijack into charging_l1_l2`);
+    const hwActions = (b1.actions || []).filter(a => /^(tab|act):/.test(String(a?.cmd || '')));
+    assert.deepEqual(hwActions, [], `"${q}" must NEVER emit unsolicited hardware action buttons (tab:/act:)`);
+    const prompt = buildQwen3DualBrainPrompt({ query: q, ans: b1, liveCtx: offlineCtx, reasoningLevel: 'high' });
+    assert.equal(prompt.casualBypass, true, `"${q}" should route to lean instant chat bypass instead of burning 192 EV <think> tokens`);
+  }
+});
+
+test('Systemic Invariant: every inline HTML handler in index.html is exported on window by js/ui.js & protected pre-boot', () => {
+  const root = process.cwd();
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const uiJs = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+
+  assert.ok(html.includes('window.__lpBootQueue') && html.includes('window.__lpFlushPendingCalls'), 'index.html must include universal pre-boot handler queue');
+  assert.ok(uiJs.includes('window.__lpFlushPendingCalls'), 'js/ui.js must flush queued pre-boot calls on startup');
+
+  const winStart = uiJs.indexOf('Object.assign(window, {');
+  const winEnd = uiJs.indexOf('});', winStart);
+  assert.ok(winStart > 0 && winEnd > winStart, 'js/ui.js must export handlers via Object.assign(window, {...})');
+  const winBlock = uiJs.slice(winStart, winEnd);
+
+  const reserved = new Set(['if', 'for', 'while', 'switch', 'return', 'event', 'document', 'window', 'this', 'Math', 'parseInt', 'parseFloat', 'Number', 'String', 'preventDefault', 'stopPropagation']);
+  const missing = [];
+  const attrRe = /\bon(?:click|change|input|submit|keydown)\s*=\s*"([^"]+)"/gi;
+  let m;
+  while ((m = attrRe.exec(html))) {
+    const callRe = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
+    let cm;
+    while ((cm = callRe.exec(m[1]))) {
+      const fn = cm[1];
+      if (!reserved.has(fn) && !new RegExp(`\\b${fn}\\b`).test(winBlock)) {
+        missing.push(fn);
+      }
+    }
+  }
+  assert.deepEqual([...new Set(missing)], [], `Every inline handler in index.html must be exported on window in js/ui.js`);
 });

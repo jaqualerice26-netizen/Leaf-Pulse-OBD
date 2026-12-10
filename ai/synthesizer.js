@@ -162,7 +162,15 @@ export function composeZeroFluffResponse({
   let lowConfidence = false;
   let needsWebGrounding = false;
   const extraSourceIds = [];
-  const stitched = stitchSearchEvidence(query, hits, { maxNuggets: 6, maxBullets: 3 });
+  const activeChassis = snap?.spec?.id || hyp?.spec?.id || liveCtx?.packId || null;
+  const stitched = stitchSearchEvidence(query, hits, {
+    maxNuggets: 6,
+    maxBullets: 3,
+    chassis: activeChassis,
+    dtcCodes: slots.dtcCodes || []
+  });
+  const strongIntent = (name) => intentResult.primaryIntent === name &&
+    (intentResult.hasDomainAnchor || (intentResult.confidence || 0) >= 0.36);
 
   // Branch A: Specific / Hypothetical Model + SOH Math (or follow-up memory)
   if (
@@ -262,7 +270,7 @@ export function composeZeroFluffResponse({
   // Branch D: BMS Tamper & Used-Car Fraud Audit (skip casual favorite/best-year opinion questions)
   else if (
     !/\b(fav|favorite|favourite|best|cool|prefer)\b/.test(ql) &&
-    (intentResult.primaryIntent === 'bms_tamper_buyer' || /\b(tamper|fraud|reset|audit|buy|used|inspect|report)\b/.test(ql))
+    (strongIntent('bms_tamper_buyer') || /\b(tamper|fraud|reset|audit|buy|used|inspect|report)\b/.test(ql))
   ) {
     const tamper = hypotheses.find(h => h.id === 'bms_reset_tamper' || h.id === 'bms_reset_load_sag');
     if (tamper) {
@@ -328,8 +336,8 @@ export function composeZeroFluffResponse({
   // Branch E: DTCs / 12V / Service Fault Trees (never hijack "HV or 12v" accessory power questions)
   else if (
     !/\b(from .*12v|12v or (?:the )?(?:hv|high)|(?:hv|high[\s-]?volt\w*) or (?:the )?12v)\b/.test(ql) && (
-      intentResult.primaryIntent === 'dtc_lbc_hv' ||
-      intentResult.primaryIntent === 'dtc_vcm_12v' ||
+      strongIntent('dtc_lbc_hv') ||
+      strongIntent('dtc_vcm_12v') ||
       /\b(dtc|fault|code|check engine|warning|u1000|p3|b28|c11|12v\s*(?:low|dead|bad|health|voltage|replace|drain|test|check|status)|check\s+12v|aux(?:iliary)?\s+battery|low\s+12v|group\s*51r)\b/.test(ql)
     )
   ) {
@@ -352,7 +360,7 @@ export function composeZeroFluffResponse({
     actions.push({ label: 'Open Tools', cmd: 'tab:tools' });
   }
   // Branch F: 96-Cell Sag / Z-Score Outliers / Shunts
-  else if (intentResult.primaryIntent === 'cell_sag_turtle' || /\b(cells?|sags?|sagging|spread|weak|turtle|balanc\w*|shunts?)\b/.test(ql)) {
+  else if (strongIntent('cell_sag_turtle') || /\b(cells?|sags?|sagging|spread|weak|turtle|balanc\w*|shunts?)\b/.test(ql)) {
     if (snap) {
       headline = `96-Cell Pack: ${snap.spread} mV spread (Weakest #${snap.weakIdx} @ ${snap.vMin} mV, Mean ${snap.vAvg} mV).`;
       if (stats.peakSpread > 0) bullets.push(`Peak Load Sag: ${stats.peakSpread} mV @ ${stats.peakSpreadAmps} A (Cell #${stats.peakWeakIdx}).`);
@@ -374,8 +382,8 @@ export function composeZeroFluffResponse({
   }
   // Branch G: Charging / CHAdeMO / Rapidgate
   else if (
-    intentResult.primaryIntent === 'charging_l1_l2' ||
-    intentResult.primaryIntent === 'chademo_rapidgate' ||
+    strongIntent('charging_l1_l2') ||
+    strongIntent('chademo_rapidgate') ||
     /\b(charg|l1|l2|chademo|rapidgate|80%|plug|how long)\b/.test(ql)
   ) {
     if (snap && snap.pwr && snap.pwr.isCharging) {
@@ -393,8 +401,8 @@ export function composeZeroFluffResponse({
     }
     actions.push({ label: 'Open Power Flow', cmd: 'tab:power' });
   }
-  // Branch H: Google-Style Stitched Multi-Source Knowledge Synthesis (NEVER dumps whole raw cards)
-  else if (hits.length > 0) {
+  // Branch H: Google-Style Stitched Multi-Source Knowledge Synthesis (434-card Vault + Pure-Text Leaf Encyclopedia)
+  else if (hits.length > 0 || stitched.nuggets.length > 0) {
     const STOP_OR_GENERIC = new Set([
       'the', 'and', 'for', 'are', 'but', 'not', 'you', 'your', 'with', 'this', 'that', 'from',
       'they', 'have', 'has', 'had', 'what', 'when', 'where', 'which', 'who', 'why', 'how',
@@ -403,17 +411,36 @@ export function composeZeroFluffResponse({
       'good', 'bad', 'cool', 'nice', 'great', 'awesome', 'love', 'like', 'why', 'are',
       'pack', 'battery', 'car', 'leaf', 'leafs', 'leaves', 'nissan', 'vehicle', 'mine', 'mean'
     ]);
-    const LEAF_TECH_TERM_RE = /\b(soh|hx|ah|ahr|gid|gids|bms|lbc|vcm|pdm|obc|obd|elm327|chademo|rapidgate|turtle|regen|ptc|heat pump|ze0|aze0|ze1|lizard|dtc|p3\w+|u1\w+|b2\w+|c1\w+|24v-700|25v-655|26v-188|ntb\d+|recall|shunt|spread|12v|51r|tpms|evse|charge|charging|kwh|degrad\w*|bar|bars|tire|psi|axle)\b/i;
+    const LEAF_TECH_TERM_RE = /\b(soh|hx|ah|ahr|gid|gids|bms|lbc|vcm|pdm|obc|obd|elm327|chademo|ccs|nacs|supercharger|adapter|rapidgate|turtle|regen|epedal|e-pedal|ptc|heat pump|ze0|aze0|ze1|lizard|dtc|p3\w+|u1\w+|b2\w+|c1\w+|24v-700|25v-655|26v-188|ntb\d+|recall|shunt|spread|12v|51r|tpms|evse|charge|charging|kwh|degrad\w*|bar|bars|tire|psi|axle|fuse|relay|gearbox|reduction|fluid|coolant|brake|torque|wiper|filter|lug|jack|tow|towing|flatbed|fob|vsp|abs|bcm|inverter|contactor|pyrofuse|can\s*bus)\b/i;
     const contentTokens = (ql.match(/[a-z0-9]{3,}/g) || []).filter(t => !STOP_OR_GENERIC.has(t));
-    const topCard = hits[0].card;
-    const cardBlob = `${topCard.title || ''} ${(topCard.keywords || []).join(' ')} ${topCard.gist || ''} ${(topCard.facts || []).join(' ')}`.toLowerCase();
-    const tokenMatches = contentTokens.filter(t => cardBlob.includes(t) || (t.endsWith('s') && cardBlob.includes(t.slice(0, -1)))).length;
+    const topCard = hits[0]?.card || null;
+    const cardBlob = topCard
+      ? `${topCard.title || ''} ${(topCard.keywords || []).join(' ')} ${topCard.gist || ''} ${(topCard.facts || []).join(' ')}`.toLowerCase()
+      : '';
+    const tokenMatches = topCard
+      ? contentTokens.filter(t => cardBlob.includes(t) || (t.endsWith('s') && cardBlob.includes(t.slice(0, -1)))).length
+      : 0;
+    const topNugget = stitched.nuggets[0] || null;
+    const topNuggetBlob = topNugget
+      ? `${topNugget.cardTitle || ''} ${topNugget.text || ''}`.toLowerCase()
+      : '';
+    const corpusTokenMatches = topNugget
+      ? contentTokens.filter(
+          t => topNuggetBlob.includes(t) || (t.endsWith('s') && topNuggetBlob.includes(t.slice(0, -1)))
+        ).length
+      : 0;
     const hasTechTerm = LEAF_TECH_TERM_RE.test(ql);
     const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define )\b/.test(ql) && !hasTechTerm;
-    const isConfident = !isExplicitWorldQ && (
+    const cardStrong = Boolean(topCard) && (
       tokenMatches >= 2 ||
       (hasTechTerm && (tokenMatches >= 1 || hits[0].bm25 >= 0.22) && hits[0].score >= 0.28)
     );
+    const tokenCoverage = contentTokens.length > 0 ? (corpusTokenMatches / contentTokens.length) : 0;
+    const corpusStrong = stitched.nuggets.length > 0 && (
+      (corpusTokenMatches >= 2 && tokenCoverage >= 0.6 && stitched.topPassageScore >= 0.42) ||
+      (hasTechTerm && corpusTokenMatches >= 1 && stitched.topPassageScore >= 0.36)
+    );
+    const isConfident = !isExplicitWorldQ && (cardStrong || corpusStrong);
 
     if (isConfident && stitched.stitchedHeadline) {
       headline = stitched.stitchedHeadline;
@@ -455,7 +482,7 @@ export function composeZeroFluffResponse({
   }
   const citations = resolveCitations(allSourceIds, sourcesMap);
 
-  const sources = lowConfidence ? [] : hits.map(h => ({
+  const cardSources = lowConfidence ? [] : hits.map(h => ({
     id: h.card.id,
     title: h.card.title,
     category: h.card.category,
@@ -469,12 +496,37 @@ export function composeZeroFluffResponse({
     triggerBoost: h.triggerBoost
   }));
 
+  // Surface contributing Pure-Text Encyclopedia passages in sources when they answered the query
+  const seenSrcIds = new Set(cardSources.map(s => s.id));
+  const corpusSources = lowConfidence ? [] : stitched.nuggets
+    .filter(n => n.cardId && String(n.cardId).startsWith('txt_') && !seenSrcIds.has(n.cardId))
+    .reduce((acc, n) => {
+      if (!seenSrcIds.has(n.cardId)) {
+        seenSrcIds.add(n.cardId);
+        acc.push({
+          id: n.cardId,
+          title: n.cardTitle,
+          category: n.sourceBadge || 'Leaf Encyclopedia',
+          gist: n.text,
+          facts: [],
+          actions: [],
+          sourceIds: [],
+          score: n.score
+        });
+      }
+      return acc;
+    }, [])
+    .slice(0, 4);
+
+  const sources = [...cardSources, ...corpusSources];
+  const resolvedInDomain = Boolean(intentResult.inDomain || !lowConfidence);
+
   return {
     headline,
     bullets: bullets.slice(0, 3),
     evidence,
-    actions: actions.slice(0, 3),
-    speedTable: speedTable || null,
+    actions: (lowConfidence || !resolvedInDomain) ? [] : actions.slice(0, 3),
+    speedTable: (lowConfidence || !resolvedInDomain) ? null : (speedTable || null),
     citations,
     sources,
     lowConfidence,
@@ -482,6 +534,7 @@ export function composeZeroFluffResponse({
     proof: {
       intent: intentResult.primaryIntent,
       intentConfidence: intentResult.confidence,
+      inDomain: resolvedInDomain,
       physicsMath,
       hypotheses: hypotheses.slice(0, 3),
       cellOutliers: cellAnom?.outliers || [],
