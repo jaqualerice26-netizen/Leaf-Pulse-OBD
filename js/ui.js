@@ -3512,6 +3512,7 @@ Object.assign(window, {
   downloadInspectorLlm,
   deleteInspectorLlm,
   setLlmRamBoost,
+  setLlmReasoningLevel,
   selectInspectorLlmModel,
   purgeLocalLlmRam,
   runInspectorSleepConsolidation,
@@ -3778,8 +3779,11 @@ export async function sendTripCopilotPrompt(presetText = null) {
   const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
     allowOnline: dualBrainOnlineEnabled,
     hwProfile: latestHwProfile,
-    onToken: ({ text }) => {
-      if (outEl && text) {
+    onToken: ({ phase, text }) => {
+      if (!outEl) return;
+      if (phase === 'thinking') {
+        outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline" style="opacity:0.78;">Qwen reasoning deeply...</div></div>`;
+      } else if (text) {
         outEl.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">${escHtml(text)}<span style="opacity:0.55;">▍</span></div></div>`;
       }
     }
@@ -3836,6 +3840,14 @@ function renderInspectorLlmState({ llm = null, llmStat = {}, hw = null } = {}) {
     boostRow.querySelectorAll('button[data-ram-gb]').forEach((btn) => {
       const val = Number(btn.dataset.ramGb || 0);
       btn.classList.toggle('primary', val === activeTarget);
+    });
+  }
+
+  const reasonRow = document.getElementById('lmReasoningRow');
+  if (reasonRow) {
+    const activeLvl = pref.reasoningLevel || 'high';
+    reasonRow.querySelectorAll('button[data-reasoning]').forEach((btn) => {
+      btn.classList.toggle('primary', btn.dataset.reasoning === activeLvl);
     });
   }
 
@@ -3906,6 +3918,22 @@ export async function setLlmRamBoost(targetGb = 0) {
   }
   await refreshInspectorRuntime().catch(() => {});
   prewarmLocalLlm(latestHwProfile || {}).catch(() => {});
+}
+
+export async function setLlmReasoningLevel(level = 'high') {
+  haptic('select');
+  const clean = ['instant', 'balanced', 'high'].includes(level) ? level : 'high';
+  setRamBoostPref({ reasoningLevel: clean });
+  const noteEl = document.getElementById('lmInspEngineNote');
+  if (noteEl) {
+    const labels = {
+      instant: 'Instant mode: /no_think fastest response speed (skips internal chain-of-thought).',
+      balanced: 'Balanced Reasoning: Qwen3 /think enabled with concise verification before answering.',
+      high: 'High Reasoning: Qwen3 deep step-by-step /think enabled for maximum cross-check accuracy.'
+    };
+    noteEl.textContent = labels[clean];
+  }
+  await refreshInspectorRuntime().catch(() => {});
 }
 
 export async function selectInspectorLlmModel(specId = 'qwen3_06b_q4') {
@@ -4477,8 +4505,14 @@ export async function sendCopilotPrompt(presetText = null) {
   const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
     allowOnline: dualBrainOnlineEnabled,
     hwProfile: latestHwProfile,
-    onToken: ({ text }) => {
-      if (thread && bDiv && text) {
+    onToken: ({ phase, text }) => {
+      if (!thread || !bDiv) return;
+      if (phase === 'thinking') {
+        bDiv.innerHTML = `<div class="cp-headline" style="opacity:0.78;">Qwen reasoning deeply...</div>`;
+        thread.scrollTop = thread.scrollHeight;
+        return;
+      }
+      if (text) {
         const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
         const head = lines[0] || text;
         const rest = lines.slice(1).map(l => `<li>${escHtml(l.replace(/^[-*•]\s*/, ''))}</li>`).join('');

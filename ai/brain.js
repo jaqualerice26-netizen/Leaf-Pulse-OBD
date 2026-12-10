@@ -938,6 +938,7 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   // Phase 1: Mandatory Dual-Brain Cross-Check (Brain 1 Neuro-Symbolic <-> Qwen Higher Authority)
   if (hasLocalVoice) {
     const stored = getStoredVoiceModelMeta();
+    const boostPref = getRamBoostPref();
     const coordinated = await coordinateDualBrains({
       query: rawQuery,
       ans,
@@ -948,7 +949,8 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
       llmGenerateFn: opts.llmGenerateFn || generateGroundedLocalLlmReply,
       storedModelLabel: stored?.shortLabel || stored?.label?.split(' ')[0] || 'Qwen3-0.6B',
       onToken: typeof opts.onToken === 'function' ? opts.onToken : null,
-      hwProfile: opts.hwProfile || null
+      hwProfile: opts.hwProfile || null,
+      reasoningLevel: opts.reasoningLevel || boostPref.reasoningLevel || 'high'
     });
     if (coordinated && coordinated !== ans && coordinated.critic?.verdict === 'DUAL_BRAIN_VERIFIED') {
       convMemory.lastAnswer = coordinated;

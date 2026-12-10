@@ -18,6 +18,62 @@ export const QWEN3_OPTIMAL_SAMPLING = {
   maxTokens: 175
 };
 
+export const DEFAULT_REASONING_LEVEL = 'high';
+
+// Qwen3 official hybrid thinking presets:
+// - instant:  /no_think (fastest, skips internal chain-of-thought)
+// - balanced: /think with concise reasoning budget (temp 0.6, topP 0.95)
+// - high:     /think with deep multi-step verification budget (temp 0.6, topP 0.95, 640 tokens)
+export const QWEN3_REASONING_PRESETS = {
+  instant: {
+    id: 'instant',
+    label: 'Instant (No Think)',
+    thinking: false,
+    promptTag: '/no_think',
+    assistantPrefill: '<|im_start|>assistant\n<think>\n\n</think>\n\n',
+    reasoningDirective: '',
+    temperature: 0.7,
+    topP: 0.8,
+    topK: 20,
+    presencePenalty: 1.5,
+    repeatPenalty: 1.0,
+    maxTokens: 175
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Balanced Reasoning',
+    thinking: true,
+    promptTag: '/think',
+    assistantPrefill: '<|im_start|>assistant\n<think>\n',
+    reasoningDirective: 'Reason concisely inside <think>...</think> to verify Brain-1 calculations, live telemetry, and stitched search facts before writing your final reply.',
+    temperature: 0.6,
+    topP: 0.95,
+    topK: 20,
+    presencePenalty: 1.0,
+    repeatPenalty: 1.0,
+    maxTokens: 420
+  },
+  high: {
+    id: 'high',
+    label: 'High Reasoning',
+    thinking: true,
+    promptTag: '/think',
+    assistantPrefill: '<|im_start|>assistant\n<think>\n',
+    reasoningDirective: 'Use thorough step-by-step engineering reasoning inside <think>...</think>: cross-check Brain-1 pre-check numbers, live OBD telemetry, chassis hardware limits, and stitched multi-source search facts for contradictions or edge cases before issuing your crisp, authoritative final answer.',
+    temperature: 0.6,
+    topP: 0.95,
+    topK: 20,
+    presencePenalty: 1.0,
+    repeatPenalty: 1.0,
+    maxTokens: 640
+  }
+};
+
+export function getQwen3ReasoningPreset(level = DEFAULT_REASONING_LEVEL) {
+  const key = String(level || DEFAULT_REASONING_LEVEL).toLowerCase().trim();
+  return QWEN3_REASONING_PRESETS[key] || QWEN3_REASONING_PRESETS[DEFAULT_REASONING_LEVEL];
+}
+
 // Static directive kept byte-identical at the start of the system prompt for maximum native LCP KV-cache hit rate!
 export const LEAFMIND_PERSONALITY_DIRECTIVE = [
   'You are LeafMind — a sharp, warm, down-to-earth Nissan Leaf master technician and driving partner riding shotgun.',
@@ -161,8 +217,10 @@ export function buildQwen3DualBrainPrompt({
   conscious = null,
   liveCtx = {},
   convMemory = {},
-  critiqueFeedback = null
+  critiqueFeedback = null,
+  reasoningLevel = DEFAULT_REASONING_LEVEL
 } = {}) {
+  const preset = getQwen3ReasoningPreset(reasoningLevel);
   const brief = buildConsciousnessBrief({
     query,
     ans,
@@ -179,8 +237,9 @@ export function buildQwen3DualBrainPrompt({
 
   // Static prefix first -> dynamic mood & brief after -> native LCP KV cache skips re-evaluating static instructions!
   const systemContent = [
-    '/no_think',
+    preset.promptTag,
     LEAFMIND_PERSONALITY_DIRECTIVE,
+    preset.reasoningDirective,
     moodHint,
     '',
     '=== BRAIN-1 CONSCIOUSNESS BRIEF ===',
@@ -196,13 +255,15 @@ export function buildQwen3DualBrainPrompt({
   }
 
   blocks.push(`<|im_start|>user\n${String(query || '').trim()}<|im_end|>`);
-  blocks.push('<|im_start|>assistant\n<think>\n\n</think>\n\n');
+  blocks.push(preset.assistantPrefill);
 
   return {
     systemPrompt: systemContent,
     prompt: blocks.join('\n'),
     brief,
-    turnCount: turns.length
+    turnCount: turns.length,
+    reasoningLevel: preset.id,
+    sampling: preset
   };
 }
 
@@ -292,11 +353,13 @@ export async function coordinateDualBrains({
   llmGenerateFn = null,
   storedModelLabel = 'Qwen3-0.6B',
   onToken = null,
-  hwProfile = null
+  hwProfile = null,
+  reasoningLevel = DEFAULT_REASONING_LEVEL
 } = {}) {
   if (!ans || typeof llmGenerateFn !== 'function') return ans;
 
   const t0 = performance.now();
+  const preset = getQwen3ReasoningPreset(reasoningLevel);
   const psychState = ans._psychState || factPacket?.psychState || 'standard';
   const isGapOrLowConf = Boolean(ans.lowConfidence || ans.critic?.verdict === 'IDK_LOGGED');
 
@@ -312,6 +375,7 @@ export async function coordinateDualBrains({
       psychState,
       onToken,
       hwProfile,
+      reasoningLevel: preset.id,
       isAdjudication: false,
       critiqueFeedback: isGapOrLowConf
         ? 'Brain-1 had partial coverage; answer warmly and directly using the stitched search facts and your engineering judgment.'
@@ -344,6 +408,7 @@ export async function coordinateDualBrains({
         psychState,
         onToken,
         hwProfile,
+        reasoningLevel: preset.id === 'high' ? 'balanced' : preset.id,
         isAdjudication: true,
         critiqueFeedback: verified.critique || `Brain-1 flagged "${verified.reason}". Check the brief and issue your final authoritative answer.`
       });
@@ -404,8 +469,8 @@ export async function coordinateDualBrains({
       technicalBullets: [
         ...(ans.technicalBullets || []),
         adjudicationPass
-          ? `Cross-checked Dual-Brain (${storedModelLabel} adjudicated Brain-1 check: ${brain1Flags.join(', ')}).`
-          : `Cross-checked Dual-Brain (${storedModelLabel} primary authority <-> LeafMind Core).`
+          ? `Cross-checked Dual-Brain (${storedModelLabel} · ${preset.label} · adjudicated Brain-1 check: ${brain1Flags.join(', ')}).`
+          : `Cross-checked Dual-Brain (${storedModelLabel} · ${preset.label} · primary authority <-> LeafMind Core).`
       ].slice(0, 4),
       evidence: mergedEvidence,
       tool: `Dual-Brain (${storedModelLabel})`,
@@ -414,6 +479,7 @@ export async function coordinateDualBrains({
       qwenCheckedBrain1: true,
       brain1CheckedQwen: true,
       authority: 'qwen_primary',
+      reasoningLevel: preset.id,
       adjudicationPass,
       brain1Flags,
       llmMetrics: latestMetrics,

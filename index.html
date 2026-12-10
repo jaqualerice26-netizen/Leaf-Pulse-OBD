@@ -1045,6 +1045,14 @@
               <button class="pill-btn" data-ram-gb="6" onclick="setLlmRamBoost(6)">6 GB Max</button>
             </div>
           </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;">Qwen Reasoning</span>
+            <div class="insp-action-row" id="lmReasoningRow" style="margin:0;gap:6px;">
+              <button class="pill-btn" data-reasoning="instant" onclick="setLlmReasoningLevel('instant')">Instant</button>
+              <button class="pill-btn" data-reasoning="balanced" onclick="setLlmReasoningLevel('balanced')">Balanced</button>
+              <button class="pill-btn primary" data-reasoning="high" onclick="setLlmReasoningLevel('high')">High</button>
+            </div>
+          </div>
         </div>
         <div id="lmLlmProgWrap" class="lm-llm-prog-wrap" style="display:none;">
           <div class="lm-llm-prog-head">

@@ -239,7 +239,7 @@ Java_com_leafpulse_obd_LocalLlmPlugin_nativeInfer(
     }
     tokens.resize(static_cast<size_t>(n_tok));
 
-    int gen_budget = std::max(32, std::min(512, static_cast<int>(maxTokens)));
+    int gen_budget = std::max(32, std::min(1024, static_cast<int>(maxTokens)));
     if (n_tok >= handle->n_ctx - 32) {
         int keep = std::max(128, handle->n_ctx - gen_budget - 32);
         if (keep < n_tok) {

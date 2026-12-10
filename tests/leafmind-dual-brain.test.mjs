@@ -8,6 +8,8 @@ import path from 'node:path';
 import { askLeafMind, askLeafMindSmart } from '../ai/brain.js';
 import {
   QWEN3_OPTIMAL_SAMPLING,
+  DEFAULT_REASONING_LEVEL,
+  getQwen3ReasoningPreset,
   buildConsciousnessBrief,
   buildQwen3DualBrainPrompt,
   parseDualBrainResponseText,
@@ -95,12 +97,30 @@ test('Dual-Brain Qwen3 Prompt & Sampling enforce /no_think, Consciousness Brief,
       learnedMatches: []
     }
   };
-  const built = buildQwen3DualBrainPrompt({
+  // Default is High Reasoning (/think + open <think>\n for deep chain-of-thought)
+  const builtHigh = buildQwen3DualBrainPrompt({
     query: 'Should I worry about my 12V?',
     liveCtx: liveCtxWithLow12v,
     factPacket,
     conscious: { affect: { mood: 'attentive' } },
     convMemory
+  });
+  assert.equal(DEFAULT_REASONING_LEVEL, 'high');
+  assert.equal(builtHigh.reasoningLevel, 'high');
+  assert.ok(builtHigh.prompt.startsWith('<|im_start|>system\n/think'));
+  assert.ok(builtHigh.prompt.endsWith('<|im_start|>assistant\n<think>\n'));
+  assert.equal(builtHigh.sampling.temperature, 0.6);
+  assert.equal(builtHigh.sampling.topP, 0.95);
+  assert.ok(builtHigh.sampling.maxTokens >= 600);
+
+  // Instant mode enforces /no_think + pre-filled empty think tags
+  const built = buildQwen3DualBrainPrompt({
+    query: 'Should I worry about my 12V?',
+    liveCtx: liveCtxWithLow12v,
+    factPacket,
+    conscious: { affect: { mood: 'attentive' } },
+    convMemory,
+    reasoningLevel: 'instant'
   });
 
   assert.ok(built.brief.includes('Live Car Telemetry (CONNECTED):'));
@@ -119,6 +139,7 @@ test('Dual-Brain Qwen3 Prompt & Sampling enforce /no_think, Consciousness Brief,
   assert.equal(QWEN3_OPTIMAL_SAMPLING.topP, 0.8);
   assert.equal(QWEN3_OPTIMAL_SAMPLING.topK, 20);
   assert.equal(QWEN3_OPTIMAL_SAMPLING.presencePenalty, 1.5);
+  assert.equal(getQwen3ReasoningPreset('balanced').thinking, true);
 });
 
 test('Dual-Brain RLVR Verifier strips <think>, rejects offline hallucinations, and injects active safety alerts', async () => {
@@ -157,7 +178,8 @@ test('Dual-Brain RLVR Verifier strips <think>, rejects offline hallucinations, a
     }
   );
 
-  assert.ok(capturedPrompt.includes('/no_think'), 'Coordinator prompt must include /no_think');
+  assert.ok(capturedPrompt.includes('/think'), 'Coordinator prompt must default to High Reasoning /think');
+  assert.equal(coordinated.reasoningLevel, 'high');
   assert.equal(coordinated.dualBrainCoordinated, true);
   assert.ok(coordinated.headline.includes('7.9:1'), `Expected Dual-Brain reply to win arbitration, got: ${coordinated.headline}`);
   assert.ok(Number.isFinite(coordinated.latencyMs));

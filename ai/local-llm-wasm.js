@@ -4,6 +4,9 @@
 import { stripThinkTags, computeAdaptiveRamBudget } from './models-registry.js';
 import {
   QWEN3_OPTIMAL_SAMPLING,
+  DEFAULT_REASONING_LEVEL,
+  QWEN3_REASONING_PRESETS,
+  getQwen3ReasoningPreset,
   buildQwen3DualBrainPrompt,
   parseDualBrainResponseText
 } from './dual-brain.js';
@@ -85,17 +88,20 @@ export function getRamBoostPref() {
   const defaults = {
     enabled: false,
     targetGb: 0, // 0 = Auto safe; 2, 4, 6 = optional boost clamped to <= 50% available RAM
-    selectedModelId: 'qwen3_06b_q4'
+    selectedModelId: 'qwen3_06b_q4',
+    reasoningLevel: DEFAULT_REASONING_LEVEL // 'high' by default (Instant / Balanced / High)
   };
   try {
     if (typeof localStorage === 'undefined') return defaults;
     const raw = localStorage.getItem(RAM_BOOST_PREF_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
+    const lvl = String(parsed.reasoningLevel || DEFAULT_REASONING_LEVEL).toLowerCase();
     return {
       enabled: Boolean(parsed.enabled),
       targetGb: Number.isFinite(Number(parsed.targetGb)) ? Math.min(6, Math.max(0, Number(parsed.targetGb))) : 0,
-      selectedModelId: LOCAL_VOICE_MODELS[parsed.selectedModelId] ? parsed.selectedModelId : 'qwen3_06b_q4'
+      selectedModelId: LOCAL_VOICE_MODELS[parsed.selectedModelId] ? parsed.selectedModelId : 'qwen3_06b_q4',
+      reasoningLevel: QWEN3_REASONING_PRESETS[lvl] ? lvl : DEFAULT_REASONING_LEVEL
     };
   } catch (e) {
     return defaults;
@@ -111,6 +117,8 @@ export function setRamBoostPref(patch = {}) {
   next.enabled = Boolean(next.enabled && Number(next.targetGb) > 0);
   next.targetGb = Math.min(6, Math.max(0, Number(next.targetGb) || 0));
   if (!LOCAL_VOICE_MODELS[next.selectedModelId]) next.selectedModelId = cur.selectedModelId;
+  const lvl = String(next.reasoningLevel || cur.reasoningLevel || DEFAULT_REASONING_LEVEL).toLowerCase();
+  next.reasoningLevel = QWEN3_REASONING_PRESETS[lvl] ? lvl : DEFAULT_REASONING_LEVEL;
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(RAM_BOOST_PREF_KEY, JSON.stringify(next));
@@ -378,6 +386,7 @@ export async function generateGroundedLocalLlmReply({
   critiqueFeedback = null,
   onToken = null,
   hwProfile = null,
+  reasoningLevel = null,
   isAdjudication = false
 } = {}) {
   const llm = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.LocalLlm) || null;
@@ -385,6 +394,11 @@ export async function generateGroundedLocalLlmReply({
   if (!llm || !stored?.installed) return null;
 
   const boostPref = getRamBoostPref();
+  const activeLevel = reasoningLevel || boostPref.reasoningLevel || DEFAULT_REASONING_LEVEL;
+  const preset = getQwen3ReasoningPreset(
+    isAdjudication && activeLevel === 'high' ? 'balanced' : activeLevel
+  );
+
   const budget = computeAdaptiveRamBudget({
     totalRamGb: hwProfile?.ramGb ?? 6,
     availRamGb: hwProfile?.availRamGb ?? (_lastRuntimeMetrics.availRamMb > 0 ? _lastRuntimeMetrics.availRamMb / 1024 : null),
@@ -429,8 +443,27 @@ export async function generateGroundedLocalLlmReply({
           const chunk = String(ev?.chunk || '');
           if (!chunk) return;
           accumulated += chunk;
+          if (preset.thinking && !accumulated.includes('</think>')) {
+            onToken({
+              phase: 'thinking',
+              chunk: '',
+              text: '',
+              thinkChars: accumulated.length,
+              reasoningLevel: preset.id,
+              isAdjudication
+            });
+            return;
+          }
           const clean = stripThinkTags(accumulated);
-          if (clean) onToken({ chunk, text: clean, isAdjudication });
+          if (clean) {
+            onToken({
+              phase: 'answering',
+              chunk,
+              text: clean,
+              reasoningLevel: preset.id,
+              isAdjudication
+            });
+          }
         } catch (e) {}
       });
     }
@@ -442,16 +475,19 @@ export async function generateGroundedLocalLlmReply({
       conscious,
       liveCtx,
       convMemory,
-      critiqueFeedback
+      critiqueFeedback,
+      reasoningLevel: preset.id
     });
 
-    // Tight, snappy token budget for fast responses (deep dives get extra headroom, adjudications stay sharp)
-    const baseMax = isAdjudication
-      ? 140
-      : (psychState === 'deep_dive' ? 220 : QWEN3_OPTIMAL_SAMPLING.maxTokens);
-    const maxTokens = Math.min(240, Math.max(115, factPacket?.toggleBudget?.maxTokens
-      ? Math.min(factPacket.toggleBudget.maxTokens, baseMax)
-      : baseMax));
+    // Reasoning-aware token budgets: High Reasoning needs headroom for <think>...</think> + final answer
+    const baseMax = preset.thinking
+      ? (isAdjudication ? 360 : (psychState === 'deep_dive' ? Math.min(768, preset.maxTokens + 120) : preset.maxTokens))
+      : (isAdjudication ? 140 : (psychState === 'deep_dive' ? 220 : QWEN3_OPTIMAL_SAMPLING.maxTokens));
+    const maxTokens = preset.thinking
+      ? Math.min(900, Math.max(260, baseMax))
+      : Math.min(240, Math.max(115, factPacket?.toggleBudget?.maxTokens
+        ? Math.min(factPacket.toggleBudget.maxTokens, baseMax)
+        : baseMax));
 
     const rawRes = await genFn.call(llm, {
       filename: stored.filename,
@@ -463,10 +499,10 @@ export async function generateGroundedLocalLlmReply({
       systemPrompt,
       userPrompt: query,
       maxTokens,
-      temperature: isAdjudication ? 0.5 : QWEN3_OPTIMAL_SAMPLING.temperature,
-      topP: QWEN3_OPTIMAL_SAMPLING.topP,
-      topK: QWEN3_OPTIMAL_SAMPLING.topK,
-      presencePenalty: QWEN3_OPTIMAL_SAMPLING.presencePenalty,
+      temperature: isAdjudication ? Math.min(0.5, preset.temperature) : preset.temperature,
+      topP: preset.topP,
+      topK: preset.topK,
+      presencePenalty: preset.presencePenalty,
       stream: Boolean(streamId),
       streamId,
       stop: ['<|im_end|>', '<|endoftext|>']

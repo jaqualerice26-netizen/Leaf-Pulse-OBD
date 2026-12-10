@@ -517,6 +517,7 @@ public class LocalLlmPlugin extends Plugin {
                         ? ""
                         : raw.replaceFirst("^[\\s\\S]*?</think>\\s*", "")
                              .replaceAll("(?is)<think>[\\s\\S]*?</think>", "")
+                             .replaceAll("(?i)</?think>", "")
                              .replace("<|im_end|>", "")
                              .replace("<|endoftext|>", "")
                              .trim();
