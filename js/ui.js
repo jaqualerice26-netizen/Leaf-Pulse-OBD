@@ -3562,12 +3562,15 @@ function renderLeafMindBotInnerHtml(ans) {
   const bridgesLine = ans.proof?.hallucinationBridges?.length
     ? ans.proof.hallucinationBridges.map(b => `<div style="margin-top:3px;"><b>[Link ${escHtml(b.role)} · ${b.energy}]</b> ${escHtml(b.text)}</div>`).join('')
     : '';
-  const proofCount = (ans.sources?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.citations?.length || 0) + (ans.proof?.hallucinationBridges?.length || 0);
+  const techLine = Array.isArray(ans.technicalBullets) && ans.technicalBullets.length
+    ? `<div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);">${ans.technicalBullets.map(t => `<div style="margin-top:3px;">• ${escHtml(t)}</div>`).join('')}</div>`
+    : '';
+  const proofCount = (ans.sources?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.citations?.length || 0) + (ans.proof?.hallucinationBridges?.length || 0) + (ans.technicalBullets?.length || 0);
   const srcCountTxt = ans.sources?.length
     ? `${ans.sources.length} cards`
-    : `${(ans.citations?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.proof?.hallucinationBridges?.length || 0)} sources`;
+    : `${(ans.citations?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.proof?.hallucinationBridges?.length || 0) + (ans.technicalBullets?.length || 0)} sources`;
   const srcHtml = (proofCount > 0 || pmLine)
-    ? `<details class="cp-proof"><summary>Proof &amp; Sources (${srcCountTxt} · ${ans.latencyMs} ms)</summary>${pmLine}${hypLine}${bridgesLine}${cardsLine}${webCiteLine}</details>`
+    ? `<details class="cp-proof"><summary>Technical Breakdown &amp; Sources (${srcCountTxt} · ${ans.latencyMs} ms)</summary>${techLine}${pmLine}${hypLine}${bridgesLine}${cardsLine}${webCiteLine}</details>`
     : '';
 
   const toolHtml = ans.tool ? `<div class="cp-tool-pill">⚙ ${escHtml(ans.tool)}</div>` : '';
@@ -4107,4 +4110,3 @@ const isNativeCap = Boolean(window.Capacitor && typeof window.Capacitor.isNative
 if ('serviceWorker' in navigator && !isNativeCap) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
-
