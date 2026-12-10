@@ -1,6 +1,6 @@
-// LeafPulse v10.2.0 — LeafMind Max Core: Neuro-Symbolic Pipeline Orchestrator (ai/brain.js)
-// Exposes askLeafMind(), analyzeLiveState(), recordCompletedTrip(), getLeafMindInspectorStats(),
-// searchKnowledgeVault(), evaluateCausalGraph(), and exportGroundedContextPacket().
+// LeafPulse v16.0 — Neuro-Symbolic Pipeline Orchestrator (ai/brain.js)
+// Combines Kimi-Inspired Parallel Micro-Swarm, Typed Telemetry Provenance,
+// Dual-Track RLVR Self-Critic, Teen-Level Gap Learner & Grounded Local Qwen3-0.6B.
 
 import {
   initEmbedder,
@@ -49,7 +49,9 @@ import {
 import {
   getEnvelopeAllocation,
   LOCAL_VOICE_MODELS,
-  downloadLocalVoiceModel
+  downloadLocalVoiceModel,
+  generateGroundedLocalLlmReply,
+  isLocalLlmReady
 } from './local-llm-wasm.js';
 import {
   lookupWebKnowledge,
@@ -60,7 +62,6 @@ import {
   getLearnedCacheStats
 } from './web-grounder.js';
 import {
-  ensureVaultSeeded,
   ingestQuote,
   ingestWebKnowledgePacket,
   runRepetitiveReplay,
@@ -68,16 +69,25 @@ import {
   getHallucinationEngineStats,
   scheduleBackgroundReplay
 } from './hallucination-engine.js';
-
 import {
   classifyPsychState,
-  extractHypotheticalScenario,
-  buildScenarioFactPacket,
   renderDualLayerScenarioResponse,
   renderPlainEnglishRepair,
   renderTechnicalDeepDive,
   enrichAnswerWithDualAudience
 } from './psych-narrator.js';
+import { gatherDistilledFactPacket } from './micro-swarm.js';
+import {
+  retrieveLearnedFacts,
+  composePairedInference,
+  getGapLearnerStats,
+  getLoggedGaps,
+  exportLearnedFactsAsSftJsonl
+} from './gap-learner.js';
+import {
+  evaluateAndRefineSync,
+  evaluateAndRefineAsync
+} from './self-critic.js';
 
 const convMemory = {
   lastHyp: null,
@@ -94,7 +104,6 @@ export async function initLeafMind(basePath = './ai/models', opts = {}) {
   return initEmbedder(basePath, opts);
 }
 
-// Backward-compatible causal graph wrapper (preserves legacy alias 'weak_cell_sag' alongside 'single_weak_module_sag')
 export function evaluateCausalGraph(ctx = {}) {
   const hyps = evaluateDiagnosticGraph(ctx);
   return hyps.map(h => (h.id === 'single_weak_module_sag' && ctx.legacyWeakId !== false
@@ -229,14 +238,46 @@ export async function recordCompletedTrip(trip = {}, vin = 'DEFAULT_LEAF') {
   return { updated: trainRes.updated, trainRes, ledger };
 }
 
+function finalizeAndRecord(rawAns, { query, ql, factPacket, psychState, liveCtx, subsystem = null, isBareFollowUp = false }) {
+  const enriched = enrichAnswerWithDualAudience(rawAns, psychState, liveCtx);
+  const verified = evaluateAndRefineSync({
+    query,
+    ql,
+    candidates: [enriched],
+    factPacket,
+    psychState,
+    liveCtx
+  });
+
+  verified._factPacket = factPacket;
+  verified._psychState = psychState;
+
+  scheduleBackgroundReplay();
+  convMemory.lastAnswer = verified;
+  convMemory.lastFactPacket = factPacket;
+  convMemory.lastPsychState = psychState;
+  convMemory.history.push({
+    q: query,
+    psychState,
+    subsystem: subsystem || null,
+    ts: Date.now()
+  });
+  if (convMemory.history.length > 8) convMemory.history.shift();
+  if (!subsystem && !isBareFollowUp) {
+    convMemory.lastTopicQuery = query;
+  }
+  return verified;
+}
+
 export function askLeafMind(rawQuery, liveCtx = {}) {
   const t0 = performance.now();
   const query = String(rawQuery || '').trim();
   const qVec = embedText512(query);
   const intentResult = classifyIntent(query, qVec, liveCtx);
   const { slots } = intentResult;
+  const ql = slots.normalizedQuery || query.toLowerCase();
 
-  // Conversational slot carry-over for natural follow-up questions ("what about in winter?")
+  // Conversational slot carry-over for natural follow-up questions
   const explicitHyp = (slots.spec || slots.hasExplicitSoh || slots.year || slots.packKwh)
     ? {
         year: slots.year,
@@ -252,12 +293,27 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     convMemory.lastHyp = explicitHyp;
   }
   const isFollowUp = !explicitHyp && !liveCtx.snap && convMemory.lastHyp &&
-    /\b(winter|cold|highway|freeway|worth|buy|price|cost|sell|charg|l1|l2|bars|that|it|same)\b/.test(slots.normalizedQuery);
+    /\b(winter|cold|highway|freeway|worth|buy|price|cost|sell|charg|l1|l2|bars|that|it|same)\b/.test(ql);
   const activeHyp = explicitHyp || (isFollowUp ? convMemory.lastHyp : null);
 
   const hits = hybridRetrieve(query, liveCtx, { topK: 4, lambda: 0.78, queryVec: qVec });
   const analysis = analyzeLiveState(liveCtx, { recordToLedger: false });
   const weights = getLedgerMlpWeights(analysis.ledger);
+  const psychState = classifyPsychState(query, ql, liveCtx, convMemory);
+
+  // Parallel Micro-Swarm: gather distilled FactPacket with Typed Provenance, Hardware Truth & Speech-Act
+  const factPacket = gatherDistilledFactPacket({
+    query,
+    ql,
+    slots,
+    liveCtx,
+    convMemory,
+    weights,
+    hits,
+    psychState,
+    vinLedger: analysis.ledger,
+    simulateSpeedFn: simulateSpeedStepTable
+  });
 
   const snap = liveCtx.snap || null;
   const physInputs = {
@@ -316,64 +372,123 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     docRef: sourcesMap[id].doc_ref || id, url: sourcesMap[id].url || null, type: sourcesMap[id].type || 'reference'
   }));
 
-  // 1) Bare follow-ups ("what to do", "how do I fix it") → next steps for the previous topic
-  const ql = slots.normalizedQuery || query.toLowerCase();
-
-  // 1.02) 10-State Psychological Router (v15.0): plain-English repair, deep dive & hypothetical scenario physics
-  const psychState = classifyPsychState(query, ql, liveCtx, convMemory);
+  // 1) Multi-turn Plain-English Repair & Technical Deep-Dive
   if (psychState === 'repair') {
     const repaired = renderPlainEnglishRepair(convMemory.lastFactPacket, convMemory.lastAnswer, liveCtx);
-    const out = { ...base, ...repaired, speedTable: null, latencyMs };
-    convMemory.lastAnswer = out;
-    convMemory.lastPsychState = 'repair';
-    return out;
+    return finalizeAndRecord(
+      { ...base, ...repaired, speedTable: null, latencyMs },
+      { query, ql, factPacket, psychState: 'repair', liveCtx }
+    );
   }
   if (psychState === 'deep_dive' && (convMemory.lastFactPacket || convMemory.lastAnswer)) {
     const deep = renderTechnicalDeepDive(convMemory.lastFactPacket, convMemory.lastAnswer);
     if (deep) {
-      const out = { ...base, ...deep, speedTable: null, latencyMs };
-      convMemory.lastAnswer = out;
-      convMemory.lastPsychState = 'deep_dive';
-      return out;
+      return finalizeAndRecord(
+        { ...base, ...deep, speedTable: null, latencyMs },
+        { query, ql, factPacket, psychState: 'deep_dive', liveCtx }
+      );
     }
   }
-  const scenario = extractHypotheticalScenario(ql, slots, liveCtx);
-  if (scenario.isHypothetical) {
-    const packet = buildScenarioFactPacket(scenario, liveCtx, slots);
-    packet.technicalBullets = renderDualLayerScenarioResponse(packet, psychState).technicalBullets;
-    const narrated = renderDualLayerScenarioResponse(packet, psychState);
-    const out = {
-      ...base,
-      ...narrated,
-      speedTable: null,
-      conscious: buildConsciousState({ query, liveCtx, history: convMemory.history }),
-      decision: null,
-      proof: { ...base.proof, tool: narrated.tool, psychState, scenario },
-      latencyMs
-    };
-    convMemory.lastFactPacket = packet;
-    convMemory.lastAnswer = out;
-    convMemory.lastPsychState = psychState;
-    convMemory.history.push({ q: query, psychState, ts: Date.now() });
-    if (convMemory.history.length > 8) convMemory.history.shift();
-    return out;
+
+  // 2) Remembered Real-World Answers -> Pair with Base Knowledge to Infer
+  const learnedHits = factPacket.memoryAndVault?.learnedMatches || retrieveLearnedFacts(query, factPacket.hardwareTruth.chassis.id);
+  if (learnedHits.length > 0 && learnedHits[0].score >= 0.65) {
+    const inferred = composePairedInference(learnedHits[0], factPacket, liveCtx);
+    if (inferred) {
+      return finalizeAndRecord(
+        { ...base, ...inferred, speedTable: null, latencyMs },
+        { query, ql, factPacket, psychState, liveCtx }
+      );
+    }
   }
+
+  // 3) Chassis Hardware False-Premise Correction (e.g., "2012 Leaf heat pump" or "2012 e-Pedal")
+  const mismatch = factPacket.hardwareTruth?.premiseMismatch;
+  if (mismatch) {
+    const chassis = factPacket.hardwareTruth.chassis;
+    const bullets = [
+      `What your ${chassis.label} actually uses: ${chassis.cabinHeater}, with ${chassis.cooling}.`,
+      ...(factPacket.safetyInterrupts.slice(0, 1))
+    ];
+    return finalizeAndRecord(
+      {
+        ...base,
+        headline: mismatch.correction,
+        plainEnglish: mismatch.correction,
+        bullets,
+        technicalBullets: [`Chassis verified: ${chassis.label} · ${chassis.cabinHeater}`],
+        speedTable: null,
+        tool: 'Chassis Hardware Truth Gate',
+        lowConfidence: false,
+        needsWebGrounding: false,
+        latencyMs
+      },
+      { query, ql, factPacket, psychState: 'diagnostic', liveCtx }
+    );
+  }
+
+  // 4) Missing Diagnostic Prerequisite Gate (e.g., "Do I have a dead cell module?" while OBD is offline)
+  if (factPacket.missingPrerequisite) {
+    const diff = factPacket.missingPrerequisite.differential;
+    const bullets = [
+      ...diff.causes,
+      diff.measurementAsk,
+      ...(factPacket.safetyInterrupts.slice(0, 1))
+    ];
+    return finalizeAndRecord(
+      {
+        ...base,
+        headline: diff.headline,
+        plainEnglish: diff.headline,
+        bullets: bullets.slice(0, 4),
+        technicalBullets: [`Missing diagnostic sensor: ${factPacket.missingPrerequisite.metricLabel}`],
+        speedTable: null,
+        tool: 'Differential Diagnostic Gate',
+        lowConfidence: false,
+        needsWebGrounding: false,
+        latencyMs
+      },
+      { query, ql, factPacket, psychState: 'diagnostic', liveCtx }
+    );
+  }
+
+  // 5) Hypothetical Weather / Speed Simulation
+  if (factPacket.scenario?.isHypothetical) {
+    const narrated = renderDualLayerScenarioResponse(factPacket, psychState);
+    factPacket.technicalBullets = narrated.technicalBullets;
+    return finalizeAndRecord(
+      {
+        ...base,
+        ...narrated,
+        speedTable: null,
+        conscious: buildConsciousState({ query, liveCtx, history: convMemory.history }),
+        decision: null,
+        proof: { ...base.proof, tool: narrated.tool, psychState, scenario: factPacket.scenario },
+        latencyMs
+      },
+      { query, ql, factPacket, psychState, liveCtx }
+    );
+  }
+
+  // 6) Bare Follow-Ups ("what to do", "how do I fix it")
   const isBareFollowUp = /^(so\s+)?(what (to do|should i do|now|do i do|next)|now what|how (do i|to) fix( (it|that|this))?|fix it|what can i do|any fix(es)?|and\??|why\??|explain( more)?|more|then\??)\s*\??$/.test(ql.trim());
   if (isBareFollowUp && convMemory.lastAnswer) {
     const prev = convMemory.lastAnswer;
     const steps = [...(prev.nextSteps || [])];
     for (const s of (prev.sources || [])) for (const a of (s.actions || [])) if (!steps.includes(a)) steps.push(a);
-    const out = {
-      ...prev,
-      headline: `Next steps — ${prev.headline.replace(/[.:]$/, '')}:`,
-      bullets: (steps.length ? steps : prev.bullets).slice(0, 4),
-      speedTable: null,
-      latencyMs
-    };
-    return out;
+    return finalizeAndRecord(
+      {
+        ...prev,
+        headline: `Next steps — ${prev.headline.replace(/[.:]$/, '')}:`,
+        bullets: (steps.length ? steps : prev.bullets).slice(0, 4),
+        speedTable: null,
+        latencyMs
+      },
+      { query, ql, factPacket, psychState, liveCtx, isBareFollowUp: true }
+    );
   }
 
-  // 1.05) Detect truncated/incomplete fragments (e.g., "How many years f") before blindly querying the web
+  // 7) Truncated Input Clarification
   const qTrim = String(query || '').trim();
   const looksCutOff = qTrim.length >= 4
     && /\s+[b-hj-z]$/i.test(qTrim)
@@ -402,7 +517,7 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     };
   }
 
-  // 1.1) Passive Perception ("Seeing" live CAN milestones & saving lived experiences)
+  // 8) Live Experience Observation + Specialist Cortices
   if (snap) {
     convMemory.lastPackId = snap.spec?.id || convMemory.lastPackId;
     try { observeLiveExperience(liveCtx); } catch (e) {}
@@ -410,29 +525,17 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     convMemory.lastPackId = liveCtx.packId;
   }
 
-  // 1.2) Thalamus & Limbic Appraisal (situational, motion & emotional awareness)
   const conscious = buildConsciousState({ query, liveCtx, history: convMemory.history });
-
-  // 1.25) Interactive Teaching ("Remember...", "My commute is...")
   const learnedStmt = tryLearnFromUserStatement(query);
-
-  // 1.26) Universal Cross-Tradition Moral Compass (Honesty/No-Cheating, Non-Harm, Fairness, Stewardship & Cleanliness)
   const moral = learnedStmt ? { triggered: false } : evaluateMoralCompass({ query, ql, conscious, liveCtx });
-
-  // 1.27) Human Physiological & Psychological Awareness Engine
   const bioPsych = (learnedStmt || moral.triggered) ? { handled: false, physiologicalWatch: [] } : evaluateBioPsychState({ query, ql, conscious, liveCtx });
-
-  // 1.28) Entity-Specific Follow-Up & Experiential Memory ("And is it a fire hazard", "What have you learned")
   const entityFollowUp = (learnedStmt || moral.triggered || bioPsych.handled)
     ? null
     : evaluateEntityFollowUp({ query, ql, convState: convMemory, liveCtx });
-
-  // 1.3) Basal Ganglia Decision Cortex (mathematical utility & Bayesian models that beat LLMs)
   const decision = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp)
     ? null
     : evaluateDecisionCortex(query, conscious, liveCtx, { hypotheses: analysis.hypotheses });
 
-  // 1.4) Multi-turn Reasoning Cortex (subsystem power-rail resolution & pack-aware chemistry)
   const reasoned = evaluateReasoningCortex({
     query,
     ql,
@@ -445,7 +548,6 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     convMemory.lastTopicQuery = query;
   }
 
-  // 1.5) Human Partner Conversational Cortex (warmth, enthusiasm, social check-ins, frustration reset)
   const humanConv = (learnedStmt || moral.triggered || bioPsych.handled || entityFollowUp)
     ? null
     : composeHumanConversationalResponse({
@@ -456,7 +558,6 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
         convState: convMemory
       });
 
-  // 2) Specialist tool belt (calculator, electrochem, degradation, weather, units)
   const toolCtx = {
     ...liveCtx,
     capKwh: snap?.healthCapKwh ?? (activeHyp ? Math.round(activeHyp.spec.kwhUsable * (activeHyp.sohPct / 100) * 10) / 10 : null) ?? null,
@@ -625,25 +726,57 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
         }
       };
     } else {
-      ans = { ...base, conscious, decision: null };
+      // Knowledge Vault / Synthesizer fallback: preserve raw technical bullets underneath while letting RLVR Critic clean top headline
+      ans = {
+        ...base,
+        technicalBullets: [base.headline, ...(base.bullets || [])],
+        conscious,
+        decision: null
+      };
     }
   }
 
-  ans = enrichAnswerWithDualAudience(ans, psychState, liveCtx);
-  scheduleBackgroundReplay();
-  convMemory.lastAnswer = ans;
-  convMemory.lastPsychState = psychState;
-  convMemory.history.push({ q: query, mood: conscious.affect.mood, subsystem: reasoned.detectedSubsystem || null, ts: Date.now() });
-  if (convMemory.history.length > 8) convMemory.history.shift();
-  if (!reasoned.detectedSubsystem && !isBareFollowUp && ans.lowConfidence) {
-    convMemory.lastTopicQuery = query;
-  }
-  return ans;
+  return finalizeAndRecord(ans, {
+    query,
+    ql,
+    factPacket,
+    psychState,
+    liveCtx,
+    subsystem: reasoned.detectedSubsystem || null,
+    isBareFollowUp
+  });
 }
 
 export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   const ans = askLeafMind(rawQuery, liveCtx);
-  if (ans.psychState === 'repair' || !ans.needsWebGrounding || ans.tool) return ans;
+  const factPacket = ans._factPacket || convMemory.lastFactPacket;
+  const psychState = ans._psychState || convMemory.lastPsychState || 'standard';
+  const ql = String(rawQuery || '').toLowerCase().trim();
+
+  // If Critic logged a knowledge gap OR local GGUF model is active to refine/escalate:
+  if (ans.critic?.verdict === 'IDK_LOGGED' || isLocalLlmReady()) {
+    const refined = await evaluateAndRefineAsync({
+      query: rawQuery,
+      ql,
+      candidates: ans.critic?.verdict === 'IDK_LOGGED' ? [] : [ans],
+      factPacket,
+      psychState,
+      liveCtx,
+      llmGenerateFn: opts.llmGenerateFn || generateGroundedLocalLlmReply,
+      onlineLlmFn: opts.onlineLlmFn || null
+    });
+    if (refined && refined.critic?.verdict !== 'IDK_LOGGED') {
+      convMemory.lastAnswer = refined;
+      return refined;
+    }
+    if (ans.critic?.verdict === 'IDK_LOGGED' && !ans.needsWebGrounding) {
+      convMemory.lastAnswer = refined || ans;
+      return refined || ans;
+    }
+  }
+
+  if (psychState === 'repair' || !ans.needsWebGrounding) return ans;
+
   try {
     let lookupQuery = String(rawQuery || '').trim();
     const isStandaloneGeneralOrDefine = /^(define|definition|meaning of|what does .+ mean|who (?:is|was|invented|discovered)|what is (?:a|an|the)?\s)/i.test(lookupQuery);
@@ -659,7 +792,6 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
       vehicleYear: liveCtx.vehicleYear || null
     });
     if (web && web.headline) {
-      // Continuously ingest new web quotes into the Hallucination Replay Cortex & run cross-quote consolidation
       try { ingestWebKnowledgePacket(rawQuery, web); } catch (e) {}
 
       const tagMap = {
@@ -712,7 +844,11 @@ export {
   buildGgfSystemPrompt,
   runRepetitiveReplay,
   getHallucinationEngineStats,
-  ingestQuote
+  ingestQuote,
+  getGapLearnerStats,
+  getLoggedGaps,
+  exportLearnedFactsAsSftJsonl,
+  isLocalLlmReady
 };
 
 export function searchKnowledgeVault(rawQuery, topK = 8) {
@@ -734,17 +870,16 @@ export function getLeafMindInspectorStats(vin = 'DEFAULT_LEAF', liveSnap = null)
     sohSlope: analysis.sohSlope,
     persistentWeakCells: analysis.cellAnom.persistentWeakCells,
     currentOutliers: analysis.cellAnom.outliers,
-    topHypotheses: analysis.hypotheses.slice(0, 4)
+    topHypotheses: analysis.hypotheses.slice(0, 4),
+    gapStats: getGapLearnerStats()
   };
 }
 
 export function exportGroundedContextPacket(snapOrQuery = {}, s1OutOrLive = null, extra = {}) {
-  // Supports both exportGroundedContextPacket(snap, s1Out, extra) (v11.0 signature)
-  // and exportGroundedContextPacket(queryString, liveState) (v10.2 signature)
   if (typeof snapOrQuery === 'string') {
     const ans = askLeafMind(snapOrQuery, s1OutOrLive || {});
     return {
-      version: '10.2.0-max',
+      version: '16.0.0-max',
       query: snapOrQuery,
       headline: ans.headline,
       evidence: ans.evidence,
@@ -768,7 +903,7 @@ export function exportGroundedContextPacket(snapOrQuery = {}, s1OutOrLive = null
   });
 
   return {
-    version: '10.2.0-max',
+    version: '16.0.0-max',
     telemetry: {
       socPct: snap.soc ?? null,
       sohPct: snap.soh ?? null,
