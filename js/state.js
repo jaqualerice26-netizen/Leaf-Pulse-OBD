@@ -104,14 +104,29 @@ export const LEAF_DTC_MAP = {
 };
 
 export const UDS_NRC_MAP = {
-  0x11: 'Service not supported',
-  0x12: 'Sub-function not supported',
-  0x22: 'Conditions not correct (unplug charger & use IGN ON, not READY)',
-  0x31: 'Request out of range',
-  0x33: 'Security access denied',
-  0x78: 'Erase still pending',
-  0x7E: 'Session not supported'
+  0x10: 'General reject from ECU',
+  0x11: 'Service not supported on this ECU firmware',
+  0x12: 'Sub-function or local identifier not supported',
+  0x13: 'Incorrect message length or payload format',
+  0x22: 'Conditions not correct (shift to Park 0 mph, unplug charger, use IGN ON)',
+  0x24: 'Request sequence error (re-open ECU extended session)',
+  0x31: 'Request out of range (PID/DID unavailable on this trim)',
+  0x33: 'Security access denied (ECU locked with seed-key 0x27)',
+  0x35: 'Security key rejected by ECU',
+  0x36: 'Exceeded security attempts — cycle IGN OFF/ON',
+  0x37: 'Required time delay not expired — wait 10s',
+  0x72: 'General programming / EEPROM write failure',
+  0x78: 'Response pending (ECU still processing)',
+  0x7E: 'Sub-function not supported in active diagnostic session',
+  0x7F: 'Service not supported in active diagnostic session'
 };
+
+export function formatUdsFailureDiagnostic(svc = 0x30, nrc = 0x10, ecuLabel = 'ECU') {
+  const svcHex = (Number(svc) & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+  const nrcHex = (Number(nrc) & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+  const detail = UDS_NRC_MAP[nrc] || `Negative response code 0x${nrcHex}`;
+  return `${ecuLabel} rejected (7F ${svcHex} ${nrcHex}): ${detail}`;
+}
 
 export const KNOWN_PROFILES = [
   { name: 'LELink (FFE0)', service: 0xffe0, rx: 0xffe1, tx: 0xffe1 },
@@ -193,9 +208,39 @@ function defaultCanPower() {
     heaterW: 0, acW: 0, auxW: 0,
     outTempF: null, cabinTempF: null,
     speedKph: 0, lastSpeedMs: 0,
+    brakeBar: 0, lastBrakeMs: 0,
+    hasLiveBrakePressure: false,
     isReady11A: false, last11AMs: 0, shifter11A: null,
     gids5BC: null, last5BCMs: 0,
     hasLiveCan: false
+  };
+}
+
+function defaultEcuCapabilities() {
+  return {
+    bcm: {
+      probed: false,
+      sessionOk: false,
+      ioMode: null, // 'kwp30' | 'uds2f' | null
+      winAllSupported: null,
+      customSupported: null,
+      tpmsSupported: null,
+      lastNrc: null,
+      lastDiag: ''
+    },
+    vsp: {
+      probed: false,
+      writable: null,
+      lastNrc: null,
+      lastDiag: ''
+    },
+    epb: {
+      probed: false,
+      supported: null,
+      securityRequired: false,
+      lastNrc: null,
+      lastDiag: ''
+    }
   };
 }
 
@@ -339,6 +384,13 @@ export const state = {
   tpmsSensorIds: null,
   tpmsRawHex: null,
   serviceBackup: parseJsonSafe(storageGet('lp_service_backup_v80'), null),
+  ecuCapabilities: defaultEcuCapabilities(),
+
+  // Adaptive Bus Topology & Cached AT Header State (cuts single-bus ZE0 timeouts & duplicate AT writes)
+  carCanStatus: 'unknown', // 'unknown' | 'live' | 'ev_only'
+  carCanMissStreak: 0,
+  lastCarCanProbeMs: 0,
+  activeCanHeader: { sh: null, cra: null, fcSh: null },
 
   // Live 120-second driving telemetry buffer for Voltage-Sag / kW sparkline
   graphHistory: [], // [{ t, kw, volts, spread, amps }]
@@ -431,6 +483,11 @@ export function resetVehicleSession() {
   state.ecuFirmware = {};
   state.tpmsSensorIds = null;
   state.tpmsRawHex = null;
+  state.ecuCapabilities = defaultEcuCapabilities();
+  state.carCanStatus = 'unknown';
+  state.carCanMissStreak = 0;
+  state.lastCarCanProbeMs = 0;
+  state.activeCanHeader = { sh: null, cra: null, fcSh: null };
   state.graphHistory = [];
   state.sagScrubIdx = -1;
   state.smartRange = null;
@@ -559,10 +616,20 @@ export function getEffectiveOdoUnit() {
 }
 
 export function formatOdo(odoVal = state.vehicleStats.odo) {
-  if (odoVal === null || odoVal === undefined) return { text: '--', unit: getEffectiveOdoUnit(), km: null };
+  if (odoVal === null || odoVal === undefined) {
+    const u = getEffectiveOdoUnit();
+    return { text: '--', unit: u, km: null, miles: null, naText: '--' };
+  }
   const unit = getEffectiveOdoUnit();
   const km = unit === 'mi' ? Math.round(odoVal * 1.60934) : odoVal;
-  return { text: `${odoVal.toLocaleString()} ${unit}`, unit, km };
+  const miles = unit === 'mi' ? odoVal : Math.round(odoVal * 0.621371);
+  return {
+    text: `${odoVal.toLocaleString()} ${unit}`,
+    naText: `${miles.toLocaleString()} mi`,
+    unit,
+    km,
+    miles
+  };
 }
 
 export function getOdoKm() {

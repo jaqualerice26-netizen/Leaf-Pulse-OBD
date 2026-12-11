@@ -25,7 +25,7 @@ const {
   persistLastSession, restoreLastSessionData
 } = stateMod;
 const { LEARN_TOPICS } = learnMod;
-const { onBleNotify, initCan, classifyAdapterSilicon } = bleMod;
+const { onBleNotify, initCan, classifyAdapterSilicon, setCanTarget, restoreLbcBus, invalidateCanHeaderCache } = bleMod;
 const { parseIsotp, decodeGroup61, decodeGroup01, decodeCells, decodeTemps, decodeShunts, computeVehiclePowerState, buildSnapshot } = decMod;
 const { pollVinOnce, pollChargeCountsOnce, pollClimateAndAux, readTpmsPressures, evaluateEraseReply, clearDtcs, readServiceBackupSnapshot } = diagMod;
 const { setAbrpConfig, buildAbrpPayload, maybePushAbrpTelemetry } = abrpMod;
@@ -917,6 +917,59 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   assert.ok(mainCss.includes('--kb') && mainCss.includes('var(--sat'), '.modal-backdrop/.cp-sheet must respect --sat and --kb');
   assert.ok(mainAct.includes('WindowInsetsCompat.Type.ime()') && mainAct.includes('--kb'), 'MainActivity must inject Android IME height as --kb');
   assert.ok(manifestXml.includes('windowSoftInputMode="adjustResize"'), 'AndroidManifest must use adjustResize');
+}
+
+// 17. Adaptive EV-CAN Bus Skip, 0x292 Telemetry Presence & Cached AT Header Optimization
+console.log('17. Testing Adaptive EV-CAN Bus Skip & Cached AT Header Skipping...');
+{
+  resetVehicleSession();
+  invalidateCanHeaderCache();
+  // A. 3 silent sweeps across CAR-CAN switches carCanStatus -> 'ev_only' and skips 4th sweep
+  const sentSilent = makeMockBle((line) => {
+    const c = line.trim();
+    if (c === 'AT MA') return 'NO DATA\r>';
+    return 'OK\r>';
+  });
+  await pollClimateAndAux(true);
+  await pollClimateAndAux(true);
+  await pollClimateAndAux(true);
+  assert.equal(state.carCanStatus, 'ev_only', '3 consecutive silent sweeps must classify bus as ev_only');
+
+  const countBeforeSkip = sentSilent.length;
+  const resSkipped = await pollClimateAndAux(true);
+  assert.equal(resSkipped, false, '4th sweep inside 30s window must skip cleanly');
+  assert.equal(sentSilent.length, countBeforeSkip, 'Adaptive EV-CAN skip must emit zero CAN sniff commands');
+
+  // B. Cached AT Header Skipping in setCanTarget & restoreLbcBus
+  resetVehicleSession();
+  invalidateCanHeaderCache();
+  const sentHdr = makeMockBle(() => 'OK\r>');
+  await setCanTarget('745', '765');
+  assert.equal(sentHdr.filter(s => s.trim().startsWith('AT ')).length, 3, 'First setCanTarget emits SH, CRA, FC SH');
+  await setCanTarget('745', '765');
+  assert.equal(sentHdr.filter(s => s.trim().startsWith('AT ')).length, 3, 'Repeated setCanTarget must skip redundant AT headers');
+
+  sentHdr.length = 0;
+  await restoreLbcBus();
+  assert.ok(sentHdr.some(s => s.trim() === 'AT SH 79B') && sentHdr.some(s => s.trim() === 'AT FC SM 1'));
+  const afterFirstRestore = sentHdr.length;
+  await restoreLbcBus();
+  assert.equal(sentHdr.length, afterFirstRestore, 'Repeated restoreLbcBus when already on LBC must emit 0 commands');
+
+  // C. 0x292 sets hasLiveBrakePressure
+  resetVehicleSession();
+  let curCra = '';
+  makeMockBle((line) => {
+    const c = line.trim();
+    if (c.startsWith('AT CRA ')) { curCra = c.slice(7).trim(); return 'OK\r>'; }
+    if (c === 'AT MA' && curCra === '292') return '292 00 00 00 00 00 00 1B 00\r>';
+    if (c === 'AT MA') return 'NO DATA\r>';
+    return 'OK\r>';
+  });
+  await pollClimateAndAux(false);
+  assert.equal(state.canPower.hasLiveBrakePressure, true, 'Live 0x292 frame must mark hasLiveBrakePressure = true');
+  assert.equal(state.canPower.brakeBar, 10);
+  resetVehicleSession();
 }
 
 console.log('ALL LEAFPULSE v20.0 TESTS PASSED!');

@@ -187,11 +187,31 @@ import {
   getLeafControlModelMeta,
   evaluateControlSafety,
   computeWindowActuationPlan,
+  probeBcmCapabilities,
   executeVehicleControlCommand,
   executeWindowControlPlan,
   stopAllActiveVehicleTests,
   clampWindowPct
 } from './vehicle-controls.js';
+
+import {
+  DEFAULT_BCM_PREFS,
+  loadServiceProPrefs,
+  saveServiceProPrefs,
+  applyTpmsWheelMap,
+  rotateTpmsWheelMap,
+  evaluateTpmsHealth,
+  evaluateTpmsRelearnMatch,
+  isVspWritableForModel,
+  isEpbSupportedForModel,
+  probeServiceCapabilities,
+  startTpmsRelearnRoutine,
+  applyBcmCustomization,
+  applyVspCustomization,
+  runEpbServiceMode,
+  computeBrakeBlending,
+  summarizeCellShunts
+} from './service-pro.js';
 
 // --- DOM Initialization ---
 const kwhSegsEl = document.getElementById('kwhSegs');
@@ -1738,6 +1758,43 @@ export function unlockCellScrub() {
   clearCellScrub(true);
 }
 
+let cellChartFilter = 'all'; // 'all' | 'shunts' | 'weak'
+
+export function setCellChartFilter(mode) {
+  cellChartFilter = ['all', 'shunts', 'weak'].includes(mode) ? mode : 'all';
+  haptic('tick');
+  document.querySelectorAll('#cellFilterBar .cell-filter-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.cfilter === cellChartFilter);
+  });
+  if (state.latestSnap) {
+    renderCellsChart(state.latestSnap);
+    applyCellHeatmapFilter(state.latestSnap);
+  }
+}
+
+function getWeakestTenSet(cells) {
+  const ranked = [];
+  for (let i = 0; i < cells.length; i++) {
+    const v = cells[i];
+    if (v !== null && v !== undefined) ranked.push({ i, v });
+  }
+  ranked.sort((a, b) => a.v - b.v);
+  return new Set(ranked.slice(0, 10).map(r => r.i));
+}
+
+function applyCellHeatmapFilter(d) {
+  const cells = d && Array.isArray(d.cells) ? d.cells : [];
+  const weakSet = cellChartFilter === 'weak' ? getWeakestTenSet(cells) : null;
+  for (let i = 0; i < 96; i++) {
+    const hm = document.getElementById('hm' + i);
+    if (!hm) continue;
+    let dim = false;
+    if (cellChartFilter === 'shunts') dim = !state.shuntCells.has(i);
+    else if (cellChartFilter === 'weak') dim = weakSet ? !weakSet.has(i) : false;
+    hm.style.opacity = dim ? '0.24' : '1';
+  }
+}
+
 export function renderCellsChart(d) {
   if (!cellsChartEl) return;
   const ctx = cellsChartEl.getContext('2d');
@@ -1763,19 +1820,23 @@ export function renderCellsChart(d) {
     return;
   }
 
-  const padX = 6, padTop = 10, padBot = 8;
+  const padX = 6, padTop = 14, padBot = 8;
   const plotW = Math.max(1, cssW - padX * 2);
   const plotH = Math.max(1, cssH - padTop - padBot);
   const floor = Math.min(d.vMin - 18, 3550);
   const span = Math.max((d.vMax + 15) - floor, 100);
   const slotW = plotW / 96;
   const barW = Math.max(1.2, slotW - 0.8);
+  const weakSet = cellChartFilter === 'weak' ? getWeakestTenSet(cells) : null;
 
   for (let i = 0; i < 96; i++) {
     const mv = cells[i];
     const isShunt = state.shuntCells.has(i);
     const isActive = state.lastScrubIdx === i;
+    const isDim = (cellChartFilter === 'shunts' && !isShunt) || (cellChartFilter === 'weak' && weakSet && !weakSet.has(i));
     const x = padX + i * slotW;
+    ctx.globalAlpha = isActive ? 1 : (isDim ? 0.2 : 1);
+
     if (mv === null || mv === undefined) {
       ctx.fillStyle = isActive ? '#ffffff' : (isShunt ? '#b66cff' : 'rgba(255,255,255,0.14)');
       ctx.fillRect(x, padTop + plotH - 6, barW, 6);
@@ -1783,23 +1844,42 @@ export function renderCellsChart(d) {
     }
     const norm = Math.max(0.05, Math.min(1, (mv - floor) / span));
     const h = Math.max(4, norm * plotH);
-    const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
+    const topY = padTop + plotH - h;
+    const isWeak = !isShunt && ((weakSet && weakSet.has(i)) || (mv <= d.vMin + 10 && !d.isBalanced));
     ctx.fillStyle = isActive ? '#ffffff' : (isShunt ? '#b66cff' : (isWeak ? '#ff4757' : '#1fe886'));
-    ctx.fillRect(x, padTop + plotH - h, barW, h);
-  }
+    ctx.fillRect(x, topY, barW, h);
 
-  if (d.vAvg) {
-    const avgNorm = Math.max(0, Math.min(1, (d.vAvg - floor) / span));
-    const avgY = padTop + plotH - avgNorm * plotH;
-    ctx.strokeStyle = 'rgba(36, 210, 255, 0.75)';
+    // LeafSpy-beating Shunt-Active Crown Beacon above every actively balancing cell
+    if (isShunt) {
+      ctx.fillStyle = '#e5b8ff';
+      ctx.beginPath();
+      ctx.arc(x + barW * 0.5, Math.max(5, topY - 4), 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // Triple Min / Avg / Max dashed reference rails with crisp right-aligned mV callouts
+  const drawRail = (val, color, label) => {
+    if (!val) return;
+    const n = Math.max(0, Math.min(1, (val - floor) / span));
+    const y = padTop + plotH - n * plotH;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(padX, avgY);
-    ctx.lineTo(padX + plotW, avgY);
+    ctx.moveTo(padX, y);
+    ctx.lineTo(padX + plotW, y);
     ctx.stroke();
     ctx.setLineDash([]);
-  }
+    ctx.fillStyle = color;
+    ctx.font = '700 8.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${label} ${val}`, padX + plotW - 2, Math.max(9, y - 2.5));
+  };
+  drawRail(d.vMax, 'rgba(31, 232, 134, 0.72)', 'MAX');
+  drawRail(d.vAvg, 'rgba(36, 210, 255, 0.82)', 'AVG');
+  drawRail(d.vMin, 'rgba(255, 176, 32, 0.78)', 'MIN');
 
   if (state.lastScrubIdx >= 0 && state.lastScrubIdx < 96) {
     const cx = padX + (state.lastScrubIdx + 0.5) * slotW;
@@ -2245,15 +2325,267 @@ function handleTripCompleted(entry) {
   renderTripIntelUI();
 }
 
-// --- TPMS & DTC UI Renderers ---
+// --- Visual Spatial TPMS Studio, Guided Relearn & Persistent BCM/VSP/EPB Service Studio ---
+const serviceProPrefs = loadServiceProPrefs();
+let lastTpmsRenderKey = '';
+let lastBrakeRenderKey = '';
+
 export function renderTpmsUI() {
+  const mapped = applyTpmsWheelMap(state.tpmsPsi || {}, serviceProPrefs.tpmsWheelMap);
+  const renderKey = `${mapped.fl}|${mapped.fr}|${mapped.rl}|${mapped.rr}|${serviceProPrefs.tpmsTargetPsi}|${state.carCanStatus}`;
+  if (renderKey === lastTpmsRenderKey) return;
+  lastTpmsRenderKey = renderKey;
+
+  const health = evaluateTpmsHealth(mapped, serviceProPrefs.tpmsTargetPsi);
   const fmt = (x) => (x !== null && x !== undefined && x >= 15) ? `${x.toFixed(1)} PSI` : '-- PSI';
-  document.getElementById('psiFL').textContent = fmt(state.tpmsPsi.fl);
-  document.getElementById('psiFR').textContent = fmt(state.tpmsPsi.fr);
-  document.getElementById('psiRL').textContent = fmt(state.tpmsPsi.rl);
-  document.getElementById('psiRR').textContent = fmt(state.tpmsPsi.rr);
-  document.getElementById('tpmsHdrVal').textContent =
-    `${state.tpmsPsi.fl ?? '--'}/${state.tpmsPsi.fr ?? '--'}/${state.tpmsPsi.rl ?? '--'}/${state.tpmsPsi.rr ?? '--'}`;
+
+  const posMap = [
+    ['fl', 'FL'],
+    ['fr', 'FR'],
+    ['rl', 'RL'],
+    ['rr', 'RR']
+  ];
+  for (const [key, suf] of posMap) {
+    const c = health.corners[key];
+    const psiEl = document.getElementById(`psi${suf}`);
+    if (psiEl) psiEl.textContent = fmt(c.psi);
+    const deltaEl = document.getElementById(`tpmsDelta${suf}`);
+    if (deltaEl) deltaEl.textContent = c.label;
+    const podEl = document.getElementById(`tpmsPod${suf}`);
+    if (podEl) {
+      podEl.classList.remove('is-ok', 'is-warn', 'is-low', 'is-high');
+      if (c.status !== 'stale') podEl.classList.add(`is-${c.status}`);
+    }
+  }
+
+  const hdr = document.getElementById('tpmsHdrVal');
+  if (hdr) hdr.textContent = `${mapped.fl ?? '--'}/${mapped.fr ?? '--'}/${mapped.rl ?? '--'}/${mapped.rr ?? '--'}`;
+
+  const targetEl = document.getElementById('tpmsTargetVal');
+  if (targetEl) targetEl.textContent = `${health.target} PSI`;
+
+  const healthEl = document.getElementById('tpmsHealthLine');
+  if (healthEl) {
+    const evOnlyHint = (health.validCount === 0 && state.carCanStatus === 'ev_only')
+      ? 'CAR-CAN pins 6/14 silent — 0x385 TPMS requires CAR-CAN'
+      : health.summary;
+    healthEl.textContent = evOnlyHint;
+    healthEl.classList.remove('is-ok', 'is-warn', 'is-danger');
+    if (health.severity !== 'muted') healthEl.classList.add(`is-${health.severity}`);
+  }
+
+  // Update Guided BCM Relearn 35/32/29/26 PSI corner match steps
+  const relearn = evaluateTpmsRelearnMatch(state.tpmsPsi || {});
+  const stepIdMap = { fl: 'tpmsStepFl', fr: 'tpmsStepFr', rr: 'tpmsStepRr', rl: 'tpmsStepRl' };
+  for (const s of relearn.steps) {
+    const el = document.getElementById(stepIdMap[s.key]);
+    if (el) el.classList.toggle('matched', s.matched);
+  }
+}
+
+export function stepTpmsTarget(delta) {
+  serviceProPrefs.tpmsTargetPsi = Math.max(28, Math.min(44, (serviceProPrefs.tpmsTargetPsi || 36) + Number(delta || 0)));
+  saveServiceProPrefs({ tpmsTargetPsi: serviceProPrefs.tpmsTargetPsi });
+  haptic('tick');
+  renderTpmsUI();
+}
+
+export function rotateTpmsMap(pattern) {
+  serviceProPrefs.tpmsWheelMap = rotateTpmsWheelMap(serviceProPrefs.tpmsWheelMap, pattern);
+  saveServiceProPrefs({ tpmsWheelMap: serviceProPrefs.tpmsWheelMap });
+  haptic('select');
+  renderTpmsUI();
+  logNote(pattern === 'reset'
+    ? 'TPMS wheel corner mapping reset to factory FL/FR/RL/RR.'
+    : `TPMS wheel labels rotated (${pattern === 'cross' ? 'Cross' : 'Front ↔ Rear'}) cleanly.`);
+}
+
+export async function startTpmsRelearn() {
+  haptic('select');
+  const noteEl = document.getElementById('tpmsRelearnNote');
+  if (noteEl) noteEl.textContent = 'Sending BCM 0x745 TPMS Registration Routine (31 01 01 01)...';
+  const res = await startTpmsRelearnRoutine(getVcSafetyCtx());
+  if (noteEl) noteEl.textContent = res.message;
+  haptic(res.ok ? 'success' : 'warn');
+  logNote(res.message);
+}
+
+export function renderServiceProStudioUI() {
+  const bcm = serviceProPrefs.bcm;
+  document.querySelectorAll('#acc-bcm-pro .svc-seg[data-bcm-group]').forEach((seg) => {
+    const key = seg.dataset.bcmGroup;
+    const curVal = String(bcm[key]);
+    seg.querySelectorAll('.svc-seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', String(btn.dataset.val) === curVal);
+    });
+  });
+
+  const chirpBtn = document.getElementById('bcmChirpToggle');
+  if (chirpBtn) {
+    chirpBtn.classList.toggle('active', Boolean(bcm.lockHornChirp));
+    chirpBtn.setAttribute('aria-pressed', bcm.lockHornChirp ? 'true' : 'false');
+    chirpBtn.textContent = bcm.lockHornChirp ? 'On' : 'Off';
+  }
+
+  const vsp = serviceProPrefs.vsp;
+  const vspIds = [
+    ['vspStartupBtn', 'startupChime'],
+    ['vspForwardBtn', 'forwardSound'],
+    ['vspReverseBtn', 'reverseSound'],
+    ['vspChargeBtn', 'chargeChime']
+  ];
+  for (const [id, key] of vspIds) {
+    document.getElementById(id)?.classList.toggle('active', Boolean(vsp[key]));
+  }
+
+  const vspCompat = isVspWritableForModel(
+    state.selectedProfile,
+    state.vehicleYear,
+    state.vehicleChassis,
+    state.detectedSpec
+  );
+  const vspNote = document.getElementById('vspCompatNote');
+  const capVsp = state.ecuCapabilities?.vsp;
+  if (vspNote) {
+    vspNote.textContent = (capVsp && capVsp.probed && capVsp.lastDiag) ? capVsp.lastDiag : vspCompat.reason;
+  }
+  const vspSaveBtn = document.getElementById('vspSaveBtn');
+  if (vspSaveBtn) vspSaveBtn.disabled = !vspCompat.writable;
+
+  const epbCompat = isEpbSupportedForModel(
+    state.selectedProfile,
+    state.vehicleYear,
+    state.vehicleChassis,
+    state.detectedSpec
+  );
+  const epbNote = document.getElementById('epbCompatNote');
+  const capEpb = state.ecuCapabilities?.epb;
+  if (epbNote) {
+    epbNote.textContent = (capEpb && capEpb.probed && capEpb.lastDiag) ? capEpb.lastDiag : epbCompat.reason;
+  }
+  const epbLockLive = !epbCompat.supported && (isBleConnected() || Boolean(state.vehicleVin));
+  const epbRetractBtn = document.getElementById('epbRetractBtn');
+  const epbClampBtn = document.getElementById('epbClampBtn');
+  if (epbRetractBtn) epbRetractBtn.disabled = epbLockLive;
+  if (epbClampBtn) epbClampBtn.disabled = epbLockLive;
+
+  const probeEl = document.getElementById('svcProbeSummary');
+  if (probeEl) {
+    const capBcm = state.ecuCapabilities?.bcm;
+    const busTxt = state.carCanStatus === 'ev_only' ? 'EV-CAN Only' : (state.carCanStatus === 'live' ? 'CAR-CAN Live' : 'Not Probed');
+    const bcmTxt = capBcm?.probed ? (capBcm.sessionOk ? 'BCM Ready' : 'BCM Silent/NRC') : 'BCM Unprobed';
+    const vspTxt = !vspCompat.writable ? 'VSP Locked' : (capVsp?.probed ? (capVsp.writable ? 'VSP Ready' : 'VSP Check') : 'VSP Probeable');
+    const epbTxt = epbCompat.supported ? (capEpb?.probed ? (capEpb.securityRequired ? 'EPB 0x27 Lock' : 'EPB Ready') : 'ZE1 EPB') : 'EPB N/A';
+    probeEl.textContent = `${busTxt} · ${bcmTxt} · ${vspTxt} · ${epbTxt}`;
+    probeEl.classList.toggle('is-ready', Boolean(capBcm?.sessionOk));
+    probeEl.classList.toggle('is-warn', Boolean(capBcm?.probed && !capBcm.sessionOk));
+  }
+
+  const safety = evaluateControlSafety(getVcSafetyCtx());
+  const badge = document.getElementById('bcmProBadge');
+  if (badge) badge.textContent = safety.label;
+}
+
+export async function probeServiceEcus() {
+  haptic('select');
+  const fb = document.getElementById('svcProFeedback');
+  if (fb) fb.textContent = 'Probing BCM (0x745), VSP (0x73F), and ABS/EPB (0x740) sessions...';
+  const res = await probeServiceCapabilities(getVcSafetyCtx());
+  renderServiceProStudioUI();
+  renderVcStudioUI();
+  if (fb) fb.textContent = res.message;
+  haptic(res.ok ? 'success' : 'warn');
+  logNote(res.message);
+}
+
+export function setBcmPref(key, val) {
+  serviceProPrefs.bcm[key] = val;
+  saveServiceProPrefs({ bcm: serviceProPrefs.bcm });
+  haptic('tick');
+  renderServiceProStudioUI();
+}
+
+export function toggleBcmBool(key) {
+  serviceProPrefs.bcm[key] = !serviceProPrefs.bcm[key];
+  saveServiceProPrefs({ bcm: serviceProPrefs.bcm });
+  haptic('tick');
+  renderServiceProStudioUI();
+}
+
+export async function saveBcmProSettings() {
+  haptic('select');
+  const fb = document.getElementById('svcProFeedback');
+  if (fb) fb.textContent = 'Writing BCM customization rules to 0x745...';
+  const res = await applyBcmCustomization(serviceProPrefs.bcm, getVcSafetyCtx());
+  renderServiceProStudioUI();
+  if (fb) fb.textContent = res.message;
+  haptic(res.ok ? 'success' : 'warn');
+  logNote(res.message);
+}
+
+export function resetBcmProDefaults() {
+  serviceProPrefs.bcm = Object.assign({}, DEFAULT_BCM_PREFS);
+  saveServiceProPrefs({ bcm: serviceProPrefs.bcm });
+  haptic('select');
+  renderServiceProStudioUI();
+  const fb = document.getElementById('svcProFeedback');
+  if (fb) fb.textContent = 'BCM preferences reset to Nissan factory defaults. Tap Write BCM Settings to apply.';
+}
+
+export function toggleVspPref(key) {
+  serviceProPrefs.vsp[key] = !serviceProPrefs.vsp[key];
+  saveServiceProPrefs({ vsp: serviceProPrefs.vsp });
+  haptic('tick');
+  renderServiceProStudioUI();
+}
+
+export async function saveVspProSettings() {
+  haptic('select');
+  const fb = document.getElementById('svcProFeedback');
+  if (fb) fb.textContent = 'Sending VSP sound mask to ECU 0x73F...';
+  const res = await applyVspCustomization(serviceProPrefs.vsp, getVcSafetyCtx());
+  renderServiceProStudioUI();
+  if (fb) fb.textContent = res.message;
+  haptic(res.ok ? 'success' : 'warn');
+  logNote(res.message);
+}
+
+export async function triggerEpbService(action) {
+  haptic('medium');
+  const fb = document.getElementById('svcProFeedback');
+  if (fb) fb.textContent = `Sending ZE1 EPB ${action === 'retract' ? 'retract' : 'recalibrate'} routine to 0x740...`;
+  const res = await runEpbServiceMode(action, getVcSafetyCtx());
+  renderServiceProStudioUI();
+  if (fb) fb.textContent = res.message;
+  haptic(res.ok ? 'success' : 'warn');
+  logNote(res.message);
+}
+
+function renderBrakeBlendingUI(d) {
+  const hasBrakeTelemetry = Boolean(state.canPower?.hasLiveBrakePressure);
+  const b = computeBrakeBlending({
+    kw: d?.kw ?? 0,
+    speedKph: state.canPower?.speedKph ?? 0,
+    brakeBar: state.canPower?.brakeBar ?? 0,
+    isCharging: Boolean(d?.pwr?.isCharging),
+    hasBrakeTelemetry
+  });
+  const key = `${b.grade}|${b.regenKw}|${b.frictionKw}|${b.barLabel}|${b.regenSharePct}`;
+  if (key === lastBrakeRenderKey) return;
+  lastBrakeRenderKey = key;
+
+  const gradeEl = document.getElementById('brakeGradeBadge');
+  if (gradeEl) gradeEl.textContent = b.grade;
+  const rFill = document.getElementById('brakeRegenFill');
+  const fFill = document.getElementById('brakeFrictionFill');
+  if (rFill) rFill.style.width = `${b.regenSharePct}%`;
+  if (fFill) fFill.style.width = `${b.frictionSharePct}%`;
+  const rVal = document.getElementById('brakeRegenVal');
+  if (rVal) rVal.textContent = `${b.regenKw.toFixed(1)} kW (${b.regenSharePct}%)`;
+  const fVal = document.getElementById('brakeFrictionVal');
+  if (fVal) fVal.textContent = b.telemetryAvailable ? `${b.frictionKw.toFixed(1)} kW (${b.frictionSharePct}%)` : 'Unmeasured';
+  const barVal = document.getElementById('brakeBarVal');
+  if (barVal) barVal.textContent = b.barLabel;
 }
 
 export function renderDtcs() {
@@ -2389,11 +2721,11 @@ export function renderTileInto(tileKey, metricId, d) {
   } else if (metricId === 'odo') {
     const odoFmt = formatOdo(vs.odo);
     lbl = 'Odometer';
-    val = odoFmt.text;
+    val = odoFmt.unit === 'km' && odoFmt.miles !== null ? odoFmt.naText : odoFmt.text;
     pct = vs.odo !== null ? 100 : 0;
     barCol = 'var(--blue)';
     sub = vs.odo !== null
-      ? `0x5C5 (${state.odoUnit === 'auto' ? 'Auto ' + odoFmt.unit : odoFmt.unit})`
+      ? (odoFmt.unit === 'km' ? `${odoFmt.text} (0x5C5 CAN)` : `0x5C5 (${state.odoUnit === 'auto' ? 'Auto mi' : odoFmt.unit})`)
       : `Awaiting 5C5 (${getEffectiveOdoUnit()})`;
   } else if (metricId === 'qc') {
     lbl = 'Quick Charges';
@@ -3346,8 +3678,16 @@ export function renderHUD(d, isCached = false) {
   const pwrLabCeiling = document.getElementById('pwrLabCeiling');
   if (pwrLabCeiling) pwrLabCeiling.textContent = d.system1?.sag?.safeMaxKw ? `${d.system1.sag.safeMaxKw.toFixed(1)} kW` : '-- kW';
 
+  renderBrakeBlendingUI(d);
   document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
   document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${state.shuntCells.size} shunts`;
+  const shuntInfo = summarizeCellShunts(d.cells, state.shuntCells);
+  const shuntBadgeEl = document.getElementById('shuntBadgeLine');
+  if (shuntBadgeEl) {
+    shuntBadgeEl.textContent = shuntInfo.count > 0
+      ? `Shunts (${shuntInfo.count}): ${shuntInfo.listLabel}`
+      : `Shunts: ${shuntInfo.status}`;
+  }
   document.getElementById('histMeta').textContent = `GIDs ${d.gids !== null && d.gids !== undefined ? d.gids : '--'} · ${d.vMin}–${d.vMax} mV`;
   document.getElementById('cAhr').textContent = d.ah + ' Ah';
   document.getElementById('cHx').textContent = fmtHx(d.hx);
@@ -3415,6 +3755,7 @@ export function renderHUD(d, isCached = false) {
     const binIdx = Math.min(11, Math.max(0, Math.floor(((mv - d.vMin) / hSpan) * 12)));
     bins[binIdx]++;
   }
+  applyCellHeatmapFilter(d);
   renderCellsChart(d);
 
   const maxBin = Math.max(1, ...bins);
@@ -3988,6 +4329,8 @@ function formatWinStatusLabel() {
   return `${openCount} Open · FL ${vals[0]}% / FR ${vals[1]}%`;
 }
 
+let lastVcRenderKey = '';
+
 export function renderVcStudioUI() {
   const stage = document.getElementById('vcStage');
   if (!stage) return;
@@ -3999,13 +4342,29 @@ export function renderVcStudioUI() {
     state.detectedSpec
   );
   const safety = evaluateControlSafety(getVcSafetyCtx());
+  const bcmCap = state.ecuCapabilities?.bcm;
+  const w = vcState.windows || {};
+  const vcKey = [
+    meta.id, safety.mode, safety.label, state.carCanStatus,
+    bcmCap?.probed, bcmCap?.sessionOk, bcmCap?.winAllSupported,
+    vcState.viewMode, vcState.locked, vcState.unlockMode, vcState.lights,
+    vcState.hazards, vcState.hornActive, vcState.selectedWindowZone,
+    vcState.windowMoving, vcState.windowTargetPct,
+    w.fl, w.fr, w.rl, w.rr,
+    safety.blockedReason || vcState.lastFeedback
+  ].join('|');
+  if (vcKey === lastVcRenderKey) return;
+  lastVcRenderKey = vcKey;
 
   const badge = document.getElementById('vcModeBadge');
   if (badge) badge.textContent = safety.label;
 
   const statusLine = document.getElementById('vcStatusLine');
   if (statusLine) {
-    statusLine.textContent = `${meta.yearLabel} · ${safety.label} · ${meta.tierLabel}`;
+    const busSuffix = state.carCanStatus === 'ev_only'
+      ? 'EV-CAN Only (Needs 6/14)'
+      : (bcmCap?.probed ? (bcmCap.sessionOk ? 'BCM Probed' : 'BCM Silent/NRC') : meta.tierLabel);
+    statusLine.textContent = `${meta.yearLabel} · ${safety.label} · ${busSuffix}`;
     statusLine.classList.remove('is-live', 'is-blocked', 'is-caution');
     if (safety.mode === 'live_parked') statusLine.classList.add('is-live');
     else if (safety.mode === 'blocked_moving') statusLine.classList.add('is-blocked');
@@ -4353,6 +4712,18 @@ export function runVcHornLocate() {
   vcHornLocateTimer = setTimeout(() => {
     runVcAction('horn_pulse');
   }, 480);
+}
+
+export async function probeVcBcm() {
+  haptic('select');
+  vcState.lastFeedback = 'Probing BCM (0x745 → 0x765) extended session...';
+  renderVcStudioUI();
+  const res = await probeBcmCapabilities(getVcSafetyCtx());
+  vcState.lastFeedback = res.message;
+  renderVcStudioUI();
+  renderServiceProStudioUI();
+  haptic(res.ok ? 'success' : 'warn');
+  logNote(res.message);
 }
 
 function bindVcSpatialStage() {
@@ -4880,6 +5251,19 @@ Object.assign(window, {
   toggleDiagDrawer,
   togglePowerSubsystemFocus,
   unlockCellScrub,
+  setCellChartFilter,
+  stepTpmsTarget,
+  rotateTpmsMap,
+  startTpmsRelearn,
+  setBcmPref,
+  toggleBcmBool,
+  saveBcmProSettings,
+  resetBcmProDefaults,
+  toggleVspPref,
+  saveVspProSettings,
+  triggerEpbService,
+  probeServiceEcus,
+  probeVcBcm,
   setVcViewMode,
   tapVcHotspot,
   openVcDepthPopover,
@@ -6305,6 +6689,8 @@ const runStartup = () => {
   renderAdapterInfo();
   renderAbrpStatus();
   renderServicePanel();
+  renderTpmsUI();
+  renderServiceProStudioUI();
   renderVcStudioUI();
   if (!restoreLastSession()) {
     renderEmptyWidgets();

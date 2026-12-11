@@ -683,8 +683,24 @@ export async function writeChunkSafe(slice) {
   }
 }
 
+export function invalidateCanHeaderCache() {
+  state.activeCanHeader = { sh: null, cra: null, fcSh: null };
+}
+
 export async function sendCmd(cmd, timeoutMs = 5000) {
   if (!state.txChar || !isBleConnected()) throw new Error('Not connected');
+  const cleanUpper = String(cmd || '').trim().toUpperCase();
+  if (/^AT\s*(WS|PC|Z|SP\s)/.test(cleanUpper)) {
+    invalidateCanHeaderCache();
+  } else if (cleanUpper.startsWith('AT SH ')) {
+    state.activeCanHeader.sh = cleanUpper.slice(6).trim();
+  } else if (cleanUpper.startsWith('AT CRA ')) {
+    state.activeCanHeader.cra = cleanUpper.slice(7).trim();
+  } else if (cleanUpper === 'AT CRA' || cleanUpper === 'AT AR') {
+    state.activeCanHeader.cra = null;
+  } else if (cleanUpper.startsWith('AT FC SH ')) {
+    state.activeCanHeader.fcSh = cleanUpper.slice(9).trim();
+  }
   state.rxBuffer = '';
   pushRawCanLog('TX', cmd || '<CR>');
 
@@ -834,20 +850,40 @@ export async function downgradeStnFlowControl(reason = '2 consecutive 2102 drops
   return true;
 }
 
-export async function restoreLbcBus() {
-  const stMin = state.adapterInfo.isFastStn ? '08' : '20';
-  await sendCmd(`AT SH ${LBC_REQ_ID}`, 1200);
-  await sendCmd(`AT CRA ${LBC_RESP_ID}`, 1200);
-  await sendCmd('AT CFC1', 1200);
-  await sendCmd(`AT FC SH ${LBC_REQ_ID}`, 1200);
-  await sendCmd(`AT FC SD 30 00 ${stMin}`, 1200);
-  await sendCmd('AT FC SM 1', 1200);
+export async function setCanTarget(reqId, respId, force = false) {
+  const hdr = state.activeCanHeader || (state.activeCanHeader = { sh: null, cra: null, fcSh: null });
+  if (force || hdr.sh !== reqId) {
+    await sendCmd(`AT SH ${reqId}`, 1200);
+  }
+  if (force || hdr.cra !== respId) {
+    await sendCmd(`AT CRA ${respId}`, 1200);
+  }
+  if (force || hdr.fcSh !== reqId) {
+    await sendCmd(`AT FC SH ${reqId}`, 1200);
+  }
+}
+
+export async function restoreLbcBus(force = false) {
+  const hdr = state.activeCanHeader || (state.activeCanHeader = { sh: null, cra: null, fcSh: null });
+  const switchedEcu = force || hdr.sh !== LBC_REQ_ID || hdr.fcSh !== LBC_REQ_ID;
+  const craChanged = force || hdr.cra !== LBC_RESP_ID;
+  if (!switchedEcu && !craChanged) return;
+
+  await setCanTarget(LBC_REQ_ID, LBC_RESP_ID, force);
+  if (switchedEcu) {
+    const stMin = state.adapterInfo.isFastStn ? '08' : '20';
+    await sendCmd('AT CFC1', 1200);
+    await sendCmd(`AT FC SD 30 00 ${stMin}`, 1200);
+    await sendCmd('AT FC SM 1', 1200);
+  }
 }
 
 // Prompt-safe AT MA sniff: never wipes an already-arrived '>' and clears timeout on early match
 export async function sniffCanFrame(canId, timeoutMs = 280) {
   try {
-    await sendCmd(`AT CRA ${canId}`, 1000);
+    if (!state.activeCanHeader || state.activeCanHeader.cra !== canId) {
+      await sendCmd(`AT CRA ${canId}`, 1000);
+    }
     state.rxBuffer = '';
     let sniffTimer = null;
     const framePromise = new Promise((resolve) => {
@@ -941,12 +977,12 @@ export async function initCan() {
       sti = await sendCmd('ST I', 800);
       if (/ERROR|STOPPED|CAN ERROR/i.test(sti)) {
         try { await sendCmd('AT', 800); } catch (e) {}
-        await restoreLbcBus();
+        await restoreLbcBus(true);
         sti = '';
       }
     } catch (e) {
       try { await sendCmd('AT', 800); } catch (err) {}
-      try { await restoreLbcBus(); } catch (err) {}
+      try { await restoreLbcBus(true); } catch (err) {}
     }
   }
 

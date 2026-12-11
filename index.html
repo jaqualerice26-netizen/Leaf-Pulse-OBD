@@ -535,6 +535,23 @@
       </div>
     </div>
 
+    <!-- Live Electric Regen vs. Hydraulic Friction Brake Blending Scope (0x292 + LBC kW) -->
+    <div class="card" id="powerBrakeCard">
+      <div class="card-hdr">
+        <div class="card-title">Regen vs. Friction Brake Blending</div>
+        <div class="card-sub" id="brakeGradeBadge">Standstill</div>
+      </div>
+      <div class="brake-blend-bar" aria-label="Regen vs Hydraulic Friction Split">
+        <div class="brake-fill-regen" id="brakeRegenFill" style="width:100%;"></div>
+        <div class="brake-fill-friction" id="brakeFrictionFill" style="width:0%;"></div>
+      </div>
+      <div class="brake-blend-metrics">
+        <div class="brake-stat"><span class="k">Electric Regen</span><b class="v cyan" id="brakeRegenVal">0.0 kW (100%)</b></div>
+        <div class="brake-stat"><span class="k">Hydraulic Pads</span><b class="v amber" id="brakeFrictionVal">0.0 kW (0%)</b></div>
+        <div class="brake-stat"><span class="k">Line Pressure</span><b class="v" id="brakeBarVal">0.0 bar</b></div>
+      </div>
+    </div>
+
     <div class="card" id="powerThermalCard">
       <div class="card-hdr">
         <div class="card-title">Thermal &amp; Environment</div>
@@ -568,6 +585,15 @@
           <div class="bank-grid" id="hmRight"></div>
         </div>
         <div class="rear-grid" id="hmRear"></div>
+      </div>
+
+      <div class="cell-filter-row" id="cellFilterBar" role="tablist" aria-label="96-Cell Highlight Filter">
+        <div class="cell-filter-seg">
+          <button type="button" class="cell-filter-btn active" data-cfilter="all" onclick="setCellChartFilter('all')">All 96</button>
+          <button type="button" class="cell-filter-btn" data-cfilter="shunts" onclick="setCellChartFilter('shunts')">Shunts</button>
+          <button type="button" class="cell-filter-btn" data-cfilter="weak" onclick="setCellChartFilter('weak')">Weakest 10</button>
+        </div>
+        <span class="cell-shunt-live" id="shuntBadgeLine">Shunts: None active</span>
       </div>
 
       <canvas id="cellsChartCanvas" class="cells-chart-canvas"></canvas>
@@ -887,7 +913,10 @@
 
         <div class="vc-footer-row">
           <div class="vc-feedback" id="vcFeedbackLine">Interactive preview ready. Connect scanner in Park (0 mph) for live BCM actuation.</div>
-          <button type="button" class="pill-btn danger vc-stop-btn" id="vcStopAllBtn" onclick="stopVcAllTests()">Stop All</button>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button type="button" class="pill-btn" id="vcProbeBcmBtn" onclick="probeVcBcm()">Probe BCM</button>
+            <button type="button" class="pill-btn danger vc-stop-btn" id="vcStopAllBtn" onclick="stopVcAllTests()">Stop All</button>
+          </div>
         </div>
 
         <details class="vc-compat-details" id="vcCompatDetails">
@@ -946,24 +975,138 @@
       </div>
     </div>
 
-    <!-- Collapsible TPMS Tire Pressures -->
+    <!-- Collapsible Visual Spatial TPMS Studio & Guided Sensor Relearn -->
     <div class="card acc-card" id="acc-tpms">
       <div class="acc-hdr" onclick="toggleAcc('acc-tpms')">
         <div class="acc-left">
           <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/></svg>
-          <div class="card-title">TPMS Tire Pressures</div>
+          <div class="card-title">TPMS Studio &amp; Sensor Relearn</div>
         </div>
         <div class="acc-right"><span class="card-sub" id="tpmsHdrVal">-- / -- / -- / --</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
-        <div class="tpms-grid">
-          <div class="tpms-box"><span class="tpms-pos">FL</span><span class="tpms-psi" id="psiFL">-- PSI</span></div>
-          <div class="tpms-box"><span class="tpms-pos">FR</span><span class="tpms-psi" id="psiFR">-- PSI</span></div>
-          <div class="tpms-box"><span class="tpms-pos">RL</span><span class="tpms-psi" id="psiRL">-- PSI</span></div>
-          <div class="tpms-box"><span class="tpms-pos">RR</span><span class="tpms-psi" id="psiRR">-- PSI</span></div>
+        <div class="tpms-target-bar">
+          <span class="tpms-health-pill" id="tpmsHealthLine">Awaiting 0x385 wheel telemetry</span>
+          <div class="tpms-target-ctrl">
+            <span class="k">Target</span>
+            <button type="button" class="vc-step-btn" onclick="stepTpmsTarget(-1)" aria-label="Decrease target PSI">−</button>
+            <b id="tpmsTargetVal">36 PSI</b>
+            <button type="button" class="vc-step-btn" onclick="stepTpmsTarget(1)" aria-label="Increase target PSI">+</button>
+          </div>
         </div>
-        <button class="pill-btn primary" style="width:100%;margin-top:8px;" onclick="readTpmsPressures()">Read Tire Pressures (CAR-CAN 385)</button>
-        <div class="safe-note">Reads CAR-CAN frame 385 (pins 6/14, FL/FR/RR/RL). Sensors wake after driving &gt;15 mph.</div>
+
+        <div class="tpms-stage" id="tpmsStage">
+          <img src="assets/v21/studio-leaf-top.jpg" class="tpms-car-img" alt="Top-down Nissan Leaf TPMS diagram" loading="lazy" onerror="this.src='assets/v11/chassis-top-ze0.webp'">
+          <div class="tpms-box tpms-pod tpms-pod-fl" id="tpmsPodFL"><span class="tpms-pos">FL</span><span class="tpms-psi" id="psiFL">-- PSI</span><span class="tpms-delta" id="tpmsDeltaFL">--</span></div>
+          <div class="tpms-box tpms-pod tpms-pod-fr" id="tpmsPodFR"><span class="tpms-pos">FR</span><span class="tpms-psi" id="psiFR">-- PSI</span><span class="tpms-delta" id="tpmsDeltaFR">--</span></div>
+          <div class="tpms-box tpms-pod tpms-pod-rl" id="tpmsPodRL"><span class="tpms-pos">RL</span><span class="tpms-psi" id="psiRL">-- PSI</span><span class="tpms-delta" id="tpmsDeltaRL">--</span></div>
+          <div class="tpms-box tpms-pod tpms-pod-rr" id="tpmsPodRR"><span class="tpms-pos">RR</span><span class="tpms-psi" id="psiRR">-- PSI</span><span class="tpms-delta" id="tpmsDeltaRR">--</span></div>
+        </div>
+
+        <div class="btn-row" style="margin-top:8px;">
+          <button type="button" class="pill-btn primary" onclick="readTpmsPressures()">Read Pressures (385)</button>
+          <button type="button" class="pill-btn" onclick="rotateTpmsMap('front_rear')">Swap F↔R</button>
+          <button type="button" class="pill-btn" onclick="rotateTpmsMap('cross')">Cross</button>
+          <button type="button" class="pill-btn" onclick="rotateTpmsMap('reset')">Reset</button>
+        </div>
+
+        <details class="vc-compat-details" id="tpmsRelearnDetails" style="margin-top:10px;">
+          <summary>Guided BCM TPMS Registration Wizard (35 / 32 / 29 / 26 PSI)</summary>
+          <div class="vc-compat-body">
+            <div class="tpms-relearn-grid" id="tpmsRelearnSteps">
+              <div class="tpms-rstep" id="tpmsStepFl"><span>FL</span><b>35 PSI</b></div>
+              <div class="tpms-rstep" id="tpmsStepFr"><span>FR</span><b>32 PSI</b></div>
+              <div class="tpms-rstep" id="tpmsStepRr"><span>RR</span><b>29 PSI</b></div>
+              <div class="tpms-rstep" id="tpmsStepRl"><span>RL</span><b>26 PSI</b></div>
+            </div>
+            <button type="button" class="pill-btn success" style="width:100%;margin-top:8px;" onclick="startTpmsRelearn()">Start BCM TPMS Registration (0x745)</button>
+            <div class="safe-note" id="tpmsRelearnNote">Set tires to 35/32/29/26 PSI, tap Start in Park (0.0 mph), then drive &gt;15 mph until all 4 corners lock in green. Re-inflate to target PSI when finished.</div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- Collapsible Persistent BCM, VSP & EPB Customization Studio (LeafSpy Service Screen Killer) -->
+    <div class="card acc-card pro-card" id="acc-bcm-pro">
+      <div class="acc-hdr" onclick="toggleAcc('acc-bcm-pro')">
+        <div class="acc-left">
+          <svg class="lp-ico lp-ico-amber" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <div class="card-title">BCM, VSP &amp; EPB Customization</div>
+        </div>
+        <div class="acc-right"><span class="card-sub" id="bcmProBadge">Park Only</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
+      </div>
+      <div class="acc-body">
+        <div class="svc-probe-bar" id="svcProbeBar">
+          <div class="svc-probe-meta" id="svcProbeSummary">ECU Status: Not Probed · Connect in Park (IGN ON)</div>
+          <button type="button" class="pill-btn" id="svcProbeBtn" onclick="probeServiceEcus()">Probe ECUs</button>
+        </div>
+
+        <div class="svc-pro-section" style="margin-top:10px;">
+          <div class="svc-pro-hdr">Door Locks &amp; Headlight Auto-Off (BCM 0x745)</div>
+          <div class="svc-pro-row">
+            <span class="svc-pro-lbl">Auto Lock</span>
+            <div class="svc-seg" data-bcm-group="autoLock">
+              <button type="button" class="svc-seg-btn" data-val="off" onclick="setBcmPref('autoLock','off')">Off</button>
+              <button type="button" class="svc-seg-btn active" data-val="speed" onclick="setBcmPref('autoLock','speed')">Speed &gt;15</button>
+              <button type="button" class="svc-seg-btn" data-val="shift" onclick="setBcmPref('autoLock','shift')">Out of P</button>
+            </div>
+          </div>
+          <div class="svc-pro-row">
+            <span class="svc-pro-lbl">Auto Unlock</span>
+            <div class="svc-seg" data-bcm-group="autoUnlock">
+              <button type="button" class="svc-seg-btn" data-val="off" onclick="setBcmPref('autoUnlock','off')">Off</button>
+              <button type="button" class="svc-seg-btn active" data-val="park" onclick="setBcmPref('autoUnlock','park')">Park (P)</button>
+              <button type="button" class="svc-seg-btn" data-val="ign_off" onclick="setBcmPref('autoUnlock','ign_off')">IGN Off</button>
+            </div>
+          </div>
+          <div class="svc-pro-row">
+            <span class="svc-pro-lbl">Key Unlock</span>
+            <div class="svc-seg svc-seg-2" data-bcm-group="selectiveUnlock">
+              <button type="button" class="svc-seg-btn active" data-val="driver" onclick="setBcmPref('selectiveUnlock','driver')">Driver 1st</button>
+              <button type="button" class="svc-seg-btn" data-val="all" onclick="setBcmPref('selectiveUnlock','all')">All Doors</button>
+            </div>
+          </div>
+          <div class="svc-pro-row">
+            <span class="svc-pro-lbl">Headlight Off Delay</span>
+            <div class="svc-seg svc-seg-5" data-bcm-group="headlightDelaySec">
+              <button type="button" class="svc-seg-btn" data-val="0" onclick="setBcmPref('headlightDelaySec',0)">0s</button>
+              <button type="button" class="svc-seg-btn" data-val="30" onclick="setBcmPref('headlightDelaySec',30)">30s</button>
+              <button type="button" class="svc-seg-btn active" data-val="45" onclick="setBcmPref('headlightDelaySec',45)">45s</button>
+              <button type="button" class="svc-seg-btn" data-val="60" onclick="setBcmPref('headlightDelaySec',60)">60s</button>
+              <button type="button" class="svc-seg-btn" data-val="90" onclick="setBcmPref('headlightDelaySec',90)">90s</button>
+            </div>
+          </div>
+          <div class="svc-pro-row">
+            <span class="svc-pro-lbl">Lock Horn Chirp</span>
+            <button type="button" class="svc-toggle active" id="bcmChirpToggle" onclick="toggleBcmBool('lockHornChirp')" aria-pressed="true">On</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button type="button" class="pill-btn primary" onclick="saveBcmProSettings()">Write BCM Settings (0x745)</button>
+            <button type="button" class="pill-btn" onclick="resetBcmProDefaults()">Factory Defaults</button>
+          </div>
+        </div>
+
+        <div class="svc-pro-section" style="margin-top:12px;">
+          <div class="svc-pro-hdr">VSP Pedestrian Sound Studio (ECU 0x73F · 2011–2019)</div>
+          <div class="vsp-toggle-grid">
+            <button type="button" class="svc-toggle active" id="vspStartupBtn" onclick="toggleVspPref('startupChime')">Startup Chime</button>
+            <button type="button" class="svc-toggle active" id="vspForwardBtn" onclick="toggleVspPref('forwardSound')">Forward Hum</button>
+            <button type="button" class="svc-toggle active" id="vspReverseBtn" onclick="toggleVspPref('reverseSound')">Reverse Beep</button>
+            <button type="button" class="svc-toggle active" id="vspChargeBtn" onclick="toggleVspPref('chargeChime')">Charge Chime</button>
+          </div>
+          <button type="button" class="pill-btn primary" id="vspSaveBtn" style="width:100%;margin-top:8px;" onclick="saveVspProSettings()">Apply VSP Sound Profile (0x73F)</button>
+          <div class="safe-note" id="vspCompatNote">2011–2019 trims probe VSP ECU (0x73F → 0x761) in Park. 2020+ ZE1 hardware locks VSP under FMVSS-141.</div>
+        </div>
+
+        <div class="svc-pro-section" style="margin-top:12px;">
+          <div class="svc-pro-hdr">ZE1 Electronic Parking Brake (EPB 0x740) Pad Service</div>
+          <div class="btn-row">
+            <button type="button" class="pill-btn" id="epbRetractBtn" onclick="triggerEpbService('retract')">Retract Pads (Service)</button>
+            <button type="button" class="pill-btn success" id="epbClampBtn" onclick="triggerEpbService('recalibrate')">Recalibrate &amp; Clamp</button>
+          </div>
+          <div class="safe-note" id="epbCompatNote">Applies strictly to 2018+ ZE1 rear EPB motors; 2011–2017 ZE0/AZE0 use mechanical parking brakes.</div>
+          <div class="safe-note" id="svcProFeedback">Interactive preview ready. Chock wheels &amp; shift to Park (0.0 mph, IGN ON) before live ECU writes.</div>
+        </div>
       </div>
     </div>
 

@@ -2105,4 +2105,313 @@ body.copilot-open .cp-fab { opacity: 0; pointer-events: none; transform: scale(0
   background: linear-gradient(155deg, rgba(16, 28, 42, 0.92), rgba(9, 14, 22, 0.96));
 }
 
+/* Live Electric Regen vs. Hydraulic Friction Brake Blending Scope */
+.brake-blend-bar {
+  display: flex;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin: 4px 0 10px;
+}
+.brake-fill-regen {
+  background: linear-gradient(90deg, rgba(36, 210, 255, 0.78), rgba(31, 232, 134, 0.92));
+  transition: width 0.22s ease;
+}
+.brake-fill-friction {
+  background: linear-gradient(90deg, rgba(255, 176, 32, 0.9), rgba(255, 71, 87, 0.95));
+  transition: width 0.22s ease;
+}
+.brake-blend-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.brake-stat {
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.brake-stat .k {
+  font-size: 9.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.brake-stat .v {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #edf5ff;
+  font-variant-numeric: tabular-nums;
+}
+.brake-stat .v.cyan { color: var(--cyan); }
+.brake-stat .v.amber { color: var(--amber); }
+
+/* 96-Cell Shunt & Outlier Filter Bar */
+.cell-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 6px;
+}
+.cell-filter-seg {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+.cell-filter-btn {
+  min-height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(190, 208, 226, 0.8);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+}
+.cell-filter-btn.active {
+  background: rgba(182, 108, 255, 0.28);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.cell-shunt-live {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: #cda0ff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visual Spatial TPMS Studio & Guided Relearn */
+.tpms-target-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tpms-health-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #9cb6d0;
+}
+.tpms-health-pill.is-ok { color: var(--green); }
+.tpms-health-pill.is-warn { color: var(--amber); }
+.tpms-health-pill.is-danger { color: var(--red); }
+.tpms-target-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #dbe9f8;
+}
+.tpms-target-ctrl .k { color: var(--muted); }
+.tpms-stage {
+  position: relative;
+  width: 100%;
+  height: 214px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: radial-gradient(ellipse 72% 72% at 50% 50%, rgba(36, 210, 255, 0.12) 0%, #05080f 75%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tpms-car-img {
+  height: 92%;
+  width: auto;
+  object-fit: contain;
+  transform: rotate(180deg);
+  mix-blend-mode: lighten;
+  opacity: 0.92;
+  pointer-events: none;
+  user-select: none;
+}
+.tpms-pod {
+  position: absolute;
+  width: 96px;
+  padding: 7px 8px;
+  border-radius: 14px;
+  background: rgba(12, 18, 30, 0.78);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.tpms-pod-fl { top: 14px; left: 12px; }
+.tpms-pod-fr { top: 14px; right: 12px; }
+.tpms-pod-rl { bottom: 14px; left: 12px; }
+.tpms-pod-rr { bottom: 14px; right: 12px; }
+.tpms-pod.is-ok { border-color: rgba(31, 232, 134, 0.55); box-shadow: 0 0 18px rgba(31, 232, 134, 0.22); }
+.tpms-pod.is-warn { border-color: rgba(255, 176, 32, 0.65); box-shadow: 0 0 18px rgba(255, 176, 32, 0.24); }
+.tpms-pod.is-low, .tpms-pod.is-high { border-color: rgba(255, 71, 87, 0.72); box-shadow: 0 0 20px rgba(255, 71, 87, 0.3); }
+.tpms-delta {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.tpms-pod.is-ok .tpms-delta { color: var(--green); }
+.tpms-pod.is-warn .tpms-delta { color: var(--amber); }
+.tpms-pod.is-low .tpms-delta, .tpms-pod.is-high .tpms-delta { color: #ff7b86; }
+.tpms-relearn-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.tpms-rstep {
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #b9cde2;
+}
+.tpms-rstep b { font-size: 11.5px; color: #ffffff; }
+.tpms-rstep.matched {
+  background: rgba(31, 232, 134, 0.16);
+  border-color: rgba(31, 232, 134, 0.6);
+  color: var(--green);
+}
+
+/* Persistent BCM, VSP & EPB Customization Studio */
+.svc-pro-section {
+  padding: 11px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.032);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.svc-pro-hdr {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  margin-bottom: 9px;
+}
+.svc-pro-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+}
+.svc-pro-row:last-of-type { border-bottom: none; }
+.svc-pro-lbl {
+  font-size: 12px;
+  font-weight: 600;
+  color: #dce9f7;
+}
+.svc-seg {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: rgba(5, 9, 17, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 11px;
+  padding: 2px;
+  gap: 2px;
+}
+.svc-seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.svc-seg-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.svc-seg-btn {
+  min-height: 29px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(185, 204, 224, 0.78);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s, color 0.16s;
+}
+.svc-seg-btn.active {
+  background: rgba(36, 210, 255, 0.24);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.vsp-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.svc-toggle {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(185, 204, 224, 0.75);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+.svc-toggle.active {
+  background: rgba(31, 232, 134, 0.18);
+  border-color: rgba(31, 232, 134, 0.55);
+  color: #e8fff4;
+}
+.svc-probe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(6, 12, 22, 0.72);
+  border: 1px solid rgba(36, 210, 255, 0.2);
+}
+.svc-probe-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: #cfe6f8;
+  font-variant-numeric: tabular-nums;
+}
+.svc-probe-meta.is-ready { color: var(--green); }
+.svc-probe-meta.is-warn { color: var(--amber); }
+.pill-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+
+
 

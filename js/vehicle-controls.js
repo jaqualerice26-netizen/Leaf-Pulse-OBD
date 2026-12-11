@@ -1,8 +1,8 @@
 // LeafPulse — Tesla-Style Visual Vehicle Control Engine (BCM 0x745 -> 0x765 UDS Active Tests)
 // Strictly Park-interlocked (0 mph) for live CAN writes with smooth interactive offline preview.
 
-import { UDS_NRC_MAP, PACK_SPECS, state, sleep, isBleConnected } from './state.js';
-import { withBusLock, sendCmd, queryLbc, restoreLbcBus, pushRawCanLog } from './ble-transport.js';
+import { UDS_NRC_MAP, PACK_SPECS, formatUdsFailureDiagnostic, state, sleep, isBleConnected } from './state.js';
+import { withBusLock, sendCmd, setCanTarget, queryLbc, restoreLbcBus, pushRawCanLog } from './ble-transport.js';
 import { parseIsotp } from './decoders.js';
 
 export const BCM_REQ_ID = '745';
@@ -296,17 +296,20 @@ export function parseBcmIoControlReply(lines, respId = BCM_RESP_ID) {
   if (bytes[0] === 0x7F) {
     const svc = bytes[1] ?? 0x30;
     const nrc = bytes[2] ?? 0x10;
-    const detail = BCM_EXTENDED_NRCS[nrc] || `Negative response NRC 0x${nrc.toString(16).toUpperCase().padStart(2, '0')}`;
+    const customDetail = BCM_EXTENDED_NRCS[nrc];
+    const message = customDetail
+      ? `BCM rejected (7F ${svc.toString(16).toUpperCase().padStart(2, '0')} ${nrc.toString(16).toUpperCase().padStart(2, '0')}): ${customDetail}`
+      : formatUdsFailureDiagnostic(svc, nrc, 'BCM');
     return {
       ok: false,
       noData: false,
       service: svc,
       nrc,
-      message: `BCM rejected (7F ${svc.toString(16).toUpperCase().padStart(2, '0')} ${nrc.toString(16).toUpperCase().padStart(2, '0')}): ${detail}`
+      message
     };
   }
 
-  if ([0x50, 0x70, 0x6F, 0x71].includes(bytes[0])) {
+  if ([0x50, 0x70, 0x6F, 0x71, 0x61, 0x62].includes(bytes[0])) {
     return {
       ok: true,
       noData: false,
@@ -373,16 +376,61 @@ function formatWinCmd(localId, ctrlStateByte) {
   return ctrlStateByte === 0x00 ? `30${lid}00` : `30${lid}07${cs}`;
 }
 
-async function openBcmSession(cmdSpec) {
-  await sendCmd(`AT SH ${BCM_REQ_ID}`, 1200);
-  await sendCmd(`AT CRA ${BCM_RESP_ID}`, 1200);
-  await sendCmd(`AT FC SH ${BCM_REQ_ID}`, 1200);
+async function openBcmSession(cmdSpec = {}) {
+  await setCanTarget(BCM_REQ_ID, BCM_RESP_ID);
 
   let ses = parseBcmIoControlReply(await queryLbc(cmdSpec.session || '10C0', 1800));
-  if (!ses.ok && cmdSpec.fallbackSession) {
-    ses = parseBcmIoControlReply(await queryLbc(cmdSpec.fallbackSession, 1800));
+  if (!ses.ok && (cmdSpec.fallbackSession || '1003')) {
+    ses = parseBcmIoControlReply(await queryLbc(cmdSpec.fallbackSession || '1003', 1800));
+  }
+  if (state.ecuCapabilities && state.ecuCapabilities.bcm) {
+    state.ecuCapabilities.bcm.probed = true;
+    state.ecuCapabilities.bcm.sessionOk = Boolean(ses.ok);
+    if (!ses.ok && ses.nrc) {
+      state.ecuCapabilities.bcm.lastNrc = ses.nrc;
+      state.ecuCapabilities.bcm.lastDiag = ses.message;
+    }
   }
   return ses;
+}
+
+export async function probeBcmCapabilities(safetyCtx = {}) {
+  const safety = evaluateControlSafety(safetyCtx);
+  if (!safety.allowedLive) {
+    const meta = getLeafControlModelMeta(state.selectedProfile, state.vehicleYear, state.vehicleChassis, state.detectedSpec);
+    return {
+      ok: true,
+      preview: true,
+      gen: meta.gen,
+      message: `${meta.yearLabel} BCM probe simulated (Preview). Connect scanner with IGN ON in Park to verify live 0x745 responses.`
+    };
+  }
+  return withBusLock(async () => {
+    const prevPaused = state.pausedForTask;
+    state.pausedForTask = true;
+    try {
+      const ses = await openBcmSession({ session: '10C0', fallbackSession: '1003' });
+      const bcmCap = state.ecuCapabilities?.bcm;
+      if (ses.ok) {
+        state.carCanStatus = 'live';
+        state.carCanMissStreak = 0;
+        if (bcmCap) {
+          bcmCap.ioMode = 'kwp30';
+          bcmCap.lastNrc = null;
+          bcmCap.lastDiag = 'Extended diagnostic session confirmed on BCM 0x745.';
+        }
+        return { ok: true, preview: false, sessionOk: true, message: 'BCM (0x745 → 0x765) responded cleanly to extended session probe.' };
+      }
+      if (bcmCap) {
+        bcmCap.lastNrc = ses.nrc ?? null;
+        bcmCap.lastDiag = ses.message;
+      }
+      return { ok: false, preview: false, sessionOk: false, nrc: ses.nrc, message: ses.message };
+    } finally {
+      try { await restoreLbcBus(); } catch (e) {}
+      state.pausedForTask = prevPaused;
+    }
+  });
 }
 
 export async function executeVehicleControlCommand(actionId, safetyCtx = {}) {
@@ -409,7 +457,18 @@ export async function executeVehicleControlCommand(actionId, safetyCtx = {}) {
 
       const reply = parseBcmIoControlReply(await queryLbc(cmd.payload, 2000));
       if (!reply.ok) {
+        if (state.ecuCapabilities?.bcm) {
+          state.ecuCapabilities.bcm.lastNrc = reply.nrc ?? null;
+          state.ecuCapabilities.bcm.lastDiag = reply.message;
+          if (reply.nrc === 0x11) state.ecuCapabilities.bcm.ioMode = 'uds2f_needed';
+        }
         return { ok: false, preview: false, actionId, message: reply.message, nrc: reply.nrc };
+      }
+
+      if (state.ecuCapabilities?.bcm) {
+        state.ecuCapabilities.bcm.ioMode = 'kwp30';
+        state.ecuCapabilities.bcm.lastNrc = null;
+        state.ecuCapabilities.bcm.lastDiag = `${cmd.label} confirmed on 0x745.`;
       }
 
       if (cmd.momentaryMs > 0 && cmd.releasePayload) {
@@ -447,27 +506,51 @@ export async function executeWindowControlPlan(plan, safetyCtx = {}, abortSignal
     const prevPaused = state.pausedForTask;
     state.pausedForTask = true;
     const activeLocalIds = [];
+    let usedCornerFallback = false;
     try {
-      await sendCmd(`AT SH ${BCM_REQ_ID}`, 1200);
-      await sendCmd(`AT CRA ${BCM_RESP_ID}`, 1200);
-      await sendCmd(`AT FC SH ${BCM_REQ_ID}`, 1200);
-
-      let ses = parseBcmIoControlReply(await queryLbc('10C0', 1800));
-      if (!ses.ok) ses = parseBcmIoControlReply(await queryLbc('1003', 1800));
+      const ses = await openBcmSession({ session: '10C0', fallbackSession: '1003' });
       if (!ses.ok && !ses.noData) {
         return { ok: false, preview: false, message: ses.message, nrc: ses.nrc };
       }
 
       const csByte = plan.direction === 'down' ? 0x01 : 0x02;
-      const targets = plan.zone === 'all' ? [WINDOW_LOCAL_IDS.all] : [plan.localId];
-      for (const lid of targets) {
-        activeLocalIds.push(lid);
+      const bcmCap = state.ecuCapabilities?.bcm;
+      let targets = plan.zone === 'all'
+        ? (bcmCap && bcmCap.winAllSupported === false
+          ? [WINDOW_LOCAL_IDS.fl, WINDOW_LOCAL_IDS.fr, WINDOW_LOCAL_IDS.rl, WINDOW_LOCAL_IDS.rr]
+          : [WINDOW_LOCAL_IDS.all])
+        : [plan.localId];
+
+      for (let i = 0; i < targets.length; i++) {
+        const lid = targets[i];
         const startFrame = formatWinCmd(lid, csByte);
         const res = parseBcmIoControlReply(await queryLbc(startFrame, 1800));
-        if (!res.ok) {
-          // If 'all' (0x09) isn't supported on some firmware, release and return error clearly
-          return { ok: false, preview: false, message: res.message, nrc: res.nrc };
+        if (res.ok) {
+          activeLocalIds.push(lid);
+          if (lid === WINDOW_LOCAL_IDS.all && bcmCap) bcmCap.winAllSupported = true;
+          continue;
         }
+
+        // Real multi-firmware fallback: if "all windows" (0x09) returns NRC 0x12 / 0x31,
+        // automatically fan out to individual window LIDs 0x05..0x08 (FL, FR, RL, RR).
+        if (lid === WINDOW_LOCAL_IDS.all && (res.nrc === 0x12 || res.nrc === 0x31)) {
+          if (bcmCap) bcmCap.winAllSupported = false;
+          usedCornerFallback = true;
+          const individualLids = [WINDOW_LOCAL_IDS.fl, WINDOW_LOCAL_IDS.fr, WINDOW_LOCAL_IDS.rl, WINDOW_LOCAL_IDS.rr];
+          for (const subLid of individualLids) {
+            const subRes = parseBcmIoControlReply(await queryLbc(formatWinCmd(subLid, csByte), 1600));
+            if (subRes.ok) {
+              activeLocalIds.push(subLid);
+            }
+          }
+          if (activeLocalIds.length > 0) break;
+        }
+
+        if (bcmCap) {
+          bcmCap.lastNrc = res.nrc ?? null;
+          bcmCap.lastDiag = res.message;
+        }
+        return { ok: false, preview: false, message: res.message, nrc: res.nrc };
       }
 
       // Calibrated timed motor burst in 60ms slices so Stop All aborts immediately
@@ -484,11 +567,12 @@ export async function executeWindowControlPlan(plan, safetyCtx = {}, abortSignal
       return {
         ok: true,
         preview: false,
+        usedCornerFallback,
         aborted: Boolean(abortSignal && abortSignal.aborted),
         plan,
         message: abortSignal && abortSignal.aborted
           ? `Window stopped & ECU control returned.`
-          : `${plan.zone.toUpperCase()} -> ${plan.targetPct}% timed burst (${plan.durationMs} ms) complete.`
+          : `${plan.zone.toUpperCase()} -> ${plan.targetPct}% timed burst (${plan.durationMs} ms${usedCornerFallback ? ', corner 0x05–08 fallback' : ''}) complete.`
       };
     } finally {
       for (const lid of activeLocalIds) {
@@ -514,9 +598,7 @@ export async function stopAllActiveVehicleTests(safetyCtx = {}) {
     const prevPaused = state.pausedForTask;
     state.pausedForTask = true;
     try {
-      await sendCmd(`AT SH ${BCM_REQ_ID}`, 1200);
-      await sendCmd(`AT CRA ${BCM_RESP_ID}`, 1200);
-      await sendCmd(`AT FC SH ${BCM_REQ_ID}`, 1200);
+      await setCanTarget(BCM_REQ_ID, BCM_RESP_ID);
 
       const releaseFrames = ['300100', '300200', '300300', '300400', '300500', '300600', '300700', '300800', '300900'];
       for (const f of releaseFrames) {

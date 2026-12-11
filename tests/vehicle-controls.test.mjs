@@ -8,8 +8,8 @@ const stateMod = await import(path.join(root, 'js/state.js'));
 const bleMod = await import(path.join(root, 'js/ble-transport.js'));
 const vcMod = await import(path.join(root, 'js/vehicle-controls.js'));
 
-const { state, PACK_SPECS } = stateMod;
-const { onBleNotify } = bleMod;
+const { state, PACK_SPECS, resetVehicleSession } = stateMod;
+const { onBleNotify, invalidateCanHeaderCache } = bleMod;
 const {
   BCM_REQ_ID,
   BCM_RESP_ID,
@@ -17,6 +17,7 @@ const {
   evaluateControlSafety,
   parseBcmIoControlReply,
   computeWindowActuationPlan,
+  probeBcmCapabilities,
   executeVehicleControlCommand,
   executeWindowControlPlan,
   stopAllActiveVehicleTests,
@@ -159,6 +160,42 @@ console.log('5. Testing End-to-End BLE BCM Command, Abort & LBC Bus Restoration.
 
   state.bleDevice = null;
   state.txChar = null;
+}
+
+console.log('5b. Testing Read-First BCM Probe, NRC 0x12 Window Fallback (0x05..0x08) & UDS NRC Diagnostics...');
+{
+  resetVehicleSession();
+  invalidateCanHeaderCache();
+  const sent = makeMockBle((cmd) => {
+    if (cmd.startsWith('AT ')) return 'OK\r>';
+    if (cmd === '10C0') return '7650250C0\r>';
+    if (cmd === '30090701') return '765037F3012\r>'; // Subfunction not supported -> trigger 0x05..0x08 fanout
+    if (cmd.startsWith('30')) return '765027001\r>';
+    return 'OK\r>';
+  });
+
+  const probeRes = await probeBcmCapabilities({ connected: true, speedKph: 0, hasLiveCan: true });
+  assert.equal(probeRes.ok, true);
+  assert.equal(probeRes.sessionOk, true);
+  assert.equal(state.ecuCapabilities.bcm.sessionOk, true);
+
+  const allDownPlan = computeWindowActuationPlan({ fl: 0, fr: 0, rl: 0, rr: 0 }, 'all', 20);
+  const fbRes = await executeWindowControlPlan(allDownPlan, { connected: true, speedKph: 0, hasLiveCan: true });
+  assert.equal(fbRes.ok, true);
+  assert.equal(fbRes.usedCornerFallback, true);
+  assert.equal(state.ecuCapabilities.bcm.winAllSupported, false);
+  for (const frame of ['30050701', '30060701', '30070701', '30080701', '300500', '300600', '300700', '300800']) {
+    assert.ok(sent.includes(frame), `Fallback must emit ${frame}`);
+  }
+
+  const nrc33 = parseBcmIoControlReply(['765037F3033'], BCM_RESP_ID);
+  assert.equal(nrc33.ok, false);
+  assert.equal(nrc33.nrc, 0x33);
+  assert.ok(/Security access|0x33/i.test(nrc33.message));
+
+  state.bleDevice = null;
+  state.txChar = null;
+  resetVehicleSession();
 }
 
 console.log('6. Testing Vehicle Control Studio DOM, CSS & Precache Parity...');

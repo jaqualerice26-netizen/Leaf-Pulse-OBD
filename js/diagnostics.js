@@ -7,6 +7,7 @@ import {
   VIN_YEAR_MAP,
   LEAF_DTC_MAP,
   UDS_NRC_MAP,
+  formatUdsFailureDiagnostic,
   state,
   uiHooks,
   storageSet,
@@ -21,6 +22,7 @@ import {
 import {
   withBusLock,
   sendCmd,
+  setCanTarget,
   waitForDelayedReply,
   restoreLbcBus,
   sniffCanFrame,
@@ -93,9 +95,7 @@ export async function pollGroup61() {
 // On 2011–12 ZE0 adapters wired to EV-CAN pins 12/13, VCM times out cleanly leaving qc/l1l2 null.
 export async function pollChargeCountsOnce() {
   try {
-    await sendCmd('AT SH 797', 1200);
-    await sendCmd('AT CRA 79A', 1200);
-    await sendCmd('AT FC SH 797', 1200);
+    await setCanTarget('797', '79A');
 
     const qcLines = await queryLbc('221203', 1600);
     const qcP = parseIsotp(qcLines, '79A');
@@ -140,11 +140,20 @@ export async function pollOdometerOnce(restoreBus = true) {
   }
 }
 
-// CAR-CAN only (pins 6/14): 11A (READY state), 284 (wheel speed), 54F (A/C & cabin temp), 54C (ambient temp), 5C5 (odometer)
+// CAR-CAN only (pins 6/14): 11A (READY state), 284 (wheel speed), 292 (brake pressure), 54F (A/C & cabin temp), 54C (ambient temp), 5BC (GIDs), 5C5 (odometer)
+// Adaptive bus-skip: if 3 sweeps confirm EV-CAN-only (2011-12 ZE0 pins 12/13), skip blocking sniffs & re-probe every 30s.
 export async function pollClimateAndAux(fullClimate = true) {
+  const now = Date.now();
+  if (state.carCanStatus === 'ev_only' && (now - (state.lastCarCanProbeMs || 0)) < 30000) {
+    return false;
+  }
+
+  let gotCarCanFrame = false;
+  let abortedEarlyOnEvOnly = false;
   try {
     const f11a = await sniffCanFrame('11A', 220);
     if (f11a) {
+      gotCarCanFrame = true;
       const b = parseHexBytes(f11a);
       if (b.length >= 2) {
         state.canPower.shifter11A = (b[0] >> 4) & 0x0F;
@@ -157,6 +166,7 @@ export async function pollClimateAndAux(fullClimate = true) {
 
     const f284 = await sniffCanFrame('284', 240);
     if (f284) {
+      gotCarCanFrame = true;
       const b = parseHexBytes(f284);
       if (b.length >= 6) {
         // Nissan Leaf 0x284 bytes 4..5: 16-bit unsigned vehicle speed at 0.01 km/h per bit
@@ -171,9 +181,35 @@ export async function pollClimateAndAux(fullClimate = true) {
       state.canPower.speedKph = 0;
     }
 
+    if (state.carCanStatus === 'ev_only' && !f11a && !f284) {
+      state.lastCarCanProbeMs = Date.now();
+      abortedEarlyOnEvOnly = true;
+      return false;
+    }
+
+    // Nissan Leaf CAR-CAN 0x292 byte 6: hydraulic brake master-cylinder pressure (~0.4 bar/count)
+    const f292 = await sniffCanFrame('292', 180);
+    if (f292) {
+      gotCarCanFrame = true;
+      const b = parseHexBytes(f292);
+      if (b.length >= 7 && b[6] !== 0xFF) {
+        const cleanRaw = b[6] <= 2 ? 0 : (b[6] - 2);
+        state.canPower.brakeBar = Math.round(cleanRaw * 0.4 * 10) / 10;
+        state.canPower.lastBrakeMs = Date.now();
+        state.canPower.hasLiveBrakePressure = true;
+        state.canPower.hasLiveCan = true;
+      }
+    } else if (Date.now() - state.canPower.lastBrakeMs > 3000) {
+      state.canPower.brakeBar = 0;
+      if (state.canPower.lastBrakeMs === 0 || (Date.now() - state.canPower.lastBrakeMs) > 15000) {
+        state.canPower.hasLiveBrakePressure = false;
+      }
+    }
+
     if (fullClimate) {
       const f54f = await sniffCanFrame('54F', 240);
       if (f54f) {
+        gotCarCanFrame = true;
         const b = parseHexBytes(f54f);
         if (b.length >= 8) {
           if (b[0] > 0 && b[0] < 0xFE) state.canPower.cabinTempF = cToF((b[0] * 0.5) - 14);
@@ -184,33 +220,56 @@ export async function pollClimateAndAux(fullClimate = true) {
         }
       }
 
-      const f54c = await sniffCanFrame('54C', 240);
-      if (f54c) {
-        const b = parseHexBytes(f54c);
-        if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) {
-          state.canPower.outTempF = cToF((b[6] * 0.5) - 40);
-          state.canPower.hasLiveCan = true;
-        }
-      }
-
-      // Real LBC GIDs (0x5BC): 10-bit unsigned integer at b[0]<<2 | b[1]>>6
-      const f5bc = await sniffCanFrame('5BC', 220);
-      if (f5bc) {
-        const b = parseHexBytes(f5bc);
-        if (b.length >= 2 && b[0] !== 0xFF) {
-          const rawGids = (b[0] << 2) | ((b[1] >> 6) & 0x03);
-          if (rawGids > 0 && rawGids <= 820) {
-            state.canPower.gids5BC = rawGids;
-            state.canPower.last5BCMs = Date.now();
+      // If 11A, 284, 292, and 54F are all silent on an unconfirmed link, stop burning timeouts on remaining frames
+      if (!gotCarCanFrame && state.carCanStatus !== 'live') {
+        abortedEarlyOnEvOnly = true;
+      } else {
+        const f54c = await sniffCanFrame('54C', 240);
+        if (f54c) {
+          gotCarCanFrame = true;
+          const b = parseHexBytes(f54c);
+          if (b.length >= 7 && b[6] > 0 && b[6] < 0xFE) {
+            state.canPower.outTempF = cToF((b[6] * 0.5) - 40);
             state.canPower.hasLiveCan = true;
           }
         }
-      }
 
-      await pollOdometerOnce(false);
+        // Real LBC GIDs (0x5BC): 10-bit unsigned integer at b[0]<<2 | b[1]>>6
+        const f5bc = await sniffCanFrame('5BC', 220);
+        if (f5bc) {
+          gotCarCanFrame = true;
+          const b = parseHexBytes(f5bc);
+          if (b.length >= 2 && b[0] !== 0xFF) {
+            const rawGids = (b[0] << 2) | ((b[1] >> 6) & 0x03);
+            if (rawGids > 0 && rawGids <= 820) {
+              state.canPower.gids5BC = rawGids;
+              state.canPower.last5BCMs = Date.now();
+              state.canPower.hasLiveCan = true;
+            }
+          }
+        }
+
+        const odoVal = await pollOdometerOnce(false);
+        if (odoVal !== null) gotCarCanFrame = true;
+      }
     }
+
+    state.lastCarCanProbeMs = Date.now();
+    if (gotCarCanFrame) {
+      state.carCanStatus = 'live';
+      state.carCanMissStreak = 0;
+    } else {
+      state.carCanMissStreak = (state.carCanMissStreak || 0) + 1;
+      if (state.carCanMissStreak >= 3 && state.carCanStatus !== 'ev_only') {
+        state.carCanStatus = 'ev_only';
+        uiHooks.logNote('CAR-CAN pins 6/14 silent — switched to fast EV-CAN polling (re-probing CAR-CAN every 30s).');
+      }
+    }
+    return gotCarCanFrame;
   } finally {
-    try { await restoreLbcBus(); } catch (e) {}
+    if (!abortedEarlyOnEvOnly || state.activeCanHeader?.cra !== '7BB') {
+      try { await restoreLbcBus(); } catch (e) {}
+    }
   }
 }
 
@@ -377,9 +436,7 @@ export async function scanDtcs() {
   try {
     await withBusLock(async () => {
       for (const ecu of ECU_TARGETS) {
-        await sendCmd(`AT SH ${ecu.req}`, 1000);
-        await sendCmd(`AT CRA ${ecu.resp}`, 1000);
-        await sendCmd(`AT FC SH ${ecu.req}`, 1000);
+        await setCanTarget(ecu.req, ecu.resp);
 
         let ecuOk = false;
         let udsLines = await queryLbc('1902FF', 2400);
@@ -506,9 +563,7 @@ export async function clearDtcs() {
   try {
     await withBusLock(async () => {
       for (const ecu of ECU_TARGETS) {
-        await sendCmd(`AT SH ${ecu.req}`, 1000);
-        await sendCmd(`AT CRA ${ecu.resp}`, 1000);
-        await sendCmd(`AT FC SH ${ecu.req}`, 1000);
+        await setCanTarget(ecu.req, ecu.resp);
 
         // 1. Unlock Diagnostic Session (Nissan 10 C0 -> UDS 10 03 -> KWP 10 81)
         let sessionType = 'none';
@@ -547,8 +602,7 @@ export async function clearDtcs() {
           clearedEcus.push(ecu.name);
         } else if (lastNrc !== null) {
           if (lastNrc === 0x22) sawConditionsReject = true;
-          const reason = UDS_NRC_MAP[lastNrc] || `NRC 0x${lastNrc.toString(16).toUpperCase()}`;
-          rejectedEcus.push(`${ecu.name} (${reason})`);
+          rejectedEcus.push(formatUdsFailureDiagnostic(0x14, lastNrc, ecu.name));
         } else {
           silentEcus.push(ecu.name);
         }
@@ -631,9 +685,7 @@ export async function readServiceBackupSnapshot() {
     await withBusLock(async () => {
       try {
         for (const ecu of ECU_TARGETS) {
-          await sendCmd(`AT SH ${ecu.req}`, 1000);
-          await sendCmd(`AT CRA ${ecu.resp}`, 1000);
-          await sendCmd(`AT FC SH ${ecu.req}`, 1000);
+          await setCanTarget(ecu.req, ecu.resp);
 
           let idStr = null;
           for (const [pid, expect0, skip] of [['2183', 0x61, 2], ['22F187', 0x62, 3], ['22F194', 0x62, 3]]) {
@@ -648,9 +700,7 @@ export async function readServiceBackupSnapshot() {
 
         // Read BCM stored TPMS sensor IDs strictly via UDS 22C001 (never 2102, which returns body-switch bytes).
         // Captures raw hex for live Raw CAN Console verification before any future write routine is unlocked.
-        await sendCmd('AT SH 745', 1000);
-        await sendCmd('AT CRA 765', 1000);
-        await sendCmd('AT FC SH 745', 1000);
+        await setCanTarget('745', '765');
         const p = parseIsotp(await queryLbc('22C001', 1600), '765');
         if (p.length) {
           tpmsRawHex = p.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
