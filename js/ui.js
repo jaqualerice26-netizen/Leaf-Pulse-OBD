@@ -37,7 +37,8 @@ import {
   FACES,
   createMotionState,
   switchCockpitFace,
-  tickAutoDriveMorph
+  tickAutoDriveMorph,
+  updateFacePillGlider
 } from './motion-engine.js';
 
 import {
@@ -356,6 +357,7 @@ export function flushRawCanConsole() {
       : 'Waiting for ELM327 / CAN traffic...';
     box.scrollTop = box.scrollHeight;
   }
+  updateDiagDrawerSummary();
 }
 
 export function toggleAcc(id) {
@@ -520,6 +522,7 @@ export function renderAdapterInfo() {
     ? 'Fast STN · STmin 08 (2–3×)'
     : (a.downgraded ? 'STN Auto-Fallback · STmin 20' : 'Safe ELM · STmin 20');
   el.textContent = `Transport: ${plat} · Silicon: ${a.label} (${speedTag})`;
+  updateDiagDrawerSummary();
 }
 
 // --- Guarded Service Utilities UI ---
@@ -2686,6 +2689,168 @@ export function ensureNativeSensorFusion() {
   } catch (e) {}
 }
 
+// --- Seamless Obsidian Launch Veil & Mode-Adaptive Diagnostics Drawer ---
+let launchVeilDismissed = false;
+function dismissLaunchVeil() {
+  if (launchVeilDismissed || typeof document === 'undefined') return;
+  launchVeilDismissed = true;
+  const veil = document.getElementById('lpLaunchVeil');
+  document.body.classList.remove('app-launching');
+  document.body.classList.add('app-ready');
+  if (veil && !veil.classList.contains('is-gone')) {
+    veil.classList.add('is-dismissing');
+    setTimeout(() => veil.classList.add('is-gone'), 460);
+  }
+}
+
+const diagDrawerUserState = {};
+function setDiagDrawerOpenDom(isOpen) {
+  const drawer = document.getElementById('diagLabDrawer');
+  const toggle = document.getElementById('diagDrawerToggle');
+  if (!drawer) return;
+  drawer.classList.toggle('open', Boolean(isOpen));
+  if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function syncAdaptiveDrawerForFace(face) {
+  const override = diagDrawerUserState[face];
+  const shouldOpen = typeof override === 'boolean' ? override : (face === 'lab');
+  setDiagDrawerOpenDom(shouldOpen);
+}
+
+export function updateDiagDrawerSummary() {
+  const el = document.getElementById('diagDrawerSummary');
+  if (!el) return;
+  const face = motionState.activeFace || 'studio';
+  const rawN = state.rawCanLog.length;
+  const logTxt = document.getElementById('logCountLbl')?.textContent || '0 pts';
+  const adapterLbl = state.adapterInfo?.label || 'Standby';
+  if (face === 'glance') {
+    el.textContent = 'Tucked for driving · Tap to open tools';
+  } else if (face === 'pro') {
+    el.textContent = `${adapterLbl} · ${rawN} CAN · ${logTxt}`;
+  } else if (face === 'lab') {
+    el.textContent = `Expanded inline · ${rawN} CAN · ${logTxt}`;
+  } else {
+    el.textContent = `Raw CAN (${rawN}) · Service · CSV (${logTxt}) · Profile`;
+  }
+}
+
+export function toggleDiagDrawer() {
+  haptic('light');
+  const drawer = document.getElementById('diagLabDrawer');
+  if (!drawer) return;
+  const isOpen = !drawer.classList.contains('open');
+  diagDrawerUserState[motionState.activeFace || 'studio'] = isOpen;
+  setDiagDrawerOpenDom(isOpen);
+  if (isOpen) flushRawCanConsole();
+}
+
+function populateFacePickerLive() {
+  const snap = state.latestSnap;
+  const gEl = document.getElementById('fpLiveGlance');
+  const sEl = document.getElementById('fpLiveStudio');
+  const pEl = document.getElementById('fpLivePro');
+  const lEl = document.getElementById('fpLiveLab');
+  if (snap) {
+    const socStr = Number.isFinite(snap.soc) ? `${snap.soc.toFixed(0)}%` : '--%';
+    const miStr = Number.isFinite(snap.rangeMi) ? `${Math.round(snap.rangeMi)} mi` : '-- mi';
+    const kwStr = Number.isFinite(snap.pwr?.kw) ? `${snap.pwr.kw >= 0 ? '+' : ''}${snap.pwr.kw.toFixed(1)} kW` : 'Liquid Glass';
+    const spreadStr = Number.isFinite(snap.spreadMv) ? `${Math.round(snap.spreadMv)} mV` : '-- mV';
+    const r0 = snap.system1?.ecm?.r0_mohm;
+    if (gEl) gEl.textContent = `${socStr} · ${miStr}`;
+    if (sEl) sEl.textContent = `${socStr} · ${kwStr}`;
+    if (pEl) pEl.textContent = `96-Cell · ${spreadStr}`;
+    if (lEl) lEl.textContent = Number.isFinite(r0) ? `R₀ ${r0.toFixed(0)} mΩ · dQ/dV` : 'ECM R₀ · dQ/dV';
+  }
+}
+
+let faceCarouselRaf = null;
+function updateFaceCarouselDepth() {
+  const carousel = document.getElementById('faceCarousel');
+  if (!carousel) return;
+  const cards = Array.from(carousel.querySelectorAll('.face-card'));
+  if (!cards.length) return;
+  const cRect = carousel.getBoundingClientRect();
+  const centerX = cRect.left + cRect.width / 2;
+  let closestFace = motionState.activeFace || 'studio';
+  let minDist = Infinity;
+
+  for (const card of cards) {
+    const r = card.getBoundingClientRect();
+    const cardCenter = r.left + r.width / 2;
+    const norm = (cardCenter - centerX) / Math.max(180, r.width);
+    const absNorm = Math.abs(norm);
+    const scale = Math.max(0.88, 1 - absNorm * 0.085);
+    const tilt = Math.max(-13, Math.min(13, -norm * 8.5));
+    const op = Math.max(0.62, 1 - absNorm * 0.24);
+    card.style.setProperty('--card-scale', scale.toFixed(3));
+    card.style.setProperty('--card-tilt', `${tilt.toFixed(2)}deg`);
+    card.style.setProperty('--card-op', op.toFixed(3));
+    if (absNorm < minDist) {
+      minDist = absNorm;
+      closestFace = card.dataset.face || closestFace;
+    }
+  }
+  document.querySelectorAll('#faceCarouselDots .face-dot').forEach((dot) => {
+    dot.classList.toggle('active', dot.dataset.face === closestFace);
+  });
+}
+
+export function scrollFaceCarouselTo(face) {
+  if (!FACES.includes(face)) return;
+  haptic('tick');
+  const card = document.querySelector(`#faceCarousel .face-card[data-face="${face}"]`);
+  if (card && card.scrollIntoView) {
+    card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+}
+
+function bindFaceCarouselScroll() {
+  const carousel = document.getElementById('faceCarousel');
+  if (!carousel || carousel.__lpScrollBound) return;
+  carousel.__lpScrollBound = true;
+  carousel.addEventListener('scroll', () => {
+    if (faceCarouselRaf) return;
+    faceCarouselRaf = requestAnimationFrame(() => {
+      faceCarouselRaf = null;
+      updateFaceCarouselDepth();
+    });
+  }, { passive: true });
+}
+
+function bindHeroStageFaceSwipe() {
+  const stage = document.getElementById('heroStage');
+  if (!stage || stage.__lpSwipeBound) return;
+  stage.__lpSwipeBound = true;
+  let startX = 0;
+  let startY = 0;
+  let active = false;
+  stage.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    if (e.target?.closest?.('button, input, select, .xray-callout, .face-pill-bar')) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    active = true;
+  }, { passive: true });
+  stage.addEventListener('touchend', (e) => {
+    if (!active || !e.changedTouches?.length) return;
+    active = false;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - startY;
+    if (Math.abs(dx) < 54 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
+    const curIdx = FACES.indexOf(motionState.activeFace);
+    if (curIdx < 0) return;
+    const nextIdx = dx < 0
+      ? Math.min(FACES.length - 1, curIdx + 1)
+      : Math.max(0, curIdx - 1);
+    if (nextIdx !== curIdx) {
+      setCockpitFace(FACES[nextIdx]);
+    }
+  }, { passive: true });
+  stage.addEventListener('touchcancel', () => { active = false; }, { passive: true });
+}
+
 function applyCockpitFaceDom(face) {
   if (typeof document === 'undefined') return;
   document.body.setAttribute('data-face', face);
@@ -2700,6 +2865,9 @@ function applyCockpitFaceDom(face) {
     autoBtn.classList.toggle('on', Boolean(motionState.autoDriveMorph));
     autoBtn.textContent = motionState.autoMorphedToGlance ? 'AUTO · GLANCE' : 'AUTO';
   }
+  updateFacePillGlider(face);
+  syncAdaptiveDrawerForFace(face);
+  updateDiagDrawerSummary();
   if (state.latestSnap) {
     if (face === 'pro' || face === 'lab') renderProMatrixBoard(state.latestSnap, !isBleConnected());
     if (face === 'lab') renderLabOscilloscopes(state.latestSnap);
@@ -2740,6 +2908,7 @@ export function togglePowerSubsystemFocus(subsys) {
 
 export function openFacePicker() {
   haptic('medium');
+  populateFacePickerLive();
   document.body.classList.add('face-picking');
   const overlay = document.getElementById('facePickerOverlay');
   if (overlay) {
@@ -2748,6 +2917,8 @@ export function openFacePicker() {
     if (activeCard && activeCard.scrollIntoView) {
       activeCard.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
+    requestAnimationFrame(() => updateFaceCarouselDepth());
+    setTimeout(() => updateFaceCarouselDepth(), 260);
   }
 }
 
@@ -3771,13 +3942,16 @@ window.addEventListener('pagehide', () => handleAppPause());
 window.addEventListener('leafpulse:appResume', () => unfreezeAndResume());
 window.addEventListener('leafpulse:appPause', () => handleAppPause());
 
-// --- Tesla-Style Vehicle Control Studio Controller ---
+// --- Apple Visual-First Spatial Vehicle Control Studio Controller ---
 const vcState = createDefaultControlState();
 let vcHornTimer = null;
+let vcHornLocateTimer = null;
 let vcLockPulseTimer = null;
+let vcMorphTimer = null;
 let vcWinRafId = null;
 let vcWinAbortCtrl = null;
 let vcWinGen = 0;
+let vcActivePopover = null;
 
 function getVcSafetyCtx() {
   const speedFresh = state.canPower.lastSpeedMs > 0 && (Date.now() - state.canPower.lastSpeedMs) <= 5000;
@@ -3838,6 +4012,8 @@ export function renderVcStudioUI() {
     else if (safety.mode === 'caution_bus_asleep') statusLine.classList.add('is-caution');
   }
 
+  const viewSeg = document.getElementById('vcViewSeg');
+  if (viewSeg) viewSeg.setAttribute('data-active', vcState.viewMode);
   document.getElementById('vcView3qBtn')?.classList.toggle('active', vcState.viewMode === '3q');
   document.getElementById('vcView3qBtn')?.setAttribute('aria-selected', vcState.viewMode === '3q' ? 'true' : 'false');
   document.getElementById('vcViewTopBtn')?.classList.toggle('active', vcState.viewMode === 'top');
@@ -3848,12 +4024,6 @@ export function renderVcStudioUI() {
   stage.classList.toggle('is-lights-high', vcState.lights === 'high');
   stage.classList.toggle('is-hazards', Boolean(vcState.hazards));
   stage.classList.toggle('is-horn', Boolean(vcState.hornActive));
-
-  const carImg = document.getElementById('vcCarImg');
-  const targetSrc = vcState.viewMode === 'top' ? meta.imgTop : meta.img3q;
-  if (carImg && carImg.getAttribute('src') !== targetSrc) {
-    carImg.setAttribute('src', targetSrc);
-  }
 
   // Proportional SVG glass aperture bars (0% = full glass closed scaleY(1); 100% = recessed scaleY(0.15))
   const scaleFor = (pct) => (1 - (clampWindowPct(pct) * 0.0085)).toFixed(3);
@@ -3870,8 +4040,15 @@ export function renderVcStudioUI() {
   if (fl3q) fl3q.style.transform = `scaleY(${scaleFor(vcState.windows.fl)})`;
   if (rl3q) rl3q.style.transform = `scaleY(${scaleFor(vcState.windows.rl)})`;
 
-  // Hotspots
+  // Spatial Car Control Nodes + Live Micro-Tags
+  const capMap = { fl: 'Fl', fr: 'Fr', rl: 'Rl', rr: 'Rr' };
+  let sumPct = 0;
+  for (const c of WINDOW_CORNERS) {
+    sumPct += clampWindowPct(vcState.windows[c] ?? 0);
+  }
+  const allAvg = Math.round(sumPct / WINDOW_CORNERS.length);
   const anyWindowOpen = WINDOW_CORNERS.some(c => (vcState.windows[c] || 0) > 0);
+
   document.getElementById('vcHsLights')?.classList.toggle('active', vcState.lights !== 'off');
   document.getElementById('vcHsLocks')?.classList.toggle('active', !vcState.locked);
   document.getElementById('vcHsLocks')?.classList.toggle('is-green', !vcState.locked);
@@ -3880,27 +4057,47 @@ export function renderVcStudioUI() {
   document.getElementById('vcHsHazards')?.classList.toggle('active', vcState.hazards);
   document.getElementById('vcHsHazards')?.classList.toggle('is-amber', vcState.hazards);
 
-  // Action dock buttons
+  const tagLights = document.getElementById('vcTagLights');
+  if (tagLights) tagLights.textContent = vcState.lights === 'high' ? 'High' : (vcState.lights === 'low' ? 'Low' : 'Off');
+  const tagHorn = document.getElementById('vcTagHorn');
+  if (tagHorn) tagHorn.textContent = vcState.hornActive ? 'Active' : 'Horn';
+  const tagLocks = document.getElementById('vcTagLocks');
+  if (tagLocks) tagLocks.textContent = vcState.unlockMode === 'locked' ? 'Locked' : (vcState.unlockMode === 'driver' ? 'Driver' : 'Open');
+  const tagWindows = document.getElementById('vcTagWindows');
+  if (tagWindows) tagWindows.textContent = anyWindowOpen || vcState.windowMoving ? `${allAvg}%` : 'Closed';
+  const tagHazards = document.getElementById('vcTagHazards');
+  if (tagHazards) tagHazards.textContent = vcState.hazards ? 'On' : '4-Way';
+
+  // Fluid Depth Popover Controls (Lights Fluid Track, Lock Orbs, Hazards Orbs, Horn)
+  const lightLevel = vcState.lights === 'high' ? '2' : (vcState.lights === 'low' ? '1' : '0');
+  const lightTrack = document.getElementById('vcLightFluidTrack');
+  if (lightTrack) {
+    lightTrack.setAttribute('data-level', lightLevel);
+    lightTrack.setAttribute('aria-valuenow', lightLevel);
+    lightTrack.querySelectorAll('.vc-fluid-stop[data-lmode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.lmode === vcState.lights);
+    });
+  }
+  const popLightsVal = document.getElementById('vcPopLightsVal');
+  if (popLightsVal) {
+    popLightsVal.textContent = vcState.lights === 'high' ? 'High Beam' : (vcState.lights === 'low' ? 'Low Beam' : 'Off');
+  }
+
   document.getElementById('vcActLock')?.classList.toggle('active', vcState.unlockMode === 'locked');
   document.getElementById('vcActUnlockDrv')?.classList.toggle('active', vcState.unlockMode === 'driver');
   document.getElementById('vcActUnlockAll')?.classList.toggle('active', vcState.unlockMode === 'all');
-
-  const lBtn = document.getElementById('vcActLights');
-  const lLbl = document.getElementById('vcActLightsLbl');
-  if (lBtn && lLbl) {
-    lBtn.classList.toggle('active', vcState.lights !== 'off');
-    lLbl.textContent = vcState.lights === 'high' ? 'Lights: High' : (vcState.lights === 'low' ? 'Lights: Low' : 'Lights: Off');
+  const popLocksVal = document.getElementById('vcPopLocksVal');
+  if (popLocksVal) {
+    popLocksVal.textContent = vcState.unlockMode === 'locked' ? 'Locked' : (vcState.unlockMode === 'driver' ? 'Driver Open' : 'All Open');
   }
 
-  const hBtn = document.getElementById('vcActHazards');
-  const hLbl = document.getElementById('vcActHazardsLbl');
-  if (hBtn && hLbl) {
-    hBtn.classList.toggle('active-amber', vcState.hazards);
-    hLbl.textContent = vcState.hazards ? 'Hazards: On' : 'Hazards';
-  }
+  document.getElementById('vcActHazards')?.classList.toggle('active-amber', vcState.hazards);
+  document.getElementById('vcActHazardsOff')?.classList.toggle('active', !vcState.hazards);
+  const popHazardsVal = document.getElementById('vcPopHazardsVal');
+  if (popHazardsVal) popHazardsVal.textContent = vcState.hazards ? 'Flashing 4-Way' : 'Off';
   document.getElementById('vcActHorn')?.classList.toggle('active', vcState.hornActive);
 
-  // Precision Power Windows UI
+  // Precision Power Windows UI (Apple Control Center Vertical Fill-Bar Sliders)
   const moveBadge = document.getElementById('vcWinMoveBadge');
   if (moveBadge) moveBadge.textContent = formatWinStatusLabel();
 
@@ -3908,7 +4105,6 @@ export function renderVcStudioUI() {
     btn.classList.toggle('active', btn.dataset.wzone === vcState.selectedWindowZone);
   });
 
-  const capMap = { fl: 'Fl', fr: 'Fr', rl: 'Rl', rr: 'Rr' };
   for (const c of WINDOW_CORNERS) {
     const suf = capMap[c];
     const pct = clampWindowPct(vcState.windows[c] ?? 0);
@@ -3916,8 +4112,22 @@ export function renderVcStudioUI() {
     const fillEl = document.getElementById(`vcWinFill${suf}`);
     const cardEl = document.getElementById(`vcCorner${suf}`);
     if (pctEl) pctEl.textContent = `${pct}%`;
-    if (fillEl) fillEl.style.width = `${pct}%`;
-    if (cardEl) cardEl.classList.toggle('selected', vcState.selectedWindowZone === 'all' || vcState.selectedWindowZone === c);
+    if (fillEl) fillEl.style.height = `${pct}%`;
+    if (cardEl) {
+      cardEl.classList.toggle('selected', vcState.selectedWindowZone === 'all' || vcState.selectedWindowZone === c);
+      cardEl.classList.toggle('is-filled', pct >= 28);
+      cardEl.setAttribute('aria-valuenow', String(pct));
+    }
+  }
+  const allFillEl = document.getElementById('vcWinFillAll');
+  const allPctEl = document.getElementById('vcWinPctAll');
+  const allCardEl = document.getElementById('vcCornerAll');
+  if (allFillEl) allFillEl.style.height = `${allAvg}%`;
+  if (allPctEl) allPctEl.textContent = `${allAvg}%`;
+  if (allCardEl) {
+    allCardEl.classList.toggle('selected', vcState.selectedWindowZone === 'all');
+    allCardEl.classList.toggle('is-filled', allAvg >= 28);
+    allCardEl.setAttribute('aria-valuenow', String(allAvg));
   }
 
   const targetShown = vcState.windowMoving ? vcState.windowTargetPct : getZoneDisplayPct();
@@ -3938,6 +4148,112 @@ export function renderVcStudioUI() {
   if (fbEl) {
     fbEl.textContent = safety.blockedReason || vcState.lastFeedback;
   }
+}
+
+function bindVcVerticalSliders() {
+  const rack = document.getElementById('vcCcWinRack');
+  if (!rack || rack.__lpSlidersBound) return;
+  rack.__lpSlidersBound = true;
+  const capMap = { fl: 'Fl', fr: 'Fr', rl: 'Rl', rr: 'Rr', all: 'All' };
+
+  rack.querySelectorAll('.vc-vslider[data-vzone]').forEach((slider) => {
+    const zone = slider.dataset.vzone;
+    let dragging = false;
+    let moved = false;
+    let startY = 0;
+    let lastPct = 0;
+    let lastDetent = -1;
+
+    const pctFromClientY = (clientY) => {
+      const rect = slider.getBoundingClientRect();
+      if (!rect.height) return 0;
+      const ratio = (rect.bottom - clientY) / rect.height;
+      return clampWindowPct(Math.round(ratio * 100));
+    };
+
+    const previewZoneFill = (pct) => {
+      const targets = zone === 'all' ? [...WINDOW_CORNERS, 'all'] : [zone];
+      for (const t of targets) {
+        const suf = capMap[t];
+        const f = document.getElementById(`vcWinFill${suf}`);
+        const p = document.getElementById(`vcWinPct${suf}`);
+        const c = document.getElementById(`vcCorner${suf}`);
+        if (f) f.style.height = `${pct}%`;
+        if (p) p.textContent = `${pct}%`;
+        if (c) {
+          c.classList.toggle('is-filled', pct >= 28);
+          c.setAttribute('aria-valuenow', String(pct));
+        }
+      }
+      const rangeEl = document.getElementById('vcWinSlider');
+      if (rangeEl) rangeEl.value = String(pct);
+      const targetLbl = document.getElementById('vcWinTargetLbl');
+      if (targetLbl) targetLbl.textContent = `${pct}%`;
+    };
+
+    slider.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      startY = e.clientY;
+      vcState.selectedWindowZone = zone;
+      lastPct = pctFromClientY(e.clientY);
+      lastDetent = Math.floor(lastPct / 10);
+      slider.classList.add('is-dragging');
+      if (slider.setPointerCapture) {
+        try { slider.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      document.querySelectorAll('#vcZoneRow .vc-zone-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.wzone === zone);
+      });
+    });
+
+    slider.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      if (!moved && Math.abs(e.clientY - startY) < 6) return;
+      moved = true;
+      const pct = pctFromClientY(e.clientY);
+      lastPct = pct;
+      const detent = Math.floor(pct / 10);
+      if (detent !== lastDetent) {
+        lastDetent = detent;
+        haptic('tick');
+      }
+      previewZoneFill(pct);
+    });
+
+    const finishDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      slider.classList.remove('is-dragging');
+      if (slider.releasePointerCapture && e.pointerId !== undefined) {
+        try { slider.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      if (moved) {
+        commitVcWindowSlider(lastPct);
+      } else {
+        selectVcWindowZone(zone);
+      }
+    };
+    slider.addEventListener('pointerup', finishDrag);
+    slider.addEventListener('pointercancel', finishDrag);
+
+    slider.addEventListener('keydown', (e) => {
+      const cur = zone === 'all'
+        ? Math.round(WINDOW_CORNERS.reduce((s, c) => s + (vcState.windows[c] || 0), 0) / WINDOW_CORNERS.length)
+        : (vcState.windows[zone] || 0);
+      let next = null;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') next = clampWindowPct(cur + 5);
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') next = clampWindowPct(cur - 5);
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = 100;
+      if (next !== null) {
+        e.preventDefault();
+        vcState.selectedWindowZone = zone;
+        commitVcWindowSlider(next);
+      }
+    });
+  });
 }
 
 function triggerVcLockPulse() {
@@ -3986,8 +4302,268 @@ function animateWindowsToTarget(plan, onComplete) {
   vcWinRafId = requestAnimationFrame(step);
 }
 
+export function openVcDepthPopover(part, originEl = null) {
+  const stage = document.getElementById('vcStage');
+  const layer = document.getElementById('vcDepthLayer');
+  if (!stage || !layer) return;
+
+  const validParts = ['lights', 'locks', 'windows', 'horn', 'hazards'];
+  if (!validParts.includes(part)) return;
+
+  const targetNode = originEl || stage.querySelector(`.vc-hotspot[data-vc-node="${part}"]`);
+  if (targetNode) {
+    const sRect = stage.getBoundingClientRect();
+    const nRect = targetNode.getBoundingClientRect();
+    if (sRect.width > 0 && sRect.height > 0) {
+      const px = Math.max(12, Math.min(88, ((nRect.left + nRect.width / 2 - sRect.left) / sRect.width) * 100));
+      const py = Math.max(12, Math.min(88, ((nRect.top + nRect.height / 2 - sRect.top) / sRect.height) * 100));
+      stage.style.setProperty('--vc-pop-x', `${px.toFixed(1)}%`);
+      stage.style.setProperty('--vc-pop-y', `${py.toFixed(1)}%`);
+    }
+  }
+
+  vcActivePopover = part;
+  vcState.activeHotspot = part;
+  layer.querySelectorAll('.vc-pop-pane[data-vc-pop]').forEach((pane) => {
+    pane.classList.toggle('active', pane.dataset.vcPop === part);
+  });
+  stage.classList.remove('is-pressing');
+  stage.style.setProperty('--depth-p', '1');
+  stage.classList.add('is-depth-open');
+  layer.setAttribute('aria-hidden', 'false');
+  haptic('select');
+  renderVcStudioUI();
+}
+
+export function closeVcDepthPopover(e) {
+  if (e && typeof e === 'object' && e.target && e.currentTarget && e.target !== e.currentTarget) return;
+  const stage = document.getElementById('vcStage');
+  const layer = document.getElementById('vcDepthLayer');
+  if (!stage) return;
+  vcActivePopover = null;
+  stage.classList.remove('is-depth-open', 'is-pressing');
+  stage.style.setProperty('--depth-p', '0');
+  if (layer) layer.setAttribute('aria-hidden', 'true');
+  haptic('tick');
+}
+
+export function runVcHornLocate() {
+  clearTimeout(vcHornLocateTimer);
+  runVcAction('horn_pulse');
+  vcHornLocateTimer = setTimeout(() => {
+    runVcAction('horn_pulse');
+  }, 480);
+}
+
+function bindVcSpatialStage() {
+  const stage = document.getElementById('vcStage');
+  if (!stage || stage.__lpSpatialBound) return;
+  stage.__lpSpatialBound = true;
+
+  // A) Touch-Sensitive Expanding Fluid Icons with Software Time-Depth Perception (260ms press-charge)
+  const HOLD_MS = 260;
+  stage.querySelectorAll('.vc-hotspot[data-vc-node]').forEach((node) => {
+    const part = node.dataset.vcNode;
+    let activePid = null;
+    let startT = 0;
+    let startX = 0;
+    let startY = 0;
+    let rafId = null;
+    let popped = false;
+    let canceled = false;
+
+    const resetCharge = () => {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      node.style.setProperty('--node-p', '0');
+      node.classList.remove('is-charging');
+      stage.classList.remove('is-pressing');
+      if (!stage.classList.contains('is-depth-open')) {
+        stage.style.setProperty('--depth-p', '0');
+      }
+    };
+
+    const tickCharge = (now) => {
+      if (activePid === null || popped || canceled) return;
+      const p = Math.min(1, Math.max(0, (now - startT) / HOLD_MS));
+      node.style.setProperty('--node-p', p.toFixed(3));
+      stage.style.setProperty('--depth-p', (p * 0.72).toFixed(3));
+      if (p >= 1) {
+        popped = true;
+        rafId = null;
+        node.style.setProperty('--node-p', '0');
+        node.classList.remove('is-charging');
+        stage.classList.remove('is-pressing');
+        haptic('medium');
+        openVcDepthPopover(part, node);
+        return;
+      }
+      rafId = requestAnimationFrame(tickCharge);
+    };
+
+    node.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.stopPropagation();
+      activePid = e.pointerId;
+      startT = performance.now();
+      startX = e.clientX;
+      startY = e.clientY;
+      popped = false;
+      canceled = false;
+      node.classList.add('is-charging');
+      stage.classList.add('is-pressing');
+      haptic('light');
+      if (node.setPointerCapture) {
+        try { node.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      rafId = requestAnimationFrame(tickCharge);
+    });
+
+    node.addEventListener('pointermove', (e) => {
+      if (activePid !== e.pointerId || popped || canceled) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 14) {
+        canceled = true;
+        resetCharge();
+      }
+    });
+
+    const endPress = (e) => {
+      if (activePid !== e.pointerId) return;
+      activePid = null;
+      if (node.releasePointerCapture) {
+        try { node.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      const wasPopped = popped;
+      const wasCanceled = canceled;
+      resetCharge();
+      if (!wasPopped && !wasCanceled) {
+        tapVcHotspot(part);
+      }
+    };
+
+    node.addEventListener('pointerup', endPress);
+    node.addEventListener('pointercancel', (e) => {
+      canceled = true;
+      endPress(e);
+    });
+    node.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openVcDepthPopover(part, node);
+    });
+    node.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (e.shiftKey) openVcDepthPopover(part, node);
+        else tapVcHotspot(part);
+      }
+    });
+  });
+
+  // B) Seamless Vertical Swipe on the Car to Tilt Perspective (3/4 <-> Top-Down)
+  const world = document.getElementById('vcWorld');
+  if (world) {
+    let swiping = false;
+    let sx = 0;
+    let sy = 0;
+    world.addEventListener('pointerdown', (e) => {
+      if (e.target?.closest?.('.vc-hotspot') || stage.classList.contains('is-depth-open')) return;
+      swiping = true;
+      sx = e.clientX;
+      sy = e.clientY;
+    });
+    world.addEventListener('pointerup', (e) => {
+      if (!swiping) return;
+      swiping = false;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.abs(dy) >= 44 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+        if (dy < 0 && vcState.viewMode !== 'top') setVcViewMode('top');
+        else if (dy > 0 && vcState.viewMode !== '3q') setVcViewMode('3q');
+      }
+    });
+    world.addEventListener('pointercancel', () => { swiping = false; });
+  }
+
+  // C) Seamless Fluid Horizontal Drag on Headlight Beam Track (#vcLightFluidTrack)
+  const lightTrack = document.getElementById('vcLightFluidTrack');
+  if (lightTrack && !lightTrack.__lpFluidBound) {
+    lightTrack.__lpFluidBound = true;
+    const modes = ['off', 'low', 'high'];
+    const actions = ['lights_off', 'lights_low', 'lights_high'];
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let lastIdx = 0;
+
+    const idxFromClientX = (clientX) => {
+      const rect = lightTrack.getBoundingClientRect();
+      if (!rect.width) return 0;
+      const r = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
+      return r < 0.333 ? 0 : (r < 0.666 ? 1 : 2);
+    };
+
+    lightTrack.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      lastIdx = idxFromClientX(e.clientX);
+      if (lightTrack.setPointerCapture) {
+        try { lightTrack.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+    });
+    lightTrack.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      if (!moved && Math.abs(e.clientX - startX) < 8) return;
+      moved = true;
+      const idx = idxFromClientX(e.clientX);
+      if (idx !== lastIdx) {
+        lastIdx = idx;
+        haptic('tick');
+        if (vcState.lights !== modes[idx]) {
+          runVcAction(actions[idx]);
+        }
+      }
+    });
+    const finishLightDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      if (lightTrack.releasePointerCapture && e.pointerId !== undefined) {
+        try { lightTrack.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      if (moved && vcState.lights !== modes[lastIdx]) {
+        runVcAction(actions[lastIdx]);
+      }
+    };
+    lightTrack.addEventListener('pointerup', finishLightDrag);
+    lightTrack.addEventListener('pointercancel', finishLightDrag);
+    lightTrack.addEventListener('keydown', (e) => {
+      const curIdx = modes.indexOf(vcState.lights);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        runVcAction(actions[Math.min(2, Math.max(0, curIdx) + 1)]);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        runVcAction(actions[Math.max(0, (curIdx < 0 ? 0 : curIdx) - 1)]);
+      }
+    });
+  }
+}
+
 export function setVcViewMode(mode) {
-  vcState.viewMode = mode === 'top' ? 'top' : '3q';
+  const next = mode === 'top' ? 'top' : '3q';
+  const changed = vcState.viewMode !== next;
+  vcState.viewMode = next;
+  if (vcActivePopover) closeVcDepthPopover(true);
+  if (changed) {
+    const stage = document.getElementById('vcStage');
+    if (stage) {
+      stage.classList.remove('is-morphing');
+      void stage.offsetWidth;
+      stage.classList.add('is-morphing');
+      clearTimeout(vcMorphTimer);
+      vcMorphTimer = setTimeout(() => stage.classList.remove('is-morphing'), 540);
+    }
+  }
   haptic('select');
   renderVcStudioUI();
 }
@@ -4058,10 +4634,8 @@ export function tapVcHotspot(part) {
   if (part === 'hazards') return toggleVcHazards();
   if (part === 'horn') return runVcAction('horn_pulse');
   if (part === 'windows') {
-    const cur = getZoneDisplayPct();
-    const nextPct = cur > 0 ? 0 : 15;
-    document.getElementById('vcWindowPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    return setVcWindowPreset(nextPct);
+    openVcDepthPopover('windows', document.getElementById('vcHsWindows'));
+    return;
   }
 }
 
@@ -4154,6 +4728,7 @@ export async function stopVcAllTests() {
     vcWinRafId = null;
   }
   clearTimeout(vcHornTimer);
+  clearTimeout(vcHornLocateTimer);
   vcState.windowMoving = false;
   vcState.hornActive = false;
   vcState.lights = 'off';
@@ -4191,7 +4766,11 @@ Object.assign(uiHooks, {
   syncControls,
   onRawCanLog: flushRawCanConsole,
   setGpsStatus: (txt) => { const el = document.getElementById('gpsStatusTxt'); if (el) el.textContent = txt; },
-  setLogCount: (txt) => { const el = document.getElementById('logCountLbl'); if (el) el.textContent = txt; },
+  setLogCount: (txt) => {
+    const el = document.getElementById('logCountLbl');
+    if (el) el.textContent = txt;
+    updateDiagDrawerSummary();
+  },
   setRecLogBtn: (active) => {
     const btn = document.getElementById('recLogBtn');
     if (!btn) return;
@@ -4297,10 +4876,15 @@ Object.assign(window, {
   openFacePicker,
   closeFacePicker,
   selectFaceFromPicker,
+  scrollFaceCarouselTo,
+  toggleDiagDrawer,
   togglePowerSubsystemFocus,
   unlockCellScrub,
   setVcViewMode,
   tapVcHotspot,
+  openVcDepthPopover,
+  closeVcDepthPopover,
+  runVcHornLocate,
   runVcAction,
   cycleVcLights,
   toggleVcHazards,
@@ -5611,6 +6195,11 @@ export async function sendCopilotPrompt(presetText = null) {
 
 // --- Android Back / Popstate Stack Handling ---
 window.addEventListener('popstate', () => {
+  const vcStageEl = document.getElementById('vcStage');
+  if (vcStageEl && vcStageEl.classList.contains('is-depth-open')) {
+    closeVcDepthPopover(true);
+    return;
+  }
   const pickerEl = document.getElementById('facePickerOverlay');
   if (pickerEl && pickerEl.classList.contains('open')) {
     closeFacePicker(true);
@@ -5705,6 +6294,14 @@ const runStartup = () => {
   const savedAuto = storageGet('lp_auto_morph');
   if (savedAuto !== null) motionState.autoDriveMorph = savedAuto !== '0';
   applyCockpitFaceDom(motionState.activeFace);
+  bindFaceCarouselScroll();
+  bindHeroStageFaceSwipe();
+  bindVcSpatialStage();
+  bindVcVerticalSliders();
+  window.addEventListener('resize', () => updateFacePillGlider(motionState.activeFace));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => updateFacePillGlider(motionState.activeFace)).catch(() => {});
+  }
   renderAdapterInfo();
   renderAbrpStatus();
   renderServicePanel();
@@ -5720,6 +6317,10 @@ const runStartup = () => {
     window.__lpFlushPendingCalls();
   }
   updateDockPill(state.activeTab || 'overview');
+  requestAnimationFrame(() => {
+    updateFacePillGlider(motionState.activeFace);
+    setTimeout(dismissLaunchVeil, 280);
+  });
   if (state.bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 220);
 };
 if (document.readyState === 'complete') {

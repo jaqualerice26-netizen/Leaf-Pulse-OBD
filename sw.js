@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v206';
+const CACHE = 'leafpulse-v207';
 
 const PRECACHE_URLS = [
   './',
@@ -16,6 +16,12 @@ const PRECACHE_URLS = [
   './assets/v11/pack-cutaway-iso.webp',
   './assets/v11/wheel-alloy-spin.webp',
   './assets/v11/component-cell-module-macro.webp',
+  './assets/v21/studio-leaf-3q.jpg',
+  './assets/v21/studio-leaf-top.jpg',
+  './assets/v21/face-glance.jpg',
+  './assets/v21/face-studio.jpg',
+  './assets/v21/face-pro.jpg',
+  './assets/v21/face-lab.jpg',
   './js/state.js',
   './js/learn.js',
   './js/ble-transport.js',
@@ -79,7 +85,7 @@ const PRECACHE_URLS = [
 ];
 
 // Heavy immutable neural weights, vocab & studio WebPs: cache-first lazy caching on first fetch
-const LAZY_IMMUTABLE_MODEL_RE = /(?:\/ai\/models\/(?:vocab\.json|blink8m_scales\.f32\.bin|blink8m\.int8\.bin|emb_scales\.f32\.bin|emb_0[0-3]\.int8\.bin)|\/assets\/v11\/[^/]+\.webp)$/;
+const LAZY_IMMUTABLE_MODEL_RE = /(?:\/ai\/models\/(?:vocab\.json|blink8m_scales\.f32\.bin|blink8m\.int8\.bin|emb_scales\.f32\.bin|emb_0[0-3]\.int8\.bin)|\/assets\/v11\/[^/]+\.webp|\/assets\/v21\/[^/]+\.jpg)$/;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

@@ -62,34 +62,76 @@ export function createMotionState() {
   };
 }
 
+let activeVtHandle = null;
+let fallbackMorphTimer = null;
+
+export function updateFacePillGlider(face) {
+  if (typeof document === 'undefined') return;
+  const bar = document.getElementById('facePillBar');
+  const glider = document.getElementById('facePillGlider');
+  if (!bar || !glider) return;
+  const btn = bar.querySelector(`.face-pill-btn[data-face="${face}"]`);
+  if (!btn) return;
+  const x = btn.offsetLeft;
+  const w = btn.offsetWidth;
+  if (w <= 0) return;
+  glider.style.width = `${w}px`;
+  glider.style.transform = `translate3d(${x}px, 0, 0)`;
+  glider.classList.add('ready');
+}
+
 export function switchCockpitFace(mState, nextFace, applyDomFn = () => {}) {
   if (!FACES.includes(nextFace) || mState.activeFace === nextFace) return mState.activeFace;
+  const prevIdx = FACES.indexOf(mState.activeFace);
+  const nextIdx = FACES.indexOf(nextFace);
   const dirClass = `morph-to-${nextFace}`;
+  const slideDirClass = nextIdx >= prevIdx ? 'morph-dir-forward' : 'morph-dir-backward';
+
+  const triggerCardSettle = () => {
+    if (typeof document === 'undefined' || mState.reducedMotion) return;
+    document.body.classList.remove('face-morphing', 'morph-dir-forward', 'morph-dir-backward');
+    void document.body.offsetWidth;
+    document.body.classList.add('face-morphing', slideDirClass);
+    clearTimeout(fallbackMorphTimer);
+    fallbackMorphTimer = setTimeout(() => {
+      document.body.classList.remove('face-morphing', 'morph-dir-forward', 'morph-dir-backward');
+    }, 420);
+  };
+
   const finish = () => {
     mState.activeFace = nextFace;
     if (!mState.autoMorphedToGlance) mState.parkedFace = nextFace;
     applyDomFn(nextFace);
+    updateFacePillGlider(nextFace);
   };
 
   if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function' && !mState.reducedMotion) {
     try {
-      document.documentElement.classList.add(dirClass);
+      if (activeVtHandle && typeof activeVtHandle.skipTransition === 'function') {
+        activeVtHandle.skipTransition();
+      }
+      document.documentElement.classList.remove('morph-dir-forward', 'morph-dir-backward');
+      document.documentElement.classList.add(dirClass, slideDirClass);
       assignActiveVtNames();
       const vt = document.startViewTransition(() => {
         finish();
         assignActiveVtNames();
       });
+      activeVtHandle = vt;
       vt.finished.finally(() => {
+        if (activeVtHandle === vt) activeVtHandle = null;
         clearAllVtNames();
-        document.documentElement.classList.remove(dirClass);
+        document.documentElement.classList.remove(dirClass, slideDirClass);
       });
     } catch (e) {
       clearAllVtNames();
-      document.documentElement.classList.remove(dirClass);
+      document.documentElement.classList.remove(dirClass, slideDirClass);
       finish();
+      triggerCardSettle();
     }
   } else {
     finish();
+    triggerCardSettle();
   }
   return nextFace;
 }

@@ -5,6 +5,7 @@ import { clipClean, isPlainEnglishRepairQuery } from './psych-narrator.js';
 import { isNoAnswerOfflineDraft } from './master-prompts.js';
 
 export const MAX_LEARNED_CACHE_BYTES = 150 * 1024 * 1024;
+export const DEFAULT_CLOUD_API_ORIGIN = 'https://ais-pre-wuiq4b4drtln5lvydn5jul-747009300878.us-west2.run.app';
 const CACHE_STORAGE_KEY = 'lp_web_knowledge_cache_v2';
 const WEB_IDB_NAME = 'lp_learned_cache_db_v1';
 const WEB_IDB_STORE = 'kv';
@@ -13,6 +14,44 @@ const CACHE_TTL_MS = 14 * 86400 * 1000;
 let memCacheMap = {};
 const verifyMemoMap = new Map();
 const VERIFY_MEMO_TTL_MS = 24 * 3600 * 1000;
+
+function isNativeCapacitorRuntime() {
+  try {
+    return typeof window !== 'undefined' && Boolean(
+      window.Capacitor &&
+      typeof window.Capacitor.isNativePlatform === 'function' &&
+      window.Capacitor.isNativePlatform()
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function getCloudAiApiBase(fetcher = null) {
+  if (fetcher || typeof window === 'undefined') return '';
+  try {
+    const customWin = typeof window.LEAFPULSE_API_BASE === 'string' ? window.LEAFPULSE_API_BASE.trim() : '';
+    const customLs = typeof localStorage !== 'undefined' ? String(localStorage.getItem('lp_ai_api_base') || '').trim() : '';
+    const explicit = customWin || customLs;
+    if (explicit && /^https?:\/\//i.test(explicit)) {
+      return explicit.replace(/\/+$/, '');
+    }
+    const proto = String(window.location?.protocol || '');
+    const host = String(window.location?.hostname || '').toLowerCase();
+    const port = String(window.location?.port || '');
+    const isStaticHost = /(?:^|\.)(?:github\.io|pages\.dev|netlify\.app|vercel\.app)$/.test(host);
+    const isCapLocalhost = host === 'localhost' && !port;
+    if (isNativeCapacitorRuntime() || !/^https?:$/i.test(proto) || isStaticHost || isCapLocalhost) {
+      return DEFAULT_CLOUD_API_ORIGIN;
+    }
+  } catch {}
+  return '';
+}
+
+export function resolveAiApiUrl(endpointPath, fetcher = null) {
+  const base = getCloudAiApiBase(fetcher);
+  return base ? `${base}${endpointPath}` : endpointPath;
+}
 
 export function clearVerifyMemoForTest() {
   verifyMemoMap.clear();
@@ -184,6 +223,26 @@ async function fetchRawSafe(url, { timeoutMs = 2200, fetcher = null, asText = fa
 
 async function postJsonSafe(url, payload, { timeoutMs = 16000, fetcher = null } = {}) {
   try {
+    const capHttp = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins)
+      ? window.Capacitor.Plugins.CapacitorHttp
+      : null;
+    if (!fetcher && capHttp && typeof capHttp.post === 'function' && /^https?:/i.test(url)) {
+      const res = await Promise.race([
+        capHttp.post({
+          url,
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          data: payload || {},
+          connectTimeout: timeoutMs,
+          readTimeout: timeoutMs
+        }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs + 300))
+      ]);
+      if (res && res.status >= 200 && res.status < 300) {
+        return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+      }
+      return null;
+    }
+
     const doFetch = fetcher || (typeof fetch === 'function' ? fetch : null);
     if (!doFetch) return null;
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -191,7 +250,7 @@ async function postJsonSafe(url, payload, { timeoutMs = 16000, fetcher = null } 
     try {
       const res = await doFetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify(payload || {}),
         ...(ctrl ? { signal: ctrl.signal } : {})
       });
@@ -653,10 +712,9 @@ export function extractFromWikipediaFallback(data) {
 }
 
 function isWebProxyAvailable(fetcher = null) {
-  return !fetcher &&
-    typeof window !== 'undefined' &&
-    !(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) &&
-    /^https?:$/i.test(window.location?.protocol || '');
+  if (fetcher || typeof window === 'undefined') return false;
+  if (isNativeCapacitorRuntime()) return Boolean(getCloudAiApiBase(null));
+  return /^https?:$/i.test(window.location?.protocol || '') || Boolean(getCloudAiApiBase(null));
 }
 
 export async function probeOnlineSources({ force = false, timeoutMs = 2200, fetcher = null } = {}) {
@@ -683,28 +741,33 @@ export async function probeOnlineSources({ force = false, timeoutMs = 2200, fetc
   activeProbePromise = (async () => {
     const t0 = Date.now();
     const useProxy = isWebProxyAvailable(fetcher);
+    const isNative = isNativeCapacitorRuntime();
 
     if (useProxy) {
-      const aiStatus = await fetchRawSafe('/api/verify-status', { timeoutMs: Math.min(timeoutMs, 1500) });
+      const statusUrl = resolveAiApiUrl('/api/verify-status', fetcher);
+      const aiStatus = await fetchRawSafe(statusUrl, { timeoutMs: Math.min(timeoutMs, isNative ? 3500 : 1800) });
       const googleAiReady = Boolean(aiStatus?.ok && aiStatus.googleAiAvailable);
-      onlineState.providers = {
-        googleAi: googleAiReady,
-        google: googleAiReady,
-        grok: false,
-        dict: false,
-        science: false,
-        pubmed: false,
-        ddg: false,
-        nhtsa: googleAiReady,
-        wiki: false
-      };
-      onlineState.lastCheckedMs = Date.now();
-      onlineState.latencyMs = Math.max(1, Date.now() - t0);
-      onlineState.status = googleAiReady ? 'online' : 'offline';
-      onlineState.lastError = googleAiReady ? null : 'Google AI key not configured';
-      notifyOnlineState();
-      activeProbePromise = null;
-      return getOnlineBrainState();
+      if (googleAiReady || !isNative) {
+        onlineState.providers = {
+          googleAi: googleAiReady,
+          google: googleAiReady,
+          grok: false,
+          dict: false,
+          science: false,
+          pubmed: false,
+          ddg: false,
+          nhtsa: googleAiReady,
+          wiki: false
+        };
+        onlineState.lastCheckedMs = Date.now();
+        onlineState.latencyMs = Math.max(1, Date.now() - t0);
+        onlineState.status = googleAiReady ? 'online' : 'offline';
+        onlineState.lastError = googleAiReady ? null : 'Google AI server unreachable';
+        notifyOnlineState();
+        activeProbePromise = null;
+        return getOnlineBrainState();
+      }
+      // On native Capacitor, if cloud backend isn't reachable yet, fall through to direct public providers so online still works
     }
 
     const [proxyRes, googleHtmlRes, grokRes, dictRes, ddgRes, pubRes] = await Promise.all([
@@ -813,7 +876,7 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2400, fetcher = nu
   // Tier 2 (Primary Fast Engine): Parallel Google + Grokipedia Race (via /api/web-ground or direct CapacitorHttp/fetcher)
   if (!hit) {
     if (isWebProxyAvailable(fetcher)) {
-      const proxyRes = await fetchRawSafe(`/api/web-ground?q=${encodeURIComponent(q)}`, { timeoutMs });
+      const proxyRes = await fetchRawSafe(resolveAiApiUrl(`/api/web-ground?q=${encodeURIComponent(q)}`, fetcher), { timeoutMs });
       const cand = proxyRes?.hit || null;
       if (cand && isWebResultRelevant(q, cand)) {
         hit = cand;
@@ -975,7 +1038,7 @@ export async function disambiguateWordWithGrokipedia(termOrQuery = '', { timeout
 
   // 1) Web proxy mode=slang&prefer=grok when running in browser without test fetcher
   if (isWebProxyAvailable(fetcher)) {
-    const proxyRes = await fetchRawSafe(`/api/web-ground?q=${encodeURIComponent(term)}&mode=slang&prefer=grok`, { timeoutMs });
+    const proxyRes = await fetchRawSafe(resolveAiApiUrl(`/api/web-ground?q=${encodeURIComponent(term)}&mode=slang&prefer=grok`, fetcher), { timeoutMs });
     if (proxyRes?.hit && isWebResultRelevant(term, proxyRes.hit)) {
       hit = proxyRes.hit;
     }
@@ -1268,11 +1331,12 @@ export async function verifyAnswerWithGoogle(
       isIdk,
       psychState
     };
+    const verifyUrl = resolveAiApiUrl('/api/verify-answer', useAiVerifyEndpoint ? fetcher : null);
     const postOpts = { timeoutMs, fetcher: useAiVerifyEndpoint ? fetcher : null };
-    let aiRes = await postJsonSafe('/api/verify-answer', reqPayload, postOpts);
+    let aiRes = await postJsonSafe(verifyUrl, reqPayload, postOpts);
     if ((!aiRes || !aiRes.ok) && (!fetcher || useAiVerifyEndpoint)) {
       await new Promise(r => setTimeout(r, 450));
-      aiRes = await postJsonSafe('/api/verify-answer', reqPayload, postOpts);
+      aiRes = await postJsonSafe(verifyUrl, reqPayload, postOpts);
     }
 
     if (aiRes && aiRes.ok) {
@@ -1305,20 +1369,22 @@ export async function verifyAnswerWithGoogle(
       return aiVerdict;
     }
 
-    // Unified Google AI route in browser: never mask unavailable Google AI with legacy web scraping
-    return {
-      appropriate: true,
-      reason: 'google_ai_unavailable',
-      verifiedOnline: false,
-      providerLabel: 'Google AI',
-      elapsedMs: Math.max(1, Date.now() - t0)
-    };
+    // In browser mode, don't mask unavailable Google AI; on native Capacitor, fall through to direct public grounding
+    if (!isNativeCapacitorRuntime()) {
+      return {
+        appropriate: true,
+        reason: 'google_ai_unavailable',
+        verifiedOnline: false,
+        providerLabel: 'Google AI',
+        elapsedMs: Math.max(1, Date.now() - t0)
+      };
+    }
   }
 
-  // Fallback path (used in custom fetcher tests or native offline-capable builds without server Google AI)
+  // Fallback path (used in custom fetcher tests or native offline-capable builds when cloud Google AI is unreachable)
   let verifyHit = null;
-  if (isWebProxyAvailable(fetcher)) {
-    const proxyRes = await fetchRawSafe(`/api/web-ground?q=${encodeURIComponent(verifyQ)}&mode=verify`, { timeoutMs: Math.min(timeoutMs, 2200) });
+  if (isWebProxyAvailable(fetcher) && !isNativeCapacitorRuntime()) {
+    const proxyRes = await fetchRawSafe(resolveAiApiUrl(`/api/web-ground?q=${encodeURIComponent(verifyQ)}&mode=verify`, fetcher), { timeoutMs: Math.min(timeoutMs, 2200) });
     if (proxyRes?.hit && isWebResultRelevant(rawQuery, proxyRes.hit)) verifyHit = proxyRes.hit;
   }
 
@@ -1391,33 +1457,19 @@ export async function expandAnswerWithGoogle(
     mode: mode === 'expand' ? 'expand' : 'continue'
   };
 
+  const expandUrl = resolveAiApiUrl('/api/expand-answer', fetcher);
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await new Promise(r => setTimeout(r, 400));
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = setTimeout(() => { try { ctrl?.abort(); } catch (e) {} }, Math.min(timeoutMs, 18000));
-    try {
-      const fn = typeof fetcher === 'function' ? fetcher : fetch;
-      const res = await fn('/api/expand-answer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        ...(ctrl ? { signal: ctrl.signal } : {})
-      });
-      if (!res || !res.ok) continue;
-      const data = await res.json();
-      if (data && data.ok && Array.isArray(data.bullets) && data.bullets.length > 0) {
-        return {
-          ok: true,
-          providerLabel: data.providerLabel || 'Google AI',
-          summary: data.summary || '',
-          bullets: data.bullets,
-          hasMore: Boolean(data.hasMore),
-          elapsedMs: data.elapsedMs || Math.max(1, Date.now() - t0)
-        };
-      }
-    } catch (e) {
-    } finally {
-      clearTimeout(timer);
+    const data = await postJsonSafe(expandUrl, payload, { timeoutMs: Math.min(timeoutMs, 18000), fetcher });
+    if (data && data.ok && Array.isArray(data.bullets) && data.bullets.length > 0) {
+      return {
+        ok: true,
+        providerLabel: data.providerLabel || 'Google AI',
+        summary: data.summary || '',
+        bullets: data.bullets,
+        hasMore: Boolean(data.hasMore),
+        elapsedMs: data.elapsedMs || Math.max(1, Date.now() - t0)
+      };
     }
   }
   return { ok: false, reason: 'unavailable', bullets: [], hasMore: false, elapsedMs: Math.max(1, Date.now() - t0) };

@@ -46,8 +46,26 @@
 </script>
 <title>LeafPulse</title>
 </head>
-<body>
-  <!-- Single Hairline Top Telemetry Strip -->
+<body class="app-launching">
+  <!-- Seamless Obsidian Launch Veil (Matches Native Android/PWA Splash Crest Zero-Flash) -->
+  <div class="lp-launch-veil" id="lpLaunchVeil" aria-hidden="true">
+    <div class="lp-launch-glow"></div>
+    <div class="lp-launch-crest">
+      <svg class="lp-launch-svg" viewBox="0 0 120 120" fill="none">
+        <polygon class="lp-launch-oct" points="60,12 94,26 108,60 94,94 60,108 26,94 12,60 26,26" stroke="#dce7f5" stroke-width="5.5" stroke-linejoin="round"/>
+        <path class="lp-launch-ecg" d="M24 62 H41 L50 42 L59 80 L69 36 L77 62 H96" stroke="url(#lpPulseGrad)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <defs>
+          <linearGradient id="lpPulseGrad" x1="24" y1="60" x2="96" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#1fe886"/>
+            <stop offset="100%" stop-color="#24d2ff"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <div class="lp-launch-wordmark">LeafPulse</div>
+    </div>
+  </div>
+
+  <!-- Single Hairline Liquid Glass Top Telemetry Strip -->
   <header class="topbar">
     <div class="brand-wrap">
       <div class="status-dot" id="dot"></div>
@@ -98,6 +116,7 @@
   <!-- Shared Dynamic Watch-Face Mode Strip (Synced Across All 5 Tabs) -->
   <div class="face-switcher-row" id="globalFaceBar">
     <div class="face-pill-bar" id="facePillBar" role="tablist" aria-label="Dynamic Watch Face Complexity">
+      <span class="face-pill-glider" id="facePillGlider" aria-hidden="true"></span>
       <button class="face-pill-btn" data-face="glance" onclick="setCockpitFace('glance')">GLANCE</button>
       <button class="face-pill-btn active" data-face="studio" onclick="setCockpitFace('studio')">STUDIO</button>
       <button class="face-pill-btn" data-face="pro" onclick="setCockpitFace('pro')">PRO</button>
@@ -119,7 +138,6 @@
           <div class="hero-num" id="heroPrimary">--<span>%</span></div>
           <div class="hero-subline">
             <span id="heroPrimarySub">TRUE CHARGE</span>
-            <span class="flip-chip">TAP TO FLIP</span>
           </div>
         </div>
         <div class="hero-right">
@@ -593,197 +611,279 @@
 
   <!-- TAB 4: TOOLS (VEHICLE CONTROL STUDIO + BUYER'S REPORT + COLLAPSIBLE POWER-USER SUITE) -->
   <div id="view-tools" class="view">
-    <!-- Highlighted & Always-Expanded Pro Feature: Tesla-Style Interactive Vehicle Control Studio -->
-    <div class="card acc-card pro-card open" id="acc-vctrl">
+    <!-- Highlighted Pro Feature: Apple Control Center Vehicle Control Studio -->
+    <div class="card acc-card pro-card vc-cc-card open" id="acc-vctrl">
       <div class="acc-hdr" onclick="toggleAcc('acc-vctrl')">
         <div class="acc-left">
           <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.6 9.5h16.8M12 14.2V21"/></svg>
-          <div class="card-title">Vehicle Control Studio</div>
+          <div class="card-title">Vehicle Control Center</div>
         </div>
         <div class="acc-right"><span class="card-sub" id="vcModeBadge">Preview Mode</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
       </div>
       <div class="acc-body">
         <div class="vc-top-bar">
-          <div class="vc-view-seg" role="tablist" aria-label="Vehicle View Angle">
+          <div class="vc-view-seg" id="vcViewSeg" role="tablist" aria-label="Vehicle View Angle">
+            <span class="vc-seg-glider" id="vcViewGlider" aria-hidden="true"></span>
             <button type="button" class="vc-seg-btn active" id="vcView3qBtn" role="tab" aria-selected="true" onclick="setVcViewMode('3q')">3/4 Studio</button>
             <button type="button" class="vc-seg-btn" id="vcViewTopBtn" role="tab" aria-selected="false" onclick="setVcViewMode('top')">Top-Down</button>
           </div>
           <div class="vc-status-line" id="vcStatusLine">2011–2012 ZE0 · Preview Mode · Park 0.0 mph</div>
         </div>
 
-        <!-- Animated Interactive Leaf Stage -->
-        <div class="vc-stage" id="vcStage" data-view="3q">
-          <div class="vc-stage-floor" aria-hidden="true"></div>
-          <img id="vcCarImg" class="vc-car-img" src="assets/v11/leaf-ze0-3q.webp" alt="Nissan Leaf interactive control view" referrerpolicy="no-referrer" onerror="this.src='assets/v11/leaf-ze0-3q.webp'">
+        <!-- Visual-First Car-Only Spatial Stage with Dual-Layer 3D Perspective Morph & Time-Depth Controls -->
+        <div class="vc-stage vc-spatial-stage" id="vcStage" data-view="3q">
+          <div class="vc-world" id="vcWorld">
+            <div class="vc-stage-floor" aria-hidden="true"></div>
+            <div class="vc-morph-sheen" aria-hidden="true"></div>
 
-          <!-- GPU-Composited SVG Kinetic FX Overlay -->
-          <svg id="vcFxSvg" class="vc-fx-svg" viewBox="0 0 360 210" aria-hidden="true">
-            <defs>
-              <radialGradient id="vcBeamGrad" cx="0%" cy="50%" r="100%">
-                <stop offset="0%" stop-color="#aef4ff" stop-opacity="0.72"/>
-                <stop offset="55%" stop-color="#24d2ff" stop-opacity="0.28"/>
-                <stop offset="100%" stop-color="#24d2ff" stop-opacity="0"/>
-              </radialGradient>
-              <radialGradient id="vcBeamHighGrad" cx="0%" cy="50%" r="100%">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88"/>
-                <stop offset="50%" stop-color="#7ce8ff" stop-opacity="0.42"/>
-                <stop offset="100%" stop-color="#24d2ff" stop-opacity="0"/>
-              </radialGradient>
-              <radialGradient id="vcAmberGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#ffb020" stop-opacity="0.95"/>
-                <stop offset="55%" stop-color="#ffb020" stop-opacity="0.35"/>
-                <stop offset="100%" stop-color="#ffb020" stop-opacity="0"/>
-              </radialGradient>
-            </defs>
+            <!-- Dual Preloaded Obsidian Studio Perspectives for Seamless 3D Camera Crane Morph -->
+            <div class="vc-car-rig" aria-hidden="true">
+              <img id="vcCarImg" class="vc-car-img vc-car-layer vc-car-3q" src="assets/v21/studio-leaf-3q.jpg" alt="Nissan Leaf 3/4 studio view" referrerpolicy="no-referrer" onerror="this.src='assets/v11/leaf-ze0-3q.webp'">
+              <img id="vcCarImgTop" class="vc-car-img vc-car-layer vc-car-top is-v21-top" src="assets/v21/studio-leaf-top.jpg" alt="Nissan Leaf top-down studio view" referrerpolicy="no-referrer" onerror="this.src='assets/v11/chassis-top-ze0.webp'">
+            </div>
 
-            <!-- 3/4 Studio FX Geometry -->
-            <g class="vc-fx-3q">
-              <polygon class="vc-beam vc-beam-low" points="104,132 10,104 10,164" fill="url(#vcBeamGrad)"/>
-              <polygon class="vc-beam vc-beam-low" points="168,144 48,176 48,205" fill="url(#vcBeamGrad)"/>
-              <polygon class="vc-beam vc-beam-high" points="104,130 2,86 2,174" fill="url(#vcBeamHighGrad)"/>
-              <polygon class="vc-beam vc-beam-high" points="168,144 18,180 18,209" fill="url(#vcBeamHighGrad)"/>
+            <!-- GPU-Composited SVG Kinetic FX Overlay -->
+            <svg id="vcFxSvg" class="vc-fx-svg" viewBox="0 0 360 210" aria-hidden="true">
+              <defs>
+                <radialGradient id="vcBeamGrad" cx="0%" cy="50%" r="100%">
+                  <stop offset="0%" stop-color="#aef4ff" stop-opacity="0.76"/>
+                  <stop offset="55%" stop-color="#24d2ff" stop-opacity="0.3"/>
+                  <stop offset="100%" stop-color="#24d2ff" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="vcBeamHighGrad" cx="0%" cy="50%" r="100%">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
+                  <stop offset="50%" stop-color="#7ce8ff" stop-opacity="0.46"/>
+                  <stop offset="100%" stop-color="#24d2ff" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="vcAmberGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#ffb020" stop-opacity="0.95"/>
+                  <stop offset="55%" stop-color="#ffb020" stop-opacity="0.35"/>
+                  <stop offset="100%" stop-color="#ffb020" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
 
-              <circle class="vc-hazard-dot" cx="106" cy="133" r="14" fill="url(#vcAmberGlow)"/>
-              <circle class="vc-hazard-dot" cx="174" cy="144" r="15" fill="url(#vcAmberGlow)"/>
-              <circle class="vc-hazard-dot" cx="294" cy="108" r="13" fill="url(#vcAmberGlow)"/>
+              <!-- 3/4 Studio FX Geometry -->
+              <g class="vc-fx-3q">
+                <polygon class="vc-beam vc-beam-low" points="104,132 10,104 10,164" fill="url(#vcBeamGrad)"/>
+                <polygon class="vc-beam vc-beam-low" points="168,144 48,176 48,205" fill="url(#vcBeamGrad)"/>
+                <polygon class="vc-beam vc-beam-high" points="104,130 2,86 2,174" fill="url(#vcBeamHighGrad)"/>
+                <polygon class="vc-beam vc-beam-high" points="168,144 18,180 18,209" fill="url(#vcBeamHighGrad)"/>
 
-              <ellipse class="vc-lock-aura" cx="195" cy="118" rx="112" ry="52" fill="none" stroke="#1fe886" stroke-width="2.2"/>
-              <circle class="vc-horn-ring vc-horn-r1" cx="136" cy="132" r="24" fill="none" stroke="#24d2ff" stroke-width="2.2"/>
-              <circle class="vc-horn-ring vc-horn-r2" cx="136" cy="132" r="42" fill="none" stroke="#24d2ff" stroke-width="1.6"/>
+                <circle class="vc-hazard-dot" cx="106" cy="133" r="14" fill="url(#vcAmberGlow)"/>
+                <circle class="vc-hazard-dot" cx="174" cy="144" r="15" fill="url(#vcAmberGlow)"/>
+                <circle class="vc-hazard-dot" cx="294" cy="108" r="13" fill="url(#vcAmberGlow)"/>
 
-              <!-- Proportional Window Glass Aperture Indicators (3/4 View) -->
-              <g class="vc-win-overlay-3q">
-                <rect x="184" y="64" width="22" height="16" rx="3" fill="rgba(4,6,10,0.45)" stroke="rgba(140,225,255,0.45)" stroke-width="1"/>
-                <rect id="vcFxWinFl3q" class="vc-win-gap" x="185" y="65" width="20" height="14" rx="2" fill="rgba(36,210,255,0.58)"/>
-                <rect x="210" y="65" width="20" height="15" rx="3" fill="rgba(4,6,10,0.45)" stroke="rgba(140,225,255,0.45)" stroke-width="1"/>
-                <rect id="vcFxWinRl3q" class="vc-win-gap" x="211" y="66" width="18" height="13" rx="2" fill="rgba(36,210,255,0.58)"/>
+                <ellipse class="vc-lock-aura" cx="195" cy="118" rx="112" ry="52" fill="none" stroke="#1fe886" stroke-width="2.2"/>
+                <circle class="vc-horn-ring vc-horn-r1" cx="136" cy="132" r="24" fill="none" stroke="#24d2ff" stroke-width="2.2"/>
+                <circle class="vc-horn-ring vc-horn-r2" cx="136" cy="132" r="42" fill="none" stroke="#24d2ff" stroke-width="1.6"/>
+
+                <g class="vc-win-overlay-3q">
+                  <rect x="184" y="64" width="22" height="16" rx="3" fill="rgba(4,6,10,0.45)" stroke="rgba(140,225,255,0.45)" stroke-width="1"/>
+                  <rect id="vcFxWinFl3q" class="vc-win-gap" x="185" y="65" width="20" height="14" rx="2" fill="rgba(36,210,255,0.58)"/>
+                  <rect x="210" y="65" width="20" height="15" rx="3" fill="rgba(4,6,10,0.45)" stroke="rgba(140,225,255,0.45)" stroke-width="1"/>
+                  <rect id="vcFxWinRl3q" class="vc-win-gap" x="211" y="66" width="18" height="13" rx="2" fill="rgba(36,210,255,0.58)"/>
+                </g>
               </g>
-            </g>
 
-            <!-- Top-Down FX Geometry -->
-            <g class="vc-fx-top">
-              <polygon class="vc-beam vc-beam-low" points="140,34 102,0 162,0" fill="url(#vcBeamGrad)"/>
-              <polygon class="vc-beam vc-beam-low" points="220,34 198,0 258,0" fill="url(#vcBeamGrad)"/>
-              <polygon class="vc-beam vc-beam-high" points="140,32 82,0 170,0" fill="url(#vcBeamHighGrad)"/>
-              <polygon class="vc-beam vc-beam-high" points="220,32 190,0 278,0" fill="url(#vcBeamHighGrad)"/>
+              <!-- Top-Down FX Geometry -->
+              <g class="vc-fx-top">
+                <polygon class="vc-beam vc-beam-low" points="140,34 102,0 162,0" fill="url(#vcBeamGrad)"/>
+                <polygon class="vc-beam vc-beam-low" points="220,34 198,0 258,0" fill="url(#vcBeamGrad)"/>
+                <polygon class="vc-beam vc-beam-high" points="140,32 82,0 170,0" fill="url(#vcBeamHighGrad)"/>
+                <polygon class="vc-beam vc-beam-high" points="220,32 190,0 278,0" fill="url(#vcBeamHighGrad)"/>
 
-              <circle class="vc-hazard-dot" cx="136" cy="36" r="14" fill="url(#vcAmberGlow)"/>
-              <circle class="vc-hazard-dot" cx="224" cy="36" r="14" fill="url(#vcAmberGlow)"/>
-              <circle class="vc-hazard-dot" cx="138" cy="178" r="13" fill="url(#vcAmberGlow)"/>
-              <circle class="vc-hazard-dot" cx="222" cy="178" r="13" fill="url(#vcAmberGlow)"/>
+                <circle class="vc-hazard-dot" cx="136" cy="36" r="14" fill="url(#vcAmberGlow)"/>
+                <circle class="vc-hazard-dot" cx="224" cy="36" r="14" fill="url(#vcAmberGlow)"/>
+                <circle class="vc-hazard-dot" cx="138" cy="178" r="13" fill="url(#vcAmberGlow)"/>
+                <circle class="vc-hazard-dot" cx="222" cy="178" r="13" fill="url(#vcAmberGlow)"/>
 
-              <ellipse class="vc-lock-aura" cx="180" cy="106" rx="68" ry="86" fill="none" stroke="#1fe886" stroke-width="2.2"/>
-              <circle class="vc-horn-ring vc-horn-r1" cx="180" cy="36" r="24" fill="none" stroke="#24d2ff" stroke-width="2.2"/>
-              <circle class="vc-horn-ring vc-horn-r2" cx="180" cy="36" r="42" fill="none" stroke="#24d2ff" stroke-width="1.6"/>
+                <ellipse class="vc-lock-aura" cx="180" cy="106" rx="68" ry="86" fill="none" stroke="#1fe886" stroke-width="2.2"/>
+                <circle class="vc-horn-ring vc-horn-r1" cx="180" cy="36" r="24" fill="none" stroke="#24d2ff" stroke-width="2.2"/>
+                <circle class="vc-horn-ring vc-horn-r2" cx="180" cy="36" r="42" fill="none" stroke="#24d2ff" stroke-width="1.6"/>
 
-              <!-- Proportional 4-Corner Window Opening Bars (Top-Down) -->
-              <g class="vc-win-overlay-top">
-                <rect x="122" y="76" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
-                <rect id="vcFxWinFlTop" class="vc-win-gap-h" x="123" y="77" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
-                <rect x="226" y="76" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
-                <rect id="vcFxWinFrTop" class="vc-win-gap-h" x="227" y="77" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
-                <rect x="122" y="108" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
-                <rect id="vcFxWinRlTop" class="vc-win-gap-h" x="123" y="109" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
-                <rect x="226" y="108" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
-                <rect id="vcFxWinRrTop" class="vc-win-gap-h" x="227" y="109" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                <g class="vc-win-overlay-top">
+                  <rect x="122" y="76" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                  <rect id="vcFxWinFlTop" class="vc-win-gap-h" x="123" y="77" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                  <rect x="226" y="76" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                  <rect id="vcFxWinFrTop" class="vc-win-gap-h" x="227" y="77" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                  <rect x="122" y="108" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                  <rect id="vcFxWinRlTop" class="vc-win-gap-h" x="123" y="109" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                  <rect x="226" y="108" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                  <rect id="vcFxWinRrTop" class="vc-win-gap-h" x="227" y="109" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                </g>
               </g>
-            </g>
-          </svg>
+            </svg>
 
-          <!-- Interactive Tappable Hotspots on the Vehicle -->
-          <button type="button" class="vc-hotspot vc-hs-lights" id="vcHsLights" onclick="tapVcHotspot('lights')" title="Toggle Headlights" aria-label="Toggle headlights">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6c-3.5 0-6 2.7-6 6s2.5 6 6 6h2V6H9z"/><path d="M14 8h7M14 12h7M14 16h7"/></svg>
-          </button>
-          <button type="button" class="vc-hotspot vc-hs-locks" id="vcHsLocks" onclick="tapVcHotspot('locks')" title="Lock or Unlock Doors" aria-label="Toggle door locks">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-          </button>
-          <button type="button" class="vc-hotspot vc-hs-windows" id="vcHsWindows" onclick="tapVcHotspot('windows')" title="Precision Power Windows" aria-label="Toggle precision windows">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9l4-4h10v14H5z"/><path d="M5 13h14"/></svg>
-          </button>
-          <button type="button" class="vc-hotspot vc-hs-horn" id="vcHsHorn" onclick="tapVcHotspot('horn')" title="Pulse Horn" aria-label="Pulse vehicle horn">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2l11-4v10L4 13z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>
-          </button>
-          <button type="button" class="vc-hotspot vc-hs-hazards" id="vcHsHazards" onclick="tapVcHotspot('hazards')" title="Toggle Hazard Flashers" aria-label="Toggle hazard flashers">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 4 21 19 3 19"/><polygon points="12 9.5 16.2 16.5 7.8 16.5"/></svg>
-          </button>
+            <!-- 5 Touch-Sensitive Fluid Spatial Control Nodes Pinned Directly on the Vehicle -->
+            <button type="button" class="vc-hotspot vc-hs-lights" id="vcHsLights" data-vc-node="lights" title="Tap: Cycle Lights · Hold: Beam Slider" aria-label="Headlights — tap to cycle or hold for beam slider">
+              <svg class="vc-depth-ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="24"/></svg>
+              <svg class="vc-hs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6c-3.5 0-6 2.7-6 6s2.5 6 6 6h2V6H9z"/><path d="M14 8h7M14 12h7M14 16h7"/></svg>
+              <span class="vc-hs-tag" id="vcTagLights">Off</span>
+            </button>
+
+            <button type="button" class="vc-hotspot vc-hs-horn" id="vcHsHorn" data-vc-node="horn" title="Tap: Pulse Horn · Hold: Locate Options" aria-label="Horn — tap to pulse or hold for options">
+              <svg class="vc-depth-ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="24"/></svg>
+              <svg class="vc-hs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2l11-4v10L4 13z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>
+              <span class="vc-hs-tag" id="vcTagHorn">Horn</span>
+            </button>
+
+            <button type="button" class="vc-hotspot vc-hs-locks" id="vcHsLocks" data-vc-node="locks" title="Tap: Lock/Unlock · Hold: Driver / All Choice" aria-label="Door locks — tap to toggle or hold for lock choices">
+              <svg class="vc-depth-ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="24"/></svg>
+              <svg class="vc-hs-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <span class="vc-hs-tag" id="vcTagLocks">Locked</span>
+            </button>
+
+            <button type="button" class="vc-hotspot vc-hs-windows" id="vcHsWindows" data-vc-node="windows" title="Tap or Hold: Fluid Power Window Sliders" aria-label="Power windows — open fluid window sliders">
+              <svg class="vc-depth-ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="24"/></svg>
+              <svg class="vc-hs-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9l4-4h10v14H5z"/><path d="M5 13h14"/></svg>
+              <span class="vc-hs-tag" id="vcTagWindows">0%</span>
+            </button>
+
+            <button type="button" class="vc-hotspot vc-hs-hazards" id="vcHsHazards" data-vc-node="hazards" title="Tap: Toggle Hazards · Hold: Flasher Options" aria-label="Hazard flashers — tap to toggle or hold for options">
+              <svg class="vc-depth-ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="24"/></svg>
+              <svg class="vc-hs-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 4 21 19 3 19"/><polygon points="12 9.5 16.2 16.5 7.8 16.5"/></svg>
+              <span class="vc-hs-tag" id="vcTagHazards">4-Way</span>
+            </button>
+          </div>
+
+          <!-- Expanding Fluid Liquid Glass Time-Depth Popover Layer (Originates From Touched Car Zone) -->
+          <div class="vc-depth-layer" id="vcDepthLayer" aria-hidden="true" onclick="closeVcDepthPopover(event)">
+            <div class="vc-depth-card" id="vcDepthCard" onclick="event.stopPropagation()">
+              <!-- 1. Headlights Fluid Optical Slider -->
+              <div class="vc-pop-pane" data-vc-pop="lights">
+                <div class="vc-pop-hdr">
+                  <div class="vc-pop-title">Headlights <span id="vcPopLightsVal">Off</span></div>
+                  <button type="button" class="vc-pop-done" onclick="closeVcDepthPopover(true)">Done</button>
+                </div>
+                <div class="vc-fluid-track" id="vcLightFluidTrack" role="slider" tabindex="0" aria-label="Headlight beam level" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0">
+                  <div class="vc-fluid-fill" id="vcLightFluidFill"></div>
+                  <button type="button" class="vc-fluid-stop active" data-lmode="off" onclick="runVcAction('lights_off')">Off</button>
+                  <button type="button" class="vc-fluid-stop" data-lmode="low" onclick="runVcAction('lights_low')">Low Beam</button>
+                  <button type="button" class="vc-fluid-stop" data-lmode="high" onclick="runVcAction('lights_high')">High Beam</button>
+                </div>
+              </div>
+
+              <!-- 2. Door Locks Fluid Choice Orbs -->
+              <div class="vc-pop-pane" data-vc-pop="locks">
+                <div class="vc-pop-hdr">
+                  <div class="vc-pop-title">Door Locks <span id="vcPopLocksVal">Locked</span></div>
+                  <button type="button" class="vc-pop-done" onclick="closeVcDepthPopover(true)">Done</button>
+                </div>
+                <div class="vc-pop-orbs">
+                  <button type="button" class="vc-act-btn vc-cc-orb active" id="vcActLock" onclick="runVcAction('lock')" aria-label="Lock all doors">
+                    <span class="vc-orb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+                    <span>Lock All</span>
+                  </button>
+                  <button type="button" class="vc-act-btn vc-cc-orb" id="vcActUnlockDrv" onclick="runVcAction('unlock_driver')" aria-label="Unlock driver door">
+                    <span class="vc-orb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg></span>
+                    <span>Driver</span>
+                  </button>
+                  <button type="button" class="vc-act-btn vc-cc-orb" id="vcActUnlockAll" onclick="runVcAction('unlock_all')" aria-label="Unlock all doors">
+                    <span class="vc-orb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/><path d="M12 15v2"/></svg></span>
+                    <span>All Open</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 3. Power Windows Fluid Vertical Fill-Bar Sliders -->
+              <div class="vc-pop-pane vc-pop-windows" data-vc-pop="windows" id="vcWindowPanel">
+                <div class="vc-pop-hdr">
+                  <div class="vc-pop-title">Windows <span id="vcWinMoveBadge">All Closed · 0%</span></div>
+                  <button type="button" class="vc-pop-done" onclick="closeVcDepthPopover(true)">Done</button>
+                </div>
+
+                <div class="vc-cc-win-rack" id="vcCcWinRack" aria-label="Drag vertically to set window opening">
+                  <div class="vc-vslider vc-corner-card" id="vcCornerFl" data-vzone="fl" role="slider" tabindex="0" aria-label="Front Left Window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="vc-vslider-fill vc-c-fill" id="vcWinFillFl"></div>
+                    <span class="vc-vslider-zone">FL</span>
+                    <b class="vc-vslider-pct" id="vcWinPctFl">0%</b>
+                  </div>
+                  <div class="vc-vslider vc-corner-card" id="vcCornerFr" data-vzone="fr" role="slider" tabindex="0" aria-label="Front Right Window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="vc-vslider-fill vc-c-fill" id="vcWinFillFr"></div>
+                    <span class="vc-vslider-zone">FR</span>
+                    <b class="vc-vslider-pct" id="vcWinPctFr">0%</b>
+                  </div>
+                  <div class="vc-vslider vc-corner-card" id="vcCornerRl" data-vzone="rl" role="slider" tabindex="0" aria-label="Rear Left Window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="vc-vslider-fill vc-c-fill" id="vcWinFillRl"></div>
+                    <span class="vc-vslider-zone">RL</span>
+                    <b class="vc-vslider-pct" id="vcWinPctRl">0%</b>
+                  </div>
+                  <div class="vc-vslider vc-corner-card" id="vcCornerRr" data-vzone="rr" role="slider" tabindex="0" aria-label="Rear Right Window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="vc-vslider-fill vc-c-fill" id="vcWinFillRr"></div>
+                    <span class="vc-vslider-zone">RR</span>
+                    <b class="vc-vslider-pct" id="vcWinPctRr">0%</b>
+                  </div>
+                  <div class="vc-vslider vc-vslider-master" id="vcCornerAll" data-vzone="all" role="slider" tabindex="0" aria-label="All Windows Master" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="vc-vslider-fill" id="vcWinFillAll"></div>
+                    <span class="vc-vslider-zone">ALL</span>
+                    <b class="vc-vslider-pct" id="vcWinPctAll">0%</b>
+                  </div>
+                </div>
+
+                <div class="vc-preset-row">
+                  <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(0)">Close 0%</button>
+                  <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(15)">Vent 15%</button>
+                  <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(50)">Half 50%</button>
+                  <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(100)">Full 100%</button>
+                </div>
+
+                <div class="vc-finetune-strip">
+                  <div class="vc-zone-row" id="vcZoneRow" role="tablist" aria-label="Select Window Corner">
+                    <button type="button" class="vc-zone-btn active" data-wzone="all" onclick="selectVcWindowZone('all')">All</button>
+                    <button type="button" class="vc-zone-btn" data-wzone="fl" onclick="selectVcWindowZone('fl')">FL</button>
+                    <button type="button" class="vc-zone-btn" data-wzone="fr" onclick="selectVcWindowZone('fr')">FR</button>
+                    <button type="button" class="vc-zone-btn" data-wzone="rl" onclick="selectVcWindowZone('rl')">RL</button>
+                    <button type="button" class="vc-zone-btn" data-wzone="rr" onclick="selectVcWindowZone('rr')">RR</button>
+                  </div>
+                  <div class="vc-slider-row">
+                    <button type="button" class="vc-step-btn" onclick="stepVcWindowPct(-5)" aria-label="Raise selected window by 5 percent">-5%</button>
+                    <input type="range" id="vcWinSlider" class="vc-win-slider" min="0" max="100" step="1" value="0" oninput="previewVcWindowSlider(this.value)" onchange="commitVcWindowSlider(this.value)" aria-label="Target window open percentage">
+                    <button type="button" class="vc-step-btn" onclick="stepVcWindowPct(5)" aria-label="Lower selected window by 5 percent">+5%</button>
+                    <span class="vc-target-val" id="vcWinTargetLbl">0%</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4. Horn Tactile Options -->
+              <div class="vc-pop-pane" data-vc-pop="horn">
+                <div class="vc-pop-hdr">
+                  <div class="vc-pop-title">Horn &amp; Locate</div>
+                  <button type="button" class="vc-pop-done" onclick="closeVcDepthPopover(true)">Done</button>
+                </div>
+                <div class="vc-pop-orbs vc-pop-orbs-2">
+                  <button type="button" class="vc-act-btn vc-cc-orb" id="vcActHorn" onclick="runVcAction('horn_pulse')" aria-label="Single horn pulse">
+                    <span class="vc-orb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2l11-4v10L4 13z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg></span>
+                    <span>Single Pulse</span>
+                  </button>
+                  <button type="button" class="vc-act-btn vc-cc-orb" id="vcActHornLocate" onclick="runVcHornLocate()" aria-label="Locate car double chirp">
+                    <span class="vc-orb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2l11-4v10L4 13z"/><path d="M17 7a7 7 0 0 1 0 10"/><path d="M20 4a11 11 0 0 1 0 16"/></svg></span>
+                    <span>Locate (2×)</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 5. Hazards Tactile Options -->
+              <div class="vc-pop-pane" data-vc-pop="hazards">
+                <div class="vc-pop-hdr">
+                  <div class="vc-pop-title">Hazard Flashers <span id="vcPopHazardsVal">Off</span></div>
+                  <button type="button" class="vc-pop-done" onclick="closeVcDepthPopover(true)">Done</button>
+                </div>
+                <div class="vc-pop-orbs vc-pop-orbs-2">
+                  <button type="button" class="vc-act-btn vc-cc-orb" id="vcActHazardsOff" onclick="runVcAction('hazards_off')" aria-label="Turn hazards off">
+                    <span class="vc-orb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
+                    <span>Flashers Off</span>
+                  </button>
+                  <button type="button" class="vc-act-btn vc-cc-orb" id="vcActHazards" onclick="runVcAction('hazards_on')" aria-label="Turn 4-way hazards on">
+                    <span class="vc-orb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 4 21 19 3 19"/><polygon points="12 9.5 16.2 16.5 7.8 16.5"/></svg></span>
+                    <span>4-Way On</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <!-- Quick Vehicle Control Action Grid -->
-        <div class="vc-action-grid">
-          <button type="button" class="vc-act-btn" id="vcActLock" onclick="runVcAction('lock')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-            <span>Lock</span>
-          </button>
-          <button type="button" class="vc-act-btn" id="vcActUnlockDrv" onclick="runVcAction('unlock_driver')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>
-            <span>Unlock 1x</span>
-          </button>
-          <button type="button" class="vc-act-btn" id="vcActUnlockAll" onclick="runVcAction('unlock_all')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/><path d="M12 15v2"/></svg>
-            <span>Unlock All</span>
-          </button>
-          <button type="button" class="vc-act-btn" id="vcActLights" onclick="cycleVcLights()">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6c-3.5 0-6 2.7-6 6s2.5 6 6 6h2V6H9z"/><path d="M14 8h7M14 12h7M14 16h7"/></svg>
-            <span id="vcActLightsLbl">Lights: Off</span>
-          </button>
-          <button type="button" class="vc-act-btn" id="vcActHazards" onclick="toggleVcHazards()">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 4 21 19 3 19"/><polygon points="12 9.5 16.2 16.5 7.8 16.5"/></svg>
-            <span id="vcActHazardsLbl">Hazards</span>
-          </button>
-          <button type="button" class="vc-act-btn" id="vcActHorn" onclick="runVcAction('horn_pulse')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2l11-4v10L4 13z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>
-            <span>Horn</span>
-          </button>
-        </div>
-
-        <!-- Precision Power Windows Control Module -->
-        <div class="vc-win-panel" id="vcWindowPanel">
-          <div class="vc-win-hdr">
-            <span class="vc-win-title">Precision Power Windows</span>
-            <span class="vc-win-state" id="vcWinMoveBadge">All Closed · 0%</span>
-          </div>
-
-          <div class="vc-zone-row" id="vcZoneRow" role="tablist" aria-label="Select Window Corner">
-            <button type="button" class="vc-zone-btn active" data-wzone="all" onclick="selectVcWindowZone('all')">All</button>
-            <button type="button" class="vc-zone-btn" data-wzone="fl" onclick="selectVcWindowZone('fl')">FL</button>
-            <button type="button" class="vc-zone-btn" data-wzone="fr" onclick="selectVcWindowZone('fr')">FR</button>
-            <button type="button" class="vc-zone-btn" data-wzone="rl" onclick="selectVcWindowZone('rl')">RL</button>
-            <button type="button" class="vc-zone-btn" data-wzone="rr" onclick="selectVcWindowZone('rr')">RR</button>
-          </div>
-
-          <div class="vc-corner-grid">
-            <button type="button" class="vc-corner-card" id="vcCornerFl" onclick="selectVcWindowZone('fl')">
-              <div class="vc-c-top"><span>FL</span><b id="vcWinPctFl">0%</b></div>
-              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillFl"></div></div>
-            </button>
-            <button type="button" class="vc-corner-card" id="vcCornerFr" onclick="selectVcWindowZone('fr')">
-              <div class="vc-c-top"><span>FR</span><b id="vcWinPctFr">0%</b></div>
-              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillFr"></div></div>
-            </button>
-            <button type="button" class="vc-corner-card" id="vcCornerRl" onclick="selectVcWindowZone('rl')">
-              <div class="vc-c-top"><span>RL</span><b id="vcWinPctRl">0%</b></div>
-              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillRl"></div></div>
-            </button>
-            <button type="button" class="vc-corner-card" id="vcCornerRr" onclick="selectVcWindowZone('rr')">
-              <div class="vc-c-top"><span>RR</span><b id="vcWinPctRr">0%</b></div>
-              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillRr"></div></div>
-            </button>
-          </div>
-
-          <div class="vc-slider-row">
-            <button type="button" class="vc-step-btn" onclick="stepVcWindowPct(-5)" aria-label="Raise selected window by 5 percent">-5%</button>
-            <input type="range" id="vcWinSlider" class="vc-win-slider" min="0" max="100" step="1" value="0" oninput="previewVcWindowSlider(this.value)" onchange="commitVcWindowSlider(this.value)" aria-label="Target window open percentage">
-            <button type="button" class="vc-step-btn" onclick="stepVcWindowPct(5)" aria-label="Lower selected window by 5 percent">+5%</button>
-            <span class="vc-target-val" id="vcWinTargetLbl">0%</span>
-          </div>
-
-          <div class="vc-preset-row">
-            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(0)">Close 0%</button>
-            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(15)">Vent 15%</button>
-            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(50)">Half 50%</button>
-            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(100)">Full 100%</button>
-          </div>
-        </div>
+        <div class="vc-gesture-hint">Tap any zone on the Leaf · Press &amp; hold for depth choices &amp; sliders · Swipe car to tilt view</div>
 
         <div class="vc-footer-row">
           <div class="vc-feedback" id="vcFeedbackLine">Interactive preview ready. Connect scanner in Park (0 mph) for live BCM actuation.</div>
@@ -911,106 +1011,122 @@
       </div>
     </div>
 
-    <!-- Collapsible Guarded Service Utilities (Read-First Backup Before Write) -->
-    <div class="card acc-card" id="acc-service">
-      <div class="acc-hdr" onclick="toggleAcc('acc-service')">
-        <div class="acc-left">
-          <svg class="lp-ico lp-ico-amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4 6v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V6l-8-4z"/><path d="M9 12h6M12 9v6"/></svg>
-          <div class="card-title">Service Utilities &amp; Backups</div>
-          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('service_backup')" title="Why Read-First Backup matters" aria-label="Learn about Service Backups">
-            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
-          </button>
+    <!-- Mode-Adaptive Diagnostics & CAN Lab Drawer (Minimal in GLANCE, Tucked in STUDIO, Summary in PRO, Auto-Expanded in LAB) -->
+    <div class="diag-drawer" id="diagLabDrawer">
+      <button type="button" class="diag-drawer-toggle" id="diagDrawerToggle" onclick="toggleDiagDrawer()" aria-expanded="false" aria-controls="diagDrawerBody">
+        <div class="diag-drawer-left">
+          <span class="diag-drawer-icon"><svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
+          <div class="diag-drawer-titles">
+            <div class="diag-drawer-title">Diagnostics &amp; CAN Lab</div>
+            <div class="diag-drawer-sub" id="diagDrawerSummary">Raw CAN · Service Backups · CSV Logger · Profile</div>
+          </div>
         </div>
-        <div class="acc-right"><span class="card-sub" id="svcBackupBadge">No Backup</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
-      </div>
-      <div class="acc-body">
-        <div class="svc-grid" id="svcFirmwareGrid">
-          <div class="svc-chip"><div class="k">ECU Firmware</div><div class="v">Tap Read Backup</div></div>
-          <div class="svc-chip"><div class="k">BCM TPMS IDs</div><div class="v">Backup Required</div></div>
-        </div>
-        <div class="btn-row">
-          <button class="pill-btn primary" onclick="readServiceBackupSnapshot()">Read Firmware &amp; TPMS IDs</button>
-          <button class="pill-btn" onclick="exportServiceBackupJson()">Export JSON Backup</button>
-        </div>
-        <div class="safe-note" id="svcBackupNote">Read-first safety pattern: backs up VIN-stamped ECU firmware &amp; strict BCM 22C001 raw frames before any future write routine.</div>
-      </div>
-    </div>
+        <span class="diag-drawer-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+      </button>
 
-    <!-- Collapsible Trip + GPS CSV Logger -->
-    <div class="card acc-card" id="acc-log">
-      <div class="acc-hdr" onclick="toggleAcc('acc-log')">
-        <div class="acc-left">
-          <svg class="lp-ico lp-ico-green" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-          <div class="card-title">Trip &amp; GPS CSV Logger</div>
+      <div class="diag-drawer-body" id="diagDrawerBody">
+        <!-- Collapsible Guarded Service Utilities (Read-First Backup Before Write) -->
+        <div class="card acc-card" id="acc-service">
+          <div class="acc-hdr" onclick="toggleAcc('acc-service')">
+            <div class="acc-left">
+              <svg class="lp-ico lp-ico-amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4 6v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V6l-8-4z"/><path d="M9 12h6M12 9v6"/></svg>
+              <div class="card-title">Service Utilities &amp; Backups</div>
+              <button class="learn-btn" onclick="event.stopPropagation(); openLearn('service_backup')" title="Why Read-First Backup matters" aria-label="Learn about Service Backups">
+                <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </div>
+            <div class="acc-right"><span class="card-sub" id="svcBackupBadge">No Backup</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
+          </div>
+          <div class="acc-body">
+            <div class="svc-grid" id="svcFirmwareGrid">
+              <div class="svc-chip"><div class="k">ECU Firmware</div><div class="v">Tap Read Backup</div></div>
+              <div class="svc-chip"><div class="k">BCM TPMS IDs</div><div class="v">Backup Required</div></div>
+            </div>
+            <div class="btn-row">
+              <button class="pill-btn primary" onclick="readServiceBackupSnapshot()">Read Firmware &amp; TPMS IDs</button>
+              <button class="pill-btn" onclick="exportServiceBackupJson()">Export JSON Backup</button>
+            </div>
+            <div class="safe-note" id="svcBackupNote">Read-first safety pattern: backs up VIN-stamped ECU firmware &amp; strict BCM 22C001 raw frames before any future write routine.</div>
+          </div>
         </div>
-        <div class="acc-right"><span class="card-sub" id="logCountLbl">0 pts</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
-      </div>
-      <div class="acc-body">
-        <div style="font-size:12px;color:#d6e2ef;line-height:1.38;" id="gpsStatusTxt">Logs 1 Hz timestamp, GPS coordinates, speed, SOC, GIDs, pack V/A/kW, and cell min/max/spread while connected.</div>
-        <div class="btn-row">
-          <button class="pill-btn success" id="recLogBtn" onclick="toggleTelemetryLog()">Start Logging</button>
-          <button class="pill-btn primary" onclick="exportTelemetryCsv()">Download CSV</button>
-          <button class="pill-btn" onclick="clearTelemetryLog()">Clear</button>
-        </div>
-      </div>
-    </div>
 
-    <!-- Collapsible Raw CAN / ELM327 Diagnostic Console -->
-    <div class="card acc-card" id="acc-console">
-      <div class="acc-hdr" onclick="toggleAcc('acc-console')">
-        <div class="acc-left">
-          <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          <div class="card-title">Raw CAN / ELM327 Console</div>
+        <!-- Collapsible Trip + GPS CSV Logger -->
+        <div class="card acc-card" id="acc-log">
+          <div class="acc-hdr" onclick="toggleAcc('acc-log')">
+            <div class="acc-left">
+              <svg class="lp-ico lp-ico-green" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+              <div class="card-title">Trip &amp; GPS CSV Logger</div>
+            </div>
+            <div class="acc-right"><span class="card-sub" id="logCountLbl">0 pts</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
+          </div>
+          <div class="acc-body">
+            <div style="font-size:12px;color:#d6e2ef;line-height:1.38;" id="gpsStatusTxt">Logs 1 Hz timestamp, GPS coordinates, speed, SOC, GIDs, pack V/A/kW, and cell min/max/spread while connected.</div>
+            <div class="btn-row">
+              <button class="pill-btn success" id="recLogBtn" onclick="toggleTelemetryLog()">Start Logging</button>
+              <button class="pill-btn primary" onclick="exportTelemetryCsv()">Download CSV</button>
+              <button class="pill-btn" onclick="clearTelemetryLog()">Clear</button>
+            </div>
+          </div>
         </div>
-        <div class="acc-right"><span class="card-sub" id="rawCountLbl">0 lines</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
-      </div>
-      <div class="acc-body">
-        <pre id="rawCanBox" class="raw-can-box">Waiting for ELM327 / CAN traffic...</pre>
-        <div class="console-input-row">
-          <input id="manualCanInput" class="console-input" type="text" placeholder="AT I, ST I, AT RV, 2101, 221203..." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
-          <button class="pill-btn primary" id="manualCanSendBtn" onclick="sendManualCanCmd()">Send</button>
-        </div>
-        <div class="btn-row">
-          <button class="pill-btn" onclick="copyRawCanLog()">Copy Log</button>
-          <button class="pill-btn" onclick="clearRawCanLog()">Clear</button>
-        </div>
-        <div class="safe-note">Live 120-line TX/RX/ERR ring buffer. Manual AT SH / CRA / FC commands automatically restore LBC addressing.</div>
-      </div>
-    </div>
 
-    <!-- Collapsible Vehicle Profile & Scanner -->
-    <div class="card acc-card" id="acc-profile">
-      <div class="acc-hdr" onclick="toggleAcc('acc-profile')">
-        <div class="acc-left">
-          <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7L5 12v5z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg>
-          <div class="card-title">Vehicle Profile &amp; Scanner</div>
-          <button class="learn-btn" onclick="event.stopPropagation(); openLearn('adapter')" title="Adapter silicon &amp; polling speed" aria-label="Learn about adapters">
-            <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
-          </button>
+        <!-- Collapsible Raw CAN / ELM327 Diagnostic Console -->
+        <div class="card acc-card" id="acc-console">
+          <div class="acc-hdr" onclick="toggleAcc('acc-console')">
+            <div class="acc-left">
+              <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              <div class="card-title">Raw CAN / ELM327 Console</div>
+            </div>
+            <div class="acc-right"><span class="card-sub" id="rawCountLbl">0 lines</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
+          </div>
+          <div class="acc-body">
+            <pre id="rawCanBox" class="raw-can-box">Waiting for ELM327 / CAN traffic...</pre>
+            <div class="console-input-row">
+              <input id="manualCanInput" class="console-input" type="text" placeholder="AT I, ST I, AT RV, 2101, 221203..." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+              <button class="pill-btn primary" id="manualCanSendBtn" onclick="sendManualCanCmd()">Send</button>
+            </div>
+            <div class="btn-row">
+              <button class="pill-btn" onclick="copyRawCanLog()">Copy Log</button>
+              <button class="pill-btn" onclick="clearRawCanLog()">Clear</button>
+            </div>
+            <div class="safe-note">Live 120-line TX/RX/ERR ring buffer. Manual AT SH / CRA / FC commands automatically restore LBC addressing.</div>
+          </div>
         </div>
-        <div class="acc-right"><span class="card-sub" id="savedDevLbl">Strongest Signal</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
-      </div>
-      <div class="acc-body">
-        <div class="adapter-meta" id="adapterMetaLbl">Transport: Web Bluetooth · Adapter: Waiting for AT I / ST I probe...</div>
-        <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
-        <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
-          <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
-          <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
-          <option value="aze0_24">2013–2017 AZE0 · 24 kWh (ECO 3.7 / Drive 3.3)</option>
-          <option value="aze0_30">2016–2017 AZE0 · 30 kWh (ECO 3.6 / Drive 3.2)</option>
-          <option value="ze1_40">2018+ ZE1 · 40 kWh (ECO 3.7 / Drive 3.3)</option>
-          <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
-        </select>
-        <div class="btn-row">
-          <button class="pill-btn primary" onclick="openConnectHub()">Switch Adapter / Transport</button>
-          <button class="pill-btn" onclick="forgetSavedDevice()">Forget Dongle</button>
-          <button class="pill-btn" onclick="resetLayout()">Reset Widgets</button>
+
+        <!-- Collapsible Vehicle Profile & Scanner -->
+        <div class="card acc-card" id="acc-profile">
+          <div class="acc-hdr" onclick="toggleAcc('acc-profile')">
+            <div class="acc-left">
+              <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7L5 12v5z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg>
+              <div class="card-title">Vehicle Profile &amp; Scanner</div>
+              <button class="learn-btn" onclick="event.stopPropagation(); openLearn('adapter')" title="Adapter silicon &amp; polling speed" aria-label="Learn about adapters">
+                <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.6-2.2 2-2.2 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </div>
+            <div class="acc-right"><span class="card-sub" id="savedDevLbl">Strongest Signal</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
+          </div>
+          <div class="acc-body">
+            <div class="adapter-meta" id="adapterMetaLbl">Transport: Web Bluetooth · Adapter: Waiting for AT I / ST I probe...</div>
+            <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-bottom:8px;" id="vinStatusLbl">VIN / Hardware: Waiting for live LBC link...</div>
+            <select class="pack-sel" id="packProfile" onchange="onProfileChange()">
+              <option value="auto">Auto-Detect Leaf Pack (2011–2025)</option>
+              <option value="ze0_24">2011–2012 ZE0 · 24 kWh (ECO 3.5 / Drive 3.1)</option>
+              <option value="aze0_24">2013–2017 AZE0 · 24 kWh (ECO 3.7 / Drive 3.3)</option>
+              <option value="aze0_30">2016–2017 AZE0 · 30 kWh (ECO 3.6 / Drive 3.2)</option>
+              <option value="ze1_40">2018+ ZE1 · 40 kWh (ECO 3.7 / Drive 3.3)</option>
+              <option value="ze1_62">2019+ ZE1 Plus · 62 kWh (ECO 3.4 / Drive 3.0)</option>
+            </select>
+            <div class="btn-row">
+              <button class="pill-btn primary" onclick="openConnectHub()">Switch Adapter / Transport</button>
+              <button class="pill-btn" onclick="forgetSavedDevice()">Forget Dongle</button>
+              <button class="pill-btn" onclick="resetLayout()">Reset Widgets</button>
+            </div>
+          </div>
         </div>
+
+        <div class="ble-note" id="bleLog">LeafPulse · Live Telemetry Engine</div>
       </div>
     </div>
   </div>
-
-  <div class="ble-note" id="bleLog">LeafPulse v11.0 · Native Telemetry</div>
 
   <!-- Slide-Up Control Drawer -->
   <div class="modal-backdrop" id="controlsModal" onclick="closeControlsModal(event)">
@@ -1339,30 +1455,51 @@
     </div>
   </div>
 
-  <!-- Apple Watch Style Long-Press Face Picker Carousel -->
+  <!-- Apple Watch Style Swipeable Watchface Gallery -->
   <div class="face-picker-overlay" id="facePickerOverlay" onclick="closeFacePicker(event)">
-    <div class="face-picker-hdr">SELECT COCKPIT FACE · TAP TO APPLY</div>
-    <div class="face-carousel" onclick="event.stopPropagation()">
+    <div class="face-picker-top">
+      <div class="face-picker-hdr">WATCHFACE STUDIO · SWIPE &amp; TAP TO APPLY</div>
+      <button type="button" class="face-picker-close" onclick="closeFacePicker(true)" aria-label="Close watch face picker">Done</button>
+    </div>
+    <div class="face-carousel" id="faceCarousel" onclick="event.stopPropagation()">
       <button class="face-card" data-face="glance" onclick="selectFaceFromPicker('glance')">
-        <img src="assets/v11/face-thumb-glance.webp" alt="GLANCE Face" loading="lazy">
+        <div class="face-card-art">
+          <img src="assets/v21/face-glance.jpg" alt="GLANCE Face" loading="lazy" onerror="this.src='assets/v11/face-thumb-glance.webp'">
+          <div class="face-card-live" id="fpLiveGlance">--% · -- mi</div>
+        </div>
         <div class="face-card-title">GLANCE</div>
         <div class="face-card-sub">Pure OLED driving view · Auto &gt;10 mph</div>
       </button>
       <button class="face-card" data-face="studio" onclick="selectFaceFromPicker('studio')">
-        <img src="assets/v11/face-thumb-studio.webp" alt="STUDIO Face" loading="lazy">
+        <div class="face-card-art">
+          <img src="assets/v21/face-studio.jpg" alt="STUDIO Face" loading="lazy" onerror="this.src='assets/v11/face-thumb-studio.webp'">
+          <div class="face-card-live" id="fpLiveStudio">Liquid Glass · Live</div>
+        </div>
         <div class="face-card-title">STUDIO</div>
-        <div class="face-card-sub">3D studio telemetry &amp; live flow</div>
+        <div class="face-card-sub">Liquid Glass cockpit &amp; live flow</div>
       </button>
       <button class="face-card" data-face="pro" onclick="selectFaceFromPicker('pro')">
-        <img src="assets/v11/face-thumb-promatrix.webp" alt="PRO MATRIX Face" loading="lazy">
+        <div class="face-card-art">
+          <img src="assets/v21/face-pro.jpg" alt="PRO MATRIX Face" loading="lazy" onerror="this.src='assets/v11/face-thumb-promatrix.webp'">
+          <div class="face-card-live" id="fpLivePro">96-Cell · -- mV</div>
+        </div>
         <div class="face-card-title">PRO</div>
         <div class="face-card-sub">LeafSpy-parity 1px ruled matrix</div>
       </button>
       <button class="face-card" data-face="lab" onclick="selectFaceFromPicker('lab')">
-        <img src="assets/v11/face-thumb-lab.webp" alt="LAB Face" loading="lazy">
+        <div class="face-card-art">
+          <img src="assets/v21/face-lab.jpg" alt="LAB Face" loading="lazy" onerror="this.src='assets/v11/face-thumb-lab.webp'">
+          <div class="face-card-live" id="fpLiveLab">ECM R₀ · dQ/dV</div>
+        </div>
         <div class="face-card-title">LAB</div>
-        <div class="face-card-sub">ECM R₀, dQ/dV &amp; conformal scope</div>
+        <div class="face-card-sub">ECM R₀, dQ/dV &amp; CAN Lab inline</div>
       </button>
+    </div>
+    <div class="face-carousel-dots" id="faceCarouselDots" onclick="event.stopPropagation()" aria-label="Watchface carousel pages">
+      <button type="button" class="face-dot" data-face="glance" onclick="scrollFaceCarouselTo('glance')" aria-label="Preview GLANCE"></button>
+      <button type="button" class="face-dot active" data-face="studio" onclick="scrollFaceCarouselTo('studio')" aria-label="Preview STUDIO"></button>
+      <button type="button" class="face-dot" data-face="pro" onclick="scrollFaceCarouselTo('pro')" aria-label="Preview PRO"></button>
+      <button type="button" class="face-dot" data-face="lab" onclick="scrollFaceCarouselTo('lab')" aria-label="Preview LAB"></button>
     </div>
   </div>
 
@@ -1449,6 +1586,16 @@
           }
         }
       };
+      // Guaranteed fail-safe dismissal of obsidian Launch Veil so UI is never blocked
+      setTimeout(function() {
+        var veil = document.getElementById('lpLaunchVeil');
+        if (veil && !veil.classList.contains('is-gone')) {
+          veil.classList.add('is-dismissing');
+          document.body.classList.remove('app-launching');
+          document.body.classList.add('app-ready');
+          setTimeout(function() { veil.classList.add('is-gone'); }, 480);
+        }
+      }, 1500);
     })();
   </script>
   <script type="module" src="js/ui.js"></script>

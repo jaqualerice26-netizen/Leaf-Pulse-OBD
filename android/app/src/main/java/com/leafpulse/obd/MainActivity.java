@@ -28,7 +28,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceProfilerPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // Edge-to-edge: draw under fully transparent status & navigation bars (first-party Google style)
+        // Edge-to-edge obsidian canvas: zero gray/white flash from OS splash into WebView
+        final int obsidian = Color.parseColor("#04060A");
+        getWindow().getDecorView().setBackgroundColor(obsidian);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().setBackgroundColor(obsidian);
+        }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
