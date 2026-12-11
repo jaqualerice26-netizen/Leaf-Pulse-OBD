@@ -241,6 +241,7 @@ function sohPctMissing(slots, ctx) { return !slots.hasExplicitSoh && !(ctx.snap 
 
 function degradationTool(q, slots, ctx) {
   if (/(can't use|cannot use|unusable|too low to (?:drive|use)|when .* (?:so low|retire|end of)|years left)/.test(q) && (ctx.snap?.soh != null || slots.hasExplicitSoh)) return null;
+  if (/\b(hx|sag|mv|tamper|reset|fraud|fake bar)\b/.test(q)) return null;
   if (!/(degrad|fade|lose|losing|loss|how fast|how long.*(last|battery)|per year|%\/yr|forecast|project|future|years left|lizard|wear)/.test(q) && !(slots.year && slots.hasExplicitSoh && !/(mile|range|far|how many|make it|trip|winter|highway)/.test(q))) return null;
   const hot = /(hot|arizona|phoenix|texas|florida|desert|heat)/.test(q);
   const f = forecastDegradation({ year: slots.year, sohPct: slots.hasExplicitSoh ? slots.sohPct : (ctx.snap?.soh ?? null), packKwh: slots.packKwh, q, hot });

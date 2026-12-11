@@ -416,8 +416,8 @@ console.log('12. Testing Multi-Turn Reasoning Cortex, Online Probe & 10 MB Cache
   const acRail = askLeafMind('Does air conditioning run from high voltage battery or 12v', liveZe0Ctx);
   assert.ok(acRail.headline.includes('A/C') && acRail.headline.includes('High-Voltage'), `Expected HV A/C compressor answer, got: ${acRail.headline}`);
 
-  // Online Brain probe + 15 MB cache verification (Grokipedia, Dictionary, PubMed, DuckDuckGo; Wikipedia demoted)
-  assert.equal(wgMod.MAX_LEARNED_CACHE_BYTES, 15 * 1024 * 1024, 'Dedicated web knowledge cache must allow up to 15 MB');
+  // Online Brain probe + 150 MB cache verification (10x scaled)
+  assert.equal(wgMod.MAX_LEARNED_CACHE_BYTES, 150 * 1024 * 1024, 'Dedicated web knowledge cache must allow up to 150 MB');
   const onlineProbe = await probeOnlineSources({
     force: true,
     fetcher: async (url) => {
@@ -432,7 +432,7 @@ console.log('12. Testing Multi-Turn Reasoning Cortex, Online Probe & 10 MB Cache
   assert.equal(getOnlineBrainState().providers.dict, true);
   assert.equal(getOnlineBrainState().providers.pubmed, true);
   assert.equal(getOnlineBrainState().providers.wiki, false, 'Wikipedia must not be probed as primary source');
-  assert.equal(getLearnedCacheStats().maxMb, 15.0);
+  assert.equal(getLearnedCacheStats().maxMb, 150.0);
 
   const nhtsa = wgMod.extractFromNhtsaRecalls({
     results: [{ NHTSACampaignNumber: '25V655000', Component: 'ELECTRICAL SYSTEM:PROPULSION', Summary: 'Quick charging thermal deposit risk.', Remedy: 'Software update and free pack replacement if triggered.' }]

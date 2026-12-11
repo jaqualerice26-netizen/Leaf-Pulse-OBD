@@ -1,14 +1,26 @@
-// LeafPulse v13.0 — Multi-Source Epistemic Web Grounder (Grokipedia, Free Dictionary, Crossref, PubMed, NHTSA, DDG; Wikipedia last-resort only)
-// Supports native CapacitorHttp (zero CORS) + 15 MB persistent learned cache inside the 200 MB envelope.
+// LeafPulse v20.4 — Fast Google AI + Epistemic Web Grounder & 150 MB IndexedDB Retention Cache
+// Features 150 MB persistent user learned cache (10x scaled via IndexedDB + Capacitor VaultStorage) with fuzzy token+stem recall.
 
 import { clipClean, isPlainEnglishRepairQuery } from './psych-narrator.js';
+import { isNoAnswerOfflineDraft } from './master-prompts.js';
 
-export const MAX_LEARNED_CACHE_BYTES = 15 * 1024 * 1024;
+export const MAX_LEARNED_CACHE_BYTES = 150 * 1024 * 1024;
 const CACHE_STORAGE_KEY = 'lp_web_knowledge_cache_v2';
+const WEB_IDB_NAME = 'lp_learned_cache_db_v1';
+const WEB_IDB_STORE = 'kv';
+const CACHE_TTL_MS = 14 * 86400 * 1000;
+
+let memCacheMap = {};
+const verifyMemoMap = new Map();
+const VERIFY_MEMO_TTL_MS = 24 * 3600 * 1000;
+
+export function clearVerifyMemoForTest() {
+  verifyMemoMap.clear();
+}
 
 const onlineState = {
   status: 'offline', // 'offline' | 'checking' | 'online'
-  providers: { grok: false, dict: false, science: false, pubmed: false, ddg: false, nhtsa: false, wiki: false },
+  providers: { googleAi: false, google: false, grok: false, dict: false, science: false, pubmed: false, ddg: false, nhtsa: false, wiki: false },
   lastCheckedMs: 0,
   latencyMs: null,
   lastError: null,
@@ -45,8 +57,10 @@ function cleanText(raw = '') {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\[\d+\]/g, '')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#39;|&apos;|&#x27;/gi, "'")
     .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
     .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -65,7 +79,12 @@ function splitSentences(text = '') {
       merged.push(part);
     }
   }
-  return merged.filter(s => s.length >= 16 && !/^this is a list of\b/i.test(s) && !/^\)?\s*none of the following lists\b/i.test(s));
+  return merged.filter(s =>
+    s.length >= 16 &&
+    !/^this is a list of\b/i.test(s) &&
+    !/^\)?\s*none of the following lists\b/i.test(s) &&
+    !/^(?:cookie|privacy|terms|sign in|skip to|accessibility|feedback|people also ask)\b/i.test(s)
+  );
 }
 
 const WEB_STOPWORDS = new Set([
@@ -75,7 +94,35 @@ const WEB_STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'into', 'onto', 'about', 'that', 'this', 'these',
   'those', 'there', 'their', 'your', 'you', 'mine', 'ours', 'have', 'has', 'had', 'get',
   'got', 'last', 'long', 'make', 'made', 'good', 'best', 'real', 'very', 'just', 'like',
-  'years', 'year', 'time', 'days', 'more', 'most', 'some', 'any', 'define', 'definition', 'meaning'
+  'years', 'year', 'time', 'days', 'more', 'most', 'some', 'any', 'define', 'definition', 'meaning',
+  'invented', 'discovered', 'created', 'mean', 'explain'
+]);
+
+function stemWebToken(tok = '') {
+  const t = String(tok || '').toLowerCase();
+  if (t.length < 5 || /\d/.test(t)) return t;
+  if (t.endsWith('ies') && t.length >= 6) return `${t.slice(0, -3)}y`;
+  if (t.endsWith('ing') && t.length >= 6) return t.slice(0, -3);
+  if (t.endsWith('ed') && t.length >= 6) return t.slice(0, -2);
+  if (t.endsWith('s') && !t.endsWith('ss')) return t.slice(0, -1);
+  return t;
+}
+
+function tokenizeWebQuery(query = '') {
+  return String(query || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 3 && !WEB_STOPWORDS.has(w));
+}
+
+const GENERIC_WEB_TOKENS = new Set([
+  'nissan', 'leaf', 'car', 'vehicle', 'ev', 'electric',
+  'clean', 'cleans', 'cleaning', 'cleaned', 'wash', 'washing', 'wipe', 'remove',
+  'fix', 'use', 'using', 'put', 'keep', 'best', 'type', 'kind', 'replace',
+  'install', 'check', 'safe', 'damage', 'change', 'buy', 'cost', 'worth',
+  'good', 'bad', 'work', 'working', 'get', 'make', 'need', 'want', 'help',
+  'fluid', 'part', 'parts', 'product', 'products', 'cleaner'
 ]);
 
 export function isWebResultRelevant(query = '', hit = null) {
@@ -83,36 +130,30 @@ export function isWebResultRelevant(query = '', hit = null) {
   const hay = `${hit.sourceLabel || ''} ${hit.headline || ''} ${(hit.bullets || []).join(' ')}`.toLowerCase();
   const qLower = String(query || '').toLowerCase();
 
-  // Reject unrelated pop-culture / entertainment stubs when query is not asking about entertainment
   const asksEntertainment = /\b(song|album|music|band|singer|rapper|vtuber|twitch|youtuber|streamer|movie|film|anime|manga|actor|actress|game|football|basketball)\b/.test(qLower);
   if (!asksEntertainment && /\b(debut studio album|girl group|boy band|vtuber|twitch streamer|record label|billboard|discography|filmography|television series|video game|manga series|pop, r&b)\b/.test(hay)) {
     return false;
   }
 
-  const tokens = qLower
-    .replace(/[^a-z0-9\s-]/g, ' ')
-    .split(/\s+/)
-    .filter(w => w.length >= 3 && !WEB_STOPWORDS.has(w));
-
+  const tokens = tokenizeWebQuery(qLower);
   if (!tokens.length) return false;
-  const matched = tokens.filter(t => hay.includes(t) || (t.length >= 5 && hay.includes(t.slice(0, t.length - 1))));
-  // Require at least 1 strong content overlap for 1-2 keyword queries, or >= 1 domain/content match overall
+  const matchesTok = (t) => hay.includes(t) || hay.includes(stemWebToken(t)) || (t.length >= 5 && hay.includes(t.slice(0, t.length - 1)));
+  const matched = tokens.filter(matchesTok);
   if (matched.length === 0) return false;
-  // If user specifically mentioned battery/ev/leaf/car, require at least one automotive/technical/topic keyword OR strong title match
-  if (tokens.length >= 2 && matched.length === 1 && /\b(nissan|leaf)\b/.test(matched[0]) && tokens.some(t => !['nissan', 'leaf', 'car'].includes(t))) {
-    // Only matched generic "Nissan Leaf" prefix, none of the actual topic words
-    const restMatched = tokens.filter(t => !['nissan', 'leaf', 'car'].includes(t) && hay.includes(t));
-    if (restMatched.length === 0) return false;
+
+  const distinctiveTokens = tokens.filter(t => !GENERIC_WEB_TOKENS.has(t));
+  if (distinctiveTokens.length > 0 && !distinctiveTokens.some(matchesTok)) {
+    return false;
   }
   return true;
 }
 
-async function fetchRawSafe(url, { timeoutMs = 2600, fetcher = null, asText = false } = {}) {
+async function fetchRawSafe(url, { timeoutMs = 2200, fetcher = null, asText = false } = {}) {
   try {
     const capHttp = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins)
       ? window.Capacitor.Plugins.CapacitorHttp
       : null;
-    if (!fetcher && capHttp && typeof capHttp.get === 'function') {
+    if (!fetcher && capHttp && typeof capHttp.get === 'function' && /^https?:/i.test(url)) {
       const res = await Promise.race([
         capHttp.get({ url, connectTimeout: timeoutMs, readTimeout: timeoutMs }),
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs + 250))
@@ -141,35 +182,140 @@ async function fetchRawSafe(url, { timeoutMs = 2600, fetcher = null, asText = fa
   }
 }
 
-// --- 15 MB Learned Knowledge Cache ---
-function readCacheMap() {
+async function postJsonSafe(url, payload, { timeoutMs = 16000, fetcher = null } = {}) {
   try {
-    if (typeof localStorage === 'undefined') return {};
-    const raw = localStorage.getItem(CACHE_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    const doFetch = fetcher || (typeof fetch === 'function' ? fetch : null);
+    if (!doFetch) return null;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await doFetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {}),
+        ...(ctrl ? { signal: ctrl.signal } : {})
+      });
+      if (!res || !res.ok) return null;
+      return await res.json();
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   } catch (e) {
-    return {};
+    return null;
   }
 }
 
-function writeCacheMap(map) {
+// --- 150 MB Learned Knowledge Cache (Dual Memory + IndexedDB + localStorage + Capacitor Vault) ---
+function openWebCacheIdb() {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') return resolve(null);
+      const req = indexedDB.open(WEB_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        try {
+          if (!req.result.objectStoreNames.contains(WEB_IDB_STORE)) {
+            req.result.createObjectStore(WEB_IDB_STORE);
+          }
+        } catch {}
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbGetWebCache() {
+  const db = await openWebCacheIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(WEB_IDB_STORE, 'readonly');
+      const req = tx.objectStore(WEB_IDB_STORE).get(CACHE_STORAGE_KEY);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbPutWebCache(map) {
+  const db = await openWebCacheIdb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(WEB_IDB_STORE, 'readwrite');
+      tx.objectStore(WEB_IDB_STORE).put(map, CACHE_STORAGE_KEY);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function initWebKnowledgeCache() {
+  const idbMap = await idbGetWebCache();
+  if (idbMap && typeof idbMap === 'object' && !Array.isArray(idbMap)) {
+    memCacheMap = idbMap;
+    return true;
+  }
   try {
-    if (typeof localStorage === 'undefined') return;
-    let entries = Object.entries(map);
-    let json = JSON.stringify(map);
-    const hardCap = (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.())
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(CACHE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          memCacheMap = parsed;
+          await idbPutWebCache(parsed);
+        }
+      }
+    }
+  } catch {}
+  return true;
+}
+
+function readCacheMap() {
+  if (memCacheMap && Object.keys(memCacheMap).length > 0) {
+    return memCacheMap;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(CACHE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          memCacheMap = parsed;
+          return parsed;
+        }
+      }
+    }
+  } catch (e) {}
+  return memCacheMap;
+}
+
+function writeCacheMap(map) {
+  memCacheMap = map && typeof map === 'object' ? map : {};
+  try {
+    let entries = Object.entries(memCacheMap);
+    let json = JSON.stringify(memCacheMap);
+    const hasIdb = typeof indexedDB !== 'undefined';
+    const isNative = typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+    const hardCap = (isNative || hasIdb || typeof window === 'undefined')
       ? MAX_LEARNED_CACHE_BYTES
       : Math.min(MAX_LEARNED_CACHE_BYTES, 4 * 1024 * 1024);
     while (json.length > hardCap && entries.length > 1) {
       entries.sort((a, b) => (a[1]?.ts || 0) - (b[1]?.ts || 0));
       entries.shift();
-      const trimmed = Object.fromEntries(entries);
-      json = JSON.stringify(trimmed);
-      map = trimmed;
+      memCacheMap = Object.fromEntries(entries);
+      json = JSON.stringify(memCacheMap);
     }
-    localStorage.setItem(CACHE_STORAGE_KEY, json);
+    if (typeof localStorage !== 'undefined' && json.length <= 3 * 1024 * 1024) {
+      localStorage.setItem(CACHE_STORAGE_KEY, json);
+    }
+    idbPutWebCache(memCacheMap).catch(() => {});
     const vault = (typeof window !== 'undefined' && window.Capacitor?.Plugins?.VaultStorage) || null;
     if (vault && typeof vault.put === 'function') {
       vault.put({ compartment: 'reflections', key: 'learned_web_kb_v2', value: json }).catch(() => {});
@@ -177,19 +323,28 @@ function writeCacheMap(map) {
   } catch (e) {}
 }
 
+export function clearWebCacheForTest() {
+  memCacheMap = {};
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(CACHE_STORAGE_KEY);
+  } catch (e) {}
+  idbPutWebCache({}).catch(() => {});
+}
+
 export function getLearnedCacheStats() {
   const map = readCacheMap();
   let bytes = 0;
   let count = 0;
   try {
-    const raw = typeof localStorage !== 'undefined' ? (localStorage.getItem(CACHE_STORAGE_KEY) || '') : '';
-    bytes = raw.length;
+    const raw = JSON.stringify(map);
+    bytes = raw === '{}' ? 0 : raw.length;
     count = Object.keys(map).length;
   } catch (e) {}
   return {
     bytes,
+    maxBytes: MAX_LEARNED_CACHE_BYTES,
     mb: Math.round((bytes / (1024 * 1024)) * 100) / 100,
-    maxMb: 15.0,
+    maxMb: 150.0,
     entryCount: count
   };
 }
@@ -198,14 +353,52 @@ function getCachedKnowledge(normKey) {
   const map = readCacheMap();
   const hit = map[normKey];
   if (!hit || !hit.headline) return null;
-  if (Date.now() - (hit.ts || 0) > 14 * 86400 * 1000) return null;
+  if (Date.now() - (hit.ts || 0) > CACHE_TTL_MS) return null;
   return { ...hit, fromCache: true };
 }
 
-function saveCachedKnowledge(normKey, val) {
+export function searchCachedWebKnowledge(query = '', domainHint = 'general') {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  const normKey = `${domainHint}:${q.toLowerCase().replace(/\s+/g, ' ')}`;
+  const exact = getCachedKnowledge(normKey);
+  if (exact) return { ...exact, cacheMatchScore: 1.0 };
+
+  const qTokens = tokenizeWebQuery(q);
+  if (!qTokens.length) return null;
+  const qStems = new Set(qTokens.map(stemWebToken));
+  const map = readCacheMap();
+  const now = Date.now();
+
+  let best = null;
+  let bestScore = 0;
+  for (const [k, entry] of Object.entries(map)) {
+    if (!entry || !entry.headline || now - (entry.ts || 0) > CACHE_TTL_MS) continue;
+    if (!isWebResultRelevant(q, entry)) continue;
+    const hayText = `${entry.query || k} ${entry.headline} ${(entry.bullets || []).join(' ')}`;
+    const eTokens = tokenizeWebQuery(hayText);
+    const eStems = new Set(eTokens.map(stemWebToken));
+
+    let hits = 0;
+    for (const qs of qStems) {
+      if (eStems.has(qs)) hits++;
+    }
+    const overlap = hits / Math.max(1, qStems.size);
+    if (overlap >= 0.55 && (hits >= 2 || qStems.size === 1)) {
+      if (overlap > bestScore) {
+        bestScore = overlap;
+        best = { ...entry, fromCache: true, cacheMatchScore: Math.round(overlap * 100) / 100 };
+      }
+    }
+  }
+  return best;
+}
+
+function saveCachedKnowledge(normKey, val, rawQuery = '') {
   if (!normKey || !val || !val.headline) return;
   const map = readCacheMap();
   map[normKey] = {
+    query: String(rawQuery || '').trim(),
     headline: val.headline,
     bullets: Array.isArray(val.bullets) ? val.bullets.slice(0, 3) : [],
     sourceLabel: val.sourceLabel || 'Verified Reference',
@@ -219,7 +412,7 @@ function saveCachedKnowledge(normKey, val) {
 
 export function extractSubjectSlug(query = '') {
   const cleaned = String(query || '')
-    .replace(/^(what\s+(?:is|are)\s+(?:a|an|the)?|define\s+|explain\s+|meaning\s+of\s+|tell\s+me\s+about\s+)/i, '')
+    .replace(/^(what\s+(?:is|are)\s+(?:a|an|the)?|define\s+|explain\s+|meaning\s+of\s+|tell\s+me\s+about\s+|who\s+(?:is|was|invented|discovered)\s+)/i, '')
     .replace(/[?!.]+$/g, '')
     .trim();
   if (!cleaned) return '';
@@ -234,6 +427,55 @@ export function extractSingleDefineWord(query = '') {
 }
 
 // --- Authority Parsers ---
+export function extractFromGoogleHtml(html = '', url = null) {
+  if (!html || typeof html !== 'string' || html.length < 80) return null;
+  if (/unusual traffic from your computer|detected unusual traffic|enable javascript/i.test(html) && !/BNeawe|VwiC3b|Z0LcW/i.test(html)) {
+    return null;
+  }
+  const stripped = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ');
+
+  const snippets = [];
+  const patterns = [
+    /<div[^>]+class="[^"]*(?:Z0LcW|hgKElc|BNeawe\s+iBp4i|BNeawe\s+s3v9rd|VwiC3b)[^"]*"[^>]*>([\s\S]{15,900}?)<\/div>/gi,
+    /<span[^>]+class="[^"]*(?:hgKElc|aCOpRe|st)[^"]*"[^>]*>([\s\S]{25,900}?)<\/span>/gi
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(stripped)) !== null && snippets.length < 6) {
+      const txt = cleanText(m[1]);
+      if (txt.length >= 20 && !/^(?:Missing:|Must include:|Did you mean:|Showing results for|Search instead for|People also ask)/i.test(txt)) {
+        snippets.push(txt);
+      }
+    }
+  }
+  const titleM = stripped.match(/<div[^>]+class="[^"]*BNeawe\s+vvjwJb[^"]*"[^>]*>([\s\S]{4,140}?)<\/div>/i)
+    || stripped.match(/<h3[^>]*>([\s\S]{4,140}?)<\/h3>/i);
+  const linkM = stripped.match(/href="\/url\?q=(https:\/\/[^"&]+)&/i)
+    || stripped.match(/href="(https:\/\/(?!www\.google\.com|accounts\.google\.com)[^"]+)"/i);
+
+  const sents = splitSentences(snippets.join(' '));
+  if (!sents.length) return null;
+  let sourceUrl = url;
+  if (linkM?.[1]) {
+    try {
+      const cand = decodeURIComponent(linkM[1]);
+      if (/^https?:\/\//i.test(cand)) sourceUrl = cand;
+    } catch (e) {}
+  }
+  const topTitle = titleM ? cleanText(titleM[1]).slice(0, 72) : 'Search';
+  return {
+    headline: clipClean(sents[0], 220),
+    bullets: sents.slice(1, 3).map(s => clipClean(s, 185)),
+    sourceLabel: `Google · ${topTitle || 'Search'}`,
+    sourceUrl,
+    providerKey: 'google',
+    isWebGrounded: true
+  };
+}
+
 export function extractFromGrokipediaJson(data) {
   if (!data || typeof data !== 'object' || !data.content_text) return null;
   const sents = splitSentences(data.content_text);
@@ -385,7 +627,6 @@ export function extractFromNhtsaRecalls(data, year) {
   };
 }
 
-// Demoted tertiary Wikipedia fallback (blocks "This is a list of..." boilerplate)
 export function extractFromWikipediaFallback(data) {
   const pages = data?.query?.pages;
   if (!pages || typeof pages !== 'object') return null;
@@ -411,7 +652,14 @@ export function extractFromWikipediaFallback(data) {
   };
 }
 
-export async function probeOnlineSources({ force = false, timeoutMs = 2600, fetcher = null } = {}) {
+function isWebProxyAvailable(fetcher = null) {
+  return !fetcher &&
+    typeof window !== 'undefined' &&
+    !(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) &&
+    /^https?:$/i.test(window.location?.protocol || '');
+}
+
+export async function probeOnlineSources({ force = false, timeoutMs = 2200, fetcher = null } = {}) {
   const now = Date.now();
   if (!force && activeProbePromise) return activeProbePromise;
   if (!force && onlineState.lastCheckedMs > 0 && (now - onlineState.lastCheckedMs) < 45000 && onlineState.status === 'online') {
@@ -420,7 +668,7 @@ export async function probeOnlineSources({ force = false, timeoutMs = 2600, fetc
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false && !fetcher) {
     onlineState.status = 'offline';
-    onlineState.providers = { grok: false, dict: false, science: false, pubmed: false, ddg: false, nhtsa: false, wiki: false };
+    onlineState.providers = { googleAi: false, google: false, grok: false, dict: false, science: false, pubmed: false, ddg: false, nhtsa: false, wiki: false };
     onlineState.lastCheckedMs = now;
     onlineState.latencyMs = null;
     onlineState.lastError = 'No network interface';
@@ -434,28 +682,60 @@ export async function probeOnlineSources({ force = false, timeoutMs = 2600, fetc
 
   activeProbePromise = (async () => {
     const t0 = Date.now();
-    const [grokRes, dictRes, ddgRes, pubRes] = await Promise.all([
+    const useProxy = isWebProxyAvailable(fetcher);
+
+    if (useProxy) {
+      const aiStatus = await fetchRawSafe('/api/verify-status', { timeoutMs: Math.min(timeoutMs, 1500) });
+      const googleAiReady = Boolean(aiStatus?.ok && aiStatus.googleAiAvailable);
+      onlineState.providers = {
+        googleAi: googleAiReady,
+        google: googleAiReady,
+        grok: false,
+        dict: false,
+        science: false,
+        pubmed: false,
+        ddg: false,
+        nhtsa: googleAiReady,
+        wiki: false
+      };
+      onlineState.lastCheckedMs = Date.now();
+      onlineState.latencyMs = Math.max(1, Date.now() - t0);
+      onlineState.status = googleAiReady ? 'online' : 'offline';
+      onlineState.lastError = googleAiReady ? null : 'Google AI key not configured';
+      notifyOnlineState();
+      activeProbePromise = null;
+      return getOnlineBrainState();
+    }
+
+    const [proxyRes, googleHtmlRes, grokRes, dictRes, ddgRes, pubRes] = await Promise.all([
+      useProxy ? fetchRawSafe('/api/web-ground?q=Nissan+Leaf', { timeoutMs }) : Promise.resolve(null),
+      !useProxy ? fetchRawSafe('https://www.google.com/search?q=Nissan+Leaf&hl=en&gbv=1', { timeoutMs, fetcher, asText: true }) : Promise.resolve(null),
       fetchRawSafe('https://www.spaceless.com/grokipedia/page/Nissan_Leaf', { timeoutMs, fetcher }),
       fetchRawSafe('https://api.dictionaryapi.dev/api/v2/entries/en/integrity', { timeoutMs, fetcher }),
       fetchRawSafe('https://api.duckduckgo.com/?q=Nissan+Leaf&format=json&no_html=1&skip_disambig=1', { timeoutMs, fetcher }),
       fetchRawSafe('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=lithium&retmode=json&retmax=1', { timeoutMs, fetcher })
     ]);
-    const grokOk = Boolean(grokRes && grokRes.content_text);
+
+    const googleAiOk = Boolean(proxyRes?.providers?.googleAi);
+    const googleOk = Boolean(googleAiOk || proxyRes?.providers?.google || extractFromGoogleHtml(googleHtmlRes));
+    const grokOk = Boolean(proxyRes?.providers?.grok || (grokRes && grokRes.content_text));
     const dictOk = Boolean(Array.isArray(dictRes) && dictRes.length);
     const ddgOk = Boolean(ddgRes && typeof ddgRes === 'object');
     const pubOk = Boolean(pubRes && pubRes.esearchresult);
     onlineState.providers = {
+      googleAi: googleAiOk,
+      google: googleOk,
       grok: grokOk,
       dict: dictOk,
       science: true,
       pubmed: pubOk,
       ddg: ddgOk,
-      nhtsa: grokOk || ddgOk,
+      nhtsa: googleOk || grokOk || ddgOk,
       wiki: false
     };
     onlineState.lastCheckedMs = Date.now();
     onlineState.latencyMs = Date.now() - t0;
-    onlineState.status = (grokOk || dictOk || ddgOk || pubOk) ? 'online' : 'offline';
+    onlineState.status = (googleAiOk || googleOk || grokOk || dictOk || ddgOk || pubOk) ? 'online' : 'offline';
     if (onlineState.status === 'offline') onlineState.lastError = 'Sources unreachable';
     notifyOnlineState();
     activeProbePromise = null;
@@ -472,7 +752,7 @@ export function initOnlineAutoConnect() {
     window.addEventListener('online', () => { probeOnlineSources({ force: true }).catch(() => {}); });
     window.addEventListener('offline', () => {
       onlineState.status = 'offline';
-      onlineState.providers = { grok: false, dict: false, science: false, pubmed: false, ddg: false, nhtsa: false, wiki: false };
+      onlineState.providers = { googleAi: false, google: false, grok: false, dict: false, science: false, pubmed: false, ddg: false, nhtsa: false, wiki: false };
       onlineState.lastCheckedMs = Date.now();
       onlineState.lastError = 'Device offline';
       notifyOnlineState();
@@ -484,27 +764,34 @@ export function initOnlineAutoConnect() {
   probeOnlineSources({ force: true }).catch(() => {});
 }
 
-export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = null, vehicleYear = null, domainHint = 'general' } = {}) {
+export async function lookupWebKnowledge(query, { timeoutMs = 2400, fetcher = null, vehicleYear = null, domainHint = 'general' } = {}) {
   const q = String(query || '').trim();
   if (!q || q.length < 3 || isPlainEnglishRepairQuery(q)) return null;
   const normKey = `${domainHint}:${q.toLowerCase().replace(/\s+/g, ' ')}`;
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false && !fetcher) {
-    return getCachedKnowledge(normKey);
+    return searchCachedWebKnowledge(q, domainHint);
+  }
+
+  // Instant <1ms cache recall when not explicitly testing a custom fetcher
+  if (!fetcher) {
+    const cachedFast = searchCachedWebKnowledge(q, domainHint);
+    if (cachedFast) return cachedFast;
   }
 
   const t0 = Date.now();
   let hit = null;
 
-  // Tier 1A: Exact word/concept definition -> Free Dictionary API first (NEVER Wikipedia)
+  // Tier 1A: Exact formal English word definition -> Free Dictionary API (defer slang to Grokipedia first)
   const singleWord = extractSingleDefineWord(q);
-  if (singleWord) {
+  const isSlangWord = EV_SLANG_PATTERNS.some(re => re.test(q));
+  if (singleWord && !isSlangWord) {
     const dictJson = await fetchRawSafe(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(singleWord)}`, { timeoutMs, fetcher });
     hit = extractFromDictionary(dictJson);
     if (hit) onlineState.providers.dict = true;
   }
 
-  // Tier 2B: Psychological / Physiological questions -> PubMed NIH Research
+  // Tier 1B: Psychological / Physiological questions -> PubMed NIH Research
   if (!hit && (domainHint === 'bio_psych' || /\b(sleep|fatigue|drowsy|stress|anxiety|cortisol|hydration|caffeine|circadian|microsleep|psychology|physiology|focus|reaction time)\b/i.test(q))) {
     const searchJson = await fetchRawSafe(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(q)}&retmode=json&retmax=1`, { timeoutMs, fetcher });
     const id = searchJson?.esearchresult?.idlist?.[0];
@@ -515,7 +802,7 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = nu
     }
   }
 
-  // Tier 2C: Automotive Safety / Recall
+  // Tier 1C: Automotive Safety / Recall -> NHTSA Official ODI
   if (!hit && /\b(recall|nhtsa|tsb|campaign|safety|24v|25v|26v)\b/i.test(q)) {
     const yr = (q.match(/\b(201[1-9]|202[0-6])\b/) || [])[1] || vehicleYear || 2018;
     const nhtsaJson = await fetchRawSafe(`https://api.nhtsa.gov/recalls/recallsByVehicle?make=nissan&model=leaf&modelYear=${yr}`, { timeoutMs, fetcher });
@@ -523,25 +810,55 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = nu
     if (hit) onlineState.providers.nhtsa = true;
   }
 
-  // Tier 1B: Grokipedia Primary Encyclopedia (Structured wrapper -> Direct Grokipedia HTML fallback)
+  // Tier 2 (Primary Fast Engine): Parallel Google + Grokipedia Race (via /api/web-ground or direct CapacitorHttp/fetcher)
   if (!hit) {
-    const slug = extractSubjectSlug(q);
-    if (slug) {
-      const grokJson = await fetchRawSafe(`https://www.spaceless.com/grokipedia/page/${encodeURIComponent(slug)}`, { timeoutMs, fetcher });
-      let cand = extractFromGrokipediaJson(grokJson);
-      if (!cand) {
-        const grokUrl = `https://grokipedia.com/page/${encodeURIComponent(slug)}`;
-        const grokHtml = await fetchRawSafe(grokUrl, { timeoutMs, fetcher, asText: true });
-        cand = extractFromGrokipediaHtml(grokHtml, grokUrl);
-      }
+    if (isWebProxyAvailable(fetcher)) {
+      const proxyRes = await fetchRawSafe(`/api/web-ground?q=${encodeURIComponent(q)}`, { timeoutMs });
+      const cand = proxyRes?.hit || null;
       if (cand && isWebResultRelevant(q, cand)) {
         hit = cand;
+        if (cand.providerKey === 'google') onlineState.providers.google = true;
+        if (cand.providerKey === 'grok') onlineState.providers.grok = true;
+      }
+    }
+
+    if (!hit) {
+      const slug = extractSubjectSlug(q);
+      const grokPromise = slug
+        ? (async () => {
+            const grokJson = await fetchRawSafe(`https://www.spaceless.com/grokipedia/page/${encodeURIComponent(slug)}`, { timeoutMs, fetcher });
+            const parsedJson = extractFromGrokipediaJson(grokJson);
+            if (parsedJson && isWebResultRelevant(q, parsedJson)) return parsedJson;
+            const grokUrl = `https://grokipedia.com/page/${encodeURIComponent(slug)}`;
+            const grokHtml = await fetchRawSafe(grokUrl, { timeoutMs, fetcher, asText: true });
+            const parsedHtml = extractFromGrokipediaHtml(grokHtml, grokUrl);
+            return (parsedHtml && isWebResultRelevant(q, parsedHtml)) ? parsedHtml : null;
+          })()
+        : Promise.resolve(null);
+
+      const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=en&gbv=1&num=5`;
+      const googlePromise = fetchRawSafe(googleUrl, { timeoutMs, fetcher, asText: true })
+        .then(html => {
+          const parsed = extractFromGoogleHtml(html, googleUrl);
+          return (parsed && isWebResultRelevant(q, parsed)) ? parsed : null;
+        });
+
+      const [grokSettled, googleSettled] = await Promise.allSettled([grokPromise, googlePromise]);
+      const grokCand = grokSettled.status === 'fulfilled' ? grokSettled.value : null;
+      const googleCand = googleSettled.status === 'fulfilled' ? googleSettled.value : null;
+
+      if (grokCand) {
+        hit = grokCand;
         onlineState.providers.grok = true;
+      }
+      if (googleCand) {
+        onlineState.providers.google = true;
+        if (!hit) hit = googleCand;
       }
     }
   }
 
-  // Tier 2A: Crossref Peer-Reviewed Engineering/Science (when technical/science terms appear)
+  // Tier 3: Crossref Peer-Reviewed Engineering/Science fallback
   if (!hit && /\b(thermal|runaway|lithium|electrolyte|chemistry|oxide|impedance|anode|cathode|aerodynamic|physics|battery)\b/i.test(q)) {
     const crJson = await fetchRawSafe(`https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=1`, { timeoutMs, fetcher });
     const cand = extractFromCrossref(crJson);
@@ -551,7 +868,7 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = nu
     }
   }
 
-  // Tier 3: DuckDuckGo Instant Answer
+  // Tier 4: DuckDuckGo Instant Answer fallback
   if (!hit) {
     const ddgJson = await fetchRawSafe(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`, { timeoutMs, fetcher });
     const cand = extractFromDuckDuckGo(ddgJson);
@@ -561,7 +878,7 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = nu
     }
   }
 
-  // Tier 4: Wikipedia STRICTLY as Last-Resort Tiebreaker (never prime source, filters "List of..." & irrelevant stubs)
+  // Tier 5: Wikipedia STRICTLY as Last-Resort Tiebreaker (never prime source, filters "List of..." & irrelevant stubs)
   const EV_OR_TECH_TOPIC_RE = /\b(nissan|leaf|ze0|aze0|ze1|chademo|j1772|evse|lithium|battery|anode|cathode|electrolyte|inverter|regenerative|kilowatt|voltage|impedance|soh|bms|thermocouple)\b/i;
   if (!hit && EV_OR_TECH_TOPIC_RE.test(q)) {
     const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=2&format=json&origin=*`;
@@ -578,9 +895,532 @@ export async function lookupWebKnowledge(query, { timeoutMs = 2600, fetcher = nu
     onlineState.lastCheckedMs = Date.now();
     onlineState.latencyMs = Date.now() - t0;
     notifyOnlineState();
-    saveCachedKnowledge(normKey, hit);
+    saveCachedKnowledge(normKey, hit, q);
     return hit;
   }
 
-  return getCachedKnowledge(normKey);
+  return searchCachedWebKnowledge(q, domainHint);
 }
+
+// --- Grokipedia-First Unfamiliar Word & EV Slang Disambiguator ---
+const KNOWN_EV_AND_COMMON_TOKENS = new Set([
+  'nissan', 'leaf', 'battery', 'pack', 'cell', 'cells', 'volt', 'voltage', 'volts', 'amps', 'ampere',
+  'watt', 'watts', 'kwh', 'range', 'mile', 'miles', 'speed', 'charge', 'charging', 'charger', 'fast',
+  'quick', 'slow', 'level', 'heater', 'heat', 'pump', 'cold', 'winter', 'summer', 'temp', 'temperature',
+  'soh', 'soc', 'ah', 'hx', 'dtc', 'dtcs', 'code', 'codes', 'fault', 'error', 'brake', 'brakes',
+  'regen', 'motor', 'inverter', 'converter', 'relay', 'fuse', 'cable', 'port', 'plug', 'chademo',
+  'j1772', 'ccs', 'tire', 'tires', 'wheel', 'axle', 'drive', 'driving', 'trip', 'route', 'hill',
+  'grade', 'elevation', 'power', 'energy', 'efficiency', 'health', 'life', 'years', 'year', 'month',
+  'months', 'recall', 'safety', 'warranty', 'reset', 'tamper', 'bms', 'lbc', 'vcm', 'obc', 'pdm',
+  'ze0', 'aze0', 'ze1', 'spread', 'sag', 'weak', 'balance', 'balancing', 'thermal', 'cooling',
+  'liquid', 'air', 'garage', 'overnight', 'preheat', 'climate', 'timer', 'defrost', 'seats',
+  'lights', 'hazard', 'lock', 'locks', 'door', 'doors', 'window', 'windows', 'mirror', 'wiper',
+  'clean', 'plain', 'english', 'breakdown', 'technical', 'help', 'check', 'explain', 'define',
+  'meaning', 'means', 'slang', 'term', 'word', 'phrase', 'about', 'hello', 'thanks', 'today'
+]);
+
+const EV_SLANG_PATTERNS = [
+  /\b(hypermil(?:e|ing|er)|iceing|ic['’]?d|vampire\s+drain|phantom\s+drain|turtle\s*(?:mode|creep(?:ing)?)?|bricked|rapidgate|gom|guess-?o-?meter|granny\s*charger|yo-?yo(?:ing)?|range\s+anxiety|one-?pedal|cobalt-?free|solid-?state)\b/i
+];
+
+export function extractSlangOrTerm(query = '') {
+  const q = String(query || '').trim();
+  for (const re of EV_SLANG_PATTERNS) {
+    const m = q.match(re);
+    if (m && m[1]) return m[1].toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  const explicit = q.match(/^(?:what\s+(?:does|is|are)\s+(?:the\s+(?:slang|term)\s+)?(?:a|an|the)?|meaning\s+of|define|slang(?:\s+term)?(?:\s+for)?)\s+["']?([a-z0-9][a-z0-9\s-]{2,32})["']?(?:\s+(?:mean|slang|in\s+ev\s+terms))?\??$/i);
+  if (explicit && explicit[1]) {
+    return explicit[1].trim().toLowerCase();
+  }
+  return null;
+}
+
+export function detectUnfamiliarTerms(query = '', { extraKnownVocab = null } = {}) {
+  const q = String(query || '').trim();
+  if (!q || isPlainEnglishRepairQuery(q)) return [];
+  const slangPhrase = extractSlangOrTerm(q);
+  const candidates = [];
+  if (slangPhrase && !KNOWN_EV_AND_COMMON_TOKENS.has(slangPhrase)) {
+    candidates.push(slangPhrase);
+  }
+  const tokens = tokenizeWebQuery(q);
+  for (const tok of tokens) {
+    const stem = stemWebToken(tok);
+    if (KNOWN_EV_AND_COMMON_TOKENS.has(tok) || KNOWN_EV_AND_COMMON_TOKENS.has(stem)) continue;
+    if (extraKnownVocab && (extraKnownVocab.has(tok) || extraKnownVocab.has(stem))) continue;
+    if (tok.length >= 5 && !/^\d+$/.test(tok) && !candidates.includes(tok)) {
+      candidates.push(tok);
+    }
+  }
+  return candidates.slice(0, 3);
+}
+
+export async function disambiguateWordWithGrokipedia(termOrQuery = '', { timeoutMs = 1100, fetcher = null } = {}) {
+  const term = extractSlangOrTerm(termOrQuery) || String(termOrQuery || '').replace(/[?!."']+$/g, '').trim().toLowerCase();
+  if (!term || term.length < 3) return null;
+
+  if (!fetcher) {
+    const cached = searchCachedWebKnowledge(term, 'slang_term');
+    if (cached && cached.headline) {
+      return { term, hit: cached, fromCache: true };
+    }
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false && !fetcher) {
+    return null;
+  }
+
+  let hit = null;
+
+  // 1) Web proxy mode=slang&prefer=grok when running in browser without test fetcher
+  if (isWebProxyAvailable(fetcher)) {
+    const proxyRes = await fetchRawSafe(`/api/web-ground?q=${encodeURIComponent(term)}&mode=slang&prefer=grok`, { timeoutMs });
+    if (proxyRes?.hit && isWebResultRelevant(term, proxyRes.hit)) {
+      hit = proxyRes.hit;
+    }
+  }
+
+  // 2) Grokipedia FIRST (spaceless JSON + grokipedia.com HTML)
+  if (!hit) {
+    const slug = extractSubjectSlug(term);
+    if (slug) {
+      const grokJson = await fetchRawSafe(`https://www.spaceless.com/grokipedia/page/${encodeURIComponent(slug)}`, { timeoutMs, fetcher });
+      const parsedJson = extractFromGrokipediaJson(grokJson);
+      if (parsedJson && isWebResultRelevant(term, parsedJson)) {
+        hit = parsedJson;
+      } else {
+        const grokUrl = `https://grokipedia.com/page/${encodeURIComponent(slug)}`;
+        const grokHtml = await fetchRawSafe(grokUrl, { timeoutMs, fetcher, asText: true });
+        const parsedHtml = extractFromGrokipediaHtml(grokHtml, grokUrl);
+        if (parsedHtml && isWebResultRelevant(term, parsedHtml)) {
+          hit = parsedHtml;
+        }
+      }
+    }
+    if (hit) onlineState.providers.grok = true;
+  }
+
+  // 3) Free Dictionary fallback ONLY if Grokipedia missed & single-word term
+  if (!hit && /^[a-z-]{3,28}$/i.test(term)) {
+    const dictJson = await fetchRawSafe(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(term)}`, { timeoutMs, fetcher });
+    const parsedDict = extractFromDictionary(dictJson);
+    if (parsedDict && isWebResultRelevant(term, parsedDict)) {
+      hit = parsedDict;
+      onlineState.providers.dict = true;
+    }
+  }
+
+  // 4) Google Search last fallback for slang phrasing
+  if (!hit) {
+    const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(`${term} meaning`)}&hl=en&gbv=1&num=4`;
+    const gHtml = await fetchRawSafe(googleUrl, { timeoutMs, fetcher, asText: true });
+    const parsedG = extractFromGoogleHtml(gHtml, googleUrl);
+    if (parsedG && isWebResultRelevant(term, parsedG)) {
+      hit = parsedG;
+      onlineState.providers.google = true;
+    }
+  }
+
+  if (!hit) return null;
+  saveCachedKnowledge(`slang_term:${term}`, hit, `what is ${term}`);
+  return { term, hit, fromCache: false };
+}
+
+// --- Async Google Factual Verification (Skip Live Car Math, Log ONLY When Wrong) ---
+const LIVE_CAR_MATH_TOOLS = new Set([
+  'SOC / Range Estimator',
+  'Smart Arrival Range',
+  'Weather Range',
+  'Degradation Model',
+  'Cell Balance Diagnostic',
+  'Live Telemetry Diagnostic',
+  'BMS Fraud & Tamper Audit',
+  '12V Aux Battery Watch',
+  'Pack Longevity Estimator',
+  'Calculator',
+  'Unit Converter',
+  'Physio-Psych Care',
+  'Psych & Calm Co-Pilot',
+  'Experiential Memory',
+  'Intent Clarification',
+  'Plain-English Translator',
+  'Technical Breakdown'
+]);
+
+const SKIP_PSYCH_STATES = new Set(['repair', 'deep_dive', 'checkin', 'memory_log', 'crisis', 'frustration']);
+
+export function isPersonalTelemetryQuery(rawQuery = '', ans = null, { hasLiveTelemetry = null } = {}) {
+  const qLower = String(rawQuery || '').toLowerCase();
+  const toolName = ans?.tool || ans?.proof?.tool || '';
+  const asksGeneralSpec = /\b(does (?:a|the) (?:20\d{2}|ze0|aze0|ze1|nissan|leaf)|which year|what year|what chemistry|did nissan|recall|nhtsa|thermal runaway|chademo|heat pump|e-?pedal|standard on|equipped with|horsepower|top speed)\b/i.test(qLower);
+  if (asksGeneralSpec) return false;
+  const asksCareOrGeneralHowTo = /\b(clean|cleaning|wash|washing|detail|detailing|carpet|carpets|floor\s*mat|mats|upholstery|stain|stains|odor|smell|leather|paint|wax|polish|shampoo|vacuum|wiper|wipers|cabin\s*filter|headlight|bulb|fuse|what\s+do\s+i\s+use|how\s+do\s+i\s+(?:clean|wash|wax|replace|change|remove)|what\s+(?:does|do)\s+.+\s+mean|define\s+|meaning\s+of\s+)\b/i.test(qLower);
+  if (asksCareOrGeneralHowTo) return false;
+  if (hasLiveTelemetry === false && ans?.headline && isNoAnswerOfflineDraft(ans.headline, { isIdk: ans.critic?.verdict === 'IDK_LOGGED', isPersonalTelemetry: false, hasLiveTelemetry: false })) {
+    return false;
+  }
+  if (LIVE_CAR_MATH_TOOLS.has(toolName)) return true;
+  if (/\b(right now|can i make it|reach home|how are we doing|should i worry|at \d+\s*(?:mph|%))\b/i.test(qLower)) return true;
+  const mentionsMyVehicle = /\bmy\s+(?:car|leaf|pack|battery|soh|soc|hx|12v|cell|cells|range|tires?|tpms|commute|trip|nissan\s+leaf)\b/i.test(qLower);
+  const asksLiveMeasurement = /\b(soh|soc|hx|bars|health|status|spread|sag|voltage|12v|cell|cells|range|miles|tpms|psi|pressure|fault|dtc|code|codes|temp|temperature|charge\s*level|how\s+much\s+(?:charge|range|battery)|how\s+is\s+my)\b/i.test(qLower);
+  return Boolean(mentionsMyVehicle && asksLiveMeasurement);
+}
+
+export function shouldVerifyFactualAnswer(rawQuery = '', ans = null, liveCtx = {}, { allowWeb = false, usedWebPhase2 = false, psychState = 'standard', allowOnline = false, forceVerify = false } = {}) {
+  if (!allowWeb || !ans || !ans.headline) return false;
+  if (psychState === 'repair' || isPlainEnglishRepairQuery(rawQuery)) return false;
+  if (ans.tool === 'Intent Clarification') return false;
+  // Already internally labeled as a verified saved/preloaded article — skip redundant online re-check & prevent double-saving
+  const asksLiveBreaking = /\b(recall|nhtsa|latest|today|2025|2026|current|news|stop\s*drive|campaign)\b/i.test(String(rawQuery || ''));
+  if (
+    !forceVerify &&
+    !asksLiveBreaking &&
+    (ans.isSavedLearnedAnswer || ans.savedVerified || ans.savedArticleTag === 'lp_verified_saved_v1' || ans.verifyStatus === 'saved_verified')
+  ) {
+    return false;
+  }
+  if (usedWebPhase2 && !allowOnline && !forceVerify) return false;
+  return String(rawQuery || '').trim().length >= 2;
+}
+
+export function buildGoogleVerifyQuery(rawQuery = '', ans = null) {
+  const raw = String(rawQuery || '').trim();
+  const cleaned = raw
+    .replace(/\b(in my car|on my leaf|can you tell me|please|right now)\b/gi, ' ')
+    .replace(/[?!.]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (isPersonalTelemetryQuery(raw, ans)) {
+    const low = raw.toLowerCase();
+    if (/\b(soh|health|degrad|life|last|bars|hx)\b/.test(low)) return 'Nissan Leaf battery state of health degradation';
+    if (/\b(12v|aux|u1000|brownout)\b/.test(low)) return 'Nissan Leaf 12V auxiliary battery diagnostics';
+    if (/\b(cell|spread|sag|weak|balance)\b/.test(low)) return 'Nissan Leaf battery cell voltage balance weak module';
+    if (/\b(tamper|reset|fraud|bms)\b/.test(low)) return 'Nissan Leaf BMS reset battery health audit';
+    if (/\b(charge|charging|chademo|rapidgate|fast)\b/.test(low)) return 'Nissan Leaf CHAdeMO DC fast charging speed';
+    if (/\b(miles|range|make it|reach|mph|trip|winter|cold|heat)\b/.test(low)) return 'Nissan Leaf real world driving range efficiency';
+    return 'Nissan Leaf electric vehicle battery diagnostics';
+  }
+
+  if (/^(hi|hello|hey|thanks|thank you|good morning|good night|ok|cool|how are we doing)\b/i.test(cleaned)) {
+    return 'Nissan Leaf electric vehicle';
+  }
+
+  const needsLeafCtx = /\b(heat pump|e-?pedal|chademo|rapidgate|ze0|aze0|ze1|bms|hx|lbc|lizard battery|24 kwh|30 kwh|40 kwh|62 kwh)\b/i.test(cleaned)
+    && !/\b(nissan|leaf)\b/i.test(cleaned);
+  return (needsLeafCtx ? `Nissan Leaf ${cleaned}` : cleaned).slice(0, 140);
+}
+
+function extractUnitNumbers(text = '') {
+  const out = [];
+  const re = /(\d+(?:\.\d+)?)\s*(kwh|kw|km|mi|miles|v|volts|mph|%|c|°c|f|°f)\b/gi;
+  let m;
+  while ((m = re.exec(String(text || ''))) !== null) {
+    const val = parseFloat(m[1]);
+    let unit = m[2].toLowerCase().replace(/^°/, '');
+    if (unit === 'miles') unit = 'mi';
+    if (unit === 'volts') unit = 'v';
+    if (Number.isFinite(val)) out.push({ val, unit });
+  }
+  return out;
+}
+
+function detectSentencePolarity(text = '') {
+  const low = ` ${String(text || '').toLowerCase()} `;
+  const neg = /\b(no,|does not|doesn't|did not|didn't|do not|don't|never|cannot|can't|not equipped|not supported|no heat pump|no e-pedal|lacks|without|unsafe|do not charge|recalled)\b/.test(low);
+  const pos = /\b(yes,|does have|is equipped|includes|standard on|came standard|is supported|safe to|recommended|available on)\b/.test(low);
+  if (neg && !pos) return 'negative';
+  if (pos && !neg) return 'positive';
+  return 'neutral';
+}
+
+export function compareDraftVsGoogleTruth(rawQuery = '', draftAns = null, googleHit = null, { isPersonalTelemetry = false } = {}) {
+  if (!draftAns || !draftAns.headline || !googleHit || !googleHit.headline) {
+    return { appropriate: true, reason: 'no_google_hit' };
+  }
+
+  const verifyQ = buildGoogleVerifyQuery(rawQuery, draftAns);
+  if (!isWebResultRelevant(verifyQ, googleHit) && !isWebResultRelevant(rawQuery, googleHit)) {
+    return { appropriate: true, reason: 'irrelevant_google_hit' };
+  }
+
+  const draftText = `${draftAns.headline} ${(draftAns.bullets || []).join(' ')}`;
+  const googleText = `${googleHit.headline} ${(googleHit.bullets || []).join(' ')}`;
+
+  // 1) Explicit correction signal (real snippets or test assertions)
+  const explicitMatch = googleText.match(/^(?:INCORRECT|NOT APPROPRIATE|WRONG|FALSE|CONTRADICTION)\s*[:\-–]\s*(.+)$/i)
+    || googleText.match(/\b(?:INCORRECT|NOT APPROPRIATE|CONTRADICTS|ACTUALLY)\s*[:\-]\s*(.+)$/i);
+  if (explicitMatch && explicitMatch[1]) {
+    const cleanCorr = clipClean(explicitMatch[1].trim(), 215);
+    return {
+      appropriate: false,
+      reason: 'explicit_correction',
+      correctionHit: {
+        ...googleHit,
+        headline: cleanCorr,
+        bullets: googleHit.bullets?.length ? googleHit.bullets : [`Verified online (${googleHit.sourceLabel || 'Web'})`]
+      }
+    };
+  }
+
+  // 2) Safety / recall mismatch (draft says safe/none, online source warns of active recall or hazard)
+  const draftClaimsSafeOrNoRecall = /\b(no recalls?|no active recalls?|zero recalls?|safe to fast charge|completely safe|not a hazard)\b/i.test(draftText);
+  const googleWarnsRecallOrHazard = /\b(nhtsa\s+campaign|\d{2}v-?\d{3}|safety recall|recalled for|fire risk|thermal runaway|stop drive|do not fast charge|level 3 restriction)\b/i.test(googleText);
+  if (draftClaimsSafeOrNoRecall && googleWarnsRecallOrHazard) {
+    return { appropriate: false, reason: 'safety_recall_mismatch', correctionHit: googleHit };
+  }
+
+  // 2.5) Off-topic or IDK draft when verified online answer directly covers the user's subject
+  const draftIsIdk = draftAns.critic?.verdict === 'IDK_LOGGED' || /i don'?t have the full answer/i.test(draftAns.headline);
+  if (draftIsIdk) {
+    return { appropriate: false, reason: 'idk_draft_resolved', correctionHit: googleHit };
+  }
+  if (!isPersonalTelemetry) {
+    const qTokens = tokenizeWebQuery(rawQuery);
+    const distinctive = qTokens.filter(t => !GENERIC_WEB_TOKENS.has(t));
+    if (distinctive.length > 0) {
+      const lowDraft = draftText.toLowerCase();
+      const lowGoogle = googleText.toLowerCase();
+      const draftHasSubject = distinctive.some(t => lowDraft.includes(t) || lowDraft.includes(stemWebToken(t)));
+      const googleHasSubject = distinctive.some(t => lowGoogle.includes(t) || lowGoogle.includes(stemWebToken(t)));
+      if (!draftHasSubject && googleHasSubject) {
+        return { appropriate: false, reason: 'off_topic_draft', correctionHit: googleHit };
+      }
+    }
+  }
+
+  // Protect live/saved CAN sensor readings from being overwritten by generic web averages or phrasing differences
+  if (isPersonalTelemetry) {
+    return { appropriate: true, reason: 'verified_telemetry_grounded', googleHit };
+  }
+
+  // 3) Polarity flip on matching entities
+  const qPolAsked = /^(does|did|do|is|are|was|were|can|will|should|has|have)\b/i.test(String(rawQuery || '').trim());
+  const dPol = detectSentencePolarity(draftAns.headline);
+  const gPol = detectSentencePolarity(googleHit.headline);
+  if (qPolAsked && dPol !== 'neutral' && gPol !== 'neutral' && dPol !== gPol) {
+    return { appropriate: false, reason: 'polarity_contradiction', correctionHit: googleHit };
+  }
+
+  // 4) Sharp numeric unit discrepancy on quantitative spec questions
+  const draftNums = extractUnitNumbers(draftAns.headline);
+  const googleNums = extractUnitNumbers(googleHit.headline);
+  for (const dn of draftNums) {
+    const sameUnit = googleNums.filter(gn => gn.unit === dn.unit);
+    if (sameUnit.length > 0 && dn.val > 0) {
+      const closest = sameUnit.reduce((a, b) => (Math.abs(a.val - dn.val) < Math.abs(b.val - dn.val) ? a : b));
+      const relDiff = Math.abs(closest.val - dn.val) / Math.max(1, closest.val);
+      if (relDiff >= 0.35 && Math.abs(closest.val - dn.val) >= 5) {
+        return { appropriate: false, reason: 'numeric_spec_mismatch', correctionHit: googleHit };
+      }
+    }
+  }
+
+  return { appropriate: true, reason: 'verified_appropriate', googleHit };
+}
+
+export async function verifyAnswerWithGoogle(
+  rawQuery = '',
+  draftAns = null,
+  {
+    timeoutMs = 24000,
+    fetcher = null,
+    vehicleContext = '',
+    hasLiveTelemetry = null,
+    psychState = 'standard',
+    useAiVerifyEndpoint = false
+  } = {}
+) {
+  const t0 = Date.now();
+  if (!rawQuery || !draftAns || !draftAns.headline) {
+    return { appropriate: true, reason: 'missing_draft', verifiedOnline: false, elapsedMs: 0 };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false && !fetcher) {
+    return { appropriate: true, reason: 'offline', verifiedOnline: false, elapsedMs: 0 };
+  }
+
+  const inferredLive = hasLiveTelemetry !== null
+    ? Boolean(hasLiveTelemetry)
+    : /\bobd\s+connected\b/i.test(String(vehicleContext || ''));
+  const personalTelemetry = isPersonalTelemetryQuery(rawQuery, draftAns, { hasLiveTelemetry: inferredLive });
+  const isIdk = isNoAnswerOfflineDraft(draftAns.headline, {
+    isIdk: draftAns.critic?.verdict === 'IDK_LOGGED',
+    isPersonalTelemetry: personalTelemetry,
+    hasLiveTelemetry: inferredLive
+  });
+  const verifyQ = buildGoogleVerifyQuery(rawQuery, draftAns);
+  const memoKey = `${String(rawQuery).trim().toLowerCase()}::${draftAns.headline.slice(0, 72).toLowerCase()}`;
+  const memoHit = !fetcher ? verifyMemoMap.get(memoKey) : null;
+  if (memoHit && (Date.now() - memoHit.ts) < VERIFY_MEMO_TTL_MS) {
+    return { ...memoHit.result, elapsedMs: Math.max(1, Date.now() - t0), fromMemo: true };
+  }
+
+  // Primary Unified Brain: Server-side Google AI (@google/genai + Google Search + Question-Type Master Prompts)
+  if (isWebProxyAvailable(fetcher) || useAiVerifyEndpoint) {
+    const reqPayload = {
+      query: rawQuery,
+      draftHeadline: draftAns.headline,
+      draftBullets: Array.isArray(draftAns.bullets) ? draftAns.bullets.slice(0, 4) : [],
+      vehicleContext,
+      isPersonalTelemetry: personalTelemetry,
+      hasLiveTelemetry: inferredLive,
+      isIdk,
+      psychState
+    };
+    const postOpts = { timeoutMs, fetcher: useAiVerifyEndpoint ? fetcher : null };
+    let aiRes = await postJsonSafe('/api/verify-answer', reqPayload, postOpts);
+    if ((!aiRes || !aiRes.ok) && (!fetcher || useAiVerifyEndpoint)) {
+      await new Promise(r => setTimeout(r, 450));
+      aiRes = await postJsonSafe('/api/verify-answer', reqPayload, postOpts);
+    }
+
+    if (aiRes && aiRes.ok) {
+      onlineState.providers.googleAi = true;
+      onlineState.providers.google = true;
+      onlineState.status = 'online';
+      onlineState.lastCheckedMs = Date.now();
+      notifyOnlineState();
+
+      const aiVerdict = {
+        appropriate: Boolean(aiRes.appropriate),
+        reason: aiRes.reason || (aiRes.appropriate ? 'verified_appropriate' : 'ai_correction'),
+        verifiedOnline: true,
+        providerLabel: aiRes.providerLabel || 'Google AI',
+        questionType: aiRes.questionType || null,
+        questionTypeLabel: aiRes.questionTypeLabel || null,
+        offlineBucket: aiRes.offlineBucket || null,
+        wasTruncated: Boolean(aiRes.wasTruncated || aiRes.correctionHit?.wasTruncated),
+        correctionHit: aiRes.correctionHit || null,
+        elapsedMs: aiRes.elapsedMs || Math.max(1, Date.now() - t0)
+      };
+
+      if (!fetcher) {
+        verifyMemoMap.set(memoKey, { ts: Date.now(), result: aiVerdict });
+        if (verifyMemoMap.size > 150) {
+          const oldestKey = verifyMemoMap.keys().next().value;
+          if (oldestKey) verifyMemoMap.delete(oldestKey);
+        }
+      }
+      return aiVerdict;
+    }
+
+    // Unified Google AI route in browser: never mask unavailable Google AI with legacy web scraping
+    return {
+      appropriate: true,
+      reason: 'google_ai_unavailable',
+      verifiedOnline: false,
+      providerLabel: 'Google AI',
+      elapsedMs: Math.max(1, Date.now() - t0)
+    };
+  }
+
+  // Fallback path (used in custom fetcher tests or native offline-capable builds without server Google AI)
+  let verifyHit = null;
+  if (isWebProxyAvailable(fetcher)) {
+    const proxyRes = await fetchRawSafe(`/api/web-ground?q=${encodeURIComponent(verifyQ)}&mode=verify`, { timeoutMs: Math.min(timeoutMs, 2200) });
+    if (proxyRes?.hit && isWebResultRelevant(rawQuery, proxyRes.hit)) verifyHit = proxyRes.hit;
+  }
+
+  if (!verifyHit) {
+    const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(verifyQ)}&hl=en&gbv=1&num=5`;
+    const html = await fetchRawSafe(googleUrl, { timeoutMs: Math.min(timeoutMs, 2200), fetcher, asText: true });
+    verifyHit = extractFromGoogleHtml(html, googleUrl);
+  }
+
+  if (verifyHit) {
+    if (verifyHit.providerKey === 'google') onlineState.providers.google = true;
+    if (verifyHit.providerKey === 'grok') onlineState.providers.grok = true;
+    onlineState.status = 'online';
+    onlineState.lastCheckedMs = Date.now();
+    notifyOnlineState();
+  }
+
+  const verdict = compareDraftVsGoogleTruth(rawQuery, draftAns, verifyHit, { isPersonalTelemetry: personalTelemetry });
+  const providerNameMap = {
+    google_ai: 'Google AI',
+    google: 'Google',
+    grok: 'Grokipedia',
+    ddg: 'Web Search',
+    wiki: 'Web Reference'
+  };
+  const enriched = {
+    ...verdict,
+    verifiedOnline: Boolean(verifyHit),
+    providerLabel: verifyHit ? (providerNameMap[verifyHit.providerKey] || verifyHit.sourceLabel || 'Online') : 'Online',
+    elapsedMs: Math.max(1, Date.now() - t0)
+  };
+  if (!fetcher && verifyHit) {
+    verifyMemoMap.set(memoKey, { ts: Date.now(), result: enriched });
+    if (verifyMemoMap.size > 150) {
+      const oldestKey = verifyMemoMap.keys().next().value;
+      if (oldestKey) verifyMemoMap.delete(oldestKey);
+    }
+  }
+  return enriched;
+}
+
+export async function expandAnswerWithGoogle(
+  rawQuery = '',
+  currentAns = null,
+  {
+    timeoutMs = 22000,
+    fetcher = null,
+    vehicleContext = '',
+    mode = 'continue'
+  } = {}
+) {
+  const t0 = Date.now();
+  const q = String(rawQuery || '').trim();
+  if (!q || !currentAns) {
+    return { ok: false, bullets: [], hasMore: false, elapsedMs: 0 };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false && !fetcher) {
+    return { ok: false, reason: 'offline', bullets: [], hasMore: false, elapsedMs: 0 };
+  }
+  const canUseEndpoint = Boolean(fetcher) || isWebProxyAvailable(null);
+  if (!canUseEndpoint) {
+    return { ok: false, reason: 'no_endpoint', bullets: [], hasMore: false, elapsedMs: 0 };
+  }
+
+  const payload = {
+    query: q,
+    currentHeadline: String(currentAns.headline || '').slice(0, 500),
+    currentBullets: Array.isArray(currentAns.bullets) ? currentAns.bullets.slice(0, 12).map(String) : [],
+    vehicleContext: String(vehicleContext || '').slice(0, 180),
+    mode: mode === 'expand' ? 'expand' : 'continue'
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise(r => setTimeout(r, 400));
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => { try { ctrl?.abort(); } catch (e) {} }, Math.min(timeoutMs, 18000));
+    try {
+      const fn = typeof fetcher === 'function' ? fetcher : fetch;
+      const res = await fn('/api/expand-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        ...(ctrl ? { signal: ctrl.signal } : {})
+      });
+      if (!res || !res.ok) continue;
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.bullets) && data.bullets.length > 0) {
+        return {
+          ok: true,
+          providerLabel: data.providerLabel || 'Google AI',
+          summary: data.summary || '',
+          bullets: data.bullets,
+          hasMore: Boolean(data.hasMore),
+          elapsedMs: data.elapsedMs || Math.max(1, Date.now() - t0)
+        };
+      }
+    } catch (e) {
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { ok: false, reason: 'unavailable', bullets: [], hasMore: false, elapsedMs: Math.max(1, Date.now() - t0) };
+}
+
+

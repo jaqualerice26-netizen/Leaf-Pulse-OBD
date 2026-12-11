@@ -12,9 +12,11 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
@@ -384,6 +386,87 @@ public class LeafNativeTransportPlugin extends Plugin {
                 }
             });
         }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void startBackgroundService(PluginCall call) {
+        final String title = call.getString("title", "LeafPulse Continuity Active");
+        final String text = call.getString("text", "Monitoring OBD link & odometer trip memory");
+        try {
+            Intent svcIntent = new Intent(getContext(), LeafKeepAliveService.class);
+            svcIntent.setAction(LeafKeepAliveService.ACTION_START);
+            svcIntent.putExtra(LeafKeepAliveService.EXTRA_TITLE, title);
+            svcIntent.putExtra(LeafKeepAliveService.EXTRA_TEXT, text);
+            ContextCompat.startForegroundService(getContext(), svcIntent);
+
+            boolean ignoringBattery = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                ignoringBattery = pm == null || pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+            }
+            JSObject ret = new JSObject();
+            ret.put("started", true);
+            ret.put("ignoringBatteryOptimizations", ignoringBattery);
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("started", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void updateServiceStatus(PluginCall call) {
+        final String title = call.getString("title", "LeafPulse Continuity Active");
+        final String text = call.getString("text", "");
+        try {
+            Intent svcIntent = new Intent(getContext(), LeafKeepAliveService.class);
+            svcIntent.setAction(LeafKeepAliveService.ACTION_UPDATE);
+            svcIntent.putExtra(LeafKeepAliveService.EXTRA_TITLE, title);
+            svcIntent.putExtra(LeafKeepAliveService.EXTRA_TEXT, text);
+            getContext().startService(svcIntent);
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopBackgroundService(PluginCall call) {
+        try {
+            Intent svcIntent = new Intent(getContext(), LeafKeepAliveService.class);
+            svcIntent.setAction(LeafKeepAliveService.ACTION_STOP);
+            getContext().startService(svcIntent);
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getPowerStatus(PluginCall call) {
+        boolean ignoring = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            ignoring = pm == null || pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        }
+        JSObject ret = new JSObject();
+        ret.put("ignoringBatteryOptimizations", ignoring);
+        call.resolve(ret);
+    }
+
+    @SuppressLint("BatteryLife")
+    @PluginMethod
+    public void requestBatteryExemption(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(getContext().getPackageName())) {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    i.setData(Uri.parse("package:" + getContext().getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(i);
+                }
+            }
+        } catch (Exception ignored) {}
         call.resolve();
     }
 

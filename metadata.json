@@ -1,0 +1,8 @@
+{
+  "name": "LeafPulse OBD",
+  "description": "Offline-first Nissan Leaf OBD-II telemetry dashboard and LeafMind co-pilot with live Google AI fact-checking and self-correcting offline memory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

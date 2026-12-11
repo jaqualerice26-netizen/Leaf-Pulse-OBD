@@ -273,8 +273,9 @@ export function ingestPureTextCorpus(rawText = '') {
       const clean = buffer
         .replace(/\*\*(.+?)\*\*/g, '$1')
         .replace(/`([^`]+)`/g, '$1')
+        .replace(/(?:^|\s)[-*•]?\s*Reference Tags:\s*[^.!?\n]+[.!?]?/gi, '')
         .replace(/^\s*[-*•]\s*(?:Q:\s*[^?]+\?\s*A:\s*)?/i, '')
-        .replace(/\b(?:Direct Companion Answer|Engineering Fact|Recommended Action|Complete Step-By-Step Instructions|Regional Field Strategy|Specification & Field Guidance|Cargo Space & Compact Spare Tire Fact|Quick Companion Fact|Symptom\/Scenario|Cost & Labor Estimate|Diagnostic Cross-Check & Resolution|LeafPulse Diagnostic & Fix Path):\s*/gi, '')
+        .replace(/\b(?:Direct Companion Answer|Engineering Fact|Recommended Action|Complete Step-By-Step Instructions|Regional Field Strategy|Specification & Field Guidance|Cargo Space & Compact Spare Tire Fact|Quick Companion Fact|Symptom\/Scenario|Cost & Labor Estimate|Diagnostic Cross-Check & Resolution|LeafPulse Diagnostic & Fix Path|Reference Tags):\s*/gi, '')
         .replace(/\s+-\s+(?=[A-Z0-9])/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();

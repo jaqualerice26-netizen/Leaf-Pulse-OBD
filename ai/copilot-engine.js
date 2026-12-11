@@ -17,6 +17,7 @@ import {
 import {
   askLeafMind as askBrain,
   askLeafMindSmart as askBrainSmart,
+  expandLeafMindAnswer as expandBrainAnswer,
   analyzeLiveState,
   recordCompletedTrip,
   getLeafMindInspectorStats,
@@ -25,6 +26,8 @@ import {
   getOnlineBrainState,
   subscribeOnlineState,
   initOnlineAutoConnect,
+  initPreloadedLearnedCache,
+  initGapLearnerStorage,
   getLearnedCacheStats,
   getEnvelopeAllocation,
   normalizeNativeHardwareProfile,
@@ -39,7 +42,10 @@ import {
   getHallucinationEngineStats,
   ingestQuote,
   getGapLearnerStats,
-  getLoggedGaps
+  getLoggedGaps,
+  getSortedLearnedCatalog,
+  getLearnedVaultCards,
+  clearVerifyMemoForTest
 } from './brain.js';
 
 export function isCopilotVectorReady() {
@@ -49,8 +55,11 @@ export function isCopilotVectorReady() {
 export async function initCopilotEngine(basePath = './ai/models', opts = {}) {
   const [embReady] = await Promise.all([
     initEmbedder(basePath, opts),
-    initPureTextCorpus(basePath).catch(() => false)
+    initPureTextCorpus(basePath).catch(() => false),
+    initPreloadedLearnedCache(basePath).catch(() => 0),
+    initGapLearnerStorage().catch(() => false)
   ]);
+  try { hybridRetrieve('battery soh', {}, { topK: 1 }); } catch (e) {}
   return embReady;
 }
 
@@ -102,6 +111,10 @@ export async function askLeafMindSmart(rawQuery, ctx = {}, opts = {}) {
   return askBrainSmart(rawQuery, ctx, opts);
 }
 
+export async function expandLeafMindAnswer(rawQuery, currentAnswer, ctx = {}, opts = {}) {
+  return expandBrainAnswer(rawQuery, currentAnswer, ctx, opts);
+}
+
 export {
   analyzeLiveState,
   recordCompletedTrip,
@@ -128,5 +141,8 @@ export {
   getHallucinationEngineStats,
   ingestQuote,
   getGapLearnerStats,
-  getLoggedGaps
+  getLoggedGaps,
+  getSortedLearnedCatalog,
+  getLearnedVaultCards,
+  clearVerifyMemoForTest
 };

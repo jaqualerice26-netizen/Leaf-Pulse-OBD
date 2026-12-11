@@ -117,6 +117,29 @@ export async function pollChargeCountsOnce() {
   }
 }
 
+// Odometer (CAR-CAN 0x5C5): 24-bit unsigned int at b[1..3] (km on ZE0/AZE0/CA ZE1, mi on US ZE1)
+export async function pollOdometerOnce(restoreBus = true) {
+  try {
+    const f5c5 = await sniffCanFrame('5C5', 240);
+    if (f5c5) {
+      const b = parseHexBytes(f5c5);
+      if (b.length >= 4) {
+        const val = ((b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+        if (val > 0 && val < 999999) {
+          state.vehicleStats.odo = val;
+          state.canPower.hasLiveCan = true;
+          return val;
+        }
+      }
+    }
+    return null;
+  } finally {
+    if (restoreBus) {
+      try { await restoreLbcBus(); } catch (e) {}
+    }
+  }
+}
+
 // CAR-CAN only (pins 6/14): 11A (READY state), 284 (wheel speed), 54F (A/C & cabin temp), 54C (ambient temp), 5C5 (odometer)
 export async function pollClimateAndAux(fullClimate = true) {
   try {
@@ -184,18 +207,7 @@ export async function pollClimateAndAux(fullClimate = true) {
         }
       }
 
-      // Odometer (CAR-CAN 0x5C5): 24-bit unsigned int at b[1..3] (km on ZE0/AZE0/CA ZE1, mi on US ZE1)
-      const f5c5 = await sniffCanFrame('5C5', 240);
-      if (f5c5) {
-        const b = parseHexBytes(f5c5);
-        if (b.length >= 4) {
-          const val = ((b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
-          if (val > 0 && val < 999999) {
-            state.vehicleStats.odo = val;
-            state.canPower.hasLiveCan = true;
-          }
-        }
-      }
+      await pollOdometerOnce(false);
     }
   } finally {
     try { await restoreLbcBus(); } catch (e) {}

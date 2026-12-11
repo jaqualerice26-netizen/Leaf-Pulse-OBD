@@ -154,6 +154,8 @@ export function isPowerRailQuestion(ql = '', hasLastSubsystem = false) {
 }
 
 export function isChemistryQuestion(ql = '') {
+  const mentionsLeafOrBattery = /\b(battery|batteries|pack|cells?|leaf|nissan|ze0|aze0|ze1|kwh|lmo|nmc|lizard|pouch|cathode|anode)\b/.test(ql);
+  if (!mentionsLeafOrBattery) return false;
   if (/\b(chemistry|cathode|anode|made of|chemical|composition|materials?|lmo|nmc|lizard|pouch cell)\b/.test(ql)) {
     return !/\b(spread|sag|mv|dtc|fault|tamper|reset)\b/.test(ql);
   }

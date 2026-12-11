@@ -66,7 +66,7 @@ export function parseIsotp(lines, respId = LBC_RESP_ID) {
   if (idLines.length === 1 && firstPci === 0 && firstHex.length >= 4) {
     const sfLen = parseInt(firstHex[1], 16);
     const svc = firstHex.slice(2, 4);
-    const looksLikeUdsSvc = ['61', '62', '59', '58', '54', '50', '41', '7F'].includes(svc);
+    const looksLikeUdsSvc = ['61', '62', '59', '58', '54', '50', '70', '6F', '71', '41', '7F'].includes(svc);
     if (!Number.isNaN(sfLen) && sfLen > 0 && sfLen <= 7 && firstHex.length >= 2 + sfLen * 2 && looksLikeUdsSvc) {
       const out = [];
       pushHexBytes(firstHex.slice(2), out, sfLen);

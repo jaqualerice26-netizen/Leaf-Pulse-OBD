@@ -176,7 +176,7 @@ export function wrapCapacitorBleDevice(dev) {
     removeEventListener(evt, fn) { if (evt === 'gattserverdisconnected') listeners.delete(fn); },
     gatt: {
       get connected() { return connected; },
-      async connect() {
+      async connect(opts = {}) {
         await ensureCapBleInit();
         await detachDisconnectListener();
         discHandle = await ble.addListener(`disconnected|${dev.deviceId}`, () => {
@@ -184,8 +184,9 @@ export function wrapCapacitorBleDevice(dev) {
           detachDisconnectListener();
           for (const fn of listeners) { try { fn(); } catch (e) {} }
         });
+        const timeoutMs = Number(opts && opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 5200;
         try {
-          await ble.connect({ deviceId: dev.deviceId, timeout: 12000 });
+          await ble.connect({ deviceId: dev.deviceId, timeout: timeoutMs });
         } catch (err) {
           connected = false;
           await detachDisconnectListener();
@@ -366,6 +367,87 @@ export async function connectNativeBleById(deviceId, name) {
   return wrapCapacitorBleDevice({ deviceId, name: name || 'Saved OBD BLE' });
 }
 
+// Fast low-latency targeted scan burst (~1.3s) to prime Android BLE controller cache
+// when reconnecting after car entry, screen lock, or moving RF handoffs.
+export async function primeNativeBleDevice(targetDeviceId, durationMs = 1350) {
+  if (!isNativeCapacitorBle()) return false;
+  let ble;
+  try { ble = await ensureCapBleInit(); } catch (e) { return false; }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let handle = null;
+    let timer = null;
+    const finish = async (found) => {
+      if (settled) return;
+      settled = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (handle) { try { await handle.remove(); } catch (e) {} handle = null; }
+      try { await ble.stopLEScan(); } catch (e) {}
+      resolve(found);
+    };
+
+    ble.addListener('onScanResult', (result) => {
+      if (settled || !result || !result.device) return;
+      const id = result.device.deviceId;
+      if (targetDeviceId && id === targetDeviceId) {
+        finish(true);
+      }
+    }).then((h) => {
+      handle = h;
+      if (settled) { try { h.remove(); } catch (e) {} return; }
+      ble.requestLEScan({ allowDuplicates: true, scanMode: 2 }).catch(() => finish(false));
+    }).catch(() => finish(false));
+
+    timer = setTimeout(() => finish(false), Math.max(450, durationMs));
+  });
+}
+
+// Native Android Foreground Service & Battery Exemption Bridges
+export async function startNativeBackgroundService(title, text) {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin || typeof plugin.startBackgroundService !== 'function') return { started: false };
+  try {
+    return await plugin.startBackgroundService({ title, text });
+  } catch (e) {
+    return { started: false };
+  }
+}
+
+export async function updateNativeServiceStatus(title, text) {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin || typeof plugin.updateServiceStatus !== 'function') return;
+  try {
+    await plugin.updateServiceStatus({ title, text });
+  } catch (e) {}
+}
+
+export async function stopNativeBackgroundService() {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin || typeof plugin.stopBackgroundService !== 'function') return;
+  try {
+    await plugin.stopBackgroundService();
+  } catch (e) {}
+}
+
+export async function getNativePowerStatus() {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin || typeof plugin.getPowerStatus !== 'function') return { ignoringBatteryOptimizations: true };
+  try {
+    return await plugin.getPowerStatus();
+  } catch (e) {
+    return { ignoringBatteryOptimizations: true };
+  }
+}
+
+export async function requestNativeBatteryExemption() {
+  const plugin = getNativeTransportPlugin();
+  if (!plugin || typeof plugin.requestBatteryExemption !== 'function') return;
+  try {
+    await plugin.requestBatteryExemption();
+  } catch (e) {}
+}
+
 // --- Native Bluetooth Classic SPP & Wi-Fi ELM327 TCP Virtual Device Wrapper ---
 function createNativeSocketDevice(kind, id, displayName, connectFn) {
   const plugin = getNativeTransportPlugin();
@@ -484,10 +566,29 @@ export async function shareFileNative(filename, mimeType, blob, title = 'Share L
 
 // --- Single-flight BLE / Socket Bus Mutex ---
 let busQueue = Promise.resolve();
+let busLockAcquiredAt = 0;
 export function withBusLock(fn) {
-  const next = busQueue.then(fn, fn);
+  const wrapped = async () => {
+    busLockAcquiredAt = Date.now();
+    try {
+      return await fn();
+    } finally {
+      busLockAcquiredAt = 0;
+    }
+  };
+  const next = busQueue.then(wrapped, wrapped);
   busQueue = next.catch(() => {});
   return next;
+}
+
+export function resetBusLockQueue(reason = 'Recovered stuck bus') {
+  clearPendingCommand(reason);
+  busQueue = Promise.resolve();
+  busLockAcquiredAt = 0;
+}
+
+export function isBusLockStale(maxAgeMs = 8500) {
+  return busLockAcquiredAt > 0 && (Date.now() - busLockAcquiredAt) > maxAgeMs;
 }
 
 // --- Raw CAN / ELM327 120-Entry Ring Buffer ---
@@ -539,6 +640,7 @@ export function clearPendingCommand(reason = 'Aborted') {
 }
 
 export function onBleNotify(event) {
+  state.lastRxMs = Date.now();
   const chunk = textDecoder.decode(event.target.value);
   state.rxBuffer += chunk;
   if (state.sniffTargetId && state.sniffResolve) {

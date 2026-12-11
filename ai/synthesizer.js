@@ -4,6 +4,7 @@
 
 import { estimateLeafCapacityBars } from './intent-router.js';
 import { stitchSearchEvidence, cleanPassageText } from './search-stitcher.js';
+import { measureConstraintCoverage } from './gap-learner.js';
 
 const DEGRADATION_PLAYBOOK = [
   {
@@ -271,10 +272,13 @@ export function composeZeroFluffResponse({
     actions.push({ label: 'Open Trip AI', cmd: 'tab:trip' });
     actions.push({ label: 'Use SMART Range', cmd: 'act:smart_eff' });
   }
-  // Branch D: BMS Tamper & Used-Car Fraud Audit (skip casual favorite/best-year opinion questions)
+  // Branch D: BMS Tamper & Used-Car Fraud Audit (skip casual favorite/best-year opinion or care/detailing questions)
   else if (
-    !/\b(fav|favorite|favourite|best|cool|prefer)\b/.test(ql) &&
-    (strongIntent('bms_tamper_buyer') || /\b(tamper|fraud|reset|audit|buy|used|inspect|report)\b/.test(ql))
+    !/\b(fav|favorite|favourite|best|cool|prefer|carpet|carpets|upholstery|floor\s*mat|stain|odor|deodoriz\w*|smoke|smell|leather|wax|polish|shampoo|vacuum|detailing)\b/.test(ql) &&
+    (
+      /\b(tamper|fraud|reset|audit|buy|buying|buyer|used|inspect|inspection|report|scam|fake\s+bar)\b/.test(ql) ||
+      (strongIntent('bms_tamper_buyer') && intentResult.hasDomainAnchor)
+    )
   ) {
     const tamper = hypotheses.find(h => h.id === 'bms_reset_tamper' || h.id === 'bms_reset_load_sag');
     if (tamper) {
@@ -295,10 +299,13 @@ export function composeZeroFluffResponse({
     actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
     actions.push({ label: 'Scan 6 ECUs', cmd: 'act:scan_dtcs' });
   }
-  // Branch D2: Overall Pack Evaluation / Opinion Reasoner ("what do you think about my pack", "how is my battery")
+  // Branch D2: Overall Pack Evaluation / Opinion Reasoner ("what do you think about my pack", "how is my battery", "what is my battery health")
   else if (
-    /\b(what do you think|think (of|about)|how('?s| is) (my |the )?(pack|battery|leaf|car|health)|rate (my |the )?(pack|battery)|opinion|thoughts on|overall (health|status|condition)|pack (health|condition|status)|tell me about (my |the )?(pack|battery))\b/.test(ql) &&
-    !/\b(dtc|u1000|p3|b28|c11)\b/.test(ql)
+    (
+      /\b(what do you think|think (of|about)|how('?s| is) (my |the )?(pack|battery|leaf|car|health)|what('?s| is) (my |the )?(?:battery\s+health|pack\s+health|state\s+of\s+health|soh|health)|check (my )?(?:battery|pack|soh)|rate (my |the )?(pack|battery)|opinion|thoughts on|overall (health|status|condition)|pack (health|condition|status)|tell me about (my |the )?(pack|battery))\b/.test(ql) ||
+      (snap && strongIntent('degradation_health') && /\b(my|right now|current|live)\b/.test(ql))
+    ) &&
+    !/\b(dtc|u1000|p3|b28|c11|stand for|mean\b)\b/.test(ql)
   ) {
     if (snap && snap.soh !== null && snap.soh !== undefined) {
       const bars = estimateLeafCapacityBars(snap.soh);
@@ -334,12 +341,13 @@ export function composeZeroFluffResponse({
       headline = 'OBD offline — connect to your Leaf so I can grade live SOH, cell spread, Hx, and 12V health (or ask with year & SOH, e.g. "2012 Leaf 38% SOH").';
     }
     skipKbAppend = true;
+    intentResult.primaryIntent = 'degradation_health';
     actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
     actions.push({ label: 'Download Buyer PDF', cmd: 'act:pdf' });
   }
-  // Branch E: DTCs / 12V / Service Fault Trees (never hijack "HV or 12v" accessory power questions)
+  // Branch E: DTCs / 12V / Service Fault Trees (never hijack "HV or 12v" accessory power or 12V post cleaning/grease care questions)
   else if (
-    !/\b(from .*12v|12v or (?:the )?(?:hv|high)|(?:hv|high[\s-]?volt\w*) or (?:the )?12v)\b/.test(ql) && (
+    !/\b(from .*12v|12v or (?:the )?(?:hv|high)|(?:hv|high[\s-]?volt\w*) or (?:the )?12v|clean\w*\s+corrod|corrod\w*.*12v|dielectric\s+grease|terminal\s+posts?\s+after\s+cleaning)\b/.test(ql) && (
       strongIntent('dtc_lbc_hv') ||
       strongIntent('dtc_vcm_12v') ||
       /\b(dtc|fault|code|check engine|warning|u1000|p3|b28|c11|12v\s*(?:low|dead|bad|health|voltage|replace|drain|test|check|status)|check\s+12v|aux(?:iliary)?\s+battery|low\s+12v|group\s*51r)\b/.test(ql)
@@ -454,8 +462,14 @@ export function composeZeroFluffResponse({
         ).length
       : 0;
     const hasTechTerm = LEAF_TECH_TERM_RE.test(ql);
+    const isTerminalCleaningCare = /\b(corrod\w*|buildup|dielectric\s*grease|terminal\s*posts?\s+after\s+cleaning)\b/.test(ql);
+    const isCareDetailing = (/\b(carpet|carpets|upholstery|floor\s*mat|floor\s*mats|mats|stain|stains|odor|deodoriz\w*|smoke|smell|leather|leatherette|vinyl|dashboard|dash\s*plastic|paint|wax|polish|clay\s*bar|shampoo|vacuum|detailing|pet\s*hair|dog\s*hair|headliner|seat\s*cover|car\s*wash|microfiber|scuff|scratch|anti-?glare|wheel\s*cleaner|brake\s*dust|cowl\s*drain)\b/.test(ql) && !hasTechTerm) || isTerminalCleaningCare;
     const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define |what is (?:a |an |the )?solid[\s-]?state)\b/.test(ql) && !hasTechTerm;
-    const missesCoreNoun = (/\bsolid[\s-]?state\b/.test(ql) && !cardBlob.includes('solid') && !topNuggetBlob.includes('solid'));
+    const candidateBlob = `${cardBlob} ${topNuggetBlob} ${stitched.stitchedHeadline || ''} ${(stitched.stitchedBullets || []).join(' ')}`.toLowerCase();
+    const subjectCov = measureConstraintCoverage(query, candidateBlob);
+    const missedDistinctiveSubject = subjectCov.subjectTokens.length >= 1 &&
+      subjectCov.missingSubjectTokens.length === subjectCov.subjectTokens.length;
+    const missesCoreNoun = missedDistinctiveSubject || (/\bsolid[\s-]?state\b/.test(ql) && !cardBlob.includes('solid') && !topNuggetBlob.includes('solid'));
     const cardStrong = !missesCoreNoun && Boolean(topCard) && (
       tokenMatches >= 2 ||
       (hasTechTerm && (tokenMatches >= 1 || hits[0].bm25 >= 0.22) && hits[0].score >= 0.28)
@@ -465,7 +479,7 @@ export function composeZeroFluffResponse({
       (corpusTokenMatches >= 2 && tokenCoverage >= 0.55 && stitched.topPassageScore >= 0.40) ||
       (hasTechTerm && corpusTokenMatches >= 1 && stitched.topPassageScore >= 0.34)
     );
-    const isConfident = !isExplicitWorldQ && (cardStrong || corpusStrong);
+    const isConfident = !isExplicitWorldQ && !isCareDetailing && !missesCoreNoun && (cardStrong || corpusStrong);
 
     if (isConfident && stitched.stitchedHeadline) {
       headline = cleanPassageText(stitched.stitchedHeadline);

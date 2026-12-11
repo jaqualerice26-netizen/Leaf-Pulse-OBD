@@ -128,9 +128,15 @@ export function evaluateEntityFollowUp({ query = '', ql = '', convState = {}, li
   const snap = liveCtx.snap || null;
   const recentExps = getRecentExperiences(2);
 
-  // Fire hazard / Thermal runaway question (context-aware on connected car or active entity)
-  if (/\b(fire hazard|catch fire|thermal runaway|explode|explosion|combustible|battery fire)\b/i.test(ql)) {
-    const specId = snap?.spec?.id || liveCtx.packId || (convState.lastPackId || 'ze0_24');
+  // Fire hazard / Thermal runaway question (context-aware on Leaf / car / conversational follow-up, NOT standalone physics definitions)
+  const isStandaloneScienceDef = /^(?:what\s+(?:is|are)|define|explain|meaning\s+of)\b/i.test(ql)
+    && !/\b(leaf|nissan|my\s+car|my\s+pack|ze0|aze0|ze1|recall|chademo|it)\b/i.test(ql);
+  const hasCarOrFollowUp = /\b(leaf|nissan|my\s+car|my\s+pack|ze0|aze0|ze1|recall|chademo|does\s+it|is\s+it|that|this)\b/i.test(ql)
+    || Boolean(convState.lastTopicQuery && /\b(fire hazard|catch fire|recall|hazard)\b/i.test(ql));
+  if (!isStandaloneScienceDef && hasCarOrFollowUp && /\b(fire hazard|catch fire|thermal runaway|explode|explosion|combustible|battery fire)\b/i.test(ql)) {
+    const convMentionsPack = convState.lastPackId && convState.lastTopicQuery && /\b(62|40|30|24)\s*kwh|\b(ze0|aze0|ze1|201\d|202\d)\b/i.test(convState.lastTopicQuery);
+    const yrSpec = liveCtx.vehicleYear >= 2018 ? 'ze1_62' : (liveCtx.vehicleYear >= 2013 ? 'aze0_24' : null);
+    const specId = (convMentionsPack ? convState.lastPackId : null) || yrSpec || snap?.spec?.id || liveCtx.packId || convState.lastPackId || 'ze0_24';
     const isZe1 = specId === 'ze1_40' || specId === 'ze1_62';
     const isZe0 = specId === 'ze0_24' || specId === 'aze0_24';
 

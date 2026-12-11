@@ -896,14 +896,14 @@ console.log('14. Testing Phase 0 (v11.0-p0) UI, Gesture, SW Precache & Release P
   console.log('16. Testing v20.0 Multi-MB Offline UI, Silent Startup & Module Sync...');
   const autoFnMatch = uiSrc.match(/export async function autoConnectOnLoad\(\)\s*\{[\s\S]*?\n\}/);
   assert.ok(autoFnMatch && !autoFnMatch[0].includes('openConnectHub'), 'autoConnectOnLoad must NOT pop up autoConnectModal on startup');
-  assert.ok(html.includes('id="cpNetPill"') && html.includes('id="tripCpNetPill"') && html.includes('v20.0'), 'index.html must include Co-Pilot pills and v20.0 tag');
+  assert.ok(html.includes('id="cpNetPill"') && html.includes('id="tripCpNetPill"') && html.includes('Google AI'), 'index.html must include Co-Pilot pills and Google AI indicator');
   cp.execFileSync(process.execPath, [path.join(root, 'scripts/sync-www.mjs')], { cwd: root, stdio: 'pipe' });
   for (const modName of [
     'www/ai/reasoner.js', 'www/ai/consciousness.js', 'www/ai/decision-cortex.js',
     'www/ai/moral-compass.js', 'www/ai/bio-psych.js', 'www/ai/experiential-learner.js',
     'www/ai/cognitive-guardrails.js', 'www/ai/hallucination-engine.js',
     'www/ai/humanizer.js', 'www/ai/self-critic.js', 'www/ai/synthesizer.js',
-    'www/ai/corpus-engine.js', 'www/ai/search-stitcher.js', 'www/ai/models/leaf-library.txt'
+    'www/ai/corpus-engine.js', 'www/ai/search-stitcher.js', 'www/ai/master-prompts.js', 'www/ai/models/leaf-library.txt'
   ]) {
     assert.ok(fs.existsSync(path.join(root, modName)), `${modName} must be synced for Capacitor`);
   }

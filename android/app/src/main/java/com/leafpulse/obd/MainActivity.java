@@ -73,9 +73,26 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onPause() {
+        dispatchNativeLifecycleEvent("leafpulse:appPause");
+        super.onPause();
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         pushInsetsToWebView();
+        dispatchNativeLifecycleEvent("leafpulse:appResume");
+    }
+
+    private void dispatchNativeLifecycleEvent(final String eventName) {
+        if (getBridge() == null) return;
+        final WebView wv = getBridge().getWebView();
+        if (wv == null) return;
+        wv.post(() -> wv.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('" + eventName + "'));",
+                null
+        ));
     }
 
     private void pushInsetsToWebView() {

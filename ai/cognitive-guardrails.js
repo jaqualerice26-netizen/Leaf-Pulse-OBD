@@ -255,10 +255,10 @@ export function evaluateTelemetryState(liveCtx = {}, slots = {}, query = '') {
 
   const v12 = queryV12 ?? liveCtx.volt12V ?? null;
   const soh = querySoh ?? snap?.soh ?? null;
-  const spread = snap?.spread ?? null;
+  const spread = slots?.spreadMv ?? snap?.spread ?? null;
   const weakIdx = snap?.weakIdx ?? null;
-  const hx = snap?.hx ?? null;
-  const soc = snap?.soc ?? null;
+  const hx = slots?.hxPct ?? snap?.hx ?? null;
+  const soc = slots?.socPct ?? snap?.soc ?? null;
   const tempF = queryTemp ?? snap?.avgF ?? liveCtx.ambientF ?? null;
   const activeChassis = resolveActiveChassis(liveCtx, slots);
   const specId = slots?.spec?.id || snap?.spec?.id || liveCtx.packId || (activeChassis === 'ze0' ? 'ze0_24' : activeChassis === 'ze1' ? 'ze1_40' : 'aze0_24');
@@ -443,15 +443,20 @@ export function checkCausalBoundary(query = '', ql = '', tState = null) {
 
 // Extract logical polarity of user question (+1 affirmative "Should I do X?", -1 negative "Should I avoid X?")
 export function extractQuestionPolarity(ql = '') {
-  const isPolar = /\b(should i|is it (?:safe|okay|ok|good|fine|bad)|can i|would it hurt|do i avoid|should i avoid|should i stop|better to avoid)\b/.test(ql);
+  const trimmed = String(ql || '').trim();
+  // Open WH-questions ("What dielectric grease should I put...", "Which charger should I buy...", "How can I clean...") are NOT boolean Yes/No questions
+  if (/^(?:what|which|who|where|when|why|how)\b/i.test(trimmed)) {
+    return { isPolar: false, askSign: 1, asksAvoidance: false };
+  }
+  const isPolar = /\b(should i|is it (?:safe|okay|ok|good|fine|bad)|can i|would it hurt|do i avoid|should i avoid|should i stop|better to avoid)\b/.test(trimmed);
   if (!isPolar) return { isPolar: false, askSign: 1, asksAvoidance: false };
-  const asksAvoidance = /\b(should i avoid|do i avoid|is it bad to|should i not|better not to|avoid leaving|avoid charging|skip)\b/.test(ql);
+  const asksAvoidance = /\b(should i avoid|do i avoid|is it bad to|should i not|better not to|avoid leaving|avoid charging|skip)\b/.test(trimmed);
   return { isPolar: true, askSign: asksAvoidance ? -1 : 1, asksAvoidance };
 }
 
 // Compute logical risk sign (-1 = harmful / avoid, +1 = safe / beneficial) and enforce XOR verdict
 export function applyPolarityVerdictToAnswer(ans, rawQuery = '', ql = '', tState = null) {
-  if (!ans || ans.premiseCorrected || ans.spuriousBridgeBlocked || ans.moral) return ans;
+  if (!ans || ans.premiseCorrected || ans.spuriousBridgeBlocked || ans.moral || ans.lowConfidence) return ans;
   const { isPolar, askSign } = extractQuestionPolarity(ql);
   if (!isPolar) return ans;
 
@@ -603,6 +608,40 @@ export function evaluateTelemetryDiagnosticsAndRisk(query = '', ql = '', tState 
       actions: [{ label: 'Open Trip AI', cmd: 'tab:trip' }, { label: 'Scan 6 ECUs', cmd: 'act:scan_dtcs' }],
       sourceIds: ['nissan_ze0_fsm', 'recurrent_winter_ev', 'geotab_2026_ev'],
       tool: 'Multi-Hazard Risk Triage',
+      telemetryOverride: true
+    };
+  }
+
+  // Case 3: BMS Reset / SOH-vs-Hx & Load Sag Tamper Discrepancy Audit (text-stated metrics or without System 1 override)
+  const hasExplicitTextTamper = Boolean(slots?.hasExplicitSoh || slots?.hxPct !== null || slots?.spreadMv !== null);
+  const hasTamperMetrics = (hasExplicitTextTamper || !liveCtx?.snap?.system1) && state.soh !== null && (
+    (state.hx !== null && ((state.soh > 85 && state.hx < 65) || (state.soh >= 80 && (state.soh - state.hx) >= 28))) ||
+    (state.soh >= 80 && state.spread !== null && state.spread >= 80)
+  );
+  if (hasTamperMetrics) {
+    const gap = state.hx !== null ? Math.round((state.soh - state.hx) * 10) / 10 : null;
+    const barsEst = state.soh >= 85 ? 12 : Math.max(0, Math.min(11, Math.floor((state.soh - 85) / 6.25) + 12));
+    const metricBits = [
+      `${state.soh}% SOH (${barsEst} bars)`,
+      ...(state.hx !== null ? [`${state.hx}% Hx (${gap > 0 ? `+${gap} pt mismatch` : 'low conductance'})`] : []),
+      ...(state.spread !== null ? [`${state.spread} mV cell sag`] : [])
+    ];
+    return {
+      headline: `BMS Reset Suspected (Red Flag): ${metricBits.join(' vs ')}.`,
+      bullets: [
+        `Why it exposes a reset: clearing LBC memory resets SOH and 12 dash bars immediately, but it cannot fix high internal resistance (low Hx ${state.hx ?? '--'}%) or stop weak cells from sagging ${state.spread ?? '--'} mV under throttle.`,
+        'Buyer’s verification steps: check live Ah capacity vs factory rating, inspect 96-cell voltage spread during hard acceleration, and verify quick-charge + L1/L2 counters fit the mileage.',
+        'Buying verdict: treat this car as a hidden-degradation / BMS-tamper risk until a full load test proves real usable kWh matches the bars.'
+      ],
+      evidence: [
+        `SOH ${state.soh}%`,
+        ...(state.hx !== null ? [`Hx ${state.hx}%`] : []),
+        ...(state.spread !== null ? [`Δ ${state.spread} mV`] : []),
+        'Tamper Red Flag'
+      ],
+      actions: [{ label: 'Run Buyer’s PDF Audit', cmd: 'act:pdf' }, { label: 'Open 96-Cell Map', cmd: 'tab:cells' }],
+      sourceIds: ['nissan_aze0_fsm', 'leafspy_pro_can'],
+      tool: 'BMS Tamper & Conductance Audit',
       telemetryOverride: true
     };
   }

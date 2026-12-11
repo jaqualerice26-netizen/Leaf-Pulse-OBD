@@ -7,8 +7,15 @@ import {
   uiHooks,
   storageSet,
   storageRemove,
-  getCurrentModelSpec
+  getCurrentModelSpec,
+  getOdoKm
 } from './state.js';
+
+import {
+  recordOdometerAnchor,
+  reconcileOdometerGap,
+  markVehicleMoving
+} from './trip-memory.js';
 
 export const ROAD_WINDING_FACTOR = 1.24;
 
@@ -284,7 +291,7 @@ function persistTripStore() {
   storageSet('lp_trip_intel_v10', JSON.stringify(state.tripIntelStore));
 }
 
-function persistActiveTrip(force = false, now = Date.now()) {
+export function persistActiveTrip(force = false, now = Date.now()) {
   if (!force && now - lastTripPersistMs < 4000) return;
   lastTripPersistMs = now;
   if (state.activeTrip && state.activeTrip.active) {
@@ -396,7 +403,9 @@ export function finalizeActiveTrip(reason = 'manual', destPin = null, now = Date
     speedRegime: domSpeed,
     climbFt: Math.round(trip.climbFt),
     descentFt: Math.round(trip.descentFt),
-    netElevFt
+    netElevFt,
+    reconciledMiles: Math.round((trip.reconciledMiles || 0) * 100) / 100,
+    odometerVerified: Boolean(trip.odometerVerified || trip.reconciledMiles > 0)
   };
 
   state.tripIntelStore.history.unshift(entry);
@@ -417,7 +426,30 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
   if (!stats) return { active: false, completedTrip: null };
   let completedTrip = null;
 
-  // Stale active trip recovery (>15 min gap)
+  const coords = parseLiveCoords(state.latestCoords);
+  const currentOdoKm = getOdoKm();
+  const ambFNow = getAmbientTempF(avgPackF, now);
+  const healthCapNow = state.latestSnap?.healthCapKwh ?? null;
+
+  // Recover missed miles from hardware 0x5C5 odometer before checking 15-min timeout
+  if (currentOdoKm && (!state.vehiclePower || state.vehiclePower.mode !== 'CHARGING')) {
+    reconcileOdometerGap({
+      currentOdoKm,
+      soc: stats.soc,
+      remainKwh,
+      healthCapKwh: healthCapNow,
+      lat: coords ? coords.lat : null,
+      lon: coords ? coords.lon : null,
+      altM: coords ? coords.altM : null,
+      tempF: ambFNow,
+      vin: state.vehicleVin,
+      qc: state.vehicleStats ? state.vehicleStats.qc : null,
+      l1l2: state.vehicleStats ? state.vehicleStats.l1l2 : null,
+      now
+    });
+  }
+
+  // Stale active trip recovery (>15 min gap with no odometer growth)
   if (state.activeTrip && state.activeTrip.active && state.activeTrip.lastTickMs && (now - state.activeTrip.lastTickMs >= 15 * 60 * 1000)) {
     if (state.activeTrip.miles >= 0.25) {
       completedTrip = finalizeActiveTrip('parked_timeout', null, state.activeTrip.lastTickMs);
@@ -432,10 +464,25 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
       if (state.activeTrip.miles >= 0.2) completedTrip = finalizeActiveTrip('charging', null, now) || completedTrip;
       else clearActiveTripOnly(now);
     }
+    if (currentOdoKm) {
+      recordOdometerAnchor({
+        odoKm: currentOdoKm,
+        soc: stats.soc,
+        remainKwh,
+        healthCapKwh: healthCapNow,
+        lat: coords ? coords.lat : null,
+        lon: coords ? coords.lon : null,
+        altM: coords ? coords.altM : null,
+        tempF: ambFNow,
+        vin: state.vehicleVin,
+        qc: state.vehicleStats ? state.vehicleStats.qc : null,
+        l1l2: state.vehicleStats ? state.vehicleStats.l1l2 : null,
+        ts: now
+      });
+    }
     return { active: false, completedTrip };
   }
 
-  const coords = parseLiveCoords(state.latestCoords);
   const hasCanSpeed = state.canPower && state.canPower.lastSpeedMs > 0 && (now - state.canPower.lastSpeedMs) <= 5000;
 
   let dtSec = 0;
@@ -469,6 +516,7 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
   }
 
   const isMoving = speedMph > 1.0 || dMiles > 0.0005;
+  if (isMoving) markVehicleMoving(now);
   const nearest = coords ? findNearestPin(coords.lat, coords.lon) : null;
 
   // Auto-start when car rolls
@@ -481,12 +529,16 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
       originName: startPin ? startPin.name : 'Current Start',
       startSoc: stats.soc,
       lastSoc: stats.soc,
+      startOdoKm: currentOdoKm,
+      lastOdoKm: currentOdoKm,
       startAltM: coords ? coords.altM : null,
       smoothAltM: coords ? coords.altM : null,
       refAltM: coords ? coords.altM : null,
       lastLat: coords ? coords.lat : null,
       lastLon: coords ? coords.lon : null,
       miles: 0,
+      reconciledMiles: 0,
+      odometerVerified: Boolean(currentOdoKm),
       dischargeKwh: 0,
       regenKwh: 0,
       netKwh: 0,
@@ -508,6 +560,12 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
 
   const trip = state.activeTrip;
   if (trip && trip.active) {
+    if (currentOdoKm && (!trip.startOdoKm || trip.startOdoKm <= 0)) {
+      trip.startOdoKm = currentOdoKm;
+      trip.odometerVerified = true;
+    }
+    if (currentOdoKm) trip.lastOdoKm = currentOdoKm;
+
     const stepDt = (trip.lastTickMs && now > trip.lastTickMs) ? Math.min(10, (now - trip.lastTickMs) / 1000) : 0;
     const stoppedForEnergyMs = trip.stoppedSinceMs ? (now - trip.stoppedSinceMs) : 0;
     const isReadyStop = state.vehiclePower && state.vehiclePower.mode === 'READY' && stoppedForEnergyMs < 5 * 60 * 1000;
@@ -536,9 +594,8 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
       trip.movingSec += stepDt;
       trip.stoppedSinceMs = null;
 
-      const ambF = getAmbientTempF(avgPackF, now);
-      if (Number.isFinite(ambF)) {
-        trip.tempSumF += ambF;
+      if (Number.isFinite(ambFNow)) {
+        trip.tempSumF += ambFNow;
         trip.tempCount += 1;
       }
 
@@ -573,6 +630,23 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
     };
     persistActiveTrip(false, now);
 
+    if (currentOdoKm) {
+      recordOdometerAnchor({
+        odoKm: currentOdoKm,
+        soc: stats.soc,
+        remainKwh,
+        healthCapKwh: healthCapNow,
+        lat: coords ? coords.lat : trip.lastLat,
+        lon: coords ? coords.lon : trip.lastLon,
+        altM: coords ? coords.altM : trip.smoothAltM,
+        tempF: ambFNow,
+        vin: state.vehicleVin,
+        qc: state.vehicleStats ? state.vehicleStats.qc : null,
+        l1l2: state.vehicleStats ? state.vehicleStats.l1l2 : null,
+        ts: now
+      });
+    }
+
     // False-stop-immune Trip Completion Rules
     const stoppedDurMs = (!isMoving && trip.stoppedSinceMs) ? (now - trip.stoppedSinceMs) : 0;
     const isNotReady = !state.vehiclePower || state.vehiclePower.mode !== 'READY';
@@ -596,6 +670,22 @@ export function tickAdaptiveTrip(stats, remainKwh = null, avgPackF = null, now =
     }
   } else {
     state.tripData.lastTickMs = now;
+    if (currentOdoKm) {
+      recordOdometerAnchor({
+        odoKm: currentOdoKm,
+        soc: stats.soc,
+        remainKwh,
+        healthCapKwh: healthCapNow,
+        lat: coords ? coords.lat : null,
+        lon: coords ? coords.lon : null,
+        altM: coords ? coords.altM : null,
+        tempF: ambFNow,
+        vin: state.vehicleVin,
+        qc: state.vehicleStats ? state.vehicleStats.qc : null,
+        l1l2: state.vehicleStats ? state.vehicleStats.l1l2 : null,
+        ts: now
+      });
+    }
   }
   return { active: Boolean(state.activeTrip && state.activeTrip.active), completedTrip: null };
 }

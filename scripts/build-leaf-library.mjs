@@ -109,9 +109,7 @@ function distillKbJsonCards(seenParagraphs, existingTitlesSet) {
           bodyLines.push(`- Recommended Action: ${a.trim()}`);
         }
       }
-      if (Array.isArray(card.keywords) && card.keywords.length && bodyLines.length) {
-        bodyLines.push(`- Reference Tags: ${card.keywords.join(', ')}.`);
-      }
+      // Keep keywords strictly out of prose so raw Reference Tags never leak into user answers.
 
       if (bodyLines.length > 0) {
         out.push(`=== [${cat} | ${src} | ${chassis}] ${title} ===\n${bodyLines.join('\n')}`);

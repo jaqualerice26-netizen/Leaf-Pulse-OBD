@@ -5,6 +5,7 @@ import {
   initCopilotEngine,
   askLeafMind,
   askLeafMindSmart,
+  expandLeafMindAnswer,
   getSuggestedPrompts,
   isCopilotVectorReady,
   analyzeLiveState,
@@ -13,9 +14,11 @@ import {
   getPureTextCorpusStats,
   warmPureTextCorpus,
   searchKnowledgeVault,
+  getLearnedVaultCards,
   probeOnlineSources,
   getOnlineBrainState,
   subscribeOnlineState,
+  initOnlineAutoConnect,
   getLearnedCacheStats,
   getEnvelopeAllocation,
   runRepetitiveReplay,
@@ -28,7 +31,7 @@ import {
 } from '../ai/copilot-engine.js';
 import { fetchLocalWeather } from '../ai/tools.js';
 import { runSleepConsolidation } from '../ai/sleep-consolidator.js';
-import { getVinLedgerSync, saveVinLedger } from '../ai/memory-store.js';
+import { getVinLedgerSync, loadVinLedger, saveVinLedger } from '../ai/memory-store.js';
 
 import {
   FACES,
@@ -71,6 +74,7 @@ import {
   isBleConnected,
   getCurrentModelSpec,
   getActiveEff,
+  getOdoKm,
   recalcSnapEfficiency,
   persistLastSession,
   restoreLastSessionData
@@ -80,6 +84,9 @@ import { LEARN_TOPICS } from './learn.js';
 
 import {
   withBusLock,
+  resetBusLockQueue,
+  isBusLockStale,
+  sendCmd,
   clearRawCanLogBuffer,
   clearPendingCommand,
   onBleNotify,
@@ -88,6 +95,12 @@ import {
   bindBestProfile,
   openFilteredScannerPicker,
   findPermittedDevice,
+  primeNativeBleDevice,
+  startNativeBackgroundService,
+  updateNativeServiceStatus,
+  stopNativeBackgroundService,
+  getNativePowerStatus,
+  requestNativeBatteryExemption,
   acquireWakeLock,
   releaseWakeLock,
   getTransportPlatformLabel,
@@ -103,6 +116,8 @@ import {
   downgradeStnFlowControl
 } from './ble-transport.js';
 
+import { createBleWatchdog } from './ble-watchdog.js';
+
 import {
   parseIsotp,
   decodeShunts,
@@ -117,6 +132,7 @@ import {
   pollVinOnce,
   pollGroup61,
   pollChargeCountsOnce,
+  pollOdometerOnce,
   pollClimateAndAux,
   poll12V,
   diagnoseBusFailure,
@@ -140,8 +156,16 @@ import {
   saveGeoPin,
   deleteGeoPin,
   finalizeActiveTrip,
-  clearActiveTripOnly
+  clearActiveTripOnly,
+  persistActiveTrip
 } from './trip.js';
+
+import {
+  recordOdometerAnchor,
+  evaluateWalkAwayPark,
+  promoteAutoParkToSavedPin,
+  clearAutoParkPin
+} from './trip-memory.js';
 
 import {
   runIntegrityAudit,
@@ -155,6 +179,18 @@ import {
   exportTelemetryCsv,
   clearTelemetryLog
 } from './reports.js';
+
+import {
+  WINDOW_CORNERS,
+  createDefaultControlState,
+  getLeafControlModelMeta,
+  evaluateControlSafety,
+  computeWindowActuationPlan,
+  executeVehicleControlCommand,
+  executeWindowControlPlan,
+  stopAllActiveVehicleTests,
+  clampWindowPct
+} from './vehicle-controls.js';
 
 // --- DOM Initialization ---
 const kwhSegsEl = document.getElementById('kwhSegs');
@@ -997,6 +1033,100 @@ export function selectConnectTab(tab) {
   }
 }
 
+export function renderContinuityStatusUI(wd = state.watchdogStatus) {
+  const pill = document.getElementById('acWatchdogStatus');
+  const aggBtn = document.getElementById('acAggModeBtn');
+  const stdBtn = document.getElementById('acStdModeBtn');
+  const bgBtn = document.getElementById('acBgServiceBtn');
+
+  if (aggBtn) aggBtn.classList.toggle('active', state.reconnectMode !== 'standard');
+  if (stdBtn) stdBtn.classList.toggle('active', state.reconnectMode === 'standard');
+  if (bgBtn) bgBtn.classList.toggle('active', Boolean(state.bgServiceEnabled));
+
+  if (pill) {
+    pill.classList.remove('is-burst', 'is-live');
+    if (isBleConnected()) {
+      pill.textContent = 'LIVE LINK';
+      pill.classList.add('is-live');
+    } else if (wd && wd.active) {
+      const labelMap = {
+        STRIKE_BURST: `BURST #${wd.attempts || 1}`,
+        CRUISE_WATCH: `WATCH #${wd.attempts || 1}`,
+        PASSIVE_SENTRY: `SENTRY #${wd.attempts || 1}`
+      };
+      pill.textContent = labelMap[wd.phase] || 'ARMED';
+      pill.classList.add('is-burst');
+    } else {
+      pill.textContent = state.bleMode === 'auto' ? 'ARMED AUTO' : 'MANUAL';
+    }
+  }
+
+  const stEl = document.getElementById('st');
+  if (stEl && !isBleConnected() && wd && wd.active) {
+    stEl.textContent = wd.phase === 'STRIKE_BURST' ? 'SEEKING' : 'WATCH';
+  }
+}
+
+export function setReconnectMode(mode = 'aggressive') {
+  haptic('select');
+  state.reconnectMode = mode === 'standard' ? 'standard' : 'aggressive';
+  storageSet('lp_reconnect_mode', state.reconnectMode);
+  renderContinuityStatusUI();
+  if (!isBleConnected() && state.bleMode === 'auto' && !state.userManuallyDisconnected) {
+    bleWatchdog.boostBurst('manual_arm');
+  }
+  logNote(state.reconnectMode === 'aggressive'
+    ? 'Aggressive 30s BLE burst enabled (~1s boarding strikes + LE scan priming).'
+    : 'Standard power-saver BLE reconnect timing selected.');
+}
+
+export async function toggleBgKeepAlive() {
+  haptic('select');
+  state.bgServiceEnabled = !state.bgServiceEnabled;
+  storageSet('lp_bg_service', state.bgServiceEnabled ? '1' : '0');
+  const sf = getCapPlugin('SensorFusion');
+  if (sf && typeof sf.setKeepAlive === 'function') {
+    sf.setKeepAlive({ enabled: Boolean(state.bgServiceEnabled) }).catch(() => {});
+  }
+  if (state.bgServiceEnabled) {
+    await startNativeBackgroundService('LeafPulse Background Link', isBleConnected() ? 'Streaming live OBD telemetry' : 'Watching for Leaf adapter');
+    logNote('24/7 Background Continuity Service enabled.');
+  } else {
+    await stopNativeBackgroundService();
+    logNote('Background Keep-Alive Service paused.');
+  }
+  renderContinuityStatusUI();
+}
+
+export async function requestBatteryOptimizationExemption() {
+  haptic('select');
+  await requestNativeBatteryExemption();
+  setTimeout(async () => {
+    const p = await getNativePowerStatus();
+    const btn = document.getElementById('acBattExemptBtn');
+    if (btn) btn.style.display = p && p.ignoringBatteryOptimizations === false ? 'block' : 'none';
+  }, 1500);
+}
+
+export function saveAutoParkSpot() {
+  haptic('success');
+  const saved = promoteAutoParkToSavedPin('Parked Spot');
+  if (saved) {
+    clearAutoParkPin();
+    renderTripIntelUI();
+    logNote(`Saved parked spot pin (${Number(saved.lat).toFixed(4)}, ${Number(saved.lon).toFixed(4)}).`);
+  } else {
+    haptic('warn');
+    logNote('Parked pin does not have GPS coordinates yet.');
+  }
+}
+
+export function dismissAutoParkSpot() {
+  haptic('light');
+  clearAutoParkPin();
+  renderTripIntelUI();
+}
+
 export async function openConnectHub() {
   const permittedDev = await findPermittedDevice();
   const savedId = storageGet('lp_last_dev_id');
@@ -1021,6 +1151,11 @@ export async function openConnectHub() {
       : 'Turn your Leaf ON and connect via BLE (install the Android APK for BT Classic & Wi-Fi TCP).';
     primBtn.textContent = isNativeCapacitorBle() ? 'Scan Nearby OBD Scanners' : 'Find & Connect BLE Scanner';
   }
+  renderContinuityStatusUI();
+  getNativePowerStatus().then((p) => {
+    const btn = document.getElementById('acBattExemptBtn');
+    if (btn) btn.style.display = p && p.ignoringBatteryOptimizations === false ? 'block' : 'none';
+  }).catch(() => {});
   selectConnectTab(state.transportMode || 'ble');
   openOverlayModal('autoConnectModal');
 }
@@ -1463,6 +1598,8 @@ export function switchTab(name, skipHistory = false) {
     ensureGpsWatch();
     maybeRefreshLocalWeather();
     renderTripIntelUI();
+  } else if (name === 'tools') {
+    renderVcStudioUI();
   }
 }
 
@@ -1533,6 +1670,7 @@ export function onProfileChange() {
   storageSet('lp_profile', state.selectedProfile);
   haptic('select');
   syncControls();
+  renderVcStudioUI();
   if (state.selectedProfile !== 'auto') document.getElementById('holdBanner').classList.remove('visible');
   if (!isBleConnected()) {
     document.getElementById('mismatchBanner').classList.remove('visible');
@@ -1854,15 +1992,38 @@ export function renderTripIntelUI() {
     }
   }
 
+  const parkCard = document.getElementById('tripParkCard');
+  if (parkCard) {
+    const pk = state.autoParkPin;
+    if (pk && pk.ts && (Date.now() - pk.ts) < 24 * 3600 * 1000) {
+      parkCard.style.display = 'block';
+      const minsAgo = Math.max(0, Math.round((Date.now() - pk.ts) / 60000));
+      const tEl = document.getElementById('tripParkTime');
+      const mEl = document.getElementById('tripParkMeta');
+      if (tEl) tEl.textContent = minsAgo < 1 ? 'Just parked' : `${minsAgo}m ago`;
+      if (mEl) {
+        const coordStr = (Number.isFinite(Number(pk.lat)) && Number.isFinite(Number(pk.lon)))
+          ? `${Number(pk.lat).toFixed(4)}, ${Number(pk.lon).toFixed(4)}`
+          : 'Location pending GPS';
+        const socStr = pk.soc !== null && pk.soc !== undefined ? `${pk.soc.toFixed(0)}% SOC` : '--% SOC';
+        const miStr = pk.milesDriven > 0 ? ` · ${pk.milesDriven.toFixed(1)} mi drive` : '';
+        mEl.textContent = `${coordStr} · ${socStr}${miStr} (Walk-away sensor ${pk.recentSteps || 8}+ steps)`;
+      }
+    } else {
+      parkCard.style.display = 'none';
+    }
+  }
+
   const trip = state.activeTrip;
   const sessEl = document.getElementById('trSessionState');
   if (sessEl) {
     if (trip && trip.active) {
       const stoppedSec = trip.stoppedSinceMs ? Math.round((Date.now() - trip.stoppedSinceMs) / 1000) : 0;
       const fromTxt = trip.originName && trip.originName !== 'Current Start' ? ` · From ${trip.originName}` : '';
+      const recTxt = trip.reconciledMiles > 0 ? ` · Odo +${trip.reconciledMiles.toFixed(1)} mi` : '';
       sessEl.textContent = stoppedSec >= 10
-        ? `STOPPED (${stoppedSec}s)${fromTxt}`
-        : `DRIVING LIVE${fromTxt}`;
+        ? `STOPPED (${stoppedSec}s)${fromTxt}${recTxt}`
+        : `DRIVING LIVE${fromTxt}${recTxt}`;
       sessEl.style.color = 'var(--green)';
     } else {
       sessEl.textContent = 'IDLE · Auto-starts when driving';
@@ -1934,9 +2095,12 @@ export function renderTripIntelUI() {
     } else {
       histEl.innerHTML = hist.slice(0, 6).map(h => {
         const elev = h.climbFt >= 25 ? ` · +${h.climbFt}ft climb` : '';
+        const odoTag = h.reconciledMiles > 0
+          ? ` · Odo +${h.reconciledMiles.toFixed(1)}mi`
+          : (h.odometerVerified ? ' · Odo' : '');
         return `<div class="trip-hist-item">
           <div class="trip-hist-top"><span>${escHtml(h.originName)} → ${escHtml(h.destName)}</span><span style="color:var(--green);">${h.eff.toFixed(2)} mi/kWh</span></div>
-          <div class="trip-hist-sub">${h.miles.toFixed(1)} mi · ${h.netKwh.toFixed(2)} kWh net (${h.regenPct}% regen) · ${h.avgTempF}°F · ${h.whPerMi} Wh/mi${elev}</div>
+          <div class="trip-hist-sub">${h.miles.toFixed(1)} mi · ${h.netKwh.toFixed(2)} kWh net (${h.regenPct}% regen) · ${h.avgTempF}°F · ${h.whPerMi} Wh/mi${elev}${odoTag}</div>
         </div>`;
       }).join('');
     }
@@ -2433,6 +2597,9 @@ export function ensureNativeSensorFusion() {
   if (!sf) return;
   sensorFusionStarted = true;
   try {
+    if (typeof sf.setKeepAlive === 'function') {
+      sf.setKeepAlive({ enabled: Boolean(state.bgServiceEnabled) }).catch(() => {});
+    }
     sf.addListener?.('baroImuTick', (ev) => {
       if (!ev) return;
       const nowTs = Date.now();
@@ -2447,11 +2614,70 @@ export function ensureNativeSensorFusion() {
       };
       latestSensorFusion = fused;
       state.liveSensorFusion = fused;
+      if (ev.motionClass || Number.isFinite(ev.recentSteps) || Number.isFinite(ev.rmsVerticalG)) {
+        state.sensorMotion = {
+          motionClass: ev.motionClass || state.sensorMotion.motionClass,
+          stepCount: Number.isFinite(ev.stepCount) ? ev.stepCount : state.sensorMotion.stepCount,
+          recentSteps: Number.isFinite(ev.recentSteps) ? ev.recentSteps : state.sensorMotion.recentSteps,
+          rmsVerticalG: Number.isFinite(ev.rmsVerticalG) ? ev.rmsVerticalG : state.sensorMotion.rmsVerticalG,
+          ts: nowTs
+        };
+        if (
+          !isBleConnected() &&
+          !state.userManuallyDisconnected &&
+          state.bleMode === 'auto' &&
+          storageGet('lp_last_dev_id') &&
+          (ev.motionClass === 'VEHICLE' || Number(ev.rmsVerticalG) > 0.22)
+        ) {
+          bleWatchdog.boostBurst('motion_wake');
+        }
+      }
       if (Number.isFinite(computedAltM)) {
         state.latestCoords = state.latestCoords
           ? { ...state.latestCoords, alt: (state.latestCoords.speed > 0 && state.latestCoords.alt !== null) ? state.latestCoords.alt : computedAltM, ts: nowTs }
           : { lat: null, lon: null, alt: computedAltM, speed: null, ts: nowTs };
       }
+    });
+    sf.addListener?.('walkAwayDetected', async (ev) => {
+      if (!ev) return;
+      const nowTs = Date.now();
+      state.sensorMotion = {
+        motionClass: ev.motionClass || 'WALKING',
+        stepCount: Number(ev.stepCount || state.sensorMotion.stepCount || 0),
+        recentSteps: Number(ev.recentSteps || 8),
+        rmsVerticalG: state.sensorMotion.rmsVerticalG || 0,
+        ts: nowTs
+      };
+      if ((!state.latestCoords || !state.latestCoords.lat) && typeof navigator !== 'undefined' && navigator.geolocation) {
+        await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              state.latestCoords = {
+                lat: pos.coords.latitude.toFixed(6),
+                lon: pos.coords.longitude.toFixed(6),
+                alt: pos.coords.altitude,
+                speed: pos.coords.speed,
+                ts: Date.now()
+              };
+              resolve(true);
+            },
+            () => resolve(false),
+            { enableHighAccuracy: true, timeout: 2500, maximumAge: 15000 }
+          );
+        });
+      }
+      evaluateWalkAwayPark({
+        motionClass: ev.motionClass || 'WALKING',
+        recentSteps: Number(ev.recentSteps || 8),
+        stepCount: Number(ev.stepCount || 0),
+        isBleConnected: isBleConnected(),
+        speedKph: state.canPower?.speedKph || 0,
+        activeTrip: state.activeTrip,
+        lastCoords: state.latestCoords,
+        snap: state.latestSnap,
+        odoKm: getOdoKm(),
+        now: nowTs
+      });
     });
     const starter = sf.startFusion || sf.start;
     if (typeof starter === 'function') {
@@ -2670,15 +2896,7 @@ function renderLabOscilloscopes(d) {
   }
 }
 
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    handleStageVisibility(stageFx, document.hidden);
-    const sf = getCapPlugin('SensorFusion');
-    if (sf && typeof sf.setIdlePaused === 'function') {
-      sf.setIdlePaused({ paused: document.hidden }).catch(() => {});
-    }
-  });
-}
+// Stage FX & SensorFusion lifecycle are coordinated by the unified unfreezeAndResume / handleAppPause controller below.
 // --- Main Cockpit HUD Renderer ---
 export function renderHUD(d, isCached = false) {
   const { pwr, chg } = d;
@@ -2804,6 +3022,9 @@ export function renderHUD(d, isCached = false) {
       dtSec,
       isParked: vp.mode !== 'READY' || speedKph < 0.5
     }, applyCockpitFaceDom);
+  }
+  if (state.activeTab === 'tools') {
+    renderVcStudioUI();
   }
 
   if (motionState.activeFace === 'pro' || motionState.activeFace === 'lab') {
@@ -3032,11 +3253,57 @@ export function renderHUD(d, isCached = false) {
   }
 }
 
-// --- Connection Lifecycle & Polling Loop ---
-export async function wakeAndConnectPermitted(device, timeoutMs = 3500) {
+// --- Connection Lifecycle, Aggressive BLE Watchdog & Anti-Freeze Recovery ---
+let lastAttachedDeviceId = null;
+let lastServiceNoticeMs = 0;
+let lastResumeAtMs = 0;
+
+function flushContinuityAnchor(force = true) {
+  const odoKm = getOdoKm();
+  if (odoKm) {
+    recordOdometerAnchor({
+      odoKm,
+      soc: state.latestSnap?.soc ?? null,
+      remainKwh: state.latestSnap?.remainKwh ?? null,
+      healthCapKwh: state.latestSnap?.healthCapKwh ?? null,
+      lat: state.latestCoords?.lat ?? null,
+      lon: state.latestCoords?.lon ?? null,
+      altM: state.latestCoords?.alt ?? null,
+      tempF: state.canPower?.outTempF ?? state.latestSnap?.avgF ?? null,
+      vin: state.vehicleVin,
+      qc: state.vehicleStats?.qc ?? null,
+      l1l2: state.vehicleStats?.l1l2 ?? null,
+      ts: Date.now()
+    }, force);
+  }
+  persistActiveTrip(force);
+}
+
+const bleWatchdog = createBleWatchdog({
+  isConnected: isBleConnected,
+  primeScan: async () => {
+    const savedId = storageGet('lp_last_dev_id');
+    if (!savedId || savedId.startsWith('classic:') || savedId.startsWith('wifi:')) return false;
+    return primeNativeBleDevice(savedId, 1300);
+  },
+  attemptConnect: async ({ timeoutMs }) => {
+    const dev = await findPermittedDevice();
+    if (!dev) throw new Error('No saved adapter');
+    await attachAndStart(dev, { timeoutMs });
+  },
+  onStateChange: (s) => {
+    state.watchdogStatus = s;
+    renderContinuityStatusUI(s);
+    if (s.active && state.bgServiceEnabled && s.attempts % 5 === 1) {
+      updateNativeServiceStatus('LeafPulse Seeking OBD', `Reconnect attempt #${s.attempts} (${s.phase === 'STRIKE_BURST' ? 'Fast 30s Burst' : s.phase})`);
+    }
+  }
+});
+
+export async function wakeAndConnectPermitted(device, timeoutMs = 4500) {
   if (!device) throw new Error('No permitted device');
   if (device.gatt && device.gatt.connected) {
-    await attachAndStart(device);
+    await attachAndStart(device, { timeoutMs });
     return;
   }
   if (typeof device.watchAdvertisements === 'function') {
@@ -3046,22 +3313,36 @@ export async function wakeAndConnectPermitted(device, timeoutMs = 3500) {
     const seen = new Promise((resolve) => {
       const onAdv = () => { device.removeEventListener('advertisementreceived', onAdv); resolve(true); };
       device.addEventListener('advertisementreceived', onAdv, { once: true });
-      setTimeout(() => { device.removeEventListener('advertisementreceived', onAdv); resolve(false); }, timeoutMs);
+      setTimeout(() => { device.removeEventListener('advertisementreceived', onAdv); resolve(false); }, Math.min(2500, timeoutMs));
     });
     try { await device.watchAdvertisements({ signal: ac.signal }); await seen; } catch (e) {} finally { try { ac.abort(); } catch (e) {} }
   }
-  await attachAndStart(device);
+  await attachAndStart(device, { timeoutMs });
 }
 
-export async function attachAndStart(device) {
+export async function attachAndStart(device, connectOpts = {}) {
   if (!device) throw new Error('No BLE device selected');
   state.userManuallyDisconnected = false;
 
-  resetVehicleSession();
-  document.getElementById('vinStatusLbl').textContent = 'VIN / Hardware: Probing LBC...';
+  const savedDevId = storageGet('lp_last_dev_id');
+  const devKey = device.id || 'default';
+  const switchedAdapter = Boolean(
+    (lastAttachedDeviceId && lastAttachedDeviceId !== devKey) ||
+    (!lastAttachedDeviceId && savedDevId && device.id && savedDevId !== device.id)
+  );
+  lastAttachedDeviceId = devKey;
+
+  if (switchedAdapter || !state.latestSnap) {
+    resetVehicleSession();
+    document.getElementById('vinStatusLbl').textContent = 'VIN / Hardware: Probing LBC...';
+    renderTpmsUI();
+    renderDtcs();
+  } else {
+    state.busDiagStatus = null;
+    state.lbcFailStreak = 0;
+    resetStateDebounce();
+  }
   document.getElementById('lelinkZe1Banner')?.classList.remove('visible');
-  renderTpmsUI();
-  renderDtcs();
   renderAdapterInfo();
   renderLiveSagGraph();
 
@@ -3074,7 +3355,7 @@ export async function attachAndStart(device) {
 
   let bound;
   try {
-    state.bleServer = await device.gatt.connect();
+    state.bleServer = await device.gatt.connect(connectOpts);
     await sleep(140);
 
     logNote('Binding UART service...');
@@ -3096,21 +3377,30 @@ export async function attachAndStart(device) {
     throw err;
   }
 
+  bleWatchdog.notifyConnected();
   if (device.id) storageSet('lp_last_dev_id', device.id);
   if (device.name) storageSet('lp_last_dev_name', device.name);
 
   updateConnButtons(true);
+  renderContinuityStatusUI();
   acquireWakeLock();
   ensureGpsWatch();
+
+  if (state.bgServiceEnabled) {
+    startNativeBackgroundService('LeafPulse Live Link', `Connected to ${device.name || 'OBD-II'}`);
+    getCapPlugin('SensorFusion')?.setKeepAlive?.({ enabled: true }).catch(() => {});
+  }
 
   document.getElementById('st').textContent = 'INIT CAN';
   await withBusLock(async () => {
     await initCan();
     await pollVinOnce();
+    await pollOdometerOnce();
     await pollGroup61();
     await pollChargeCountsOnce();
     await poll12V();
   });
+  state.lastPollOkMs = Date.now();
   state.tripData.lastTickMs = Date.now();
   logNote(`Live on ${device.name || 'LELink²'} (${bound.label} · ${state.adapterInfo.label})`);
   startPollingLoop();
@@ -3119,14 +3409,26 @@ export async function attachAndStart(device) {
 export function onGattDisconnected() {
   state.pollingActive = false;
   resetStateDebounce();
-  clearPendingCommand('GATT Disconnected');
+  flushContinuityAnchor(true);
+  resetBusLockQueue('GATT Disconnected');
   releaseWakeLock();
   updateConnButtons(false);
   if (state.latestSnap) persistLastSession(state.latestSnap, true);
   renderVehiclePowerUI(computeVehiclePowerState(0, false, true));
   document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'OFFLINE';
   document.getElementById('dot').style.background = 'var(--amber)';
-  if (!state.userManuallyDisconnected) logNote('BLE link dropped. Tap Connect to reconnect.');
+
+  if (!state.userManuallyDisconnected && state.bleMode === 'auto') {
+    logNote('OBD link dropped — aggressive watchdog armed for instant reconnect.');
+    bleWatchdog.start('drop', true);
+    if (state.bgServiceEnabled) {
+      updateNativeServiceStatus('LeafPulse Reconnecting', 'Seeking OBD-II link + sensor trip guard');
+    }
+  } else {
+    if (!state.userManuallyDisconnected) logNote('BLE link dropped. Tap Connect to reconnect.');
+    if (!state.bgServiceEnabled) stopNativeBackgroundService();
+  }
+  renderContinuityStatusUI();
 }
 
 export async function disconnectBleCleanly() {
@@ -3135,8 +3437,10 @@ export async function disconnectBleCleanly() {
   state.forceResetFlag = false;
   state.isResetting = false;
   state.busDiagStatus = null;
+  bleWatchdog.stop('manual');
   resetStateDebounce();
-  clearPendingCommand('User Disconnected');
+  flushContinuityAnchor(true);
+  resetBusLockQueue('User Disconnected');
   if (state.latestSnap) persistLastSession(state.latestSnap, true);
   renderVehiclePowerUI(computeVehiclePowerState(0, false, true));
   document.getElementById('st').textContent = state.latestSnap ? 'CACHED' : 'OFFLINE';
@@ -3152,7 +3456,10 @@ export async function disconnectBleCleanly() {
   state.rxChar = null;
   state.bleServer = null;
   releaseWakeLock();
+  stopNativeBackgroundService();
+  getCapPlugin('SensorFusion')?.setKeepAlive?.({ enabled: false }).catch(() => {});
   updateConnButtons(false);
+  renderContinuityStatusUI();
   document.getElementById('dot').style.background = 'var(--amber)';
   logNote('Disconnected cleanly. Last session remains cached for review/PDF.');
 }
@@ -3167,10 +3474,15 @@ export async function attemptSmartAutoConnect(forcePicker) {
       const permittedDev = await findPermittedDevice();
       if (permittedDev) {
         try {
-          await wakeAndConnectPermitted(permittedDev);
+          await wakeAndConnectPermitted(permittedDev, 4800);
           return;
         } catch (directErr) {
-          logNote(`Saved adapter sleeping (${directErr.message}) — tap Connect when car is ON.`);
+          if (state.bleMode === 'auto' && !state.userManuallyDisconnected) {
+            bleWatchdog.start('manual_arm', true);
+            logNote(`Adapter asleep (${directErr.message}) — watchdog striking in background.`);
+          } else {
+            logNote(`Saved adapter sleeping (${directErr.message}) — tap Connect when car is ON.`);
+          }
           return;
         }
       }
@@ -3188,12 +3500,10 @@ export async function autoConnectOnLoad() {
   if (isBleConnected() || state.bleMode !== 'auto' || state.userManuallyDisconnected) return;
   const permittedDev = await findPermittedDevice();
   if (permittedDev) {
-    try {
-      await wakeAndConnectPermitted(permittedDev, 3500);
-      return;
-    } catch (e) {
-      logNote(`Auto-reconnect waiting silently for car/adapter (${e.message})`);
+    if (state.bgServiceEnabled) {
+      startNativeBackgroundService('LeafPulse Continuity Ready', `Watching for ${permittedDev.name || 'saved OBD'}`);
     }
+    bleWatchdog.start('startup', true);
   }
 }
 
@@ -3230,22 +3540,24 @@ export async function resetLink() {
   state.lbcFailStreak = 0;
   state.busDiagStatus = null;
   resetStateDebounce();
-  clearPendingCommand('User Reset');
+  resetBusLockQueue('User Reset');
   await sleep(160);
 
   try {
     if (!state.bleDevice) throw new Error('No scanner linked');
     if (!isBleConnected()) {
-      await wakeAndConnectPermitted(state.bleDevice, 2500);
+      await wakeAndConnectPermitted(state.bleDevice, 4500);
     } else {
       await withBusLock(async () => {
         state.recoveries++;
         await initCan();
         await pollVinOnce();
+        await pollOdometerOnce();
         await pollGroup61();
         await pollChargeCountsOnce();
         await poll12V();
       });
+      state.lastPollOkMs = Date.now();
       logNote(`CAN link reset complete on ${state.bleDevice.name || 'LELink²'}.`);
       startPollingLoop();
     }
@@ -3264,95 +3576,105 @@ export async function startPollingLoop() {
   state.pollingActive = true;
   let cycle = 0;
 
-  while (state.pollingActive && isBleConnected()) {
-    if (state.pausedForTask) { await sleep(200); continue; }
-    const t0 = performance.now();
-    try {
-      let snap = null;
-      await withBusLock(async () => {
-        if (!state.pollingActive || !isBleConnected() || state.pausedForTask) return;
-        if (state.forceResetFlag) {
-          state.forceResetFlag = false;
-          state.recoveries++;
-          await initCan();
-        }
+  try {
+    while (state.pollingActive && isBleConnected()) {
+      if (state.pausedForTask) { await sleep(200); continue; }
+      const t0 = performance.now();
+      try {
+        let snap = null;
+        await withBusLock(async () => {
+          if (!state.pollingActive || !isBleConnected() || state.pausedForTask) return;
+          if (state.forceResetFlag) {
+            state.forceResetFlag = false;
+            state.recoveries++;
+            await initCan();
+          }
 
-        const l01 = await queryLbc('2101', 5000);
-        if (!state.pollingActive || !isBleConnected()) return;
-        const l02 = await queryLbc('2102', 6000);
-        if (!state.pollingActive || !isBleConnected()) return;
+          const l01 = await queryLbc('2101', 5000);
+          if (!state.pollingActive || !isBleConnected()) return;
+          const l02 = await queryLbc('2102', 6000);
+          if (!state.pollingActive || !isBleConnected()) return;
 
-        const need61 = state.cachedGroup61.supported && state.cachedGroup61.soh === null;
-        if ((need61 ? (cycle % 3 === 0) : (cycle % 10 === 5)) && !state.pausedForTask && state.pollingActive) {
-          await pollGroup61();
-        }
-        if (cycle % 6 === 0 && !state.pausedForTask && state.pollingActive) {
-          const tr = decodeTemps(parseIsotp(await queryLbc('2104', 5000), LBC_RESP_ID));
-          if (tr.length) state.cachedTemps = tr;
-        }
-        if (cycle % 8 === 4 && !state.pausedForTask && state.pollingActive) {
-          const sh = decodeShunts(parseIsotp(await queryLbc('2106', 5000), LBC_RESP_ID));
-          if (sh) state.shuntCells = sh;
-        }
-        if (cycle % 2 === 0 && !state.pausedForTask && state.pollingActive) {
-          await pollClimateAndAux(cycle % 4 === 0);
-        }
-        if (cycle % 10 === 2 && !state.pausedForTask && state.pollingActive) {
-          await poll12V();
-        }
-        cycle++;
+          const need61 = state.cachedGroup61.supported && state.cachedGroup61.soh === null;
+          if ((need61 ? (cycle % 3 === 0) : (cycle % 10 === 5)) && !state.pausedForTask && state.pollingActive) {
+            await pollGroup61();
+          }
+          if (cycle % 6 === 0 && !state.pausedForTask && state.pollingActive) {
+            const tr = decodeTemps(parseIsotp(await queryLbc('2104', 5000), LBC_RESP_ID));
+            if (tr.length) state.cachedTemps = tr;
+          }
+          if (cycle % 8 === 4 && !state.pausedForTask && state.pollingActive) {
+            const sh = decodeShunts(parseIsotp(await queryLbc('2106', 5000), LBC_RESP_ID));
+            if (sh) state.shuntCells = sh;
+          }
+          if (cycle % 2 === 0 && !state.pausedForTask && state.pollingActive) {
+            await pollClimateAndAux(cycle % 4 === 0);
+          }
+          if (cycle % 10 === 2 && !state.pausedForTask && state.pollingActive) {
+            await poll12V();
+          }
+          cycle++;
 
-        const cells = decodeCells(parseIsotp(l02, LBC_RESP_ID));
-        const stats = decodeGroup01(parseIsotp(l01, LBC_RESP_ID), cells);
+          const cells = decodeCells(parseIsotp(l02, LBC_RESP_ID));
+          const stats = decodeGroup01(parseIsotp(l01, LBC_RESP_ID), cells);
 
-        if (state.adapterInfo.isFastStn) {
-          if (cells.length === 96) {
-            state.stnCellDropStreak = 0;
-          } else if (stats) {
-            state.stnCellDropStreak++;
-            if (state.stnCellDropStreak >= 2) {
-              await downgradeStnFlowControl('2 consecutive dropped 2102 cell bursts');
+          if (state.adapterInfo.isFastStn) {
+            if (cells.length === 96) {
+              state.stnCellDropStreak = 0;
+            } else if (stats) {
+              state.stnCellDropStreak++;
+              if (state.stnCellDropStreak >= 2) {
+                await downgradeStnFlowControl('2 consecutive dropped 2102 cell bursts');
+              }
             }
           }
-        }
 
-        if (stats && cells.length === 96) {
-          state.lbcFailStreak = 0;
-          state.busDiagStatus = null;
-          const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
-          snap = buildSnapshot(stats, cells, state.cachedTemps, hzVal);
-        } else if (state.pollingActive && isBleConnected()) {
-          state.lbcFailStreak++;
-          state.recoveries++;
-          if (state.lbcFailStreak >= 3) {
-            await diagnoseBusFailure();
-          } else {
-            document.getElementById('st').textContent = 'RECOVER';
+          if (stats && cells.length === 96) {
+            state.lbcFailStreak = 0;
+            state.busDiagStatus = null;
+            const hzVal = Math.round((1000 / Math.max(performance.now() - t0, 100)) * 10) / 10;
+            snap = buildSnapshot(stats, cells, state.cachedTemps, hzVal);
+          } else if (state.pollingActive && isBleConnected()) {
+            state.lbcFailStreak++;
+            state.recoveries++;
+            if (state.lbcFailStreak >= 3) {
+              await diagnoseBusFailure();
+            } else {
+              document.getElementById('st').textContent = 'RECOVER';
+            }
+          }
+        });
+
+        if (snap) {
+          const nowOk = Date.now();
+          state.lastPollOkMs = nowOk;
+          state.latestSnap = snap;
+          persistLastSession(snap, false);
+          appendTelemetryRow(snap);
+          renderHUD(snap, false);
+          maybePushAbrpTelemetry(snap);
+          if (state.bgServiceEnabled && nowOk - lastServiceNoticeMs > 15000) {
+            lastServiceNoticeMs = nowOk;
+            const miStr = snap.milesSelected !== null && snap.milesSelected !== undefined ? `${Math.round(snap.milesSelected)} mi` : '-- mi';
+            updateNativeServiceStatus('LeafPulse Live', `${snap.soc.toFixed(0)}% SOC · ${miStr} · ${snap.kw} kW`);
           }
         }
-      });
-
-      if (snap) {
-        state.latestSnap = snap;
-        persistLastSession(snap, false);
-        appendTelemetryRow(snap);
-        renderHUD(snap, false);
-        maybePushAbrpTelemetry(snap);
+      } catch (err) {
+        if (!state.pollingActive || !isBleConnected()) break;
+        state.lbcFailStreak++;
+        state.recoveries++;
+        document.getElementById('st').textContent = 'RECOVER';
       }
-    } catch (err) {
-      if (!state.pollingActive || !isBleConnected()) break;
-      state.lbcFailStreak++;
-      state.recoveries++;
-      document.getElementById('st').textContent = 'RECOVER';
+      const elapsed = performance.now() - t0;
+      const waitMs = state.busDiagStatus ? 1800 : (state.adapterInfo.pollTargetMs || 400);
+      if (elapsed < waitMs && state.pollingActive) await sleep(waitMs - elapsed);
     }
-    const elapsed = performance.now() - t0;
-    const waitMs = state.busDiagStatus ? 1800 : (state.adapterInfo.pollTargetMs || 400);
-    if (elapsed < waitMs && state.pollingActive) await sleep(waitMs - elapsed);
+  } finally {
+    state.pollingActive = false;
   }
-  state.pollingActive = false;
 }
 
-// --- Session Restore & Screen Wake-Lock Resume ---
+// --- Session Restore & Anti-Freeze Resume Recovery ---
 export function restoreLastSession() {
   const res = restoreLastSessionData();
   if (!res.restored) return false;
@@ -3371,32 +3693,477 @@ export function restoreLastSession() {
   return true;
 }
 
+function handleAppPause() {
+  handleStageVisibility(stageFx, true);
+  releaseWakeLock();
+  flushContinuityAnchor(true);
+  const sf = getCapPlugin('SensorFusion');
+  if (sf) {
+    sf.setKeepAlive?.({ enabled: Boolean(state.bgServiceEnabled) }).catch(() => {});
+    sf.setIdlePaused?.({ paused: !state.bgServiceEnabled }).catch(() => {});
+  }
+}
+
 async function unfreezeAndResume() {
+  const now = Date.now();
+  if (now - lastResumeAtMs < 250) return;
+  lastResumeAtMs = now;
+
+  handleStageVisibility(stageFx, false);
+  getCapPlugin('SensorFusion')?.setIdlePaused?.({ paused: false }).catch(() => {});
+
   if (state.userManuallyDisconnected) return;
-  clearPendingCommand('Resuming');
-  state.tripData.lastTickMs = Date.now();
-  if (!state.bleDevice) {
-    if (state.bleMode === 'auto') await autoConnectOnLoad();
+  state.pausedForTask = false;
+  state.tripData.lastTickMs = now;
+  acquireWakeLock();
+
+  if (!isBleConnected()) {
+    state.pollingActive = false;
+    resetBusLockQueue('Resume reconnect');
+    if (state.bleMode === 'auto') {
+      const permitted = state.bleDevice || await findPermittedDevice();
+      if (permitted) bleWatchdog.start('resume', true);
+    }
     return;
   }
-  acquireWakeLock();
-  try {
-    if (!isBleConnected()) {
-      state.pollingActive = false;
-      await wakeAndConnectPermitted(state.bleDevice);
-    } else if (!state.pollingActive) {
-      startPollingLoop();
+
+  const busStale = isBusLockStale(7000);
+  const pollStale = state.lastPollOkMs > 0 && (now - state.lastPollOkMs) > 8500;
+  if (busStale) {
+    resetBusLockQueue('Recovered stuck bus on resume');
+    state.pollingActive = false;
+    try { state.bleDevice?.gatt?.disconnect?.(); } catch (e) {}
+    if (state.bleMode === 'auto') bleWatchdog.start('resume', true);
+    return;
+  }
+
+  if (pollStale || !state.pollingActive) {
+    let pingOk = false;
+    try {
+      await Promise.race([
+        withBusLock(async () => {
+          const r = await sendCmd('AT', 900);
+          pingOk = r !== null && r !== undefined;
+        }),
+        sleep(1250).then(() => { throw new Error('Stale socket ping timeout'); })
+      ]);
+    } catch (e) {
+      pingOk = false;
     }
-  } catch (e) {
-    logNote(`Resume check: ${e.message}`);
+
+    if (!pingOk) {
+      resetBusLockQueue('Dead GATT socket on resume');
+      state.pollingActive = false;
+      try { state.bleDevice?.gatt?.disconnect?.(); } catch (e) {}
+      if (state.bleMode === 'auto') bleWatchdog.start('resume', true);
+      return;
+    }
+    if (!state.pollingActive) startPollingLoop();
   }
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') unfreezeAndResume();
-  else releaseWakeLock();
+  else handleAppPause();
 });
 window.addEventListener('pageshow', (ev) => { if (ev.persisted) unfreezeAndResume(); });
+window.addEventListener('pagehide', () => handleAppPause());
+window.addEventListener('leafpulse:appResume', () => unfreezeAndResume());
+window.addEventListener('leafpulse:appPause', () => handleAppPause());
+
+// --- Tesla-Style Vehicle Control Studio Controller ---
+const vcState = createDefaultControlState();
+let vcHornTimer = null;
+let vcLockPulseTimer = null;
+let vcWinRafId = null;
+let vcWinAbortCtrl = null;
+let vcWinGen = 0;
+
+function getVcSafetyCtx() {
+  const speedFresh = state.canPower.lastSpeedMs > 0 && (Date.now() - state.canPower.lastSpeedMs) <= 5000;
+  return {
+    connected: isBleConnected(),
+    speedKph: speedFresh ? (state.canPower.speedKph || 0) : 0,
+    busDiagStatus: state.busDiagStatus,
+    hasLiveCan: state.canPower.hasLiveCan,
+    powerMode: state.vehiclePower?.mode || 'OFF'
+  };
+}
+
+function getZoneDisplayPct() {
+  if (vcState.selectedWindowZone === 'all') {
+    const vals = WINDOW_CORNERS.map(c => vcState.windows[c] || 0);
+    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  }
+  return clampWindowPct(vcState.windows[vcState.selectedWindowZone] ?? 0);
+}
+
+function formatWinStatusLabel() {
+  if (vcState.windowMoving) {
+    const zLbl = vcState.selectedWindowZone === 'all' ? 'All' : vcState.selectedWindowZone.toUpperCase();
+    return `Moving ${zLbl} -> ${vcState.windowTargetPct}%`;
+  }
+  const vals = WINDOW_CORNERS.map(c => vcState.windows[c] || 0);
+  const allEqual = vals.every(v => v === vals[0]);
+  if (allEqual) {
+    if (vals[0] === 0) return 'All Closed · 0%';
+    if (vals[0] === 100) return 'All Open · 100%';
+    return `All · ${vals[0]}%`;
+  }
+  const openCount = vals.filter(v => v > 0).length;
+  return `${openCount} Open · FL ${vals[0]}% / FR ${vals[1]}%`;
+}
+
+export function renderVcStudioUI() {
+  const stage = document.getElementById('vcStage');
+  if (!stage) return;
+
+  const meta = getLeafControlModelMeta(
+    state.selectedProfile,
+    state.vehicleYear,
+    state.vehicleChassis,
+    state.detectedSpec
+  );
+  const safety = evaluateControlSafety(getVcSafetyCtx());
+
+  const badge = document.getElementById('vcModeBadge');
+  if (badge) badge.textContent = safety.label;
+
+  const statusLine = document.getElementById('vcStatusLine');
+  if (statusLine) {
+    statusLine.textContent = `${meta.yearLabel} · ${safety.label} · ${meta.tierLabel}`;
+    statusLine.classList.remove('is-live', 'is-blocked', 'is-caution');
+    if (safety.mode === 'live_parked') statusLine.classList.add('is-live');
+    else if (safety.mode === 'blocked_moving') statusLine.classList.add('is-blocked');
+    else if (safety.mode === 'caution_bus_asleep') statusLine.classList.add('is-caution');
+  }
+
+  document.getElementById('vcView3qBtn')?.classList.toggle('active', vcState.viewMode === '3q');
+  document.getElementById('vcView3qBtn')?.setAttribute('aria-selected', vcState.viewMode === '3q' ? 'true' : 'false');
+  document.getElementById('vcViewTopBtn')?.classList.toggle('active', vcState.viewMode === 'top');
+  document.getElementById('vcViewTopBtn')?.setAttribute('aria-selected', vcState.viewMode === 'top' ? 'true' : 'false');
+
+  stage.setAttribute('data-view', vcState.viewMode);
+  stage.classList.toggle('is-lights-low', vcState.lights === 'low');
+  stage.classList.toggle('is-lights-high', vcState.lights === 'high');
+  stage.classList.toggle('is-hazards', Boolean(vcState.hazards));
+  stage.classList.toggle('is-horn', Boolean(vcState.hornActive));
+
+  const carImg = document.getElementById('vcCarImg');
+  const targetSrc = vcState.viewMode === 'top' ? meta.imgTop : meta.img3q;
+  if (carImg && carImg.getAttribute('src') !== targetSrc) {
+    carImg.setAttribute('src', targetSrc);
+  }
+
+  // Proportional SVG glass aperture bars (0% = full glass closed scaleY(1); 100% = recessed scaleY(0.15))
+  const scaleFor = (pct) => (1 - (clampWindowPct(pct) * 0.0085)).toFixed(3);
+  const flTop = document.getElementById('vcFxWinFlTop');
+  const frTop = document.getElementById('vcFxWinFrTop');
+  const rlTop = document.getElementById('vcFxWinRlTop');
+  const rrTop = document.getElementById('vcFxWinRrTop');
+  const fl3q = document.getElementById('vcFxWinFl3q');
+  const rl3q = document.getElementById('vcFxWinRl3q');
+  if (flTop) flTop.style.transform = `scaleY(${scaleFor(vcState.windows.fl)})`;
+  if (frTop) frTop.style.transform = `scaleY(${scaleFor(vcState.windows.fr)})`;
+  if (rlTop) rlTop.style.transform = `scaleY(${scaleFor(vcState.windows.rl)})`;
+  if (rrTop) rrTop.style.transform = `scaleY(${scaleFor(vcState.windows.rr)})`;
+  if (fl3q) fl3q.style.transform = `scaleY(${scaleFor(vcState.windows.fl)})`;
+  if (rl3q) rl3q.style.transform = `scaleY(${scaleFor(vcState.windows.rl)})`;
+
+  // Hotspots
+  const anyWindowOpen = WINDOW_CORNERS.some(c => (vcState.windows[c] || 0) > 0);
+  document.getElementById('vcHsLights')?.classList.toggle('active', vcState.lights !== 'off');
+  document.getElementById('vcHsLocks')?.classList.toggle('active', !vcState.locked);
+  document.getElementById('vcHsLocks')?.classList.toggle('is-green', !vcState.locked);
+  document.getElementById('vcHsWindows')?.classList.toggle('active', anyWindowOpen || vcState.windowMoving);
+  document.getElementById('vcHsHorn')?.classList.toggle('active', vcState.hornActive);
+  document.getElementById('vcHsHazards')?.classList.toggle('active', vcState.hazards);
+  document.getElementById('vcHsHazards')?.classList.toggle('is-amber', vcState.hazards);
+
+  // Action dock buttons
+  document.getElementById('vcActLock')?.classList.toggle('active', vcState.unlockMode === 'locked');
+  document.getElementById('vcActUnlockDrv')?.classList.toggle('active', vcState.unlockMode === 'driver');
+  document.getElementById('vcActUnlockAll')?.classList.toggle('active', vcState.unlockMode === 'all');
+
+  const lBtn = document.getElementById('vcActLights');
+  const lLbl = document.getElementById('vcActLightsLbl');
+  if (lBtn && lLbl) {
+    lBtn.classList.toggle('active', vcState.lights !== 'off');
+    lLbl.textContent = vcState.lights === 'high' ? 'Lights: High' : (vcState.lights === 'low' ? 'Lights: Low' : 'Lights: Off');
+  }
+
+  const hBtn = document.getElementById('vcActHazards');
+  const hLbl = document.getElementById('vcActHazardsLbl');
+  if (hBtn && hLbl) {
+    hBtn.classList.toggle('active-amber', vcState.hazards);
+    hLbl.textContent = vcState.hazards ? 'Hazards: On' : 'Hazards';
+  }
+  document.getElementById('vcActHorn')?.classList.toggle('active', vcState.hornActive);
+
+  // Precision Power Windows UI
+  const moveBadge = document.getElementById('vcWinMoveBadge');
+  if (moveBadge) moveBadge.textContent = formatWinStatusLabel();
+
+  document.querySelectorAll('#vcZoneRow .vc-zone-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.wzone === vcState.selectedWindowZone);
+  });
+
+  const capMap = { fl: 'Fl', fr: 'Fr', rl: 'Rl', rr: 'Rr' };
+  for (const c of WINDOW_CORNERS) {
+    const suf = capMap[c];
+    const pct = clampWindowPct(vcState.windows[c] ?? 0);
+    const pctEl = document.getElementById(`vcWinPct${suf}`);
+    const fillEl = document.getElementById(`vcWinFill${suf}`);
+    const cardEl = document.getElementById(`vcCorner${suf}`);
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (cardEl) cardEl.classList.toggle('selected', vcState.selectedWindowZone === 'all' || vcState.selectedWindowZone === c);
+  }
+
+  const targetShown = vcState.windowMoving ? vcState.windowTargetPct : getZoneDisplayPct();
+  const sliderEl = document.getElementById('vcWinSlider');
+  if (sliderEl && document.activeElement !== sliderEl) {
+    sliderEl.value = String(targetShown);
+  }
+  const targetLbl = document.getElementById('vcWinTargetLbl');
+  if (targetLbl) targetLbl.textContent = `${sliderEl ? sliderEl.value : targetShown}%`;
+
+  const shownNum = Number(sliderEl ? sliderEl.value : targetShown);
+  document.querySelectorAll('.vc-preset-btn').forEach(btn => {
+    const m = btn.textContent.match(/(\d+)%/);
+    btn.classList.toggle('active', Boolean(m && Number(m[1]) === shownNum));
+  });
+
+  const fbEl = document.getElementById('vcFeedbackLine');
+  if (fbEl) {
+    fbEl.textContent = safety.blockedReason || vcState.lastFeedback;
+  }
+}
+
+function triggerVcLockPulse() {
+  const stage = document.getElementById('vcStage');
+  if (!stage) return;
+  stage.classList.remove('is-lock-pulse');
+  void stage.offsetWidth;
+  stage.classList.add('is-lock-pulse');
+  clearTimeout(vcLockPulseTimer);
+  vcLockPulseTimer = setTimeout(() => {
+    stage.classList.remove('is-lock-pulse');
+  }, 580);
+}
+
+function animateWindowsToTarget(plan, onComplete) {
+  if (vcWinRafId) { cancelAnimationFrame(vcWinRafId); vcWinRafId = null; }
+  const gen = ++vcWinGen;
+  const startWindows = Object.assign({}, vcState.windows);
+  const startTime = performance.now();
+  const duration = Math.max(120, plan.durationMs);
+  vcState.windowMoving = true;
+  vcState.windowTargetPct = plan.targetPct;
+  renderVcStudioUI();
+
+  const step = (now) => {
+    if (gen !== vcWinGen || !vcState.windowMoving) {
+      vcWinRafId = null;
+      return;
+    }
+    const progress = Math.min(1, (now - startTime) / duration);
+    for (const c of plan.corners) {
+      const from = startWindows[c] || 0;
+      vcState.windows[c] = Math.round(from + (plan.targetPct - from) * progress);
+    }
+    renderVcStudioUI();
+    if (progress < 1) {
+      vcWinRafId = requestAnimationFrame(step);
+    } else {
+      vcWinRafId = null;
+      vcState.windowMoving = false;
+      for (const c of plan.corners) vcState.windows[c] = plan.targetPct;
+      renderVcStudioUI();
+      if (onComplete) onComplete();
+    }
+  };
+  vcWinRafId = requestAnimationFrame(step);
+}
+
+export function setVcViewMode(mode) {
+  vcState.viewMode = mode === 'top' ? 'top' : '3q';
+  haptic('select');
+  renderVcStudioUI();
+}
+
+export async function runVcAction(actionId) {
+  haptic('select');
+  const safety = evaluateControlSafety(getVcSafetyCtx());
+  if (safety.blockedReason) {
+    haptic('warn');
+    vcState.lastFeedback = safety.blockedReason;
+    renderVcStudioUI();
+    return;
+  }
+
+  // Apply optimistic visual state immediately cleanly
+  if (actionId === 'lock') {
+    vcState.locked = true;
+    vcState.unlockMode = 'locked';
+    triggerVcLockPulse();
+  } else if (actionId === 'unlock_driver') {
+    vcState.locked = false;
+    vcState.unlockMode = 'driver';
+    triggerVcLockPulse();
+  } else if (actionId === 'unlock_all') {
+    vcState.locked = false;
+    vcState.unlockMode = 'all';
+    triggerVcLockPulse();
+  } else if (actionId === 'lights_off') {
+    vcState.lights = 'off';
+  } else if (actionId === 'lights_low') {
+    vcState.lights = 'low';
+  } else if (actionId === 'lights_high') {
+    vcState.lights = 'high';
+  } else if (actionId === 'hazards_on') {
+    vcState.hazards = true;
+  } else if (actionId === 'hazards_off') {
+    vcState.hazards = false;
+  } else if (actionId === 'horn_pulse') {
+    vcState.hornActive = true;
+    clearTimeout(vcHornTimer);
+    vcHornTimer = setTimeout(() => {
+      vcState.hornActive = false;
+      renderVcStudioUI();
+    }, 420);
+  }
+  renderVcStudioUI();
+
+  const res = await executeVehicleControlCommand(actionId, getVcSafetyCtx());
+  vcState.lastFeedback = res.message;
+  if (!res.ok) haptic('warn');
+  else if (!res.preview) haptic('success');
+  renderVcStudioUI();
+}
+
+export function cycleVcLights() {
+  const nextAction = vcState.lights === 'off' ? 'lights_low' : (vcState.lights === 'low' ? 'lights_high' : 'lights_off');
+  return runVcAction(nextAction);
+}
+
+export function toggleVcHazards() {
+  return runVcAction(vcState.hazards ? 'hazards_off' : 'hazards_on');
+}
+
+export function tapVcHotspot(part) {
+  vcState.activeHotspot = part;
+  if (part === 'lights') return cycleVcLights();
+  if (part === 'locks') return runVcAction(vcState.locked ? 'unlock_all' : 'lock');
+  if (part === 'hazards') return toggleVcHazards();
+  if (part === 'horn') return runVcAction('horn_pulse');
+  if (part === 'windows') {
+    const cur = getZoneDisplayPct();
+    const nextPct = cur > 0 ? 0 : 15;
+    document.getElementById('vcWindowPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return setVcWindowPreset(nextPct);
+  }
+}
+
+export function selectVcWindowZone(zone) {
+  vcState.selectedWindowZone = ['all', 'fl', 'fr', 'rl', 'rr'].includes(zone) ? zone : 'all';
+  const curPct = getZoneDisplayPct();
+  vcState.windowTargetPct = curPct;
+  const sliderEl = document.getElementById('vcWinSlider');
+  if (sliderEl) sliderEl.value = String(curPct);
+  haptic('tick');
+  renderVcStudioUI();
+}
+
+export function previewVcWindowSlider(val) {
+  const pct = clampWindowPct(val);
+  vcState.windowTargetPct = pct;
+  const targetLbl = document.getElementById('vcWinTargetLbl');
+  if (targetLbl) targetLbl.textContent = `${pct}%`;
+  haptic('tick');
+}
+
+export async function commitVcWindowSlider(val) {
+  const targetPct = clampWindowPct(val);
+  const plan = computeWindowActuationPlan(vcState.windows, vcState.selectedWindowZone, targetPct);
+  if (!plan.maxDeltaPct) {
+    vcState.lastFeedback = `${plan.zone.toUpperCase()} window already at ${targetPct}%.`;
+    renderVcStudioUI();
+    return;
+  }
+
+  const safety = evaluateControlSafety(getVcSafetyCtx());
+  if (safety.blockedReason) {
+    haptic('warn');
+    vcState.lastFeedback = safety.blockedReason;
+    renderVcStudioUI();
+    return;
+  }
+
+  if (vcWinAbortCtrl) {
+    vcWinAbortCtrl.abort();
+  }
+  vcWinAbortCtrl = new AbortController();
+  const localAbort = vcWinAbortCtrl;
+
+  animateWindowsToTarget(plan);
+
+  const res = await executeWindowControlPlan(plan, getVcSafetyCtx(), localAbort.signal);
+  if (localAbort.signal.aborted) {
+    vcState.windowMoving = false;
+    renderVcStudioUI();
+    return;
+  }
+
+  if (res.ok && !res.preview) {
+    haptic('success');
+  } else if (!res.ok) {
+    haptic('warn');
+    vcWinGen++;
+    vcState.windowMoving = false;
+    if (vcWinRafId) { cancelAnimationFrame(vcWinRafId); vcWinRafId = null; }
+  }
+  vcState.lastFeedback = res.message;
+  renderVcStudioUI();
+}
+
+export function stepVcWindowPct(delta) {
+  const sliderEl = document.getElementById('vcWinSlider');
+  const base = sliderEl ? Number(sliderEl.value) : getZoneDisplayPct();
+  const next = clampWindowPct(base + Number(delta || 0));
+  if (sliderEl) sliderEl.value = String(next);
+  return commitVcWindowSlider(next);
+}
+
+export function setVcWindowPreset(pct) {
+  const target = clampWindowPct(pct);
+  const sliderEl = document.getElementById('vcWinSlider');
+  if (sliderEl) sliderEl.value = String(target);
+  return commitVcWindowSlider(target);
+}
+
+export async function stopVcAllTests() {
+  haptic('heavy');
+  vcWinGen++;
+  if (vcWinAbortCtrl) {
+    vcWinAbortCtrl.abort();
+    vcWinAbortCtrl = null;
+  }
+  if (vcWinRafId) {
+    cancelAnimationFrame(vcWinRafId);
+    vcWinRafId = null;
+  }
+  clearTimeout(vcHornTimer);
+  vcState.windowMoving = false;
+  vcState.hornActive = false;
+  vcState.lights = 'off';
+  vcState.hazards = false;
+  renderVcStudioUI();
+
+  const res = await stopAllActiveVehicleTests(getVcSafetyCtx());
+  vcState.lastFeedback = res.message;
+  renderVcStudioUI();
+}
 
 // --- Register UI Hooks for Lower Modules ---
 Object.assign(uiHooks, {
@@ -3437,6 +4204,7 @@ Object.assign(uiHooks, {
   renderServicePanel,
   renderLiveGraph: renderLiveSagGraph,
   renderTripIntel: renderTripIntelUI,
+  renderContinuityStatus: renderContinuityStatusUI,
   onTripCompleted: handleTripCompleted
 });
 
@@ -3454,6 +4222,11 @@ Object.assign(window, {
   setOdoUnit,
   setChargeTarget,
   setBleMode,
+  setReconnectMode,
+  toggleBgKeepAlive,
+  requestBatteryOptimizationExemption,
+  saveAutoParkSpot,
+  dismissAutoParkSpot,
   setEffMode,
   activateSmartEffMode,
   stepEff,
@@ -3503,6 +4276,7 @@ Object.assign(window, {
   closeCopilotModal,
   sendCopilotPrompt,
   stopCopilotGeneration,
+  expandCopilotResponse,
   sendTripCopilotPrompt,
   runCopilotAction,
   toggleCopilotVoiceInput,
@@ -3515,6 +4289,8 @@ Object.assign(window, {
   warmLeafMindIndex,
   runInspectorSleepConsolidation,
   renderVaultSearchResults,
+  setVaultFilter,
+  openLearnedInVault,
   reconnectOnlineBrain,
   setCockpitFace,
   toggleAutoDriveMorph,
@@ -3522,7 +4298,18 @@ Object.assign(window, {
   closeFacePicker,
   selectFaceFromPicker,
   togglePowerSubsystemFocus,
-  unlockCellScrub
+  unlockCellScrub,
+  setVcViewMode,
+  tapVcHotspot,
+  runVcAction,
+  cycleVcLights,
+  toggleVcHazards,
+  stopVcAllTests,
+  selectVcWindowZone,
+  previewVcWindowSlider,
+  commitVcWindowSlider,
+  stepVcWindowPct,
+  setVcWindowPreset
 });
 
 // --- LeafMind v20.0 Multi-MB Companion, Range Coach & Inspector ---
@@ -3541,6 +4328,7 @@ function getNativePlugin() {
 
 function getCopilotLiveContext() {
   return {
+    obdConnected: isBleConnected(),
     snap: state.latestSnap,
     system1: state.latestSnap?.system1 || state.system1?.lastOutput || null,
     smartRange: state.smartRange,
@@ -3553,7 +4341,7 @@ function getCopilotLiveContext() {
     volt12V: state.volt12V,
     vehicleYear: state.vehicleYear,
     adapterName: state.bleDevice?.name || '',
-    isCharging: Boolean(state.latestSnap && state.latestSnap.pwr && state.latestSnap.pwr.isCharging)
+    isCharging: Boolean(isBleConnected() && state.latestSnap && state.latestSnap.pwr && state.latestSnap.pwr.isCharging)
   };
 }
 
@@ -3594,11 +4382,11 @@ async function getCopilotContextFor(q) {
 export function renderTripCopilotChips() {
   const chipsEl = document.getElementById('tripCpChips');
   const pillEl = document.getElementById('tripCpEnginePill');
+  const ctx = getCopilotLiveContext();
   if (pillEl) {
-    pillEl.textContent = isCopilotVectorReady() ? 'blink-8M 256d · <3ms' : 'Max Core · Ready';
+    pillEl.textContent = ctx.snap ? 'OBD Live' : 'Trip AI';
   }
   if (!chipsEl) return;
-  const ctx = getCopilotLiveContext();
   const tripPrompts = [];
   if (ctx.geoPins && ctx.geoPins.length > 0) tripPrompts.push(`Can I make it to ${ctx.geoPins[0].name}?`);
   tripPrompts.push('Compare 45 vs 55 vs 65 mph on a 35 mi trip');
@@ -3609,7 +4397,7 @@ export function renderTripCopilotChips() {
   ).join('');
 }
 
-let webLookupEnabled = false;
+let webLookupEnabled = true;
 
 export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
   const pills = ['cpNetPill', 'tripCpNetPill']
@@ -3618,28 +4406,26 @@ export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
   const corpusStats = getPureTextCorpusStats();
   const corpusLabel = corpusStats?.sectionCount ? `Multi-MB (${corpusStats.sectionCount})` : 'Multi-MB';
   const activeNames = [
-    net.providers?.grok ? 'Grok' : null,
-    net.providers?.dict ? 'Dict' : null,
-    net.providers?.pubmed ? 'PubMed' : null,
-    net.providers?.ddg ? 'DDG' : null,
-    net.providers?.nhtsa ? 'NHTSA' : null,
-    net.providers?.wiki ? 'Wiki' : null
+    net.providers?.googleAi ? 'Google AI' : null,
+    !net.providers?.googleAi && net.providers?.google ? 'Google' : null,
+    !net.providers?.googleAi && net.providers?.grok ? 'Grok' : null,
+    !net.providers?.googleAi && net.providers?.dict ? 'Dict' : null
   ].filter(Boolean);
   for (const el of pills) {
     el.classList.remove('online', 'checking');
     const txtSpan = el.querySelector('span:last-child');
     if (webLookupEnabled && net.status === 'online') {
       el.classList.add('online');
-      if (txtSpan) txtSpan.textContent = `ONLINE · ${activeNames.slice(0, 2).join('+') || 'Net'}`;
-      el.title = `Optional Web Grounding enabled (${activeNames.join(', ') || 'HTTPS'}${net.latencyMs ? `, ${net.latencyMs}ms` : ''}) — tap for 100% Offline Core`;
+      if (txtSpan) txtSpan.textContent = `ONLINE · ${activeNames.slice(0, 2).join('+') || 'Google AI'}`;
+      el.title = `Google AI live fact-checking active (${activeNames.join(', ') || 'HTTPS'}${net.latencyMs ? `, ${net.latencyMs}ms` : ''}) — tap to toggle 100% Offline Core`;
     } else if (webLookupEnabled && net.status === 'checking') {
       el.classList.add('checking');
       if (txtSpan) txtSpan.textContent = 'SYNCING...';
-      el.title = 'Testing optional online sources...';
+      el.title = 'Connecting Google AI verification...';
     } else {
       el.classList.add('online');
-      if (txtSpan) txtSpan.textContent = `OFFLINE · ${corpusLabel}`;
-      el.title = '100% Offline Multi-MB LeafMind Core active — tap to enable optional web lookup';
+      if (txtSpan) txtSpan.textContent = 'Offline Core';
+      el.title = '100% Offline LeafMind Core active — tap to enable live Google AI verification';
     }
   }
 }
@@ -3650,7 +4436,7 @@ export async function reconnectOnlineBrain() {
     webLookupEnabled = false;
     renderOnlineBrainStatus(getOnlineBrainState());
     await refreshInspectorRuntime().catch(() => {});
-    logNote('Switched to 100% Offline Multi-MB Core mode');
+    logNote('Switched to 100% Offline LeafMind mode');
     return;
   }
   webLookupEnabled = true;
@@ -3659,11 +4445,10 @@ export async function reconnectOnlineBrain() {
   renderOnlineBrainStatus(st);
   await refreshInspectorRuntime().catch(() => {});
   if (st.status === 'online') {
-    logNote(`Optional Web Grounding enabled (${st.latencyMs || '--'} ms)`);
+    logNote(`Online verification active (${st.latencyMs || '--'} ms)`);
   } else {
-    webLookupEnabled = false;
     renderOnlineBrainStatus(st);
-    logNote('No internet — LeafMind remains 100% autonomous offline');
+    logNote('Network unreachable right now — will verify automatically when internet returns');
   }
 }
 
@@ -3681,7 +4466,7 @@ function buildCopilotMetaStripHtml(ans) {
   return `<div class="cp-meta-strip">${escHtml(parts.join(' · '))}</div>`;
 }
 
-function renderStreamingBubbleHtml({ phase = 'thinking', text = '', elapsedSec = 0, reasoningLabel = 'Companion Coach', modelLabel = 'LeafMind v20.0' } = {}) {
+function renderStreamingBubbleHtml({ phase = 'thinking', text = '', elapsedSec = 0, reasoningLabel = 'Companion Coach', modelLabel = 'LeafMind' } = {}) {
   const elapsedTxt = `${elapsedSec.toFixed(1)}s`;
   if (phase === 'thinking') {
     return `<div class="cp-stream-status thinking" role="status" aria-live="polite">`
@@ -3710,19 +4495,15 @@ function updateCopilotChrome() {
   const ctx = getCopilotLiveContext();
   const strip = document.getElementById('cpContextStrip');
   const tripEngPill = document.getElementById('tripCpEnginePill');
-  const ver = 'v20.0';
   const profile = getCoachingProfile();
-  const corpusStats = getPureTextCorpusStats();
-  const secTxt = corpusStats?.sectionCount ? `${corpusStats.sectionCount} sections` : 'Multi-MB Encyclopedia';
-  const modeTag = `LeafMind ${ver} · ${profile.label}`;
   if (tripEngPill) {
-    tripEngPill.textContent = isCopilotVectorReady() ? `LeafMind ${ver} · <5ms` : `LeafMind ${ver}`;
+    tripEngPill.textContent = ctx.snap ? 'OBD Live' : 'Trip AI';
   }
   if (strip) {
     if (ctx.snap) {
-      strip.textContent = `${modeTag} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
+      strip.textContent = `${profile.label} · SOC ${ctx.snap.soc}% · SOH ${ctx.snap.soh ?? '--'}% · Δ ${ctx.snap.spread} mV`;
     } else {
-      strip.textContent = `${modeTag} · ${secTxt} + CAN Core`;
+      strip.textContent = `${profile.label} · Offline Leaf Core + Google AI`;
     }
   }
   renderOnlineBrainStatus(getOnlineBrainState());
@@ -3736,7 +4517,65 @@ function updateCopilotChrome() {
   renderTripCopilotChips();
 }
 
-function renderLeafMindBotInnerHtml(ans) {
+function renderVerifyBarHtml(ans) {
+  const st = ans?.verifyStatus || '';
+  if (!st) return '';
+  if (st === 'verifying') {
+    return `<div class="cp-verify-bar verifying" role="status" aria-live="polite">`
+      + `<span class="cp-verify-dot" aria-hidden="true"></span>`
+      + `<span>Verifying with Google AI…</span>`
+      + `<span class="cp-verify-rail" aria-hidden="true"></span>`
+      + `</div>`;
+  }
+  const prov = ans.verifyProvider ? ` · ${escHtml(ans.verifyProvider)}` : '';
+  const qType = ans.verifyQuestionType ? ` · ${escHtml(ans.verifyQuestionType)}` : '';
+  const ms = Number.isFinite(ans.verifyLatencyMs) ? ` · ${Math.round(ans.verifyLatencyMs)} ms` : '';
+  if (st === 'saved_verified') {
+    return `<div class="cp-verify-bar saved" role="status">`
+      + `<svg class="cp-verify-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+      + `<span>Saved offline · Verified${prov}${qType}</span>`
+      + `</div>`;
+  }
+  if (st === 'verified') {
+    return `<div class="cp-verify-bar verified" role="status">`
+      + `<svg class="cp-verify-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+      + `<span>Verified online${prov}${qType}${ms}</span>`
+      + `</div>`;
+  }
+  if (st === 'corrected') {
+    return `<div class="cp-verify-bar corrected" role="status">`
+      + `<svg class="cp-verify-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+      + `<span>Fact-checked &amp; updated${prov}${qType} · Saved offline</span>`
+      + `</div>`;
+  }
+  return `<div class="cp-verify-bar checked" role="status">`
+    + `<svg class="cp-verify-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`
+    + `<span>Offline answer · Google AI unavailable${ms}</span>`
+    + `</div>`;
+}
+
+let copilotBubbleSeq = 0;
+const copilotBubbleRegistry = new Map();
+
+function registerCopilotBubble(query, answer, el, isTrip = false, existingId = null) {
+  const id = existingId || `cpb_${++copilotBubbleSeq}`;
+  copilotBubbleRegistry.set(id, { query: String(query || ''), answer, el, isTrip: Boolean(isTrip), busy: false });
+  if (copilotBubbleRegistry.size > 40) {
+    const oldest = copilotBubbleRegistry.keys().next().value;
+    if (oldest) copilotBubbleRegistry.delete(oldest);
+  }
+  return id;
+}
+
+function doesAnswerLookCutOff(ans) {
+  if (!ans) return false;
+  if (ans.wasTruncated || ans.stoppedPartial) return true;
+  if (/…$|\.\.\.$/.test(String(ans.headline || '').trim())) return true;
+  if (Array.isArray(ans.bullets) && ans.bullets.some(b => /…$|\.\.\.$/.test(String(b || '').trim()))) return true;
+  return false;
+}
+
+function renderLeafMindBotInnerHtml(ans, bubbleId = null) {
   const evHtml = ans.evidence && ans.evidence.length
     ? `<div class="cp-ev-row">${ans.evidence.map(e => `<span class="cp-ev-pill">${escHtml(e)}</span>`).join('')}</div>`
     : '';
@@ -3749,14 +4588,33 @@ function renderLeafMindBotInnerHtml(ans) {
   const bulHtml = ans.bullets && ans.bullets.length
     ? `<ul class="cp-bullets">${ans.bullets.map(b => `<li>${escHtml(b)}</li>`).join('')}</ul>`
     : '';
-  const actHtml = ans.actions && ans.actions.length
-    ? `<div class="cp-act-row">${ans.actions.map(a => `<button class="cp-act-btn" onclick="runCopilotAction('${escHtml(a.cmd)}')">${escHtml(a.label)}</button>`).join('')}</div>`
+
+  const isCutOff = doesAnswerLookCutOff(ans);
+  const canExtend = Boolean(bubbleId)
+    && ans.verifyStatus !== 'verifying'
+    && (ans.expandedCount || 0) < 3
+    && !ans.expandExhausted;
+  const extendLabel = isCutOff
+    ? 'Continue & Finish'
+    : (ans.hasMore ? 'Continue More' : (ans.expandedCount > 0 ? 'Expand Further' : 'Continue / Expand'));
+  const extendBtnHtml = canExtend
+    ? `<button class="cp-extend-btn${(isCutOff || ans.hasMore) ? ' primary' : ''}" data-expand-btn="${escHtml(bubbleId)}" onclick="expandCopilotResponse('${escHtml(bubbleId)}')">${escHtml(extendLabel)}</button>`
+    : '';
+  const extendedNoteHtml = ans.expandedCount > 0
+    ? `<div class="cp-meta-strip">Extended via ${escHtml(ans.expandedBy || 'Google AI')}${ans.savedVerified ? ' · Saved offline' : ''}${ans.expandExhausted ? ' · Complete' : ''}</div>`
+    : (ans.expandExhausted ? `<div class="cp-meta-strip">Full response complete</div>` : '');
+
+  const rawActions = Array.isArray(ans.actions) ? ans.actions : [];
+  const actButtonsHtml = rawActions.map(a => `<button class="cp-act-btn" onclick="runCopilotAction('${escHtml(a.cmd)}')">${escHtml(a.label)}</button>`).join('');
+  const actHtml = (actButtonsHtml || extendBtnHtml)
+    ? `<div class="cp-act-row">${extendBtnHtml}${actButtonsHtml}</div>`
     : '';
   const citeHtml = ans.citations && ans.citations.length
     ? `<div class="cp-cite-row">${ans.citations.slice(0, 4).map(c => {
         const label = c.type === 'web_reference' ? (c.title || c.org || 'Web Source') : (c.docRef || c.title);
-        const onClk = c.type === 'web_reference' && c.url
-          ? `window.open('${escHtml(c.url).replace(/'/g, '&#39;')}', '_blank', 'noopener')`
+        const safeUrl = c.url && /^https?:\/\//i.test(String(c.url)) ? String(c.url) : '';
+        const onClk = c.type === 'web_reference' && safeUrl
+          ? `window.open('${escHtml(safeUrl).replace(/'/g, '&#39;')}', '_blank', 'noopener,noreferrer')`
           : `openLeafMindInspector('${escHtml(c.docRef || '').replace(/'/g, '&#39;')}')`;
         return `<button class="cp-cite-pill" onclick="${onClk}" title="${escHtml((c.org || '') + ': ' + (c.title || ''))}">${escHtml(label)}</button>`;
       }).join('')}</div>`
@@ -3785,17 +4643,67 @@ function renderLeafMindBotInnerHtml(ans) {
   const srcCountTxt = ans.sources?.length
     ? `${ans.sources.length} cards`
     : `${(ans.citations?.length || 0) + (ans.proof?.hypotheses?.length || 0) + (ans.proof?.hallucinationBridges?.length || 0) + (ans.technicalBullets?.length || 0)} sources`;
-  const safeLatency = Number.isFinite(ans.latencyMs) ? (Math.round(ans.latencyMs * 10) / 10) : 0;
   const srcHtml = (proofCount > 0 || pmLine)
-    ? `<details class="cp-proof"><summary>Technical Breakdown &amp; Sources (${srcCountTxt} · ${safeLatency} ms)</summary>${techLine}${pmLine}${hypLine}${bridgesLine}${cardsLine}${webCiteLine}</details>`
+    ? `<details class="cp-proof"><summary>Sources &amp; Details (${srcCountTxt})</summary>${techLine}${pmLine}${hypLine}${bridgesLine}${cardsLine}${webCiteLine}</details>`
     : '';
-  const metaStripHtml = buildCopilotMetaStripHtml(ans);
-
-  const toolHtml = ans.tool
+  const verifyHtml = renderVerifyBarHtml(ans);
+  const showToolPill = Boolean(ans.tool) && !verifyHtml && !/Metacognitive IDK/i.test(ans.tool);
+  const toolHtml = showToolPill
     ? `<div class="cp-tool-pill"><svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>${escHtml(ans.tool)}</span></div>`
     : '';
-  return `${toolHtml}<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${evHtml}${actHtml}${citeHtml}${metaStripHtml}${srcHtml}`;
+  const topBarHtml = (toolHtml || verifyHtml)
+    ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">${toolHtml}${verifyHtml}</div>`
+    : '';
+  return `${topBarHtml}<div class="cp-headline">${escHtml(ans.headline)}</div>${speedHtml}${bulHtml}${extendedNoteHtml}${evHtml}${actHtml}${citeHtml}${srcHtml}`;
 }
+
+export async function expandCopilotResponse(bubbleId) {
+  const entry = copilotBubbleRegistry.get(String(bubbleId || ''));
+  if (!entry || entry.busy || !entry.el || !entry.el.isConnected) return;
+  haptic('select');
+  entry.busy = true;
+  const btn = entry.el.querySelector(`[data-expand-btn="${bubbleId}"]`);
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Continuing response…';
+  }
+  try {
+    const hasInternet = typeof navigator === 'undefined' || navigator.onLine !== false;
+    const ctx = await getCopilotContextFor(entry.query);
+    const res = await expandLeafMindAnswer(entry.query, entry.answer, ctx, {
+      allowOnline: webLookupEnabled && hasInternet
+    });
+    if (res && res.ok && res.answer) {
+      entry.answer = res.answer;
+    } else {
+      entry.answer = { ...entry.answer, expandExhausted: true, wasTruncated: false, hasMore: false };
+    }
+    if (entry.el && entry.el.isConnected) {
+      entry.el.innerHTML = renderLeafMindBotInnerHtml(entry.answer, bubbleId);
+      if (!entry.isTrip) {
+        const thread = document.getElementById('cpThread');
+        if (thread && isThreadNearBottom(thread)) {
+          thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+        }
+      }
+    }
+    if (res?.savedToMemory) {
+      updateInspectorCoreStats();
+      renderLearnedMemoryCards();
+      const vInp = document.getElementById('lmVaultSearchInput');
+      renderVaultSearchResults(vInp ? vInp.value : '');
+    }
+  } catch (e) {
+    if (btn && btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = 'Retry Continue';
+    }
+  } finally {
+    entry.busy = false;
+  }
+}
+
+let activeTripCpGenId = 0;
 
 export async function sendTripCopilotPrompt(presetText = null) {
   const inp = document.getElementById('tripCpInput');
@@ -3804,10 +4712,11 @@ export async function sendTripCopilotPrompt(presetText = null) {
   if (inp && presetText === null) inp.value = '';
   haptic('light');
 
+  const tripGenId = ++activeTripCpGenId;
   const outEl = document.getElementById('tripCpOut');
   const profile = getCoachingProfile();
   const rLbl = profile.label || 'Companion Coach';
-  const mLbl = 'LeafMind v20.0';
+  const mLbl = 'LeafMind';
   const startedAt = Date.now();
   if (outEl) {
     outEl.innerHTML = `<div class="cp-msg bot">${renderStreamingBubbleHtml({ phase: 'thinking', elapsedSec: 0, reasoningLabel: rLbl, modelLabel: mLbl })}</div>`;
@@ -3817,18 +4726,36 @@ export async function sendTripCopilotPrompt(presetText = null) {
     await ensureCopilotReadyNonBlocking(1200);
     updateCopilotChrome();
   }
+  const hasInternet = typeof navigator === 'undefined' || navigator.onLine !== false;
   const ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
-    allowOnline: webLookupEnabled,
+    allowOnline: webLookupEnabled && hasInternet,
     coachingMode: profile.mode,
     hwProfile: latestHwProfile,
     onToken: ({ phase, text }) => {
-      if (!outEl) return;
+      if (!outEl || tripGenId !== activeTripCpGenId) return;
       const elapsedSec = Math.max(0, (Date.now() - startedAt) / 1000);
       outEl.innerHTML = `<div class="cp-msg bot">${renderStreamingBubbleHtml({ phase, text, elapsedSec, reasoningLabel: rLbl, modelLabel: mLbl })}</div>`;
     }
   });
-  if (outEl) {
-    outEl.innerHTML = `<div class="cp-msg bot">${renderLeafMindBotInnerHtml(ans)}</div>`;
+  if (outEl && tripGenId === activeTripCpGenId) {
+    outEl.innerHTML = `<div class="cp-msg bot"></div>`;
+    const tripBubble = outEl.firstElementChild;
+    const tripBid = registerCopilotBubble(q, ans, tripBubble, true);
+    tripBubble.innerHTML = renderLeafMindBotInnerHtml(ans, tripBid);
+    if (ans && ans.verifyPromise && typeof ans.verifyPromise.then === 'function') {
+      ans.verifyPromise.then((res) => {
+        if (!outEl || tripGenId !== activeTripCpGenId || !res?.answer) return;
+        registerCopilotBubble(q, res.answer, tripBubble, true, tripBid);
+        tripBubble.innerHTML = renderLeafMindBotInnerHtml(res.answer, tripBid);
+        updateCopilotChrome();
+        updateInspectorCoreStats();
+        if (res?.corrected) {
+          renderLearnedMemoryCards();
+          const vInp = document.getElementById('lmVaultSearchInput');
+          renderVaultSearchResults(vInp ? vInp.value : '');
+        }
+      }).catch(() => {});
+    }
   }
   updateCopilotChrome();
 }
@@ -3841,6 +4768,14 @@ export function setInspectorTab(tab = 'engine') {
   document.querySelectorAll('#leafMindInspectorModal .insp-pane').forEach((pane) => {
     pane.classList.toggle('active', pane.id === `lmPane-${tab}`);
   });
+  if (tab === 'learning') {
+    updateInspectorCoreStats();
+    renderLearnedMemoryCards();
+  } else if (tab === 'vault') {
+    updateInspectorCoreStats();
+    const vInp = document.getElementById('lmVaultSearchInput');
+    renderVaultSearchResults(vInp ? vInp.value : '');
+  }
 }
 
 let latestHwProfile = null;
@@ -3862,7 +4797,7 @@ function renderCoachingModeUi() {
     const corpusStats = getPureTextCorpusStats();
     const corpusMb = corpusStats?.sizeKb ? (corpusStats.sizeKb / 1024) : 2.0;
     const alloc = getEnvelopeAllocation({ corpusMb, coreMb: 5.2 });
-    ramEl.textContent = `${alloc.usedMb.toFixed(1)} MB resident / ${alloc.envelopeMb} MB envelope · Zero GGUF bloat`;
+    ramEl.textContent = `${alloc.usedMb.toFixed(1)} MB offline store ready`;
   }
 }
 
@@ -3893,8 +4828,8 @@ export async function warmLeafMindIndex() {
     const st = getPureTextCorpusStats();
     if (noteEl) {
       noteEl.textContent = st.ready
-        ? `Multi-MB Encyclopedia warm in RAM: ${st.sectionCount} sections (${Math.round(st.sizeKb)} KB, ${(st.wordCount || 0).toLocaleString()} words) ready for <5 ms zero-allocation retrieval.`
-        : 'Encyclopedia warming deferred cleanly — blink-8M neural vault remains ready offline.';
+        ? `Offline Leaf index ready (${st.sectionCount} manual sections) with live Google AI verification when online.`
+        : 'Offline Leaf diagnostic cards ready.';
     }
   } catch (e) {
     if (noteEl) noteEl.textContent = `Index warm skipped: ${e?.message || 'offline core ready'}.`;
@@ -3948,16 +4883,19 @@ export async function refreshInspectorRuntime() {
     if (guardEl) {
       const net = getOnlineBrainState();
       const netTxt = (webLookupEnabled && net.status === 'online')
-        ? `Web+Offline (${net.latencyMs ?? '--'}ms)`
-        : (corpusStats.ready ? `Offline Multi-MB (${corpusStats.sectionCount} secs)` : 'Offline Core (<5ms)');
-      guardEl.textContent = `${netTxt} · ${tier?.spec?.label || 'Multi-MB Core'}`;
+        ? `Google AI Active (${net.latencyMs ?? '--'} ms)`
+        : 'Offline Leaf Core Ready';
+      guardEl.textContent = `${netTxt} · Master Prompts`;
     }
 
     const webCache = getLearnedCacheStats();
+    const inspStats = getLeafMindInspectorStats(state.vehicleVin, state.latestSnap);
+    const learnedMb = (inspStats?.learnedSummary?.learnedBytes || 0) / (1024 * 1024);
+    const combinedWebMb = Math.round((webCache.mb + learnedMb) * 100) / 100;
     const corpusMb = corpusStats?.sizeKb ? (corpusStats.sizeKb / 1024) : 2.0;
-    const envAlloc = getEnvelopeAllocation({ webCacheMb: webCache.mb, coreMb: 5.2, corpusMb });
+    const envAlloc = getEnvelopeAllocation({ webCacheMb: combinedWebMb, coreMb: 5.2, corpusMb });
     if (vaultEl) {
-      vaultEl.textContent = `${webCache.mb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Web · ${envAlloc.usedMb.toFixed(1)} / 512 MB`;
+      vaultEl.textContent = `${combinedWebMb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Learned · ${envAlloc.usedMb.toFixed(1)} / 512 MB`;
     }
     const replayEl = document.getElementById('lmInspReplay');
     if (replayEl) {
@@ -3973,7 +4911,7 @@ export async function refreshInspectorRuntime() {
         if (vs) {
           const totalBytes = (vs.backlogBytes || 0) + (vs.reflectionsBytes || 0) + (vs.stateBytes || 0) + (vs.historyBytes || 0);
           const totalMb = Number.isFinite(vs.totalMb) ? vs.totalMb : (totalBytes / (1024 * 1024));
-          vaultEl.textContent = `${webCache.mb.toFixed(2)} / 15 MB Web · ${(envAlloc.usedMb + totalMb).toFixed(1)} / 512 MB`;
+          vaultEl.textContent = `${combinedWebMb.toFixed(2)} / ${webCache.maxMb.toFixed(0)} MB Learned · ${(envAlloc.usedMb + totalMb).toFixed(1)} / 512 MB`;
         }
       } catch (e) {}
     }
@@ -4017,10 +4955,89 @@ export async function runInspectorSleepConsolidation() {
   }
 }
 
+let activeVaultFilter = 'all';
+
+function formatVaultCardItemHtml(card) {
+  const factsHtml = (card.facts || []).slice(0, 3).map(f => `<li>${escHtml(f)}</li>`).join('');
+  const srcsHtml = (card.sourceIds || []).map(s => `<span class="cp-ev-pill">${escHtml(s)}</span>`).join('');
+  const tierCls = card.tier === 'user_learned'
+    ? ' user-learned'
+    : (card.tier === 'preloaded_learned' ? ' preloaded-learned' : '');
+  const catCls = card.tier === 'user_learned'
+    ? ' user'
+    : (card.tier === 'preloaded_learned' ? ' preloaded' : '');
+  return `<div class="lm-vault-item${tierCls}">
+    <div class="lm-vault-hdr"><span class="lm-vault-title">${escHtml(card.title)}</span><span class="lm-vault-cat${catCls}">${escHtml(card.category)}</span></div>
+    <div class="lm-vault-gist">${escHtml(card.gist)}</div>
+    ${factsHtml ? `<ul class="lm-vault-facts">${factsHtml}</ul>` : ''}
+    <div class="cp-ev-row">${srcsHtml}</div>
+  </div>`;
+}
+
+function updateVaultFilterCounts(ls) {
+  const bar = document.getElementById('lmVaultFilters');
+  if (!bar || !ls) return;
+  const labels = {
+    all: `All (${ls.totalVaultCardsCount})`,
+    user: `Learned (${ls.userLearnedCardsCount})`,
+    preloaded: `Preloaded (${ls.preloadedCardsCount})`,
+    core: `Core (${ls.coreCardsCount})`
+  };
+  bar.querySelectorAll('.lm-vfilter-btn').forEach((btn) => {
+    const k = btn.dataset.vfilter || 'all';
+    if (labels[k]) btn.textContent = labels[k];
+    btn.classList.toggle('active', k === activeVaultFilter);
+  });
+}
+
+function renderLearnedMemoryCards() {
+  const listEl = document.getElementById('lmLearnedCardsList');
+  const titleEl = document.getElementById('lmLearnedSectionTitle');
+  if (!listEl) return;
+  const userCards = getLearnedVaultCards({ includeUser: true, includePreloaded: false });
+  if (titleEl) {
+    titleEl.textContent = `Logged Learned Cards (${userCards.length})`;
+  }
+  if (!userCards.length) {
+    listEl.innerHTML = `<div class="safe-note">No custom learned cards logged yet. Whenever Google AI answers an offline gap or corrects an answer, it saves here and inside the Knowledge Vault automatically.</div>`;
+    return;
+  }
+  listEl.innerHTML = userCards.slice(0, 12).map(formatVaultCardItemHtml).join('');
+}
+
+export function setVaultFilter(filter = 'all') {
+  haptic('tick');
+  activeVaultFilter = ['all', 'user', 'preloaded', 'core'].includes(filter) ? filter : 'all';
+  const stats = getLeafMindInspectorStats(state.vehicleVin, state.latestSnap);
+  updateVaultFilterCounts(stats?.learnedSummary);
+  const inp = document.getElementById('lmVaultSearchInput');
+  renderVaultSearchResults(inp ? inp.value : '');
+}
+
+export function openLearnedInVault() {
+  haptic('select');
+  const stats = getLeafMindInspectorStats(state.vehicleVin, state.latestSnap);
+  const hasUser = (stats?.learnedSummary?.userLearnedCardsCount || 0) > 0;
+  activeVaultFilter = hasUser ? 'user' : 'preloaded';
+  const inp = document.getElementById('lmVaultSearchInput');
+  if (inp) inp.value = '';
+  setInspectorTab('vault');
+}
+
 function updateInspectorCoreStats() {
   try {
     const snap = state.latestSnap;
     const stats = getLeafMindInspectorStats(state.vehicleVin, snap);
+    const ls = stats.learnedSummary || {
+      coreCardsCount: stats.engine.cardCount || 434,
+      preloadedCardsCount: stats.gapStats?.preloadedFactsCount || 0,
+      userLearnedCardsCount: stats.gapStats?.userFactsCount || 0,
+      totalVaultCardsCount: (stats.engine.cardCount || 434) + (stats.gapStats?.preloadedFactsCount || 0) + (stats.gapStats?.userFactsCount || 0),
+      maxUserLearnedCards: stats.gapStats?.maxUserFacts || 3000,
+      selfCorrectionsCount: stats.gapStats?.selfCorrectionsCount || 0,
+      pendingGaps: stats.gapStats?.pendingGaps || 0,
+      resolvedGaps: stats.gapStats?.resolvedGaps || 0
+    };
     const encEl = document.getElementById('lmInspEncoder');
     const corpusStats = stats.corpus || getPureTextCorpusStats();
     const corpusKb = Number.isFinite(corpusStats?.sizeKb) ? Math.round(corpusStats.sizeKb) : 0;
@@ -4028,19 +5045,28 @@ function updateInspectorCoreStats() {
       ? ` · ${corpusStats.sectionCount} manual secs${corpusKb > 0 ? ` (${corpusKb} KB)` : ''}`
       : '';
     if (encEl) {
-      encEl.textContent = stats.engine.vectorReady
-        ? `blink-8M ${stats.engine.dim}d · ${stats.engine.cardCount || 434} cards${corpusTxt}`
-        : `BM25 + Triggers${corpusTxt}`;
+      const preTxt = ls.preloadedCardsCount > 0 ? ` + ${ls.preloadedCardsCount} preloaded` : '';
+      const usrTxt = ls.userLearnedCardsCount > 0 ? ` + ${ls.userLearnedCardsCount} learned` : '';
+      encEl.textContent = `${ls.coreCardsCount} core${preTxt}${usrTxt} cards${corpusTxt}`;
     }
     const vaultBtn = document.getElementById('lmInspVaultTabBtn');
-    if (vaultBtn && stats.engine.cardCount) {
-      vaultBtn.textContent = `Vault (${stats.engine.cardCount})`;
+    if (vaultBtn) {
+      vaultBtn.textContent = `Vault (${ls.totalVaultCardsCount})`;
     }
     const vaultInp = document.getElementById('lmVaultSearchInput');
-    if (vaultInp && stats.engine.cardCount) {
+    if (vaultInp) {
       const secCount = corpusStats?.sectionCount || 3493;
-      vaultInp.placeholder = `Search ${stats.engine.cardCount} cards & ${secCount} manual sections (e.g. P0AA6, 25V-655, PTC, fuse)...`;
+      vaultInp.placeholder = `Search ${ls.totalVaultCardsCount} cards (${ls.coreCardsCount} core, ${ls.preloadedCardsCount} preloaded, ${ls.userLearnedCardsCount} learned) & ${secCount} manual secs...`;
     }
+    const learnedCardsEl = document.getElementById('lmInspLearnedCards');
+    if (learnedCardsEl) {
+      learnedCardsEl.textContent = `${ls.userLearnedCardsCount.toLocaleString()} / ${ls.maxUserLearnedCards.toLocaleString()} user · ${ls.preloadedCardsCount} preloaded`;
+    }
+    const learnedGapsEl = document.getElementById('lmInspLearnedGaps');
+    if (learnedGapsEl) {
+      learnedGapsEl.textContent = `${ls.selfCorrectionsCount} Google fixes · ${ls.resolvedGaps} resolved · ${ls.pendingGaps} pending`;
+    }
+    updateVaultFilterCounts(ls);
     const mlpEl = document.getElementById('lmInspMlp');
     if (mlpEl) {
       const maeTxt = stats.mlpStats.rollingMaePct !== null ? `${stats.mlpStats.rollingMaePct}% err` : '±35% clamp';
@@ -4086,9 +5112,11 @@ export async function openLeafMindInspector(initialQuery = '') {
   const q = String(initialQuery || '');
   const searchInp = document.getElementById('lmVaultSearchInput');
   if (searchInp) searchInp.value = q;
+  if (q) activeVaultFilter = 'all';
 
   // Open immediately without blocking the UI thread for 2s before rendering
   updateInspectorCoreStats();
+  try { renderLearnedMemoryCards(); } catch (e) {}
   try { renderVaultSearchResults(q); } catch (e) {}
   setInspectorTab(q ? 'vault' : 'engine');
   openOverlayModal('leafMindInspectorModal');
@@ -4098,6 +5126,7 @@ export async function openLeafMindInspector(initialQuery = '') {
     ensureCopilotReadyNonBlocking(2000).then(() => {
       updateCopilotChrome();
       updateInspectorCoreStats();
+      try { renderLearnedMemoryCards(); } catch (e) {}
       try { renderVaultSearchResults(searchInp ? searchInp.value : q); } catch (e) {}
     }).catch(() => {});
   }
@@ -4110,21 +5139,15 @@ export function closeLeafMindInspector(e) {
 export function renderVaultSearchResults(rawQuery = '') {
   const listEl = document.getElementById('lmVaultResults');
   if (!listEl) return;
-  const results = searchKnowledgeVault(rawQuery, 10);
+  const results = searchKnowledgeVault(rawQuery, 18, { filter: activeVaultFilter });
   if (!results.length) {
-    listEl.innerHTML = `<div class="safe-note">No matching Knowledge Vault cards found.</div>`;
+    const emptyMsg = activeVaultFilter === 'user'
+      ? 'No user-learned cards logged yet. Ask LeafMind an offline gap question while online to learn & save it here.'
+      : 'No matching Knowledge Vault cards found.';
+    listEl.innerHTML = `<div class="safe-note">${escHtml(emptyMsg)}</div>`;
     return;
   }
-  listEl.innerHTML = results.map(({ card }) => {
-    const factsHtml = (card.facts || []).slice(0, 3).map(f => `<li>${escHtml(f)}</li>`).join('');
-    const srcsHtml = (card.sourceIds || []).map(s => `<span class="cp-ev-pill">${escHtml(s)}</span>`).join('');
-    return `<div class="lm-vault-item">
-      <div class="lm-vault-hdr"><span class="lm-vault-title">${escHtml(card.title)}</span><span class="lm-vault-cat">${escHtml(card.category)}</span></div>
-      <div class="lm-vault-gist">${escHtml(card.gist)}</div>
-      <ul class="lm-vault-facts">${factsHtml}</ul>
-      <div class="cp-ev-row">${srcsHtml}</div>
-    </div>`;
-  }).join('');
+  listEl.innerHTML = results.map(({ card }) => formatVaultCardItemHtml(card)).join('');
 }
 
 let kbViewportBound = false;
@@ -4170,8 +5193,8 @@ export function openCopilotModal() {
   updateCopilotChrome();
   const thread = document.getElementById('cpThread');
   if (thread && !thread.children.length) {
-    const welcomeTxt = '100% offline Multi-MB LeafMind Encyclopedia & CAN-bus neuro-physics ready — zero bloat, <5 ms diagnostic & coaching retrieval.';
-    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind v20.0 Ready</div><div>${escHtml(welcomeTxt)}</div></div>`;
+    const welcomeTxt = 'Ask anything about your Nissan Leaf — live battery health, range, warning codes, or everyday care. Answers load offline right away and are fact-checked with Google AI when online.';
+    thread.innerHTML = `<div class="cp-msg bot"><div class="cp-headline">LeafMind Co-Pilot Ready</div><div>${escHtml(welcomeTxt)}</div></div>`;
   }
   openOverlayModal('copilotModal');
 }
@@ -4378,6 +5401,8 @@ function isThreadNearBottom(thread) {
   return (thread.scrollHeight - thread.scrollTop - thread.clientHeight) < 72;
 }
 
+let copilotLastQuery = '';
+
 export async function stopCopilotGeneration() {
   if (!copilotGenerating) return;
   haptic('select');
@@ -4388,6 +5413,7 @@ export async function stopCopilotGeneration() {
 
   const bDiv = copilotActiveBubble;
   const partial = String(copilotLastPartialText || '').trim();
+  const stoppedQuery = copilotLastQuery;
   copilotActiveBubble = null;
   copilotLastPartialText = '';
 
@@ -4395,8 +5421,25 @@ export async function stopCopilotGeneration() {
     if (partial) {
       const lines = partial.split(/\n+/).map(l => l.trim()).filter(Boolean);
       const head = lines[0] || partial;
-      const rest = lines.slice(1).map(l => `<li>${escHtml(l.replace(/^[-*•]\s*/, ''))}</li>`).join('');
-      bDiv.innerHTML = `<div class="cp-headline">${escHtml(head)}</div>${rest ? `<ul class="cp-bullets">${rest}</ul>` : ''}<div class="cp-meta-strip">Stopped · partial response</div>`;
+      const restBullets = lines.slice(1).map(l => l.replace(/^[-*•]\s*/, '')).filter(Boolean);
+      const partialAns = {
+        headline: head,
+        bullets: restBullets,
+        stoppedPartial: true,
+        wasTruncated: true,
+        tool: 'Stopped · Partial Response'
+      };
+      const bid = stoppedQuery ? registerCopilotBubble(stoppedQuery, partialAns, bDiv, false) : null;
+      bDiv.innerHTML = renderLeafMindBotInnerHtml(partialAns, bid);
+    } else if (stoppedQuery) {
+      const stoppedAns = {
+        headline: 'Generation stopped before finishing.',
+        bullets: [],
+        stoppedPartial: true,
+        wasTruncated: true
+      };
+      const bid = registerCopilotBubble(stoppedQuery, stoppedAns, bDiv, false);
+      bDiv.innerHTML = renderLeafMindBotInnerHtml(stoppedAns, bid);
     } else {
       bDiv.innerHTML = `<div class="cp-headline">Generation stopped.</div><div class="cp-meta-strip">Cancelled by user</div>`;
     }
@@ -4418,9 +5461,10 @@ export async function sendCopilotPrompt(presetText = null) {
   const startedAt = Date.now();
   const profile = getCoachingProfile();
   const reasoningLabel = profile.label || 'Companion Coach';
-  const modelLabel = 'LeafMind v20.0';
+  const modelLabel = 'LeafMind';
   let streamPhase = 'thinking';
   copilotLastPartialText = '';
+  copilotLastQuery = q;
 
   const thread = document.getElementById('cpThread');
   let bDiv = null;
@@ -4464,8 +5508,9 @@ export async function sendCopilotPrompt(presetText = null) {
 
   let ans = null;
   try {
+    const hasInternet = typeof navigator === 'undefined' || navigator.onLine !== false;
     ans = await askLeafMindSmart(q, await getCopilotContextFor(q), {
-      allowOnline: webLookupEnabled,
+      allowOnline: webLookupEnabled && hasInternet,
       coachingMode: profile.mode,
       hwProfile: latestHwProfile,
       onToken: ({ phase, text }) => {
@@ -4512,10 +5557,25 @@ export async function sendCopilotPrompt(presetText = null) {
 
   if (thread && bDiv) {
     const shouldFollow = isThreadNearBottom(thread);
-    bDiv.innerHTML = renderLeafMindBotInnerHtml(ans);
+    const bid = registerCopilotBubble(q, ans, bDiv, false);
+    bDiv.innerHTML = renderLeafMindBotInnerHtml(ans, bid);
     if (shouldFollow) {
       const uPrev = bDiv.previousElementSibling;
       thread.scrollTo({ top: Math.max(0, (uPrev ? uPrev.offsetTop : bDiv.offsetTop) - thread.offsetTop - 6), behavior: 'smooth' });
+    }
+    if (ans.verifyPromise && typeof ans.verifyPromise.then === 'function') {
+      ans.verifyPromise.then((res) => {
+        if (!bDiv || !bDiv.isConnected || !res?.answer) return;
+        registerCopilotBubble(q, res.answer, bDiv, false, bid);
+        bDiv.innerHTML = renderLeafMindBotInnerHtml(res.answer, bid);
+        updateCopilotChrome();
+        updateInspectorCoreStats();
+        if (res?.corrected) {
+          renderLearnedMemoryCards();
+          const vInp = document.getElementById('lmVaultSearchInput');
+          renderVaultSearchResults(vInp ? vInp.value : '');
+        }
+      }).catch(() => {});
     }
   }
   updateCopilotChrome();
@@ -4624,9 +5684,17 @@ const runStartup = () => {
   attachStageCanvas(stageFx, document.getElementById('studioFxCanvas'));
   ensureNativeSensorFusion();
   subscribeOnlineState(renderOnlineBrainStatus);
-  warmPureTextCorpus('./ai/models').then(() => {
-    updateCopilotChrome();
-  }).catch(() => {});
+  initOnlineAutoConnect();
+  setTimeout(() => {
+    Promise.all([
+      initCopilotEngine('./ai/models'),
+      warmPureTextCorpus('./ai/models'),
+      loadVinLedger(state.vehicleVin || 'DEFAULT_LEAF')
+    ]).then(() => {
+      updateCopilotChrome();
+      updateInspectorCoreStats();
+    }).catch(() => {});
+  }, 80);
 
   syncControls();
   const savedFace = storageGet('lp_cockpit_face');
@@ -4640,6 +5708,7 @@ const runStartup = () => {
   renderAdapterInfo();
   renderAbrpStatus();
   renderServicePanel();
+  renderVcStudioUI();
   if (!restoreLastSession()) {
     renderEmptyWidgets();
     renderVehiclePowerUI(computeVehiclePowerState(0, false, true));

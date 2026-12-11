@@ -102,18 +102,26 @@ export function runRlvrGates(cand, { query = '', ql = '', factPacket = null, psy
     }
   }
 
-  // Gate 4: Teen-Level Constraint Coverage (detect when user adds a real-world twist we don't cover)
+  // Gate 4: Teen-Level Constraint & Subject-Noun Coverage (detect when user asks about a subject like "carpets" missing from local cards)
   const coverage = measureConstraintCoverage(query, txt);
   const checkCoverageStates = new Set(['standard', 'diagnostic', 'decision', 'frustration']);
+  const missedAllDistinctiveSubjects =
+    coverage.subjectTokens.length >= 1 &&
+    coverage.missingSubjectTokens.length === coverage.subjectTokens.length;
   if (
     checkCoverageStates.has(psychState) &&
     !['status_check', 'what_if'].includes(speechAct) &&
-    coverage.tokens.length >= 2 &&
-    coverage.coverageRatio < 0.45 &&
-    coverage.missingTokens.length >= 2
+    (
+      missedAllDistinctiveSubjects ||
+      (coverage.tokens.length >= 2 && coverage.coverageRatio < 0.45 && coverage.missingTokens.length >= 2)
+    )
   ) {
     gates.constraintCoverageGate = 0;
-    reasons.push(`low_constraint_coverage:${coverage.missingTokens.join(',')}`);
+    reasons.push(
+      missedAllDistinctiveSubjects
+        ? `missing_core_subject:${coverage.missingSubjectTokens.join(',')}`
+        : `low_constraint_coverage:${coverage.missingTokens.join(',')}`
+    );
   }
 
   // Gate 5: Multi-Turn Repair Continuity

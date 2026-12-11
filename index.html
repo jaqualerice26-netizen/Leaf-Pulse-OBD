@@ -317,8 +317,8 @@
           </button>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="100% Offline Multi-MB Core — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>OFFLINE · Multi-MB</span></button>
-          <span class="trip-conf-pill" id="tripCpEnginePill">LeafMind v20.0</span>
+          <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Google AI online verification active — tap to toggle 100% Offline mode"><span class="net-dot"></span><span>Offline Core</span></button>
+          <span class="trip-conf-pill" id="tripCpEnginePill">Trip AI</span>
         </div>
       </div>
       <div class="cp-chips" id="tripCpChips" style="margin-bottom:8px;"></div>
@@ -343,6 +343,21 @@
       </div>
       <div class="pin-list" id="geoPinsList">
         <div class="safe-note" style="margin-top:4px;">Pin Home &amp; Work once at your driveway/office. LeafPulse learns your hills, weather, and commute kWh, and auto-completes trips upon arrival without false-stopping at red lights.</div>
+      </div>
+    </div>
+
+    <div class="card trip-park-card" id="tripParkCard" style="display:none;">
+      <div class="card-hdr">
+        <div class="acc-left">
+          <div class="card-title">Smart Parked Pin</div>
+          <span class="trip-conf-pill" id="tripParkBadge">SENSOR PIN</span>
+        </div>
+        <div class="card-sub" id="tripParkTime">--</div>
+      </div>
+      <div class="safe-note" id="tripParkMeta" style="margin-top:0;color:#d8e9fa;">Waiting for walk-away detection...</div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="pill-btn primary" onclick="saveAutoParkSpot()">Save Spot as Pin</button>
+        <button class="pill-btn" onclick="dismissAutoParkSpot()">Dismiss</button>
       </div>
     </div>
 
@@ -576,8 +591,217 @@
     </div>
   </div>
 
-  <!-- TAB 4: TOOLS (BUYER'S REPORT + COLLAPSIBLE POWER-USER SUITE) -->
+  <!-- TAB 4: TOOLS (VEHICLE CONTROL STUDIO + BUYER'S REPORT + COLLAPSIBLE POWER-USER SUITE) -->
   <div id="view-tools" class="view">
+    <!-- Highlighted & Always-Expanded Pro Feature: Tesla-Style Interactive Vehicle Control Studio -->
+    <div class="card acc-card pro-card open" id="acc-vctrl">
+      <div class="acc-hdr" onclick="toggleAcc('acc-vctrl')">
+        <div class="acc-left">
+          <svg class="lp-ico lp-ico-cyan" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.6 9.5h16.8M12 14.2V21"/></svg>
+          <div class="card-title">Vehicle Control Studio</div>
+        </div>
+        <div class="acc-right"><span class="card-sub" id="vcModeBadge">Preview Mode</span><span class="acc-chev"><svg class="lp-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span></div>
+      </div>
+      <div class="acc-body">
+        <div class="vc-top-bar">
+          <div class="vc-view-seg" role="tablist" aria-label="Vehicle View Angle">
+            <button type="button" class="vc-seg-btn active" id="vcView3qBtn" role="tab" aria-selected="true" onclick="setVcViewMode('3q')">3/4 Studio</button>
+            <button type="button" class="vc-seg-btn" id="vcViewTopBtn" role="tab" aria-selected="false" onclick="setVcViewMode('top')">Top-Down</button>
+          </div>
+          <div class="vc-status-line" id="vcStatusLine">2011–2012 ZE0 · Preview Mode · Park 0.0 mph</div>
+        </div>
+
+        <!-- Animated Interactive Leaf Stage -->
+        <div class="vc-stage" id="vcStage" data-view="3q">
+          <div class="vc-stage-floor" aria-hidden="true"></div>
+          <img id="vcCarImg" class="vc-car-img" src="assets/v11/leaf-ze0-3q.webp" alt="Nissan Leaf interactive control view" referrerpolicy="no-referrer" onerror="this.src='assets/v11/leaf-ze0-3q.webp'">
+
+          <!-- GPU-Composited SVG Kinetic FX Overlay -->
+          <svg id="vcFxSvg" class="vc-fx-svg" viewBox="0 0 360 210" aria-hidden="true">
+            <defs>
+              <radialGradient id="vcBeamGrad" cx="0%" cy="50%" r="100%">
+                <stop offset="0%" stop-color="#aef4ff" stop-opacity="0.72"/>
+                <stop offset="55%" stop-color="#24d2ff" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#24d2ff" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="vcBeamHighGrad" cx="0%" cy="50%" r="100%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88"/>
+                <stop offset="50%" stop-color="#7ce8ff" stop-opacity="0.42"/>
+                <stop offset="100%" stop-color="#24d2ff" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="vcAmberGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffb020" stop-opacity="0.95"/>
+                <stop offset="55%" stop-color="#ffb020" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="#ffb020" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <!-- 3/4 Studio FX Geometry -->
+            <g class="vc-fx-3q">
+              <polygon class="vc-beam vc-beam-low" points="104,132 10,104 10,164" fill="url(#vcBeamGrad)"/>
+              <polygon class="vc-beam vc-beam-low" points="168,144 48,176 48,205" fill="url(#vcBeamGrad)"/>
+              <polygon class="vc-beam vc-beam-high" points="104,130 2,86 2,174" fill="url(#vcBeamHighGrad)"/>
+              <polygon class="vc-beam vc-beam-high" points="168,144 18,180 18,209" fill="url(#vcBeamHighGrad)"/>
+
+              <circle class="vc-hazard-dot" cx="106" cy="133" r="14" fill="url(#vcAmberGlow)"/>
+              <circle class="vc-hazard-dot" cx="174" cy="144" r="15" fill="url(#vcAmberGlow)"/>
+              <circle class="vc-hazard-dot" cx="294" cy="108" r="13" fill="url(#vcAmberGlow)"/>
+
+              <ellipse class="vc-lock-aura" cx="195" cy="118" rx="112" ry="52" fill="none" stroke="#1fe886" stroke-width="2.2"/>
+              <circle class="vc-horn-ring vc-horn-r1" cx="136" cy="132" r="24" fill="none" stroke="#24d2ff" stroke-width="2.2"/>
+              <circle class="vc-horn-ring vc-horn-r2" cx="136" cy="132" r="42" fill="none" stroke="#24d2ff" stroke-width="1.6"/>
+
+              <!-- Proportional Window Glass Aperture Indicators (3/4 View) -->
+              <g class="vc-win-overlay-3q">
+                <rect x="184" y="64" width="22" height="16" rx="3" fill="rgba(4,6,10,0.45)" stroke="rgba(140,225,255,0.45)" stroke-width="1"/>
+                <rect id="vcFxWinFl3q" class="vc-win-gap" x="185" y="65" width="20" height="14" rx="2" fill="rgba(36,210,255,0.58)"/>
+                <rect x="210" y="65" width="20" height="15" rx="3" fill="rgba(4,6,10,0.45)" stroke="rgba(140,225,255,0.45)" stroke-width="1"/>
+                <rect id="vcFxWinRl3q" class="vc-win-gap" x="211" y="66" width="18" height="13" rx="2" fill="rgba(36,210,255,0.58)"/>
+              </g>
+            </g>
+
+            <!-- Top-Down FX Geometry -->
+            <g class="vc-fx-top">
+              <polygon class="vc-beam vc-beam-low" points="140,34 102,0 162,0" fill="url(#vcBeamGrad)"/>
+              <polygon class="vc-beam vc-beam-low" points="220,34 198,0 258,0" fill="url(#vcBeamGrad)"/>
+              <polygon class="vc-beam vc-beam-high" points="140,32 82,0 170,0" fill="url(#vcBeamHighGrad)"/>
+              <polygon class="vc-beam vc-beam-high" points="220,32 190,0 278,0" fill="url(#vcBeamHighGrad)"/>
+
+              <circle class="vc-hazard-dot" cx="136" cy="36" r="14" fill="url(#vcAmberGlow)"/>
+              <circle class="vc-hazard-dot" cx="224" cy="36" r="14" fill="url(#vcAmberGlow)"/>
+              <circle class="vc-hazard-dot" cx="138" cy="178" r="13" fill="url(#vcAmberGlow)"/>
+              <circle class="vc-hazard-dot" cx="222" cy="178" r="13" fill="url(#vcAmberGlow)"/>
+
+              <ellipse class="vc-lock-aura" cx="180" cy="106" rx="68" ry="86" fill="none" stroke="#1fe886" stroke-width="2.2"/>
+              <circle class="vc-horn-ring vc-horn-r1" cx="180" cy="36" r="24" fill="none" stroke="#24d2ff" stroke-width="2.2"/>
+              <circle class="vc-horn-ring vc-horn-r2" cx="180" cy="36" r="42" fill="none" stroke="#24d2ff" stroke-width="1.6"/>
+
+              <!-- Proportional 4-Corner Window Opening Bars (Top-Down) -->
+              <g class="vc-win-overlay-top">
+                <rect x="122" y="76" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                <rect id="vcFxWinFlTop" class="vc-win-gap-h" x="123" y="77" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                <rect x="226" y="76" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                <rect id="vcFxWinFrTop" class="vc-win-gap-h" x="227" y="77" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                <rect x="122" y="108" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                <rect id="vcFxWinRlTop" class="vc-win-gap-h" x="123" y="109" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+                <rect x="226" y="108" width="12" height="26" rx="3" fill="rgba(4,6,10,0.55)" stroke="rgba(140,225,255,0.5)" stroke-width="1"/>
+                <rect id="vcFxWinRrTop" class="vc-win-gap-h" x="227" y="109" width="10" height="24" rx="2" fill="rgba(36,210,255,0.68)"/>
+              </g>
+            </g>
+          </svg>
+
+          <!-- Interactive Tappable Hotspots on the Vehicle -->
+          <button type="button" class="vc-hotspot vc-hs-lights" id="vcHsLights" onclick="tapVcHotspot('lights')" title="Toggle Headlights" aria-label="Toggle headlights">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6c-3.5 0-6 2.7-6 6s2.5 6 6 6h2V6H9z"/><path d="M14 8h7M14 12h7M14 16h7"/></svg>
+          </button>
+          <button type="button" class="vc-hotspot vc-hs-locks" id="vcHsLocks" onclick="tapVcHotspot('locks')" title="Lock or Unlock Doors" aria-label="Toggle door locks">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          </button>
+          <button type="button" class="vc-hotspot vc-hs-windows" id="vcHsWindows" onclick="tapVcHotspot('windows')" title="Precision Power Windows" aria-label="Toggle precision windows">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9l4-4h10v14H5z"/><path d="M5 13h14"/></svg>
+          </button>
+          <button type="button" class="vc-hotspot vc-hs-horn" id="vcHsHorn" onclick="tapVcHotspot('horn')" title="Pulse Horn" aria-label="Pulse vehicle horn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2l11-4v10L4 13z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>
+          </button>
+          <button type="button" class="vc-hotspot vc-hs-hazards" id="vcHsHazards" onclick="tapVcHotspot('hazards')" title="Toggle Hazard Flashers" aria-label="Toggle hazard flashers">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 4 21 19 3 19"/><polygon points="12 9.5 16.2 16.5 7.8 16.5"/></svg>
+          </button>
+        </div>
+
+        <!-- Quick Vehicle Control Action Grid -->
+        <div class="vc-action-grid">
+          <button type="button" class="vc-act-btn" id="vcActLock" onclick="runVcAction('lock')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <span>Lock</span>
+          </button>
+          <button type="button" class="vc-act-btn" id="vcActUnlockDrv" onclick="runVcAction('unlock_driver')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>
+            <span>Unlock 1x</span>
+          </button>
+          <button type="button" class="vc-act-btn" id="vcActUnlockAll" onclick="runVcAction('unlock_all')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/><path d="M12 15v2"/></svg>
+            <span>Unlock All</span>
+          </button>
+          <button type="button" class="vc-act-btn" id="vcActLights" onclick="cycleVcLights()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6c-3.5 0-6 2.7-6 6s2.5 6 6 6h2V6H9z"/><path d="M14 8h7M14 12h7M14 16h7"/></svg>
+            <span id="vcActLightsLbl">Lights: Off</span>
+          </button>
+          <button type="button" class="vc-act-btn" id="vcActHazards" onclick="toggleVcHazards()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 4 21 19 3 19"/><polygon points="12 9.5 16.2 16.5 7.8 16.5"/></svg>
+            <span id="vcActHazardsLbl">Hazards</span>
+          </button>
+          <button type="button" class="vc-act-btn" id="vcActHorn" onclick="runVcAction('horn_pulse')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2l11-4v10L4 13z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>
+            <span>Horn</span>
+          </button>
+        </div>
+
+        <!-- Precision Power Windows Control Module -->
+        <div class="vc-win-panel" id="vcWindowPanel">
+          <div class="vc-win-hdr">
+            <span class="vc-win-title">Precision Power Windows</span>
+            <span class="vc-win-state" id="vcWinMoveBadge">All Closed · 0%</span>
+          </div>
+
+          <div class="vc-zone-row" id="vcZoneRow" role="tablist" aria-label="Select Window Corner">
+            <button type="button" class="vc-zone-btn active" data-wzone="all" onclick="selectVcWindowZone('all')">All</button>
+            <button type="button" class="vc-zone-btn" data-wzone="fl" onclick="selectVcWindowZone('fl')">FL</button>
+            <button type="button" class="vc-zone-btn" data-wzone="fr" onclick="selectVcWindowZone('fr')">FR</button>
+            <button type="button" class="vc-zone-btn" data-wzone="rl" onclick="selectVcWindowZone('rl')">RL</button>
+            <button type="button" class="vc-zone-btn" data-wzone="rr" onclick="selectVcWindowZone('rr')">RR</button>
+          </div>
+
+          <div class="vc-corner-grid">
+            <button type="button" class="vc-corner-card" id="vcCornerFl" onclick="selectVcWindowZone('fl')">
+              <div class="vc-c-top"><span>FL</span><b id="vcWinPctFl">0%</b></div>
+              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillFl"></div></div>
+            </button>
+            <button type="button" class="vc-corner-card" id="vcCornerFr" onclick="selectVcWindowZone('fr')">
+              <div class="vc-c-top"><span>FR</span><b id="vcWinPctFr">0%</b></div>
+              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillFr"></div></div>
+            </button>
+            <button type="button" class="vc-corner-card" id="vcCornerRl" onclick="selectVcWindowZone('rl')">
+              <div class="vc-c-top"><span>RL</span><b id="vcWinPctRl">0%</b></div>
+              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillRl"></div></div>
+            </button>
+            <button type="button" class="vc-corner-card" id="vcCornerRr" onclick="selectVcWindowZone('rr')">
+              <div class="vc-c-top"><span>RR</span><b id="vcWinPctRr">0%</b></div>
+              <div class="vc-c-track"><div class="vc-c-fill" id="vcWinFillRr"></div></div>
+            </button>
+          </div>
+
+          <div class="vc-slider-row">
+            <button type="button" class="vc-step-btn" onclick="stepVcWindowPct(-5)" aria-label="Raise selected window by 5 percent">-5%</button>
+            <input type="range" id="vcWinSlider" class="vc-win-slider" min="0" max="100" step="1" value="0" oninput="previewVcWindowSlider(this.value)" onchange="commitVcWindowSlider(this.value)" aria-label="Target window open percentage">
+            <button type="button" class="vc-step-btn" onclick="stepVcWindowPct(5)" aria-label="Lower selected window by 5 percent">+5%</button>
+            <span class="vc-target-val" id="vcWinTargetLbl">0%</span>
+          </div>
+
+          <div class="vc-preset-row">
+            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(0)">Close 0%</button>
+            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(15)">Vent 15%</button>
+            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(50)">Half 50%</button>
+            <button type="button" class="vc-preset-btn" onclick="setVcWindowPreset(100)">Full 100%</button>
+          </div>
+        </div>
+
+        <div class="vc-footer-row">
+          <div class="vc-feedback" id="vcFeedbackLine">Interactive preview ready. Connect scanner in Park (0 mph) for live BCM actuation.</div>
+          <button type="button" class="pill-btn danger vc-stop-btn" id="vcStopAllBtn" onclick="stopVcAllTests()">Stop All</button>
+        </div>
+
+        <details class="vc-compat-details" id="vcCompatDetails">
+          <summary>Model-Year CAN &amp; Gateway Compatibility Matrix (2011–2025)</summary>
+          <div class="vc-compat-body" id="vcCompatBody">
+            <div><b>2011–2012 ZE0:</b> BCM (0x745/0x765) uses CAR-CAN pins 6/14. Dual-bus or pin 6/14 OBD adapter required.</div>
+            <div><b>2013–2017 AZE0:</b> Direct CAR-CAN BCM UDS support with IGN ON and Park (0.0 mph) safety interlock.</div>
+            <div><b>2018–2025 ZE1:</b> Central Gateway (CGW) isolates sleeping buses and blocks sleep climate wakes; IGN ON / READY required for active tests.</div>
+            <div><b>Windows &amp; Alarm Reality:</b> Leaf BCM drives up/down motor relays (calibrated ~3.8s full stroke burst + Stop/Return ECU control) and CAN unlocks actuate motors without disarming a keyfob-armed factory alarm.</div>
+          </div>
+        </details>
+      </div>
+    </div>
+
     <!-- Highlighted & Always-Expanded Pro Feature: Buyer's Report, BMS Tamper Audit & PDF Maker -->
     <div class="card acc-card pro-card open" id="acc-buyer">
       <div class="acc-hdr" onclick="toggleAcc('acc-buyer')">
@@ -925,6 +1149,19 @@
         <div class="safe-note" style="text-align:center;">Join your Wi-Fi ELM327 / vLinker Wi-Fi hotspot first (default 192.168.0.10:35000).</div>
       </div>
 
+      <div class="continuity-box" id="acContinuityBox">
+        <div class="continuity-hdr">
+          <span class="continuity-title">Background &amp; Reconnect Engine</span>
+          <span class="continuity-pill" id="acWatchdogStatus">Standby</span>
+        </div>
+        <div class="continuity-row">
+          <button class="pill-btn" id="acAggModeBtn" onclick="setReconnectMode('aggressive')">Aggressive 30s</button>
+          <button class="pill-btn" id="acStdModeBtn" onclick="setReconnectMode('standard')">Standard</button>
+          <button class="pill-btn" id="acBgServiceBtn" onclick="toggleBgKeepAlive()">24/7 Service</button>
+        </div>
+        <button class="pill-btn" id="acBattExemptBtn" style="width:100%;margin-top:6px;display:none;" onclick="requestBatteryOptimizationExemption()">Allow Unrestricted Background (Fix Freeze)</button>
+      </div>
+
       <button class="pill-btn" style="width:100%;margin-top:10px;" onclick="closeAutoConnectModal()">Close</button>
     </div>
   </div>
@@ -966,10 +1203,10 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Co-Pilot</div>
-          <div class="cp-ctx-strip" id="cpContextStrip">LeafMind v20.0 · Multi-MB Encyclopedia + CAN Core</div>
+          <div class="cp-ctx-strip" id="cpContextStrip">Offline Leaf Core · Google AI Fact-Check</div>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="100% Offline Multi-MB Core — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>OFFLINE · Multi-MB</span></button>
+          <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Google AI online verification active — tap to toggle 100% Offline mode"><span class="net-dot"></span><span>Offline Core</span></button>
           <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Core Inspector &amp; Vault" aria-label="Open LeafMind Inspector">
             <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
           </button>
@@ -1006,8 +1243,8 @@
       <div class="sheet-grabber"></div>
       <div class="cp-hdr">
         <div>
-          <div class="modal-title" style="margin-bottom:2px;">LeafMind Conscious Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">LeafMind v20.0 · Multi-MB Offline Companion, Coach &amp; Diagnostic Core</div>
+          <div class="modal-title" style="margin-bottom:2px;">LeafMind Inspector</div>
+          <div class="cp-ctx-strip" id="lmInspSub">Offline Leaf Core · Google AI Verification &amp; Self-Correcting Memory</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close" aria-label="Close Inspector">
           <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1015,19 +1252,19 @@
       </div>
 
       <div class="insp-tabs" id="lmInspTabs" role="tablist">
-        <button class="insp-tab active" data-ltab="engine" onclick="setInspectorTab('engine')">Engine &amp; Silicon</button>
-        <button class="insp-tab" data-ltab="learning" onclick="setInspectorTab('learning')">Learning &amp; Sleep</button>
+        <button class="insp-tab active" data-ltab="engine" onclick="setInspectorTab('engine')">Engine &amp; Mode</button>
+        <button class="insp-tab" data-ltab="learning" onclick="setInspectorTab('learning')">Learned Memory</button>
         <button class="insp-tab" data-ltab="electrochem" onclick="setInspectorTab('electrochem')">dQ/dV Lab</button>
         <button class="insp-tab" id="lmInspVaultTabBtn" data-ltab="vault" onclick="setInspectorTab('vault')">Vault (434)</button>
       </div>
 
       <div class="insp-pane active" id="lmPane-engine">
         <div class="svc-grid" id="lmInspGrid">
-          <div class="svc-chip"><div class="k">Neural &amp; Text Engine</div><div class="v" id="lmInspEncoder">blink-8M 256d · 434 cards · ~3,500 manual sections</div></div>
-          <div class="svc-chip"><div class="k">Device Silicon &amp; Cores</div><div class="v" id="lmInspSilicon">Probing device hardware &amp; RAM...</div></div>
-          <div class="svc-chip"><div class="k">Active Coaching Mode</div><div class="v" id="lmInspLlmTier">Companion Coach · Multi-MB Offline</div></div>
-          <div class="svc-chip"><div class="k">Retrieval Speed &amp; Grounding</div><div class="v" id="lmInspGuard">Offline Multi-MB Ready · &lt;5 ms</div></div>
-          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">Memory Footprint (512 MB AI Envelope)</div><div class="v" id="lmInspRamBudget">~7.2 MB resident · 0 MB GGUF bloat</div></div>
+          <div class="svc-chip"><div class="k">Offline Knowledge Base</div><div class="v" id="lmInspEncoder">434 Leaf diagnostic cards · offline manual index</div></div>
+          <div class="svc-chip"><div class="k">Device Profile</div><div class="v" id="lmInspSilicon">Detecting device...</div></div>
+          <div class="svc-chip"><div class="k">Active Coaching Mode</div><div class="v" id="lmInspLlmTier">Companion Coach</div></div>
+          <div class="svc-chip"><div class="k">Online Verification</div><div class="v" id="lmInspGuard">Google AI · Question-Type Master Prompts</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">Offline Memory Footprint</div><div class="v" id="lmInspRamBudget">Lightweight offline store ready</div></div>
         </div>
         <div class="insp-ctrl-group">
           <div class="insp-ctrl-row">
@@ -1039,26 +1276,36 @@
             </div>
           </div>
         </div>
-        <div class="insp-action-row">
-          <button class="pill-btn primary" id="lmWarmCorpusBtn" onclick="warmLeafMindIndex()">Warm Encyclopedia Index</button>
-          <button class="pill-btn" onclick="reconnectOnlineBrain()">Toggle Web Grounding</button>
-          <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
-        </div>
-        <div class="safe-note" id="lmInspEngineNote">100% offline zero-allocation BM25 + blink-8M vector retrieval across 22 Leaf manual chapters, wiring/fuse tables, 6-ECU DTC trees, CAN PIDs &amp; EV ownership guides — instant &lt;5 ms inference with zero GGUF overhead.</div>
+        <div class="safe-note" id="lmInspEngineNote">LeafMind answers instantly from your offline Leaf knowledge base and live OBD-II math, then checks answers with Google AI when online and saves only verified corrections for future offline drives.</div>
+        <details class="cp-proof" id="lmAdvancedControls" style="margin-top:8px;">
+          <summary>Advanced Controls</summary>
+          <div class="insp-action-row" style="margin-top:8px;">
+            <button class="pill-btn primary" id="lmWarmCorpusBtn" onclick="warmLeafMindIndex()">Refresh Offline Index</button>
+            <button class="pill-btn" onclick="reconnectOnlineBrain()">Toggle Online Check</button>
+            <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Status</button>
+          </div>
+        </details>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">
         <div class="svc-grid">
+          <div class="svc-chip"><div class="k">Learned Knowledge Cards</div><div class="v" id="lmInspLearnedCards">0 / 3,000 user · 550 preloaded</div></div>
+          <div class="svc-chip"><div class="k">Google AI Fixes &amp; Gaps</div><div class="v" id="lmInspLearnedGaps">0 fixes · 0 resolved · 0 pending</div></div>
           <div class="svc-chip"><div class="k">Micro-MLP Calibration</div><div class="v" id="lmInspMlp">0 trips · ±35% clamp</div></div>
           <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
           <div class="svc-chip"><div class="k">EWC / Holdout Gate</div><div class="v" id="lmInspSleep">Idle · 0% daytime drain</div></div>
           <div class="svc-chip"><div class="k">Associative Replay Graph</div><div class="v" id="lmInspReplay">0 quotes · 0 bridges</div></div>
-          <div class="svc-chip"><div class="k">512 MB AI Envelope</div><div class="v" id="lmInspVaultUsage">0.00 / 15 MB Web · 7.2 / 512 MB</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">512 MB AI Envelope</div><div class="v" id="lmInspVaultUsage">0.00 / 150 MB Learned · 7.2 / 512 MB</div></div>
         </div>
-        <div class="insp-action-row">
+        <div class="lm-learned-hdr">
+          <span class="lm-learned-title" id="lmLearnedSectionTitle">Logged Learned Cards (0)</span>
+          <button class="pill-btn" onclick="openLearnedInVault()">Open in Vault</button>
+        </div>
+        <div id="lmLearnedCardsList" class="lm-vault-list lm-learned-list"></div>
+        <div class="insp-action-row" style="margin-top:8px;">
           <button class="pill-btn success" onclick="runInspectorSleepConsolidation()">Run Sleep Consolidation &amp; Replay</button>
         </div>
-        <div class="safe-note" id="lmInspSleepNote">Android JobScheduler wakes only while plugged in &amp; idle to consolidate EWC replay with a strict 20% Holdout Verification Gate.</div>
+        <div class="safe-note" id="lmInspSleepNote">Every Google AI correction is logged directly into your offline Learned Cards &amp; Knowledge Vault (3,000 user slots + 550 preloaded offline cards).</div>
       </div>
 
       <div class="insp-pane" id="lmPane-electrochem">
@@ -1079,7 +1326,13 @@
 
       <div class="insp-pane" id="lmPane-vault">
         <div class="cp-input-row">
-          <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 434 cards &amp; 3,493 manual sections (e.g. P0AA6, 25V-655, NTB18-039, PTC, fuse)..." oninput="renderVaultSearchResults(this.value)">
+          <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search core, preloaded &amp; learned cards (e.g. P0AA6, 25V-655, NTB18-039, PTC, fuse)..." oninput="renderVaultSearchResults(this.value)">
+        </div>
+        <div class="lm-vault-filters" id="lmVaultFilters" role="tablist" aria-label="Vault card filter">
+          <button class="lm-vfilter-btn active" data-vfilter="all" onclick="setVaultFilter('all')">All</button>
+          <button class="lm-vfilter-btn" data-vfilter="user" onclick="setVaultFilter('user')">Learned (0)</button>
+          <button class="lm-vfilter-btn" data-vfilter="preloaded" onclick="setVaultFilter('preloaded')">Preloaded (550)</button>
+          <button class="lm-vfilter-btn" data-vfilter="core" onclick="setVaultFilter('core')">Core (434)</button>
         </div>
         <div id="lmVaultResults" class="lm-vault-list"></div>
       </div>

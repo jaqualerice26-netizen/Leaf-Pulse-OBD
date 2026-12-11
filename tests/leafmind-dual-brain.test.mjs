@@ -436,7 +436,7 @@ test('Section 5 Co-Pilot & Conscious Core Inspector UI: Coaching Depth, Warm Enc
 
   assert.ok(html.includes('id="cpAskBtn"'));
   assert.ok(html.includes('id="cpStopBtn"') && html.includes('onclick="stopCopilotGeneration()"'));
-  assert.ok(html.includes('id="cpNetPill"') && html.includes('v20.0'));
+  assert.ok(html.includes('id="cpNetPill"') && html.includes('Google AI'));
   assert.ok(html.includes('id="lmCoachingRow"') && html.includes('data-coach="quick"') && html.includes('data-coach="coach"') && html.includes('data-coach="master"'));
   assert.ok(html.includes('id="lmWarmCorpusBtn"') && html.includes('onclick="warmLeafMindIndex()"'));
 

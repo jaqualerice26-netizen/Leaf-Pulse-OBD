@@ -16,7 +16,8 @@ import { hybridRetrieve } from './retriever.js';
 import {
   initPureTextCorpus,
   warmPureTextCorpus,
-  getPureTextCorpusStats
+  getPureTextCorpusStats,
+  searchPureTextCorpus
 } from './corpus-engine.js';
 import {
   buildMlpFeatures14,
@@ -58,11 +59,21 @@ import {
 import { stitchSearchEvidence } from './search-stitcher.js';
 import {
   lookupWebKnowledge,
+  searchCachedWebKnowledge,
   probeOnlineSources,
   getOnlineBrainState,
   subscribeOnlineState,
   initOnlineAutoConnect,
-  getLearnedCacheStats
+  initWebKnowledgeCache,
+  getLearnedCacheStats,
+  detectUnfamiliarTerms,
+  extractSlangOrTerm,
+  disambiguateWordWithGrokipedia,
+  shouldVerifyFactualAnswer,
+  verifyAnswerWithGoogle,
+  expandAnswerWithGoogle,
+  isPersonalTelemetryQuery,
+  clearVerifyMemoForTest
 } from './web-grounder.js';
 import {
   ingestQuote,
@@ -80,12 +91,20 @@ import {
   renderTechnicalDeepDive,
   enrichAnswerWithDualAudience
 } from './psych-narrator.js';
-import { gatherDistilledFactPacket } from './micro-swarm.js';
 import {
+  gatherDistilledFactPacket,
+  resolveChassisTruth
+} from './micro-swarm.js';
+import {
+  initPreloadedLearnedCache,
+  initGapLearnerStorage,
   retrieveLearnedFacts,
+  rememberVerifiedFact,
   composePairedInference,
   getGapLearnerStats,
   getLoggedGaps,
+  getSortedLearnedCatalog,
+  getLearnedVaultCards,
   exportLearnedFactsAsSftJsonl
 } from './gap-learner.js';
 import {
@@ -198,10 +217,24 @@ const convMemory = {
   history: []
 };
 
+export function resetLeafMindForTest() {
+  convMemory.lastHyp = null;
+  convMemory.lastAnswer = null;
+  convMemory.lastFactPacket = null;
+  convMemory.lastPsychState = null;
+  convMemory.lastSubsystem = null;
+  convMemory.lastPackId = null;
+  convMemory.lastTopicQuery = '';
+  convMemory.history.length = 0;
+}
+
 export async function initLeafMind(basePath = './ai/models', opts = {}) {
   const [embReady] = await Promise.all([
     initEmbedder(basePath, opts),
-    initPureTextCorpus(basePath).catch(() => false)
+    initPureTextCorpus(basePath).catch(() => false),
+    initPreloadedLearnedCache(basePath).catch(() => 0),
+    initGapLearnerStorage().catch(() => false),
+    initWebKnowledgeCache().catch(() => false)
   ]);
   return embReady;
 }
@@ -354,8 +387,15 @@ function finalizeAndRecord(rawAns, { query, ql, factPacket, psychState, liveCtx,
     rawAns?.spuriousBridgeBlocked ||
     rawAns?.telemetryOverride ||
     rawAns?.polarityVerdict ||
-    rawAns?.tool === 'Pack Longevity Estimator' ||
-    (rawAns?.lowConfidence === false && !rawAns?.needsWebGrounding)
+    rawAns?.isLearnedFact ||
+    rawAns?.isWebGrounded ||
+    (rawAns?.tool && rawAns?.lowConfidence === false) ||
+    (
+      rawAns?.lowConfidence === false &&
+      !rawAns?.needsWebGrounding &&
+      rawAns?.proof?.intent &&
+      rawAns.proof.intent !== 'general_kb'
+    )
   );
   const enriched = isGuardrailVerified ? rawAns : enrichAnswerWithDualAudience(rawAns, psychState, liveCtx);
   const verified = isGuardrailVerified
@@ -532,8 +572,17 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   }
 
   // 2) Remembered Real-World Answers -> Pair with Base Knowledge to Infer
-  const learnedHits = factPacket.memoryAndVault?.learnedMatches || retrieveLearnedFacts(query, factPacket.hardwareTruth.chassis.id);
-  if (learnedHits.length > 0 && learnedHits[0].score >= 0.65) {
+  // Guard: when live OBD is connected on a personal live-car telemetry question, live CAN sensors stay authoritative over cached offline answers.
+  const hasLiveCan = Boolean(liveCtx?.snap);
+  const blockCachedForLiveCan = hasLiveCan && isPersonalTelemetryQuery(query, null, { hasLiveTelemetry: true });
+  const vaultLearned = factPacket.memoryAndVault?.learnedMatches;
+  const rawLearnedHits = blockCachedForLiveCan
+    ? []
+    : ((Array.isArray(vaultLearned) && vaultLearned.length > 0)
+        ? vaultLearned
+        : retrieveLearnedFacts(query, factPacket.hardwareTruth.chassis.id, { includePreloaded: true }));
+  const learnedHits = rawLearnedHits;
+  if (learnedHits.length > 0 && learnedHits[0].score >= 0.6) {
     const inferred = composePairedInference(learnedHits[0], factPacket, liveCtx);
     if (inferred) {
       return finalizeAndRecord(
@@ -543,7 +592,33 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     }
   }
 
-  // 3) Chassis Hardware False-Premise Correction (e.g., "2012 Leaf heat pump" or "2012 e-Pedal")
+  // 3) Chassis Hardware False-Premise Correction (e.g., "2012 Leaf heat pump and e-Pedal")
+  const earlyPremiseFix = checkHardwarePremises(query, ql, liveCtx, slots, evaluateTelemetryState(liveCtx, slots, query));
+  if (earlyPremiseFix) {
+    return finalizeAndRecord(
+      {
+        ...base,
+        headline: earlyPremiseFix.headline,
+        bullets: earlyPremiseFix.bullets,
+        evidence: earlyPremiseFix.evidence,
+        actions: earlyPremiseFix.actions,
+        citations: cite(earlyPremiseFix.sourceIds).slice(0, 4),
+        sources: base.sources,
+        speedTable: null,
+        tool: earlyPremiseFix.tool,
+        premiseCorrected: true,
+        mismatches: earlyPremiseFix.mismatches,
+        lowConfidence: false,
+        needsWebGrounding: false,
+        conscious: buildConsciousState({ query, liveCtx, history: convMemory.history }),
+        decision: null,
+        proof: { ...base.proof, tool: earlyPremiseFix.tool, mismatches: earlyPremiseFix.mismatches },
+        latencyMs
+      },
+      { query, ql, factPacket, psychState, liveCtx }
+    );
+  }
+
   const mismatch = factPacket.hardwareTruth?.premiseMismatch;
   if (mismatch) {
     const chassis = factPacket.hardwareTruth.chassis;
@@ -591,32 +666,6 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
         latencyMs
       },
       { query, ql, factPacket, psychState: 'diagnostic', liveCtx }
-    );
-  }
-
-  const earlyPremiseFix = checkHardwarePremises(query, ql, liveCtx, slots, evaluateTelemetryState(liveCtx, slots, query));
-  if (earlyPremiseFix) {
-    return finalizeAndRecord(
-      {
-        ...base,
-        headline: earlyPremiseFix.headline,
-        bullets: earlyPremiseFix.bullets,
-        evidence: earlyPremiseFix.evidence,
-        actions: earlyPremiseFix.actions,
-        citations: cite(earlyPremiseFix.sourceIds).slice(0, 4),
-        sources: base.sources,
-        speedTable: null,
-        tool: earlyPremiseFix.tool,
-        premiseCorrected: true,
-        mismatches: earlyPremiseFix.mismatches,
-        lowConfidence: false,
-        needsWebGrounding: false,
-        conscious: buildConsciousState({ query, liveCtx, history: convMemory.history }),
-        decision: null,
-        proof: { ...base.proof, tool: earlyPremiseFix.tool, mismatches: earlyPremiseFix.mismatches },
-        latencyMs
-      },
-      { query, ql, factPacket, psychState, liveCtx }
     );
   }
 
@@ -715,11 +764,16 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   }
 
   // 8) Live Experience Observation + Specialist Cortices
-  if (snap) {
+  if (slots?.spec?.id) {
+    convMemory.lastPackId = slots.spec.id;
+  } else if (snap) {
     convMemory.lastPackId = snap.spec?.id || convMemory.lastPackId;
     try { observeLiveExperience(liveCtx); } catch (e) {}
   } else if (liveCtx.packId) {
     convMemory.lastPackId = liveCtx.packId;
+  }
+  if (snap) {
+    try { observeLiveExperience(liveCtx); } catch (e) {}
   }
 
   // 1.2) Thalamus & Limbic Appraisal + Hard Telemetry State Evaluator
@@ -1069,27 +1123,131 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
     }
   }
 
-  // Phase 2: Offline-first autonomy — only touch external web sources if explicitly opted in or test-injected
+  // Phase 1.5: Instant Offline Fuzzy Learned Web Cache Check (when no mock fetcher forces live web roundtrip)
+  const domainHint = /\b(sleep|fatigue|drowsy|stress|anxiety|cortisol|hydration|circadian|psychology|physiology|focus)\b/i.test(ql)
+    ? 'bio_psych'
+    : 'general';
+  if (psychState !== 'repair' && typeof opts.fetcher !== 'function' && (ans.needsWebGrounding || ans.critic?.verdict === 'IDK_LOGGED')) {
+    const cachedHit = searchCachedWebKnowledge(rawQuery, domainHint);
+    if (cachedHit && cachedHit.headline) {
+      ans = {
+        ...ans,
+        headline: cachedHit.headline,
+        bullets: (cachedHit.bullets && cachedHit.bullets.length ? cachedHit.bullets : [cachedHit.sourceLabel || 'Learned Memory']).slice(0, 3),
+        evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), 'Learned Cache'].slice(0, 5),
+        citations: [
+          ...(ans.citations || []),
+          {
+            id: `web_${cachedHit.providerKey || 'cache'}`,
+            org: 'Cached Authority',
+            title: cachedHit.sourceLabel || 'Learned Memory',
+            year: new Date().getFullYear(),
+            docRef: cachedHit.sourceUrl || 'Learned Cache',
+            url: cachedHit.sourceUrl || null,
+            type: 'web_reference'
+          }
+        ].slice(0, 4),
+        tool: 'Learned Knowledge Cache',
+        lowConfidence: false,
+        needsWebGrounding: false
+      };
+      convMemory.lastAnswer = ans;
+    }
+  }
+
+  // Phase 2: Unified Google AI Web Mode skips legacy scraping so instant offline answer renders immediately
+  // and Google AI (with Question-Type Master Prompts + Google Search) handles verification, IDK gaps, & slang in one call.
   const allowWeb = Boolean(opts.allowOnline === true || typeof opts.fetcher === 'function');
-  if (allowWeb && psychState !== 'repair' && (ans.needsWebGrounding || ans.critic?.verdict === 'IDK_LOGGED')) {
+  const unifiedGoogleAiWeb = Boolean(
+    allowWeb &&
+    !opts.fetcher &&
+    typeof window !== 'undefined' &&
+    !(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) &&
+    /^https?:$/i.test(window.location?.protocol || '')
+  );
+  let usedWebPhase2 = false;
+
+  // Legacy/Native Loop 1: Slang Disambiguation (used in native offline-capable mode or custom-fetcher tests)
+  const skipWebLoops = psychState === 'repair' || psychState === 'deep_dive' || psychState === 'checkin' || psychState === 'memory_log' || Boolean(ans.moral) || ans.tool === 'Intent Clarification';
+  const explicitSlangTerm = extractSlangOrTerm(rawQuery);
+  const slangCandidates = (!unifiedGoogleAiWeb && !skipWebLoops && allowWeb && ans.tool !== 'Learned Memory + Base Inference')
+    ? detectUnfamiliarTerms(rawQuery)
+    : [];
+  const draftMissingSlangExplanation = explicitSlangTerm
+    ? !`${ans.headline || ''} ${(ans.bullets || []).join(' ')}`.toLowerCase().includes(explicitSlangTerm.split(' ')[0])
+    : false;
+  const isProceduralQuestion = /^(how\s+do\s+i|what\s+do\s+i|what\s+should\s+i|can\s+i|where\s+do\s+i|how\s+to)\b/i.test(String(rawQuery || '').trim());
+  const shouldRunSlangLookup = !unifiedGoogleAiWeb && allowWeb && !skipWebLoops && slangCandidates.length > 0 && !isProceduralQuestion && (
+    (explicitSlangTerm !== null && (ans.lowConfidence || ans.needsWebGrounding || ans.critic?.verdict === 'IDK_LOGGED' || draftMissingSlangExplanation)) ||
+    (slangCandidates.length === 1 && String(rawQuery || '').trim().split(/\s+/).length <= 3 && (ans.lowConfidence || ans.critic?.verdict === 'IDK_LOGGED'))
+  );
+
+  if (shouldRunSlangLookup) {
+    try {
+      const slangRes = await disambiguateWordWithGrokipedia(slangCandidates[0], {
+        timeoutMs: opts.slangTimeoutMs ?? 1100,
+        fetcher: typeof opts.fetcher === 'function' ? opts.fetcher : null
+      });
+      if (slangRes && slangRes.hit && slangRes.hit.headline) {
+        const wHit = slangRes.hit;
+        usedWebPhase2 = true;
+        try { ingestWebKnowledgePacket(rawQuery, wHit); } catch (e) {}
+        const tagMap = { grok: 'Grokipedia', dict: 'Dictionary Definition', google: 'Google Search' };
+        const sourceBadge = tagMap[wHit.providerKey] || 'Grokipedia';
+        const safeUrl = wHit.sourceUrl && /^https?:\/\//i.test(String(wHit.sourceUrl)) ? wHit.sourceUrl : null;
+        ans = {
+          ...ans,
+          headline: wHit.headline,
+          bullets: (wHit.bullets && wHit.bullets.length ? wHit.bullets : [wHit.sourceLabel || `Clarified term: ${slangRes.term}`]).slice(0, 3),
+          evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), wHit.fromCache ? 'Learned Slang' : sourceBadge].slice(0, 5),
+          citations: [
+            ...(ans.citations || []),
+            {
+              id: `slang_${wHit.providerKey || 'grok'}`,
+              org: wHit.fromCache ? 'Learned Slang' : sourceBadge,
+              title: wHit.sourceLabel || slangRes.term,
+              year: new Date().getFullYear(),
+              docRef: safeUrl || sourceBadge,
+              url: safeUrl,
+              type: 'web_reference'
+            }
+          ].slice(0, 4),
+          tool: wHit.fromCache ? 'Learned Knowledge Cache' : sourceBadge,
+          slangResolved: slangRes.term,
+          lowConfidence: false,
+          needsWebGrounding: false
+        };
+        try {
+          rememberVerifiedFact({
+            query: `what is ${slangRes.term}`,
+            answer: ans,
+            factPacket,
+            provider: wHit.providerKey === 'dict' ? 'dict' : 'grok_slang'
+          });
+        } catch (e) {}
+        convMemory.lastAnswer = ans;
+      }
+    } catch (e) {}
+  }
+
+  if (!unifiedGoogleAiWeb && allowWeb && psychState !== 'repair' && (ans.needsWebGrounding || ans.critic?.verdict === 'IDK_LOGGED')) {
     try {
       let lookupQuery = String(rawQuery || '').trim();
       const isStandaloneGeneralOrDefine = /^(define|definition|meaning of|what does .+ mean|who (?:is|was|invented|discovered)|what is (?:a|an|the)?\s)/i.test(lookupQuery);
       if (!isStandaloneGeneralOrDefine && convMemory.lastSubsystem && lookupQuery.split(/\s+/).length <= 7 && !/\b(leaf|nissan|battery)\b/i.test(lookupQuery)) {
         lookupQuery = `Nissan Leaf ${convMemory.lastSubsystem.replace(/_/g, ' ')} ${lookupQuery}`;
       }
-      const domainHint = /\b(sleep|fatigue|drowsy|stress|anxiety|cortisol|hydration|circadian|psychology|physiology|focus)\b/i.test(lookupQuery)
-        ? 'bio_psych'
-        : 'general';
       const web = await lookupWebKnowledge(lookupQuery, {
         ...opts,
         domainHint,
         vehicleYear: liveCtx.vehicleYear || null
       });
       if (web && web.headline) {
+        usedWebPhase2 = true;
         try { ingestWebKnowledgePacket(rawQuery, web); } catch (e) {}
 
         const tagMap = {
+          google: 'Google Search',
           grok: 'Grokipedia',
           dict: 'Dictionary Definition',
           pubmed: 'PubMed Research',
@@ -1099,6 +1257,7 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
           wiki: 'Web Reference (Fallback)'
         };
         const sourceBadge = tagMap[web.providerKey] || 'Verified Knowledge';
+        const safeUrl = web.sourceUrl && /^https?:\/\//i.test(String(web.sourceUrl)) ? web.sourceUrl : null;
         ans = {
           ...ans,
           headline: web.headline,
@@ -1111,8 +1270,8 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
               org: web.fromCache ? 'Cached Authority' : sourceBadge,
               title: web.sourceLabel,
               year: new Date().getFullYear(),
-              docRef: web.sourceUrl || sourceBadge,
-              url: web.sourceUrl || null,
+              docRef: safeUrl || sourceBadge,
+              url: safeUrl,
               type: 'web_reference'
             }
           ].slice(0, 4),
@@ -1120,9 +1279,189 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
           lowConfidence: false,
           needsWebGrounding: false
         };
+        try {
+          rememberVerifiedFact({
+            query: rawQuery,
+            answer: ans,
+            factPacket,
+            provider: web.providerKey || 'google'
+          });
+        } catch (e) {}
         convMemory.lastAnswer = ans;
       }
     } catch (e) {}
+  }
+
+  // Loop 2: Always-On Non-Blocking Google AI Verification whenever internet is available
+  // Shows "Verifying online…" immediately; if draft is right -> keep & log NOTHING; if wrong/off-topic/IDK -> swap & log ONLY that fix offline.
+  const doAsyncVerify = opts.verifyOnline !== false && shouldVerifyFactualAnswer(rawQuery, ans, liveCtx, {
+    allowWeb,
+    allowOnline: opts.allowOnline === true,
+    usedWebPhase2,
+    psychState,
+    forceVerify: Boolean(opts.forceVerify)
+  });
+
+  if (doAsyncVerify) {
+    ans.verifyStatus = 'verifying';
+    const draftSnapshot = { ...ans };
+    const verifyFetcher = typeof opts.verifyFetcher === 'function'
+      ? opts.verifyFetcher
+      : (typeof opts.fetcher === 'function' ? opts.fetcher : null);
+
+    const chassisLabel = factPacket?.hardwareTruth?.chassis?.label || 'Nissan Leaf';
+    const yearTag = liveCtx.vehicleYear ? ` (${liveCtx.vehicleYear})` : '';
+    const hasLiveTelemetry = Boolean(liveCtx?.snap);
+    const liveSummary = hasLiveTelemetry
+      ? [
+          Number.isFinite(liveCtx.snap?.soh) ? `SOH ${liveCtx.snap.soh}%` : '',
+          Number.isFinite(liveCtx.snap?.soc) ? `SOC ${liveCtx.snap.soc}%` : '',
+          Number.isFinite(liveCtx.snap?.spread) ? `Spread ${liveCtx.snap.spread}mV` : '',
+          Number.isFinite(liveCtx.volt12V) ? `12V ${liveCtx.volt12V.toFixed(1)}V` : ''
+        ].filter(Boolean).join(', ')
+      : '';
+    const obdTag = hasLiveTelemetry ? `OBD Connected${liveSummary ? ` (${liveSummary})` : ''}` : 'OBD Offline';
+    const vehicleContext = `${chassisLabel}${yearTag} · ${obdTag}`;
+
+    if (typeof opts.onVerifyState === 'function') {
+      try { opts.onVerifyState({ status: 'verifying', answer: ans }); } catch (e) {}
+    }
+
+    ans.verifyPromise = (async () => {
+      try {
+        const vRes = await verifyAnswerWithGoogle(rawQuery, draftSnapshot, {
+          timeoutMs: opts.verifyTimeoutMs ?? 24000,
+          fetcher: verifyFetcher,
+          vehicleContext,
+          hasLiveTelemetry,
+          psychState,
+          useAiVerifyEndpoint: Boolean(opts.useAiVerifyEndpoint)
+        });
+        if (!vRes || vRes.appropriate !== false || !vRes.correctionHit) {
+          const verifiedOnline = Boolean(vRes?.verifiedOnline);
+          const verifiedAns = {
+            ...draftSnapshot,
+            webVerified: verifiedOnline,
+            verifyStatus: verifiedOnline ? 'verified' : 'checked',
+            verifyProvider: vRes?.providerLabel || 'Google AI',
+            verifyQuestionType: vRes?.questionTypeLabel || null,
+            verifyLatencyMs: vRes?.elapsedMs ?? null
+          };
+          if (typeof opts.onVerifyState === 'function') {
+            try {
+              opts.onVerifyState({
+                status: verifiedAns.verifyStatus,
+                verifiedOnline,
+                providerLabel: verifiedAns.verifyProvider,
+                questionTypeLabel: verifiedAns.verifyQuestionType,
+                elapsedMs: verifiedAns.verifyLatencyMs,
+                answer: verifiedAns
+              });
+            } catch (e) {}
+          }
+          return {
+            verified: verifiedOnline,
+            corrected: false,
+            providerLabel: verifiedAns.verifyProvider,
+            questionTypeLabel: verifiedAns.verifyQuestionType,
+            elapsedMs: verifiedAns.verifyLatencyMs,
+            answer: verifiedAns
+          };
+        }
+
+        const corrHit = vRes.correctionHit;
+        const safeUrl = corrHit.sourceUrl && /^https?:\/\//i.test(String(corrHit.sourceUrl)) ? corrHit.sourceUrl : null;
+        const cleanEvidence = (draftSnapshot.evidence || []).filter(
+          e => e !== 'OBD Offline' && e !== 'Honest IDK Gate' && e !== 'Logged for Learning'
+        );
+        const providerBadge = vRes.providerLabel || 'Google AI';
+        const correctedAns = {
+          ...draftSnapshot,
+          headline: corrHit.headline,
+          bullets: (corrHit.bullets && corrHit.bullets.length ? corrHit.bullets : [`Verified via ${corrHit.sourceLabel || providerBadge}.`]).slice(0, 4),
+          evidence: [...cleanEvidence, vRes.questionTypeLabel || 'Google AI Fact-Check'].slice(0, 5),
+          citations: [
+            ...(draftSnapshot.citations || []).filter(c => c.id !== 'web_google_verify'),
+            {
+              id: 'web_google_verify',
+              org: providerBadge,
+              title: corrHit.sourceLabel || `${providerBadge} Fact-Check`,
+              year: new Date().getFullYear(),
+              docRef: safeUrl || `${providerBadge} Fact-Check`,
+              url: safeUrl,
+              type: 'web_reference'
+            }
+          ].slice(0, 4),
+          tool: `${providerBadge} Fact-Check`,
+          webVerified: true,
+          verifyStatus: 'corrected',
+          verifyProvider: providerBadge,
+          verifyQuestionType: vRes.questionTypeLabel || null,
+          questionType: vRes.questionType || corrHit.questionType || null,
+          offlineBucket: vRes.offlineBucket || corrHit.offlineBucket || null,
+          wasTruncated: Boolean(vRes.wasTruncated || corrHit.wasTruncated),
+          verifyLatencyMs: vRes.elapsedMs ?? null,
+          selfCorrected: true,
+          correctionReason: vRes.reason || 'contradiction',
+          lowConfidence: false,
+          needsWebGrounding: false
+        };
+        if (!draftSnapshot.isSavedLearnedAnswer || draftSnapshot.wasTruncated) {
+          try {
+            const savedRec = rememberVerifiedFact({
+              query: rawQuery,
+              answer: correctedAns,
+              factPacket,
+              provider: 'google_verify',
+              questionType: correctedAns.questionType,
+              questionTypeLabel: correctedAns.verifyQuestionType,
+              topicBucket: correctedAns.offlineBucket,
+              sourceLabel: corrHit.sourceLabel || null
+            });
+            if (savedRec?.id) {
+              correctedAns.savedFactId = savedRec.id;
+              correctedAns.savedVerified = true;
+              correctedAns.savedArticleTag = savedRec.savedArticleTag || 'lp_verified_saved_v1';
+            }
+          } catch (e) {}
+        }
+        if (convMemory.lastAnswer && convMemory.lastAnswer.headline === draftSnapshot.headline) {
+          convMemory.lastAnswer = correctedAns;
+        }
+        if (convMemory.history.length > 0 && convMemory.history[convMemory.history.length - 1].q === rawQuery) {
+          convMemory.history[convMemory.history.length - 1].a = correctedAns.headline || '';
+        }
+        if (typeof opts.onAsyncCorrection === 'function') {
+          try { opts.onAsyncCorrection(correctedAns); } catch (e) {}
+        }
+        if (typeof opts.onVerifyState === 'function') {
+          try {
+            opts.onVerifyState({
+              status: 'corrected',
+              verifiedOnline: true,
+              providerLabel: correctedAns.verifyProvider,
+              questionTypeLabel: correctedAns.verifyQuestionType,
+              elapsedMs: correctedAns.verifyLatencyMs,
+              answer: correctedAns
+            });
+          } catch (e) {}
+        }
+        return {
+          verified: true,
+          corrected: true,
+          providerLabel: correctedAns.verifyProvider,
+          questionTypeLabel: correctedAns.verifyQuestionType,
+          elapsedMs: correctedAns.verifyLatencyMs,
+          answer: correctedAns
+        };
+      } catch (e) {
+        const fallbackAns = { ...draftSnapshot, verifyStatus: 'checked', webVerified: false };
+        if (typeof opts.onVerifyState === 'function') {
+          try { opts.onVerifyState({ status: 'checked', verifiedOnline: false, answer: fallbackAns }); } catch (err) {}
+        }
+        return { verified: false, corrected: false, answer: fallbackAns };
+      }
+    })();
   }
 
   if (typeof opts.onToken === 'function' && ans.headline) {
@@ -1134,12 +1473,162 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
   return ans;
 }
 
+function dedupeAppendBullets(existing = [], incoming = []) {
+  const seen = new Set(existing.map(b => String(b || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 72)));
+  const added = [];
+  for (const b of incoming) {
+    const clean = String(b || '').trim();
+    if (!clean || clean.length < 8) continue;
+    const key = clean.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 72);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    added.push(clean);
+  }
+  return added;
+}
+
+export async function expandLeafMindAnswer(rawQuery, currentAnswer, liveCtx = {}, opts = {}) {
+  const q = String(rawQuery || '').trim();
+  const baseAns = currentAnswer && typeof currentAnswer === 'object' ? { ...currentAnswer } : null;
+  if (!q || !baseAns) {
+    return { ok: false, addedCount: 0, answer: baseAns };
+  }
+
+  const prevBullets = Array.isArray(baseAns.bullets) ? [...baseAns.bullets] : [];
+  const looksCutOff = Boolean(
+    baseAns.wasTruncated ||
+    baseAns.stoppedPartial ||
+    /…$|\.\.\.$/.test(String(baseAns.headline || '').trim()) ||
+    prevBullets.some(b => /…$|\.\.\.$/.test(String(b || '').trim()))
+  );
+  const mode = opts.mode || (looksCutOff ? 'continue' : 'expand');
+
+  const chassis = resolveChassisTruth(liveCtx, {}, null);
+  const yearTag = liveCtx?.vehicleYear ? ` (${liveCtx.vehicleYear})` : '';
+  const obdTag = liveCtx?.snap
+    ? `OBD Connected (SOH ${liveCtx.snap.soh ?? '--'}%, SOC ${liveCtx.snap.soc ?? '--'}%)`
+    : 'OBD Offline';
+  const vehicleContext = `${chassis.label}${yearTag} · ${obdTag}`;
+
+  let addedBullets = [];
+  let summary = '';
+  let hasMore = false;
+  let expandedBy = null;
+  let savedToMemory = false;
+
+  if (opts.allowOnline !== false) {
+    const expRes = await expandAnswerWithGoogle(q, baseAns, {
+      timeoutMs: opts.timeoutMs ?? 22000,
+      fetcher: typeof opts.fetcher === 'function' ? opts.fetcher : null,
+      vehicleContext,
+      mode
+    });
+    if (expRes && expRes.ok && Array.isArray(expRes.bullets) && expRes.bullets.length > 0) {
+      addedBullets = dedupeAppendBullets(prevBullets, expRes.bullets);
+      summary = expRes.summary || '';
+      hasMore = Boolean(expRes.hasMore);
+      expandedBy = expRes.providerLabel || 'Google AI';
+    }
+  }
+
+  // Offline fallback: mine deeper non-duplicate facts from Knowledge Vault cards & manual sections
+  if (addedBullets.length === 0) {
+    const offlinePool = [];
+    if (Array.isArray(baseAns.technicalBullets)) {
+      offlinePool.push(...baseAns.technicalBullets);
+    }
+    try {
+      const vaultHits = hybridRetrieve(q, liveCtx, { topK: 4, lambda: 0.85 });
+      for (const h of vaultHits) {
+        if (h?.card?.gist) offlinePool.push(h.card.gist);
+        if (Array.isArray(h?.card?.facts)) offlinePool.push(...h.card.facts);
+      }
+    } catch (e) {}
+    try {
+      const corpusHits = searchPureTextCorpus(q, { topK: 3, chassis: chassis.id });
+      const passages = Array.isArray(corpusHits) ? corpusHits : (Array.isArray(corpusHits?.passages) ? corpusHits.passages : []);
+      for (const ch of passages) {
+        if (ch?.excerpt) offlinePool.push(ch.excerpt);
+        else if (ch?.text) offlinePool.push(ch.text.slice(0, 260));
+      }
+    } catch (e) {}
+    addedBullets = dedupeAppendBullets([baseAns.headline || '', ...prevBullets], offlinePool).slice(0, 4);
+    if (addedBullets.length > 0) {
+      expandedBy = 'Offline Leaf Vault';
+      summary = 'Additional offline reference details';
+      hasMore = false;
+    }
+  }
+
+  if (addedBullets.length === 0) {
+    return {
+      ok: false,
+      addedCount: 0,
+      expandedBy: null,
+      answer: { ...baseAns, wasTruncated: false, hasMore: false }
+    };
+  }
+
+  const mergedBullets = [...prevBullets, ...addedBullets].slice(0, 16);
+  const nextExpandedCount = (baseAns.expandedCount || 0) + 1;
+  const updatedAns = {
+    ...baseAns,
+    bullets: mergedBullets,
+    wasTruncated: false,
+    stoppedPartial: false,
+    hasMore,
+    expandedCount: nextExpandedCount,
+    expandedBy,
+    expandSummary: summary || baseAns.expandSummary || ''
+  };
+
+  // Persist extended Google AI answers IN PLACE into learned cards & Vault (never doubling)
+  if (expandedBy === 'Google AI' && !liveCtx?.snap) {
+    try {
+      const savedRec = rememberVerifiedFact({
+        query: q,
+        answer: updatedAns,
+        factPacket: { hardwareTruth: { chassis } },
+        provider: 'google_verify',
+        questionType: updatedAns.questionType || null,
+        questionTypeLabel: updatedAns.verifyQuestionType || 'Extended Guide',
+        topicBucket: updatedAns.offlineBucket || null,
+        sourceLabel: 'Google AI · Extended Answer',
+        existingId: updatedAns.savedFactId || null,
+        forceUpdate: true
+      });
+      if (savedRec?.id) {
+        updatedAns.savedFactId = savedRec.id;
+        updatedAns.savedVerified = true;
+        updatedAns.savedArticleTag = savedRec.savedArticleTag || 'lp_verified_saved_v1';
+      }
+      savedToMemory = true;
+    } catch (e) {}
+  }
+
+  if (convMemory.history.length > 0 && convMemory.history[convMemory.history.length - 1].q === q) {
+    convMemory.lastAnswer = updatedAns;
+  }
+
+  return {
+    ok: true,
+    addedCount: addedBullets.length,
+    expandedBy,
+    hasMore,
+    savedToMemory,
+    answer: updatedAns
+  };
+}
+
 export {
   probeOnlineSources,
   getOnlineBrainState,
   subscribeOnlineState,
   initOnlineAutoConnect,
+  initPreloadedLearnedCache,
+  initGapLearnerStorage,
   getLearnedCacheStats,
+  clearVerifyMemoForTest,
   warmPureTextCorpus,
   getPureTextCorpusStats,
   stitchSearchEvidence,
@@ -1149,22 +1638,97 @@ export {
   ingestQuote,
   getGapLearnerStats,
   getLoggedGaps,
+  getSortedLearnedCatalog,
+  getLearnedVaultCards,
   exportLearnedFactsAsSftJsonl,
   clearHallucinationMemoryForTest
 };
 
-export function searchKnowledgeVault(rawQuery, topK = 8) {
+function scoreLearnedVaultCard(card, qLow, qTokens) {
+  const hay = `${card.title} ${card.gist} ${(card.facts || []).join(' ')} ${card.category} ${(card.sourceIds || []).join(' ')}`.toLowerCase();
+  if (!qLow) return card.tier === 'user_learned' ? 1.2 : 0.95;
+  let score = 0;
+  if (card.title.toLowerCase().includes(qLow)) score += 1.1;
+  else if (hay.includes(qLow)) score += 0.85;
+  if (qTokens.length) {
+    let matched = 0;
+    for (const tok of qTokens) {
+      if (hay.includes(tok)) matched += 1;
+    }
+    const ratio = matched / qTokens.length;
+    if (matched > 0) score += ratio * 0.95;
+  }
+  if (score <= 0) return 0;
+  // Prioritize direct user-learned cards cleanly over preloaded cards on ties
+  if (card.tier === 'user_learned') score += 0.15;
+  return Math.round(score * 1000) / 1000;
+}
+
+export function searchKnowledgeVault(rawQuery, topK = 12, { filter = 'all' } = {}) {
   const q = String(rawQuery || '').trim();
+  const mode = String(filter || 'all').toLowerCase();
   const bundle = getKnowledgeBundle();
-  if (!bundle || !Array.isArray(bundle.cards)) return [];
-  if (!q) return bundle.cards.slice(0, topK).map(card => ({ card, score: 1.0 }));
-  return hybridRetrieve(q, {}, { topK, lambda: 0.85 });
+  const coreCards = (bundle && Array.isArray(bundle.cards)) ? bundle.cards : [];
+  const userLearnedCards = (mode === 'all' || mode === 'learned' || mode === 'user')
+    ? getLearnedVaultCards({ includeUser: true, includePreloaded: false })
+    : [];
+  const preloadedLearnedCards = (mode === 'all' || mode === 'learned' || mode === 'preloaded')
+    ? getLearnedVaultCards({ includeUser: false, includePreloaded: true })
+    : [];
+
+  if (!q) {
+    if (mode === 'user') {
+      return userLearnedCards.slice(0, topK).map(card => ({ card, score: 1.0 }));
+    }
+    if (mode === 'preloaded') {
+      return preloadedLearnedCards.slice(0, topK).map(card => ({ card, score: 1.0 }));
+    }
+    if (mode === 'learned') {
+      return [...userLearnedCards, ...preloadedLearnedCards].slice(0, topK).map(card => ({ card, score: 1.0 }));
+    }
+    if (mode === 'core') {
+      return coreCards.slice(0, topK).map(card => ({ card: { ...card, tier: 'core' }, score: 1.0 }));
+    }
+    // 'all': Surface newly logged user-learned cards FIRST so logged info is immediately visible in Vault,
+    // followed by built-in Leaf cards and preloaded cards.
+    const out = [
+      ...userLearnedCards.slice(0, Math.min(userLearnedCards.length, Math.max(4, Math.floor(topK / 2)))).map(card => ({ card, score: 1.2 })),
+      ...coreCards.slice(0, topK).map(card => ({ card: { ...card, tier: 'core' }, score: 1.0 })),
+      ...preloadedLearnedCards.slice(0, topK).map(card => ({ card, score: 0.9 }))
+    ];
+    return out.slice(0, topK);
+  }
+
+  const qLow = q.toLowerCase();
+  const qTokens = qLow.replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter(t => t.length >= 2);
+  const combined = [];
+
+  if (mode === 'all' || mode === 'core') {
+    const coreHits = coreCards.length ? hybridRetrieve(q, {}, { topK, lambda: 0.85 }) : [];
+    for (const h of coreHits) {
+      combined.push({ card: { ...h.card, tier: 'core' }, score: h.score });
+    }
+  }
+
+  for (const card of [...userLearnedCards, ...preloadedLearnedCards]) {
+    const s = scoreLearnedVaultCard(card, qLow, qTokens);
+    if (s > 0.22) {
+      combined.push({ card, score: s });
+    }
+  }
+
+  combined.sort((a, b) => (b.score || 0) - (a.score || 0) || (b.card.ts || 0) - (a.card.ts || 0));
+  return combined.slice(0, topK);
 }
 
 export function getLeafMindInspectorStats(vin = 'DEFAULT_LEAF', liveSnap = null) {
   const emb = getEmbedderStatus();
   const analysis = analyzeLiveState({ snap: liveSnap, vehicleVin: vin }, { recordToLedger: false });
   const corpus = getPureTextCorpusStats();
+  const gapStats = getGapLearnerStats();
+  const coreCardsCount = emb.cardCount || 434;
+  const preloadedCardsCount = gapStats.preloadedFactsCount || 0;
+  const userLearnedCardsCount = gapStats.userFactsCount || 0;
   return {
     engine: emb,
     corpus,
@@ -1176,7 +1740,18 @@ export function getLeafMindInspectorStats(vin = 'DEFAULT_LEAF', liveSnap = null)
     persistentWeakCells: analysis.cellAnom.persistentWeakCells,
     currentOutliers: analysis.cellAnom.outliers,
     topHypotheses: analysis.hypotheses.slice(0, 4),
-    gapStats: getGapLearnerStats()
+    gapStats,
+    learnedSummary: {
+      coreCardsCount,
+      preloadedCardsCount,
+      userLearnedCardsCount,
+      totalVaultCardsCount: coreCardsCount + preloadedCardsCount + userLearnedCardsCount,
+      maxUserLearnedCards: gapStats.maxUserFacts || 3000,
+      selfCorrectionsCount: gapStats.selfCorrectionsCount || 0,
+      pendingGaps: gapStats.pendingGaps || 0,
+      resolvedGaps: gapStats.resolvedGaps || 0,
+      learnedBytes: gapStats.totalBytes || 0
+    }
   };
 }
 

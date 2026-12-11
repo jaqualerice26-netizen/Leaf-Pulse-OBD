@@ -234,8 +234,9 @@ export function cleanPassageText(text = '') {
     .replace(/^(?:Question:\s*["“][^"”]+["”]\s*(?:->|→)?\s*(?:Answer:\s*)?)/i, '')
     .replace(/^(?:Q:\s*[^?]+\?\s*(?:A:\s*)?)/i, '')
     .replace(/^A:\s*/i, '')
-    .replace(/^(?:Direct Companion Answer|Engineering Fact|Recommended Action|Complete Step-By-Step Instructions|Regional Field Strategy|Specification & Field Guidance|Cargo Space & Compact Spare Tire Fact|Quick Companion Fact|Symptom\/Scenario|Cost & Labor Estimate|Diagnostic Cross-Check & Resolution|LeafPulse Diagnostic & Fix Path|Crucial Diagnostic Check Before Replacing|Factory Tire Kit Location|Note|Tip|Fact|Action|Summary|Companion Verdict):\s*/i, '')
-    .replace(/\s*-\s+(?:Recommended Action|Engineering Fact|Direct Companion Answer|Crucial Diagnostic Check Before Replacing):\s*/gi, ' ')
+    .replace(/(?:^|\s)[-*•]?\s*Reference Tags:\s*[^.!?\n]+[.!?]?/gi, '')
+    .replace(/^(?:Direct Companion Answer|Engineering Fact|Recommended Action|Complete Step-By-Step Instructions|Regional Field Strategy|Specification & Field Guidance|Cargo Space & Compact Spare Tire Fact|Quick Companion Fact|Symptom\/Scenario|Cost & Labor Estimate|Diagnostic Cross-Check & Resolution|LeafPulse Diagnostic & Fix Path|Crucial Diagnostic Check Before Replacing|Factory Tire Kit Location|Regional Ownership Note|Diagnostic Coaching|Range & Companion Notes|Reference Tags|Note|Tip|Fact|Action|Summary|Companion Verdict):\s*/i, '')
+    .replace(/\s*-\s+(?:Recommended Action|Engineering Fact|Direct Companion Answer|Crucial Diagnostic Check Before Replacing|Reference Tags):\s*/gi, ' ')
     .replace(/\s+-\s+(?=[A-Z0-9])/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

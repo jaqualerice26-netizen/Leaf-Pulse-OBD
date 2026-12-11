@@ -1,4 +1,4 @@
-const CACHE = 'leafpulse-v201';
+const CACHE = 'leafpulse-v206';
 
 const PRECACHE_URLS = [
   './',
@@ -19,11 +19,14 @@ const PRECACHE_URLS = [
   './js/state.js',
   './js/learn.js',
   './js/ble-transport.js',
+  './js/ble-watchdog.js',
   './js/decoders.js',
   './js/diagnostics.js',
   './js/abrp.js',
   './js/trip.js',
+  './js/trip-memory.js',
   './js/reports.js',
+  './js/vehicle-controls.js',
   './js/ui.js',
   './js/motion-engine.js',
   './js/stage-fx.js',
@@ -66,11 +69,13 @@ const PRECACHE_URLS = [
   './ai/micro-swarm.js',
   './ai/gap-learner.js',
   './ai/self-critic.js',
+  './ai/master-prompts.js',
   './ai/models/manifest.json',
   './ai/models/kb-bundle.json',
   './ai/models/kb-vectors.int8.bin',
   './ai/models/intent-prototypes.int8.bin',
-  './ai/models/leaf-library.txt'
+  './ai/models/leaf-library.txt',
+  './ai/models/preloaded-learned-cache.json'
 ];
 
 // Heavy immutable neural weights, vocab & studio WebPs: cache-first lazy caching on first fetch
@@ -97,6 +102,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const reqUrl = new URL(e.request.url);
   if (reqUrl.origin !== self.location.origin) return;
+  if (reqUrl.pathname.startsWith('/api/')) return;
 
   // Cache-first lazy strategy for sharded 32M embeddings & vocab
   if (LAZY_IMMUTABLE_MODEL_RE.test(reqUrl.pathname)) {

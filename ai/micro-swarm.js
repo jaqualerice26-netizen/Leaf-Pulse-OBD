@@ -198,12 +198,13 @@ export function resolveTelemetryState(liveCtx = {}, slots = {}, vinLedger = null
   const snap = liveCtx.snap || null;
   const s1 = liveCtx.system1 || snap?.system1 || null;
   const ledger = vinLedger || liveCtx.vinLedger || null;
+  const isLiveObd = liveCtx.obdConnected !== undefined ? Boolean(liveCtx.obdConnected) : Boolean(snap);
 
-  const pick = (simVal, liveVal, ledgerVal) => {
+  const pick = (simVal, liveOrCachedVal, ledgerVal) => {
     const sv = numOrNull(simVal);
     if (sv !== null) return { value: sv, source: 'simulated' };
-    const lv = numOrNull(liveVal);
-    if (lv !== null) return { value: lv, source: 'live' };
+    const lv = numOrNull(liveOrCachedVal);
+    if (lv !== null) return { value: lv, source: isLiveObd ? 'live' : 'last_session' };
     const pv = numOrNull(ledgerVal);
     if (pv !== null) return { value: pv, source: 'last_session' };
     return { value: null, source: 'missing' };
@@ -214,14 +215,14 @@ export function resolveTelemetryState(liveCtx = {}, slots = {}, vinLedger = null
 
   return {
     soh: pick(slots.hasExplicitSoh ? slots.sohPct : null, snap?.soh, ledgerSoh),
-    soc: pick(slots.socPct, snap?.soc, null),
+    soc: pick(slots.socPct, isLiveObd ? snap?.soc : snap?.soc, null),
     hx: pick(null, snap?.hx, ledgerHx),
     r0: pick(null, s1?.ecm?.r0Mohm ? Math.round(s1.ecm.r0Mohm) : null, null),
     spread: pick(slots.spreadMv, snap?.spread, null),
     v12: pick(null, liveCtx.volt12V, null),
     packTemp: pick(null, snap?.avgF, null),
     ambientF: pick(scenario?.simulatedTempF ?? slots.tempF, liveCtx.ambientF ?? snap?.avgF, null),
-    activeDtcs: Array.isArray(liveCtx.activeDtcs) && snap
+    activeDtcs: Array.isArray(liveCtx.activeDtcs) && snap && isLiveObd
       ? { value: liveCtx.activeDtcs, source: 'live' }
       : { value: null, source: 'missing' }
   };

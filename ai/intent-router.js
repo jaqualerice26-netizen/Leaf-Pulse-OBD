@@ -69,6 +69,9 @@ export function parseQuerySlots(rawText) {
   const spreadMatch = ql.match(/\b(\d{2,3})\s*mv\b/i);
   const spreadMv = spreadMatch ? parseInt(spreadMatch[1], 10) : null;
 
+  const hxMatch = ql.match(/(?:(\d{1,3}(?:\.\d+)?)\s*%?\s*hx\b|\bhx\s*(?:of|at|is|=|:)?\s*(\d{1,3}(?:\.\d+)?)\s*%?)/i);
+  const hxPct = hxMatch ? Math.min(120, Math.max(5, parseFloat(hxMatch[1] || hxMatch[2]))) : null;
+
   const dtcCodes = [...new Set([...ql.matchAll(DTC_RE)].map(m => m[1].toUpperCase()))];
   const recallCodes = [...new Set([...ql.matchAll(RECALL_RE)].map(m => m[1].toUpperCase()))];
 
@@ -93,6 +96,7 @@ export function parseQuerySlots(rawText) {
     spec,
     sohPct,
     hasExplicitSoh: sohPct !== null,
+    hxPct,
     socPct,
     bars,
     miles,
@@ -167,8 +171,8 @@ export function classifyIntent(rawText, queryVec512 = null, liveCtx = {}) {
   if (/\b(turtle|sudden drop|soc drop|sags?|sagging|spread|weak|cells?|shunts?|imbalance|balanc\w*)\b/.test(ql)) {
     boost('cell_sag_turtle', 0.36);
   }
-  if (/\b(degrad|fade|geotab|aging|calendar|symptom|easy fix|issue|problem)\b/.test(ql)) {
-    boost('degradation_health', 0.34);
+  if (/\b(degrad|fade|geotab|aging|calendar|symptom|easy fix|issue|problem|battery\s+health|pack\s+health|state\s+of\s+health|soh)\b/.test(ql)) {
+    boost('degradation_health', 0.36);
   }
   if (/\b(rapidgate|chademo|fast charg|dcfc|115|overheat|throttle)\b/.test(ql)) {
     boost('chademo_rapidgate', 0.36);
@@ -196,17 +200,30 @@ export function classifyIntent(rawText, queryVec512 = null, liveCtx = {}) {
     slots.dtcCodes.length > 0 || slots.recallCodes.length > 0 || matchedPin
   );
 
+  // Care/detailing queries (carpets, upholstery, paint, wash, odors, floor mats, terminal corrosion cleaning) must never hijack into EV hardware/OBD intents
+  const isCareDetailing = /\b(carpet|carpets|upholstery|floor\s*mat|floor\s*mats|mats|stain|stains|odor|deodoriz\w*|smoke|smell|leather|leatherette|vinyl|dashboard|dash\s*plastic|paint|wax|polish|clay\s*bar|shampoo|vacuum|detailing|pet\s*hair|dog\s*hair|headliner|seat\s*cover|car\s*wash|microfiber|scuff|scratch|corrod\w*|dielectric\s*grease|anti-?glare|wheel\s*cleaner|brake\s*dust|cowl\s*drain)\b/.test(ql);
+  const hasExplicitTamperAnchor = /\b(tamper|fraud|reset|audit|buy|buying|buyer|used|inspect|inspection|report|recall|vin|scam|fake\s+bar|odo|odometer|hx)\b/.test(ql) && !isCareDetailing;
+  const effectiveDomainAnchor = hasDomainAnchor && !(isCareDetailing && /\b(corrod\w*|dielectric\s*grease|terminal\s+posts?)\b/.test(ql) && !/\b(u1000|c1109|p3\w+|dtc|fault|code|brownout|dead|drain)\b/.test(ql));
+
   // Systemic minimum-confidence floor: never force weak cosine noise into a specialized EV hardware intent
   const MIN_SPECIALIZED_CONF = 0.34;
   const ranked = Object.entries(familyScores).sort((a, b) => b[1] - a[1]);
-  const topFam = ranked[0]?.[0] || 'general_kb';
-  const topScore = ranked[0]?.[1] || 0;
-  const passesGate = hasDomainAnchor || topScore >= MIN_SPECIALIZED_CONF;
+  let topFam = ranked[0]?.[0] || 'general_kb';
+  let topScore = ranked[0]?.[1] || 0;
+
+  // Never allow vague cosine similarity (e.g. "clean" + "Nissan Leaf") to route to BMS Tamper Audit
+  if (topFam === 'bms_tamper_buyer' && !hasExplicitTamperAnchor) {
+    const nextNonTamper = ranked.find(([fam]) => fam !== 'bms_tamper_buyer');
+    topFam = nextNonTamper?.[0] || 'general_kb';
+    topScore = nextNonTamper?.[1] || 0;
+  }
+
+  const passesGate = (!isCareDetailing || effectiveDomainAnchor) && (effectiveDomainAnchor || topScore >= MIN_SPECIALIZED_CONF);
 
   const primaryIntent = passesGate ? topFam : 'general_kb';
-  const secondaryIntent = (passesGate && ranked[1]?.[1] >= 0.28) ? ranked[1][0] : null;
+  const secondaryIntent = (passesGate && ranked[1]?.[1] >= 0.28 && (ranked[1][0] !== 'bms_tamper_buyer' || hasExplicitTamperAnchor)) ? ranked[1][0] : null;
   const confidence = Math.min(0.99, Math.round(topScore * 100) / 100);
-  const inDomain = Boolean(hasDomainAnchor || hasNumericSlot || topScore >= MIN_SPECIALIZED_CONF);
+  const inDomain = Boolean((!isCareDetailing && (effectiveDomainAnchor || hasNumericSlot || topScore >= MIN_SPECIALIZED_CONF)) || (isCareDetailing && effectiveDomainAnchor));
 
   return {
     primaryIntent,

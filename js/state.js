@@ -263,6 +263,27 @@ export const state = {
   activeTrip: parseJsonSafe(storageGet('lp_active_trip_v10'), null),
   smartRange: null,
 
+  // Link Continuity, Aggressive Reconnect & Odometer Memory (v20.1)
+  reconnectMode: storageGet('lp_reconnect_mode', 'aggressive'), // 'aggressive' | 'standard'
+  bgServiceEnabled: storageGet('lp_bg_service', '1') !== '0',
+  lastPollOkMs: 0,
+  lastRxMs: 0,
+  odometerAnchor: parseJsonSafe(storageGet('lp_odo_anchor_v1'), null),
+  autoParkPin: parseJsonSafe(storageGet('lp_auto_park_pin_v1'), null),
+  sensorMotion: {
+    motionClass: 'UNKNOWN', // 'STATIONARY' | 'VEHICLE' | 'WALKING' | 'UNKNOWN'
+    stepCount: 0,
+    recentSteps: 0,
+    rmsVerticalG: 0,
+    ts: 0
+  },
+  watchdogStatus: {
+    phase: 'IDLE',
+    attempts: 0,
+    lastAttemptMs: 0,
+    lastError: null
+  },
+
   latestSnap: null,
   latestCells: [],
   shuntCells: new Set(),
@@ -381,7 +402,8 @@ export const uiHooks = {
   renderServicePanel: () => {},
   renderLiveGraph: () => {},
   renderTripIntel: () => {},
-  onTripCompleted: () => {}
+  onTripCompleted: () => {},
+  renderContinuityStatus: () => {}
 };
 
 export function resetStateDebounce() {
