@@ -26,7 +26,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SensorFusionPlugin.class);
         registerPlugin(VaultStoragePlugin.class);
         registerPlugin(DeviceProfilerPlugin.class);
-        registerPlugin(LocalLlmPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Edge-to-edge: draw under fully transparent status & navigation bars (first-party Google style)
@@ -62,7 +61,6 @@ public class MainActivity extends BridgeActivity {
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
-            LocalLlmPlugin.forceUnloadStatic();
             if (getBridge() != null && getBridge().getWebView() != null) {
                 getBridge().getWebView().post(() ->
                     getBridge().getWebView().evaluateJavascript(

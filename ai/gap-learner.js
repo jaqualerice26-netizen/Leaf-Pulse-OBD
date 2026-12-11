@@ -50,7 +50,9 @@ const STOPWORDS = new Set([
   'about', 'into', 'like', 'just', 'very', 'much', 'many', 'more', 'most', 'some', 'any',
   'because', 'since', 'really', 'still', 'also', 'then', 'than', 'them', 'there', 'their',
   'mine', 'my', 'our', 'work', 'working', 'works', 'mean', 'means', 'plain', 'english',
-  'tell', 'give', 'explain', 'help', 'know', 'think', 'need', 'want', 'car', 'leaf', 'nissan'
+  'tell', 'give', 'explain', 'help', 'know', 'think', 'need', 'want', 'car', 'leaf', 'nissan',
+  'take', 'takes', 'taking', 'lot', 'lots', 'big', 'come', 'comes', 'doing', 'right', 'now',
+  'suck', 'sucks', 'sucking', 'trash', 'garbage', 'awful', 'terrible', 'bad', 'good', 'stuff', 'thing'
 ]);
 
 export function extractConstraintTokens(query = '') {
@@ -331,7 +333,7 @@ export async function escalateGapToLlm({
     'Give a direct, plain-English practical workaround/answer and connect it to the base facts above. Never invent sensor numbers. If unknowable, say IDK.'
   ].filter(Boolean).join('\n');
 
-  // 1) Try Local On-Device GGUF LLM first
+  // 1) Try optional offline helper callback first
   if (typeof llmGenerateFn === 'function') {
     try {
       const localRes = await llmGenerateFn({
@@ -341,7 +343,7 @@ export async function escalateGapToLlm({
         critiqueFeedback: 'Escalated knowledge gap: address every constraint in the user question clearly in plain English.'
       });
       if (localRes && localRes.headline && !/^idk\b/i.test(localRes.headline)) {
-        return { resolved: true, answer: localRes, provider: 'local_gguf' };
+        return { resolved: true, answer: localRes, provider: 'offline_helper' };
       }
     } catch (e) {}
   }
@@ -379,7 +381,7 @@ export function exportLearnedFactsAsSftJsonl() {
     messages: [
       {
         role: 'system',
-        content: '/no_think You are LeafMind, a warm, plain-English Nissan Leaf co-pilot. Answer accurately without jargon.'
+        content: 'You are LeafMind, a warm, plain-English Nissan Leaf co-pilot. Answer accurately without jargon.'
       },
       { role: 'user', content: f.query },
       { role: 'assistant', content: [f.headline, ...(f.plainBullets || []).map(b => `- ${b}`)].join('\n') }

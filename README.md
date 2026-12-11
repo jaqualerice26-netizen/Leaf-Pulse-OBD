@@ -12,7 +12,7 @@ Download the latest compiled native Android APK directly from GitHub Releases (a
 - **GitHub Releases Page (Version & Build Notes):** https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD/releases/latest
 - **3 Native Transports Built In:** BLE 4.0+ (with `CONNECTION_PRIORITY_HIGH` + live RSSI scanner), **Bluetooth Classic RFCOMM SPP** (OBDLink LX/MX, Veepeak, BAFX, ELM327 v1.5), and **Wi-Fi ELM327 TCP** (`192.168.0.10:35000`).
 - **Native O-Haptics & Gesture UX:** Hardware Android LRA haptics (`CLOCK_TICK`, `CONTEXT_CLICK`, `CONFIRM`, `REJECT`) backed by `VIBRATE` permission, transparent edge-to-edge status/navigation bar fade, gliding 5-tab dock pill, horizontal tab swipe, hold-to-scrub gesture arbiter across the 120s Voltage-Sag chart and 96-cell HiDPI Pack chart, swipe-to-dismiss sheets, and Android back-gesture stack.
-- **Turbo Qwen3 Dual-Brain + Google-Style Vault Search:** Native ARMv8.2 SIMD `llama.cpp` Qwen3 engine with High Reasoning mode, live token streaming, optional RAM Boost up to 6 GB (≤50% available RAM), and Google-style multi-card search stitching over 434 Nissan Leaf cards.
+- **LeafMind Multi-MB Offline Companion & Coach:** Zero-bloat, 100% offline home-grown Leaf intelligence powered by a ~3 MB structured pure-text encyclopedia across 15+ data types (Manuals, FSMs, DTC trees, NHTSA recalls, wiring pinouts, electrochemistry, driving physics, and coaching scenarios) paired with `blink-8M` hybrid vector + BM25F++ retrieval in under 5 ms.
 - Simply download `LeafPulse-latest-android.apk` on your Android phone and tap to install.
 
 ### 2. Instant Web App / PWA (Browser Fallback)

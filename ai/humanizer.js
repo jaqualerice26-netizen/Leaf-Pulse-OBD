@@ -59,10 +59,10 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
   // 0b) Identity / "Who are you" / Casual Personality banter
   if (/^(who are you|what are you|what'?s your name|tell me about yourself)\b/i.test(ql)) {
     return {
-      headline: 'I’m LeafMind — your riding-shotgun EV master tech built inside LeafPulse.',
+      headline: 'I’m LeafMind — your riding-shotgun EV master tech, companion, and range coach built inside LeafPulse.',
       bullets: [
-        'My job is two parts: live CAN-bus neuro-physics (96 cells, voltage sag, real arrival range) paired with conversational Leaf smarts completely offline.',
-        'Ask me about weird fault codes, buying a used Leaf, mods, cold weather tricks, or just how your pack is holding up today.'
+        'Everything runs 100% offline using my home-grown Multi-MB Nissan Leaf Encyclopedia paired with live 96-cell CAN-bus physics.',
+        'Ask me about weird fault codes, buying a used Leaf, DIY repairs, cold-weather strategy, or just how your pack is doing today.'
       ],
       actions: [{ label: 'How are we doing?', cmd: 'ask:How are we doing right now?' }],
       tool: 'Human Partner Voice',
@@ -92,6 +92,31 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
     };
   }
 
+  // 0d) Warm Appreciation / Gratitude (including casual phrasing & typos like "Thank you your awesome" or "That's okay I was just thanking you")
+  const isGratitude =
+    affect.mood === 'appreciative' ||
+    /\b(thanks?|thank\s*you|thanking\s+you|thx|appreciate\s*(?:it|you)|you(?:'?re|r|\s+are)\s+(?:the\s+)?(?:best|awesome|great|amazing|helpful)|you\s+rock|good\s+job|cheers)\b/i.test(ql) ||
+    /^(?:awesome|perfect|helpful|nice|sweet|cool|legend)[!.\s]*$/i.test(ql.trim());
+
+  if (
+    isGratitude &&
+    !/\b(wrong|broken|doesn'?t work|not working|charge|range|heater|tire|spare|dtc|code)\b/i.test(ql)
+  ) {
+    const isClarifyingThanks = /\b(just thanking|no worries|that'?s okay|all good|i was just)\b/i.test(ql);
+    const liveNote = snap
+      ? `Right here keeping an eye on your ${snap.packLabel || 'Leaf'} (${soc ?? '--'}% SOC${v12 !== null && v12 < 12.1 ? `, watch 12V at ${v12.toFixed(1)}V` : ''}).`
+      : 'Just holler anytime — trip planning, codes, charging times, heater troubleshooting, or a quick sanity check on the road.';
+    return {
+      headline: isClarifyingThanks
+        ? 'All good — glad we’re synced up! Anytime you need a hand with your Leaf, I’m right here.'
+        : 'Anytime — happy to ride shotgun with you.',
+      bullets: [liveNote],
+      actions: [],
+      tool: 'Human Partner Voice',
+      isHumanized: true
+    };
+  }
+
   // 1) Enthusiast / Cultural / "Why are Nissan Leafs cool?" conversations
   if (affect.mood === 'curious_enthusiast' && /\b(leaf|leafs|leaves|ev|electric car)\b/.test(ql)) {
     const bullets = [
@@ -112,9 +137,22 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
     };
   }
 
-  // 2) Social Check-In / "How are we doing" / "Hi" / Casual pulse check
+  // 2) Social Check-In / "How are we doing" vs Casual Greeting ("Hi" / "Hey")
   if (affect.mood === 'social_checkin') {
     if (!snap) {
+      const asksStatusNow = /\b(how are we|doing right now|status check|check on|everything (?:good|ok|okay)|how'?s it looking)\b/i.test(ql);
+      if (asksStatusNow) {
+        return {
+          headline: `All quiet on telemetry right now — OBD is offline, and my offline Leaf Encyclopedia & trip math are standing by.`,
+          bullets: [
+            'No live car scan is connected yet, so I don’t see your pack SOC%, SOH%, 96-cell balance, or 12V battery voltage until we plug in.',
+            'While offline, ask me about any year/trim, charging times, weak heater fixes, tire tools/spare options, or give me your year + SOH% for range math.'
+          ],
+          actions: [{ label: 'Connect OBD', cmd: 'tab:dash' }],
+          tool: 'Offline Status Check',
+          isHumanized: true
+        };
+      }
       return {
         headline: `Good ${conscious.timeOfDay} — I’m riding shotgun and ready anytime you want to talk Leafs, compare trims, or plug in OBD.`,
         bullets: [
@@ -155,8 +193,8 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
   }
 
   // 3) Frustrated challenge ONLY when directed at the AI itself — NEVER hijack broken-car symptoms
-  const isVehicleOrFeatureIssue = /\b(car|leaf|preheat\w*|heater|ptc|battery|pack|charg\w*|app|nissanconnect|12v|cell|cells|range|brake|tire|regen|ac|a\/c|hvac|timer|obd|adapter|plug|dash|wiper|door|window|key|fob|port|cable|evse|discontinued)\b/i.test(ql);
-  const targetsAssistant = /\b(you|your answer|this ai|bot|copilot|leafmind|making no sense|not making sense|horrible answer|terrible answer|stupid answer|that was wrong|stop guessing|wrong answer|not what i asked|not what i meant)\b/i.test(ql);
+  const isVehicleOrFeatureIssue = /\b(car|leaf|preheat\w*|heater|ptc|battery|pack|charg\w*|app|nissanconnect|12v|cell|cells|range|brake|tire|regen|ac|a\/c|hvac|timer|obd|adapter|plug|dash|wiper|door|window|key|fob|port|cable|evse|discontinued|spare|jack|tools)\b/i.test(ql);
+  const targetsAssistant = /\b(your answer|this ai|this bot|copilot|leafmind|making no sense|not making sense|horrible answer|terrible answer|stupid answer|that was wrong|stop guessing|wrong answer|not what i asked|not what i meant|you(?:'re| are) wrong|you missed)\b/i.test(ql);
 
   if (affect.frustration && (targetsAssistant || !isVehicleOrFeatureIssue)) {
     return {
@@ -167,6 +205,47 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
       ],
       actions: [],
       tool: 'Conscious Reset',
+      isHumanized: true
+    };
+  }
+
+  if (/\b(good morning|good afternoon|good evening|ready for a drive|heading out|going for a drive)\b/i.test(ql) && !/\b(error|fault|dtc|code|broken)\b/i.test(ql)) {
+    if (snap) {
+      const miTxt = snap.milesSelected ? `~${snap.milesSelected} real miles ready` : 'live telemetry synced';
+      return {
+        headline: `Good ${conscious.timeOfDay} — your ${snap.packLabel || 'Leaf'} is at ${soc ?? '--'}% SOC with ${miTxt}.`,
+        bullets: [
+          v12 !== null && v12 < 12.1
+            ? `Quick safety check before rolling: 12V aux is at ${v12.toFixed(1)} V, so stay in READY for 20+ minutes to recharge it.`
+            : `Smooth 55–60 mph highway pace stretches efficiency cleanly${conscious.physiology.tempF !== null && conscious.physiology.tempF < 45 ? ', and seat heaters save ~15% winter range over the cabin heater' : ''}.`,
+          'Want a quick arrival forecast or charger stop strategy before leaving?'
+        ],
+        actions: [{ label: 'Open Trip AI', cmd: 'tab:trip' }],
+        tool: 'Companion Briefing',
+        isHumanized: true
+      };
+    }
+    return {
+      headline: `Good ${conscious.timeOfDay} — pre-drive checklist ready whenever you are.`,
+      bullets: [
+        'Quick check: 36 PSI cold tires (smooth rolling efficiency), ECO/B-mode for stop-and-go regen, and 55–60 mph on long highway stretches.',
+        'Plug in your OBD adapter anytime for live 96-cell health and elevation-adjusted arrival SOC.'
+      ],
+      actions: [],
+      tool: 'Companion Briefing',
+      isHumanized: true
+    };
+  }
+
+  if (/\b(new to (?:ev|electric|leaf)|just bought (?:a|my) leaf|first electric car|nervous about range|range anxiety)\b/i.test(ql)) {
+    return {
+      headline: 'Welcome to the Leaf family — driving an EV gets natural within a week once you ignore the dash Guess-O-Meter.',
+      bullets: [
+        'Trust SOC % and ~3.5–4.0 mi/kWh math instead of the optimistic dash miles: at 55 mph instead of 70 mph you instantly gain ~25–30% extra range.',
+        'Treat 15–20% SOC as your highway cushion, use B-mode (or e-Pedal on 2018+) for effortless downhill regen, and keep 12V healthy since it powers the boot-up computers.'
+      ],
+      actions: [],
+      tool: 'Companion Coach',
       isHumanized: true
     };
   }
@@ -182,7 +261,6 @@ export function buildGgfSystemPrompt(conscious, decision = null, factPacket = nu
     ? `Verified FactPacket JSON (STRICT GROUNDING — never invent numbers outside this): ${JSON.stringify(factPacket)}`
     : '';
   return [
-    '/no_think',
     'You are LeafMind, a sharp, warm, human EV master technician and driving co-pilot inside the car.',
     `Situational context: ${conscious?.summary || 'Nissan Leaf Co-Pilot'}.`,
     `User emotional tone: ${conscious?.affect?.mood || 'neutral'} (${conscious?.affect?.register || 'conversational'}).`,

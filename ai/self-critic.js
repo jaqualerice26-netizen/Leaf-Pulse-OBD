@@ -14,6 +14,9 @@ import {
   rememberVerifiedFact
 } from './gap-learner.js';
 
+import { expandOfflineSearchAngles, isPureTextCorpusReady } from './corpus-engine.js';
+import { stitchSearchEvidence } from './search-stitcher.js';
+
 const BANNED_TOP_JARGON_RE = /\b(cvar|iso-tp|mω|mohm|pid|lbc\s+clamps|anode\s+lithium\s+plating|cell\s+impedance)\b/i;
 const ROBOTIC_FILLER_RE = /^(simply put|as an ai|here is (?:your|the) answer|in summary|to summarize|based on the provided data|fair call\s*[—-]\s*when my old search matcher)[,:\s]+/i;
 
@@ -202,7 +205,7 @@ export function buildHonestIdkResponse(query = '', factPacket = null, liveCtx = 
     bullets.push(`I know your ${chassis.label} hardware specs, but I don't have enough verified offline info on "${missingStr}" to give you a confident answer.`);
   }
 
-  bullets.push('I logged this question so LeafMind can resolve it with its local Qwen3 co-brain and remember the verified answer offline.');
+  bullets.push('I logged this question so LeafMind can widen its offline search angles and remember verified details for next time.');
 
   if (factPacket?.safetyInterrupts?.length) {
     bullets.push(factPacket.safetyInterrupts[0]);
@@ -267,8 +270,14 @@ function applyDeterministicRepair(cand, { factPacket, psychState, liveCtx, rlvr 
     };
   }
 
-  let headline = String(cand.headline || '').replace(ROBOTIC_FILLER_RE, '').trim();
-  let bullets = Array.isArray(cand.bullets) ? [...cand.bullets] : [];
+  let headline = String(cand.headline || '')
+    .replace(ROBOTIC_FILLER_RE, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+  let bullets = Array.isArray(cand.bullets)
+    ? cand.bullets.map(b => String(b || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').trim())
+    : [];
 
   // Fix 2: Enforce False-Premise Hardware Correction
   const mismatch = factPacket?.hardwareTruth?.premiseMismatch;
@@ -310,7 +319,8 @@ function applyDeterministicRepair(cand, { factPacket, psychState, liveCtx, rlvr 
     }
   }
 
-  const maxBullets = factPacket?.toggleBudget?.mode === 'fast' ? 3 : 4;
+  const modeCap = factPacket?.coachingMode === 'quick' ? 2 : (factPacket?.coachingMode === 'master' ? 4 : 3);
+  const maxBullets = factPacket?.toggleBudget?.mode === 'fast' ? Math.min(modeCap, 3) : Math.max(modeCap, 4);
   return {
     ...cand,
     headline,
@@ -320,13 +330,13 @@ function applyDeterministicRepair(cand, { factPacket, psychState, liveCtx, rlvr 
   };
 }
 
-// Kimi k1.5 Shortest Rejection Sampling Ranker (prefers verified Dual-Brain natural prose when available)
+// Kimi k1.5 Shortest Rejection Sampling Ranker (prefers verified deep-corpus or companion answers cleanly)
 function rankPassingCandidates(evaluated = []) {
   return [...evaluated].sort((a, b) => {
-    const aDual = /Dual-Brain|Qwen3|Local/i.test(a.cand?.tool || '') ? 1 : 0;
-    const bDual = /Dual-Brain|Qwen3|Local/i.test(b.cand?.tool || '') ? 1 : 0;
-    if (aDual !== bDual && Math.abs(b.rubric.score - a.rubric.score) <= 10) {
-      return bDual - aDual;
+    const aRich = /Companion|Decision Cortex|Reasoning Cortex|Deep Corpus|Synthesizer/i.test(a.cand?.tool || '') ? 1 : 0;
+    const bRich = /Companion|Decision Cortex|Reasoning Cortex|Deep Corpus|Synthesizer/i.test(b.cand?.tool || '') ? 1 : 0;
+    if (aRich !== bRich && Math.abs(b.rubric.score - a.rubric.score) <= 10) {
+      return bRich - aRich;
     }
     if (Math.abs(b.rubric.score - a.rubric.score) > 4) {
       return b.rubric.score - a.rubric.score;
@@ -429,7 +439,7 @@ export async function evaluateAndRefineAsync({
 } = {}) {
   const pool = [...candidates.filter(Boolean)];
 
-  // Optional Pass 1 Local GGUF Candidate (Qwen3-0.6B when downloaded & loaded)
+  // Optional injected offline helper candidate
   if (typeof llmGenerateFn === 'function' && factPacket) {
     try {
       const llmCand = await llmGenerateFn({ query, factPacket, psychState, critiqueFeedback: null });
@@ -442,7 +452,57 @@ export async function evaluateAndRefineAsync({
     return res;
   }
 
-  // Escalate Logged Knowledge Gap to Local GGUF / Online LLM Helper -> Verify -> Remember!
+  // Offline Multi-Angle Corpus Self-Repair (expands domain angles across the Multi-MB Leaf Encyclopedia before giving up)
+  const lowQ = String(ql || query || '').toLowerCase();
+  const isOutOfDomainTrivia = /\b(who invented|who created|who discovered|what is the capital|why is the sky|wormhole|cheddar cheese|sourdough|cats purr|solid[\s-]?state)\b/i.test(lowQ);
+  if (!isOutOfDomainTrivia && isPureTextCorpusReady()) {
+    try {
+      const chassisId = factPacket?.hardwareTruth?.chassis?.id || null;
+      const expandedQuery = expandOfflineSearchAngles(query, chassisId);
+      const coachingMode = factPacket?.coachingMode || 'coach';
+      const stitched = stitchSearchEvidence(expandedQuery, factPacket?.memoryAndVault?.topVaultHits || [], {
+        maxNuggets: 6,
+        maxBullets: coachingMode === 'master' ? 4 : 3,
+        chassis: chassisId,
+        coachingMode
+      });
+      const stitchedBlob = `${stitched.stitchedHeadline || ''} ${(stitched.stitchedBullets || []).join(' ')}`.toLowerCase();
+      const missesCoreTerm = /\bsolid[\s-]?state\b/.test(lowQ) && !stitchedBlob.includes('solid');
+      if (!missesCoreTerm && stitched.stitchedHeadline && (stitched.topPassageScore >= 0.44 || stitched.primaryDirectCoverage >= 0.45)) {
+        const repairCand = {
+          headline: stitched.stitchedHeadline,
+          bullets: stitched.stitchedBullets,
+          evidence: ['Deep Corpus Recall', ...stitched.contributingSources.slice(0, 2)],
+          sources: stitched.nuggets.slice(0, 3).map(n => ({ id: n.cardId, title: n.cardTitle, category: n.sourceBadge, gist: n.text })),
+          citations: [],
+          actions: [],
+          tool: 'LeafMind Deep Corpus Recall',
+          lowConfidence: false,
+          needsWebGrounding: false
+        };
+        const verifiedLocal = evaluateAndRefineSync({
+          query,
+          ql,
+          candidates: [repairCand],
+          factPacket,
+          psychState,
+          liveCtx
+        });
+        if (verifiedLocal.critic?.verdict === 'PASS' || verifiedLocal.critic?.verdict === 'REPAIRED') {
+          rememberVerifiedFact({
+            query,
+            answer: verifiedLocal,
+            factPacket,
+            baseFacts: factPacket?.memoryAndVault?.topVaultHits || [],
+            provider: 'corpus_self_repair'
+          });
+          return verifiedLocal;
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Optional injected / configured helper escalation -> Verify -> Remember
   const escalated = await escalateGapToLlm({
     query,
     priorTurn: factPacket?.memoryAndVault?.lastTopicQuery || '',
@@ -471,7 +531,7 @@ export async function evaluateAndRefineAsync({
       });
       return {
         ...verified,
-        tool: `Learned & Verified (${escalated.provider === 'local_gguf' ? 'Qwen3' : 'LLM Helper'})`
+        tool: `Learned & Verified (${escalated.provider === 'offline_helper' ? 'Offline Helper' : 'Cloud Helper'})`
       };
     }
   }

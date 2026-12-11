@@ -1,15 +1,23 @@
 // LeafPulse v16.0 — Thalamus & Limbic Appraisal ("Consciousness & Situational Awareness Engine")
 // Separates real vehicle/feature malfunctions ("preheater doesn't work") from frustration directed at the AI.
 
-const VEHICLE_OR_FEATURE_RE = /\b(car|leaf|preheat\w*|heater|ptc|battery|pack|charg\w*|app|nissanconnect|12v|cell|cells|range|brake|tire|regen|ac|a\/c|hvac|timer|obd|adapter|plug|dash|wiper|door|window|key|fob|port|cable|evse|discontinued|fan|screen|button|mirror|light|motor|inverter|coolant)\b/i;
-const ASSISTANT_TARGET_RE = /\b(you|your answer|this ai|bot|copilot|leafmind|making no sense|not making sense|horrible answer|terrible answer|stupid answer|wrong answer|stop guessing|useless answer)\b/i;
+const VEHICLE_OR_FEATURE_RE = /\b(car|leaf|preheat\w*|heater|ptc|battery|pack|charg\w*|app|nissanconnect|12v|cell|cells|range|brake|tire|regen|ac|a\/c|hvac|timer|obd|adapter|plug|dash|wiper|door|window|key|fob|port|cable|evse|discontinued|fan|screen|button|mirror|light|motor|inverter|coolant|spare|jack|tools)\b/i;
+const ASSISTANT_TARGET_RE = /\b(your answer|this ai|this bot|copilot|leafmind|making no sense|not making sense|horrible answer|terrible answer|stupid answer|wrong answer|stop guessing|useless answer|you(?:'re| are) wrong|you(?:'re| are) guessing|you missed|you didn'?t answer)\b/i;
+const GRATITUDE_RE = /\b(thanks?|thank\s*you|thanking\s+you|thx|ty|appreciate\s*(?:it|you)|you(?:'?re|r|\s+are)\s+(?:the\s+)?(?:best|awesome|great|amazing|helpful)|you\s+rock|good\s+job|cheers|much\s+obliged)\b/i;
 
 export function appraiseUserAffect(rawQuery = '', history = []) {
   const q = String(rawQuery || '').trim();
   const ql = q.toLowerCase();
 
   if (
-    /^(hey|hi|hello|yo|sup|good morning|good evening|morning|how are you|how's it going|what's up)\b/i.test(ql) ||
+    GRATITUDE_RE.test(ql) &&
+    !/\b(wrong|broken|doesn'?t work|not working|help|code|dtc|charge|range|heater|tire|spare)\b/i.test(ql)
+  ) {
+    return { mood: 'appreciative', register: 'warm_partner', frustration: false, urgency: false };
+  }
+
+  if (
+    /^(hey|hi|hello|yo|sup|good morning|good afternoon|good evening|morning|how are you|how's it going|what's up)\b/i.test(ql) ||
     /\b(how are we (doing|looking)|everything (good|ok|okay)|check on (the |my )?(car|leaf|pack)|status check)\b/i.test(ql)
   ) {
     return { mood: 'social_checkin', register: 'warm_partner', frustration: false, urgency: false };
@@ -30,7 +38,7 @@ export function appraiseUserAffect(rawQuery = '', history = []) {
   const targetsAssistant = ASSISTANT_TARGET_RE.test(ql);
 
   // Only flag AI frustration when the user is actually upset with the assistant — never on car malfunctions
-  const strongFrustration = /\b(pathetic|garbage|stupid|sucks|useless|dumb|wtf|crap|terrible)\b/i.test(ql);
+  const strongFrustration = /\b(pathetic|garbage|stupid|sucks?|useless|dumb|wtf|crap|terrible)\b/i.test(ql);
   const softNegation = /\b(broken|wrong|doesn'?t work|won'?t work|stopped working|not working|discontinued)\b/i.test(ql);
 
   if (targetsAssistant || (strongFrustration && !mentionsVehicleFeature)) {

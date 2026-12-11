@@ -3,7 +3,7 @@
 // Proof: physics/MLP math delta, causal log-odds/confidence, hybrid retrieval scores, KB facts & primary citations.
 
 import { estimateLeafCapacityBars } from './intent-router.js';
-import { stitchSearchEvidence } from './search-stitcher.js';
+import { stitchSearchEvidence, cleanPassageText } from './search-stitcher.js';
 
 const DEGRADATION_PLAYBOOK = [
   {
@@ -118,7 +118,8 @@ export function composeZeroFluffResponse({
   liveCtx = {},
   sourcesMap = {},
   latencyMs = 0,
-  mode = 'potion32m_int8'
+  mode = 'leafmind_v20',
+  coachingMode = 'coach'
 }) {
   const ql = slots.normalizedQuery;
   const snap = liveCtx.snap || null;
@@ -163,11 +164,13 @@ export function composeZeroFluffResponse({
   let needsWebGrounding = false;
   const extraSourceIds = [];
   const activeChassis = snap?.spec?.id || hyp?.spec?.id || liveCtx?.packId || null;
+  const targetBullets = coachingMode === 'quick' ? 2 : (coachingMode === 'master' ? 4 : 3);
   const stitched = stitchSearchEvidence(query, hits, {
-    maxNuggets: 6,
-    maxBullets: 3,
+    maxNuggets: coachingMode === 'master' ? 8 : 6,
+    maxBullets: targetBullets,
     chassis: activeChassis,
-    dtcCodes: slots.dtcCodes || []
+    dtcCodes: slots.dtcCodes || [],
+    coachingMode
   });
   const strongIntent = (name) => intentResult.primaryIntent === name &&
     (intentResult.hasDomainAnchor || (intentResult.confidence || 0) >= 0.36);
@@ -219,6 +222,7 @@ export function composeZeroFluffResponse({
   // Branch B: Pack Degradation Symptoms & Easy-Fix Playbook
   else if (
     /\b(degrad\w*|symptoms?|issues?|problems?|easy fix|fixes?|fix|turtle|sudden drop|cold|winter|regen|balanc\w*|rapidgate|gom|30\s*kwh|ntb18)\b/.test(ql) &&
+    !(/\b(heater|heating|lukewarm|no heat|blowing cold)\b/.test(ql) && !/\b(regen|bubble|winter range)\b/.test(ql)) &&
     !matchedPin &&
     !/\b(dtc|faults?|codes?|audit|tamper|fraud)\b/.test(ql) &&
     !(snap && /\b(cells?|sags?|sagging|spread)\b/.test(ql))
@@ -380,23 +384,42 @@ export function composeZeroFluffResponse({
     }
     actions.push({ label: 'Open 96-Cell Map', cmd: 'tab:cells' });
   }
-  // Branch G: Charging / CHAdeMO / Rapidgate
+  // Branch G: Charging / CHAdeMO / Rapidgate / How Long To Charge
   else if (
     strongIntent('charging_l1_l2') ||
     strongIntent('chademo_rapidgate') ||
-    /\b(charg|l1|l2|chademo|rapidgate|80%|plug|how long)\b/.test(ql)
+    /\b(charg\w*|l1|l2|chademo|rapidgate|80%|plug|evse|j1772|nacs|ccs)\b/.test(ql)
   ) {
+    const asksChargeTime = /\b(how long|charge time|charging time|takes? to charge|hours? to charge|minutes? to charge)\b/.test(ql) && !/\b(storage|store|month|months|year|years|80%\s*mode|timer)\b/.test(ql);
     if (snap && snap.pwr && snap.pwr.isCharging) {
       headline = `Charging +${snap.kw} kW (${snap.chg.charge_type}): ~${snap.chg.curve_label} to 100%, +${snap.chargeAddedKwh || 0} kWh added.`;
       if (snap.avgF !== null) bullets.push(`Pack Temp: ${snap.avgF}°F${snap.avgF >= 115 ? ' (Rapidgate throttling active >=115°F)' : ' (nominal thermal band)'}.`);
+    } else if (asksChargeTime) {
+      const kwhCap = hyp?.spec?.kwhUsable || snap?.healthCapKwh || null;
+      if (kwhCap) {
+        const l1Hrs = Math.round((kwhCap * 0.8 / 1.25) * 10) / 10;
+        const obcKw = (hyp?.spec?.id === 'ze0_24') ? 3.3 : 6.0;
+        const l2Hrs = Math.round((kwhCap * 0.8 / obcKw) * 10) / 10;
+        const label = hyp?.spec?.label || snap?.packLabel || `${Math.round(kwhCap)} kWh Leaf`;
+        headline = `${label} (20% to 100%): ~${l2Hrs} hrs on 240V L2 (${obcKw >= 5 ? '6.6 kW' : '3.6 kW'}), ~${l1Hrs} hrs on a 120V wall outlet, or ~30–45 min to 80% on CHAdeMO.`;
+        bullets.push(`Daily top-ups from 40% to 80% take half that time (~${Math.round(l2Hrs * 0.5 * 10) / 10} hrs on L2).`);
+        bullets.push('CHAdeMO fast charging runs full speed up to ~55–65% SOC then tapers above 80% (and slows to ~18–22 kW if pack heat exceeds 115°F).');
+      } else {
+        headline = 'Nissan Leaf charging takes ~4–10 hrs on Level 2 (240V), ~14–40 hrs on a standard 120V wall outlet, or ~30–45 min to 80% on CHAdeMO DC fast charge.';
+        bullets.push('240V Level 2 (6.6 kW charger): ~3.5–4.5 hrs (24 kWh), ~6–7.5 hrs (40 kWh), or ~9–11 hrs (62 kWh Plus); early 2011–12 3.6 kW models take ~7 hrs.');
+        bullets.push('120V Level 1 wall plug (~4–5 miles/hr): great for overnight daily commutes up to ~35–40 miles (~12–18 hrs for 24 kWh, 24–32 hrs for 40 kWh).');
+        bullets.push('CHAdeMO DC Fast Charge: 20% to 80% in ~30–45 min (unplug near 80% since charging speed drops steeply past 80%).');
+      }
+      extraSourceIds.push('sae_j1772_chademo');
+      skipKbAppend = true;
     } else {
-      headline = stitched.stitchedHeadline || 'Not actively charging. Plug into L1/L2 or CHAdeMO for live +kWh and taper ETA.';
+      headline = cleanPassageText(stitched.stitchedHeadline) || 'Not actively charging. Plug into L1/L2 or CHAdeMO for live +kWh and taper ETA.';
       if (stitched.stitchedBullets.length) {
-        bullets.push(...stitched.stitchedBullets.slice(0, 2));
+        bullets.push(...stitched.stitchedBullets.slice(0, targetBullets).map(b => cleanPassageText(b)));
         skipKbAppend = true;
       }
     }
-    if (s1?.electrochem?.peakMv) {
+    if (s1?.electrochem?.peakMv && bullets.length < targetBullets) {
       bullets.push(`Passive AC dQ/dV phase peak: ${s1.electrochem.peakMv} mV.`);
     }
     actions.push({ label: 'Open Power Flow', cmd: 'tab:power' });
@@ -406,12 +429,13 @@ export function composeZeroFluffResponse({
     const STOP_OR_GENERIC = new Set([
       'the', 'and', 'for', 'are', 'but', 'not', 'you', 'your', 'with', 'this', 'that', 'from',
       'they', 'have', 'has', 'had', 'what', 'when', 'where', 'which', 'who', 'why', 'how',
-      'can', 'could', 'would', 'should', 'does', 'did', 'about', 'into', 'like', 'just',
+      'can', 'could', 'would', 'should', 'will', 'does', 'did', 'about', 'into', 'like', 'just',
       'very', 'much', 'many', 'more', 'most', 'some', 'any', 'think', 'tell', 'know',
-      'good', 'bad', 'cool', 'nice', 'great', 'awesome', 'love', 'like', 'why', 'are',
-      'pack', 'battery', 'car', 'leaf', 'leafs', 'leaves', 'nissan', 'vehicle', 'mine', 'mean'
+      'good', 'bad', 'cool', 'nice', 'great', 'awesome', 'love', 'mine', 'mean',
+      'take', 'takes', 'taking', 'lot', 'lots', 'big', 'come', 'comes', 'doing', 'right', 'now',
+      'suck', 'sucks', 'sucking', 'trash', 'garbage', 'awful', 'terrible', 'stuff', 'thing'
     ]);
-    const LEAF_TECH_TERM_RE = /\b(soh|hx|ah|ahr|gid|gids|bms|lbc|vcm|pdm|obc|obd|elm327|chademo|ccs|nacs|supercharger|adapter|rapidgate|turtle|regen|epedal|e-pedal|ptc|heat pump|ze0|aze0|ze1|lizard|dtc|p3\w+|u1\w+|b2\w+|c1\w+|24v-700|25v-655|26v-188|ntb\d+|recall|shunt|spread|12v|51r|tpms|evse|charge|charging|kwh|degrad\w*|bar|bars|tire|psi|axle|fuse|relay|gearbox|reduction|fluid|coolant|brake|torque|wiper|filter|lug|jack|tow|towing|flatbed|fob|vsp|abs|bcm|inverter|contactor|pyrofuse|can\s*bus)\b/i;
+    const LEAF_TECH_TERM_RE = /\b(soh|hx|ah|ahr|gid|gids|bms|lbc|vcm|pdm|obc|obd|elm327|chademo|ccs|nacs|supercharger|adapter|rapidgate|turtle|regen|epedal|e-pedal|ptc|heat pump|heater|heating|heat|hvac|climate|defrost|ze0|aze0|ze1|lizard|dtc|p3\w+|u1\w+|b2\w+|c1\w+|24v-700|25v-655|26v-188|ntb\d+|recall|shunt|spread|12v|51r|tpms|evse|charge|charging|charger|kwh|degrad\w*|bar|bars|tire|tires|spare|tools|jack|lug|wrench|inflator|compressor|sealant|psi|axle|fuse|relay|gearbox|reduction|fluid|coolant|brake|torque|wiper|filter|tow|towing|flatbed|fob|vsp|abs|bcm|inverter|contactor|pyrofuse|can\s*bus)\b/i;
     const contentTokens = (ql.match(/[a-z0-9]{3,}/g) || []).filter(t => !STOP_OR_GENERIC.has(t));
     const topCard = hits[0]?.card || null;
     const cardBlob = topCard
@@ -430,21 +454,22 @@ export function composeZeroFluffResponse({
         ).length
       : 0;
     const hasTechTerm = LEAF_TECH_TERM_RE.test(ql);
-    const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define )\b/.test(ql) && !hasTechTerm;
-    const cardStrong = Boolean(topCard) && (
+    const isExplicitWorldQ = /\b(who invented|who created|who discovered|who was|what is the capital|why is the sky|how tall is|when was .* born|explain quantum|define |what is (?:a |an |the )?solid[\s-]?state)\b/.test(ql) && !hasTechTerm;
+    const missesCoreNoun = (/\bsolid[\s-]?state\b/.test(ql) && !cardBlob.includes('solid') && !topNuggetBlob.includes('solid'));
+    const cardStrong = !missesCoreNoun && Boolean(topCard) && (
       tokenMatches >= 2 ||
       (hasTechTerm && (tokenMatches >= 1 || hits[0].bm25 >= 0.22) && hits[0].score >= 0.28)
     );
     const tokenCoverage = contentTokens.length > 0 ? (corpusTokenMatches / contentTokens.length) : 0;
-    const corpusStrong = stitched.nuggets.length > 0 && (
-      (corpusTokenMatches >= 2 && tokenCoverage >= 0.6 && stitched.topPassageScore >= 0.42) ||
-      (hasTechTerm && corpusTokenMatches >= 1 && stitched.topPassageScore >= 0.36)
+    const corpusStrong = !missesCoreNoun && stitched.nuggets.length > 0 && (
+      (corpusTokenMatches >= 2 && tokenCoverage >= 0.55 && stitched.topPassageScore >= 0.40) ||
+      (hasTechTerm && corpusTokenMatches >= 1 && stitched.topPassageScore >= 0.34)
     );
     const isConfident = !isExplicitWorldQ && (cardStrong || corpusStrong);
 
     if (isConfident && stitched.stitchedHeadline) {
-      headline = stitched.stitchedHeadline;
-      bullets.push(...stitched.stitchedBullets.slice(0, 3));
+      headline = cleanPassageText(stitched.stitchedHeadline);
+      bullets.push(...stitched.stitchedBullets.slice(0, targetBullets).map(b => cleanPassageText(b)));
       skipKbAppend = true;
     } else {
       lowConfidence = true;
@@ -464,7 +489,7 @@ export function composeZeroFluffResponse({
   // Append only deduplicated atomic nuggets (never dump raw card blocks)
   if (!skipKbAppend && stitched.stitchedBullets.length > 0) {
     for (const nugget of stitched.stitchedBullets) {
-      if (bullets.length >= 3) break;
+      if (bullets.length >= targetBullets) break;
       if (!bullets.includes(nugget)) bullets.push(nugget);
     }
   }
@@ -523,7 +548,7 @@ export function composeZeroFluffResponse({
 
   return {
     headline,
-    bullets: bullets.slice(0, 3),
+    bullets: bullets.slice(0, targetBullets),
     evidence,
     actions: (lowConfidence || !resolvedInDomain) ? [] : actions.slice(0, 3),
     speedTable: (lowConfidence || !resolvedInDomain) ? null : (speedTable || null),

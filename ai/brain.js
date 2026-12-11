@@ -1,6 +1,6 @@
-// LeafPulse v16.0 — Neuro-Symbolic Pipeline Orchestrator (ai/brain.js)
-// Combines Kimi-Inspired Parallel Micro-Swarm, Typed Telemetry Provenance,
-// Dual-Track RLVR Self-Critic, Teen-Level Gap Learner & Grounded Local Qwen3-0.6B.
+// LeafPulse v20.0 — Pure Offline LeafMind Companion, Coach & Diagnostic Orchestrator (ai/brain.js)
+// Combines Blink-8M + 2+ MB Multi-Source Pure-Text Leaf Encyclopedia, Typed Telemetry Provenance,
+// Dual-Track RLVR Self-Critic, Multi-Angle Offline Corpus Repair, and System 1 Neuro-Physics.
 
 import {
   initEmbedder,
@@ -13,7 +13,11 @@ import {
 
 import { classifyIntent } from './intent-router.js';
 import { hybridRetrieve } from './retriever.js';
-import { getPureTextCorpusStats } from './corpus-engine.js';
+import {
+  initPureTextCorpus,
+  warmPureTextCorpus,
+  getPureTextCorpusStats
+} from './corpus-engine.js';
 import {
   buildMlpFeatures14,
   predictPhysicsGuidedWhPerMi,
@@ -51,26 +55,7 @@ import {
   composeHumanDecisionResponse,
   buildGgfSystemPrompt
 } from './humanizer.js';
-import {
-  getEnvelopeAllocation,
-  LOCAL_VOICE_MODELS,
-  downloadLocalVoiceModel,
-  deleteLocalVoiceModel,
-  getStoredVoiceModelMeta,
-  syncVoiceModelStateFromCapabilities,
-  syncLocalLlmCapabilities,
-  generateGroundedLocalLlmReply,
-  isLocalLlmReady,
-  getRamBoostPref,
-  setRamBoostPref,
-  getLatestLlmRuntimeStats,
-  prewarmLocalLlm,
-  cancelLocalLlmGeneration,
-  getQwen3StaticWarmPrefix
-} from './local-llm-wasm.js';
-import { computeAdaptiveRamBudget, getRecommendedVoiceModelId } from './models-registry.js';
 import { stitchSearchEvidence } from './search-stitcher.js';
-import { coordinateDualBrains } from './dual-brain.js';
 import {
   lookupWebKnowledge,
   probeOnlineSources,
@@ -115,6 +100,93 @@ import {
   evaluateTelemetryDiagnosticsAndRisk
 } from './cognitive-guardrails.js';
 
+const COACHING_KEY = 'lp_coaching_mode_v20';
+const COACHING_PROFILES = {
+  quick: { id: 'quick', label: 'Quick Answer', desc: 'Crisp headline + up to 2 direct actions', maxBullets: 2 },
+  coach: { id: 'coach', label: 'Companion Coach', desc: 'Balanced plain-English rationale + road tips', maxBullets: 3 },
+  master: { id: 'master', label: 'Master Tech', desc: 'Full specs, torque values, PIDs & citations', maxBullets: 4 }
+};
+let memCoachingMode = 'coach';
+
+export function getCoachingMode() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(COACHING_KEY);
+      if (saved && COACHING_PROFILES[saved]) return saved;
+    }
+  } catch (e) {}
+  return COACHING_PROFILES[memCoachingMode] ? memCoachingMode : 'coach';
+}
+
+export function setCoachingMode(mode = 'coach') {
+  const clean = COACHING_PROFILES[mode] ? mode : 'coach';
+  memCoachingMode = clean;
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(COACHING_KEY, clean);
+  } catch (e) {}
+  return getCoachingProfile();
+}
+
+export function getCoachingProfile() {
+  const mode = getCoachingMode();
+  return { ...COACHING_PROFILES[mode], mode };
+}
+
+export const setCoachingProfile = setCoachingMode;
+
+export function normalizeNativeHardwareProfile(nativeHw = {}) {
+  const ramGb = Number(nativeHw.ramGb ?? nativeHw.totalRamGb ?? 4);
+  const availRamGb = nativeHw.availRamGb !== undefined ? Number(nativeHw.availRamGb) : Math.max(0.8, ramGb * 0.45);
+  const freeDiskMb = nativeHw.freeDiskMb !== undefined
+    ? Number(nativeHw.freeDiskMb)
+    : Math.round(Number(nativeHw.freeDiskGb ?? 8) * 1024);
+  return {
+    ramGb: Number.isFinite(ramGb) ? ramGb : 4,
+    availRamGb: Number.isFinite(availRamGb) ? availRamGb : 2,
+    freeDiskMb: Number.isFinite(freeDiskMb) ? freeDiskMb : 4096,
+    hardwareModel: String(nativeHw.hardwareModel || nativeHw.socModel || nativeHw.model || 'Generic Device'),
+    perfCoreCount: Number(nativeHw.perfCoreCount ?? nativeHw.bigCoreCount ?? 4),
+    isNative: nativeHw.isNative !== undefined ? Boolean(nativeHw.isNative) : true,
+    isArm64: nativeHw.isArm64 !== undefined ? Boolean(nativeHw.isArm64) : Boolean(nativeHw.hasArm64 ?? true),
+    manualTier: nativeHw.manualTier !== undefined ? Number(nativeHw.manualTier) : undefined
+  };
+}
+
+export function resolveHardwareTier(hw = {}) {
+  const norm = normalizeNativeHardwareProfile(hw);
+  let effectiveTier = 1;
+  if (!norm.isNative || norm.ramGb < 3.5 || norm.freeDiskMb < 600) {
+    effectiveTier = 0;
+  } else if (norm.manualTier !== undefined && Number.isFinite(norm.manualTier)) {
+    effectiveTier = Math.max(0, Math.min(2, norm.manualTier));
+  } else if (norm.ramGb >= 7.0) {
+    effectiveTier = 2;
+  }
+  const specMap = {
+    0: { id: 'leafmind_eco', label: 'LeafMind Ultra-Light Offline Core' },
+    1: { id: 'leafmind_std', label: 'LeafMind Standard Offline Core' },
+    2: { id: 'leafmind_pro', label: 'LeafMind High-Speed Multi-MB Core' }
+  };
+  return {
+    effectiveTier,
+    spec: specMap[effectiveTier],
+    profile: norm
+  };
+}
+
+export function getEnvelopeAllocation({ webCacheMb = 0, coreMb = 5.2, corpusMb = 2.0 } = {}) {
+  const envelopeMb = 512;
+  const usedMb = Math.round((Number(webCacheMb || 0) + Number(coreMb || 0) + Number(corpusMb || 0)) * 100) / 100;
+  return {
+    envelopeMb,
+    webCacheMb: Number(webCacheMb || 0),
+    coreMb: Number(coreMb || 0),
+    corpusMb: Number(corpusMb || 0),
+    usedMb,
+    remainingMb: Math.max(0, Math.round((envelopeMb - usedMb) * 100) / 100)
+  };
+}
+
 const convMemory = {
   lastHyp: null,
   lastAnswer: null,
@@ -127,7 +199,11 @@ const convMemory = {
 };
 
 export async function initLeafMind(basePath = './ai/models', opts = {}) {
-  return initEmbedder(basePath, opts);
+  const [embReady] = await Promise.all([
+    initEmbedder(basePath, opts),
+    initPureTextCorpus(basePath).catch(() => false)
+  ]);
+  return embReady;
 }
 
 export function evaluateCausalGraph(ctx = {}) {
@@ -403,10 +479,13 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     });
   }
 
+  const activeCoachingMode = liveCtx.coachingMode || getCoachingMode();
+  factPacket.coachingMode = activeCoachingMode;
+
   const bundle = getKnowledgeBundle();
   const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
   const mode = isVectorEmbedderReady()
-    ? 'potion32m_int8'
+    ? 'leafmind_v20_offline'
     : (isKnowledgeBundleReady() ? 'bm25_lowmem' : 'offline_rules');
 
   const base = composeZeroFluffResponse({
@@ -424,7 +503,8 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
     liveCtx,
     sourcesMap: bundle?.sources || {},
     latencyMs,
-    mode
+    mode,
+    coachingMode: activeCoachingMode
   });
 
   const sourcesMap = bundle?.sources || {};
@@ -959,39 +1039,13 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
 }
 
 export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
-  const ans = askLeafMind(rawQuery, liveCtx);
+  const activeMode = opts.coachingMode || liveCtx.coachingMode || getCoachingMode();
+  let ans = askLeafMind(rawQuery, { ...liveCtx, coachingMode: activeMode });
   const factPacket = ans._factPacket || convMemory.lastFactPacket;
   const psychState = ans._psychState || convMemory.lastPsychState || 'standard';
   const ql = String(rawQuery || '').toLowerCase().trim();
-  const hasLocalVoice = isLocalLlmReady() || typeof opts.llmGenerateFn === 'function';
 
-  // Phase 1: Mandatory Dual-Brain Cross-Check (Brain 1 Neuro-Symbolic <-> Qwen Higher Authority)
-  if (hasLocalVoice) {
-    const stored = getStoredVoiceModelMeta();
-    const boostPref = getRamBoostPref();
-    const coordinated = await coordinateDualBrains({
-      query: rawQuery,
-      ans,
-      factPacket,
-      conscious: ans.conscious || buildConsciousState({ query: rawQuery, liveCtx, history: convMemory.history }),
-      liveCtx,
-      convMemory,
-      llmGenerateFn: opts.llmGenerateFn || generateGroundedLocalLlmReply,
-      storedModelLabel: stored?.shortLabel || stored?.label?.split(' ')[0] || 'Qwen3-1.7B',
-      onToken: typeof opts.onToken === 'function' ? opts.onToken : null,
-      hwProfile: opts.hwProfile || null,
-      reasoningLevel: opts.reasoningLevel || boostPref.reasoningLevel || 'high'
-    });
-    if (coordinated && coordinated !== ans && coordinated.critic?.verdict === 'DUAL_BRAIN_VERIFIED') {
-      convMemory.lastAnswer = coordinated;
-      if (convMemory.history.length > 0) {
-        convMemory.history[convMemory.history.length - 1].a = coordinated.headline || '';
-      }
-      return coordinated;
-    }
-  }
-
-  // Phase 2: Critic / Gap escalation if local Dual-Brain didn't resolve an IDK gap
+  // Phase 1: Offline Multi-Angle Corpus Self-Repair (or optional injected test double) when an IDK gap occurs
   if (ans.critic?.verdict === 'IDK_LOGGED') {
     const refined = await evaluateAndRefineAsync({
       query: rawQuery,
@@ -1000,75 +1054,83 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
       factPacket,
       psychState,
       liveCtx,
-      llmGenerateFn: opts.llmGenerateFn || generateGroundedLocalLlmReply,
-      onlineLlmFn: opts.onlineLlmFn || null
+      llmGenerateFn: typeof opts.llmGenerateFn === 'function' ? opts.llmGenerateFn : null,
+      onlineLlmFn: typeof opts.onlineLlmFn === 'function' ? opts.onlineLlmFn : null
     });
     if (refined && refined.critic?.verdict !== 'IDK_LOGGED') {
-      convMemory.lastAnswer = refined;
-      return refined;
-    }
-    if (!ans.needsWebGrounding) {
-      convMemory.lastAnswer = refined || ans;
-      return refined || ans;
+      ans = { ...refined, latencyMs: Number.isFinite(refined.latencyMs) ? refined.latencyMs : ans.latencyMs };
+      convMemory.lastAnswer = ans;
+      if (convMemory.history.length > 0) {
+        convMemory.history[convMemory.history.length - 1].a = ans.headline || '';
+      }
+    } else if (!ans.needsWebGrounding) {
+      ans = { ...ans, ...(refined || {}), latencyMs: Number.isFinite(refined?.latencyMs) ? refined.latencyMs : ans.latencyMs };
+      convMemory.lastAnswer = ans;
     }
   }
 
-  // Phase 3: Offline-first autonomy — only touch external web sources if explicitly opted in or test-injected
+  // Phase 2: Offline-first autonomy — only touch external web sources if explicitly opted in or test-injected
   const allowWeb = Boolean(opts.allowOnline === true || typeof opts.fetcher === 'function');
-  if (!allowWeb || psychState === 'repair' || !ans.needsWebGrounding) return ans;
+  if (allowWeb && psychState !== 'repair' && (ans.needsWebGrounding || ans.critic?.verdict === 'IDK_LOGGED')) {
+    try {
+      let lookupQuery = String(rawQuery || '').trim();
+      const isStandaloneGeneralOrDefine = /^(define|definition|meaning of|what does .+ mean|who (?:is|was|invented|discovered)|what is (?:a|an|the)?\s)/i.test(lookupQuery);
+      if (!isStandaloneGeneralOrDefine && convMemory.lastSubsystem && lookupQuery.split(/\s+/).length <= 7 && !/\b(leaf|nissan|battery)\b/i.test(lookupQuery)) {
+        lookupQuery = `Nissan Leaf ${convMemory.lastSubsystem.replace(/_/g, ' ')} ${lookupQuery}`;
+      }
+      const domainHint = /\b(sleep|fatigue|drowsy|stress|anxiety|cortisol|hydration|circadian|psychology|physiology|focus)\b/i.test(lookupQuery)
+        ? 'bio_psych'
+        : 'general';
+      const web = await lookupWebKnowledge(lookupQuery, {
+        ...opts,
+        domainHint,
+        vehicleYear: liveCtx.vehicleYear || null
+      });
+      if (web && web.headline) {
+        try { ingestWebKnowledgePacket(rawQuery, web); } catch (e) {}
 
-  try {
-    let lookupQuery = String(rawQuery || '').trim();
-    const isStandaloneGeneralOrDefine = /^(define|definition|meaning of|what does .+ mean|who (?:is|was|invented|discovered)|what is (?:a|an|the)?\s)/i.test(lookupQuery);
-    if (!isStandaloneGeneralOrDefine && convMemory.lastSubsystem && lookupQuery.split(/\s+/).length <= 7 && !/\b(leaf|nissan|battery)\b/i.test(lookupQuery)) {
-      lookupQuery = `Nissan Leaf ${convMemory.lastSubsystem.replace(/_/g, ' ')} ${lookupQuery}`;
-    }
-    const domainHint = /\b(sleep|fatigue|drowsy|stress|anxiety|cortisol|hydration|circadian|psychology|physiology|focus)\b/i.test(lookupQuery)
-      ? 'bio_psych'
-      : 'general';
-    const web = await lookupWebKnowledge(lookupQuery, {
-      ...opts,
-      domainHint,
-      vehicleYear: liveCtx.vehicleYear || null
-    });
-    if (web && web.headline) {
-      try { ingestWebKnowledgePacket(rawQuery, web); } catch (e) {}
+        const tagMap = {
+          grok: 'Grokipedia',
+          dict: 'Dictionary Definition',
+          pubmed: 'PubMed Research',
+          science: 'Peer-Reviewed Science',
+          nhtsa: 'NHTSA Safety',
+          ddg: 'Verified Reference',
+          wiki: 'Web Reference (Fallback)'
+        };
+        const sourceBadge = tagMap[web.providerKey] || 'Verified Knowledge';
+        ans = {
+          ...ans,
+          headline: web.headline,
+          bullets: (web.bullets && web.bullets.length ? web.bullets : [web.sourceLabel]).slice(0, 3),
+          evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), web.fromCache ? 'Learned Cache' : sourceBadge].slice(0, 5),
+          citations: [
+            ...(ans.citations || []),
+            {
+              id: `web_${web.providerKey || 'grounder'}`,
+              org: web.fromCache ? 'Cached Authority' : sourceBadge,
+              title: web.sourceLabel,
+              year: new Date().getFullYear(),
+              docRef: web.sourceUrl || sourceBadge,
+              url: web.sourceUrl || null,
+              type: 'web_reference'
+            }
+          ].slice(0, 4),
+          tool: web.fromCache ? 'Learned Knowledge Cache' : sourceBadge,
+          lowConfidence: false,
+          needsWebGrounding: false
+        };
+        convMemory.lastAnswer = ans;
+      }
+    } catch (e) {}
+  }
 
-      const tagMap = {
-        grok: 'Grokipedia',
-        dict: 'Dictionary Definition',
-        pubmed: 'PubMed Research',
-        science: 'Peer-Reviewed Science',
-        nhtsa: 'NHTSA Safety',
-        ddg: 'Verified Reference',
-        wiki: 'Web Reference (Fallback)'
-      };
-      const sourceBadge = tagMap[web.providerKey] || 'Verified Knowledge';
-      const upgraded = {
-        ...ans,
-        headline: web.headline,
-        bullets: (web.bullets && web.bullets.length ? web.bullets : [web.sourceLabel]).slice(0, 3),
-        evidence: [...(ans.evidence || []).filter(e => e !== 'OBD Offline'), web.fromCache ? 'Learned Cache' : sourceBadge].slice(0, 5),
-        citations: [
-          ...(ans.citations || []),
-          {
-            id: `web_${web.providerKey || 'grounder'}`,
-            org: web.fromCache ? 'Cached Authority' : sourceBadge,
-            title: web.sourceLabel,
-            year: new Date().getFullYear(),
-            docRef: web.sourceUrl || sourceBadge,
-            url: web.sourceUrl || null,
-            type: 'web_reference'
-          }
-        ].slice(0, 4),
-        tool: web.fromCache ? 'Learned Knowledge Cache' : sourceBadge,
-        lowConfidence: false,
-        needsWebGrounding: false
-      };
-      convMemory.lastAnswer = upgraded;
-      return upgraded;
-    }
-  } catch (e) {}
+  if (typeof opts.onToken === 'function' && ans.headline) {
+    try {
+      opts.onToken({ phase: 'answering', text: ans.headline });
+    } catch (e) {}
+  }
+
   return ans;
 }
 
@@ -1078,21 +1140,8 @@ export {
   subscribeOnlineState,
   initOnlineAutoConnect,
   getLearnedCacheStats,
-  getEnvelopeAllocation,
-  LOCAL_VOICE_MODELS,
-  downloadLocalVoiceModel,
-  deleteLocalVoiceModel,
-  getStoredVoiceModelMeta,
-  syncVoiceModelStateFromCapabilities,
-  syncLocalLlmCapabilities,
-  getRamBoostPref,
-  setRamBoostPref,
-  getLatestLlmRuntimeStats,
-  prewarmLocalLlm,
-  cancelLocalLlmGeneration,
-  getQwen3StaticWarmPrefix,
-  computeAdaptiveRamBudget,
-  getRecommendedVoiceModelId,
+  warmPureTextCorpus,
+  getPureTextCorpusStats,
   stitchSearchEvidence,
   buildGgfSystemPrompt,
   runRepetitiveReplay,
@@ -1101,7 +1150,6 @@ export {
   getGapLearnerStats,
   getLoggedGaps,
   exportLearnedFactsAsSftJsonl,
-  isLocalLlmReady,
   clearHallucinationMemoryForTest
 };
 
@@ -1120,6 +1168,7 @@ export function getLeafMindInspectorStats(vin = 'DEFAULT_LEAF', liveSnap = null)
   return {
     engine: emb,
     corpus,
+    coachingProfile: getCoachingProfile(),
     vin: analysis.vin,
     mlpStats: analysis.ledger.mlpStats,
     sessionCount: analysis.ledger.sessionCount,
@@ -1135,7 +1184,7 @@ export function exportGroundedContextPacket(snapOrQuery = {}, s1OutOrLive = null
   if (typeof snapOrQuery === 'string') {
     const ans = askLeafMind(snapOrQuery, s1OutOrLive || {});
     return {
-      version: '16.0.0-max',
+      version: '20.0.0-offline',
       query: snapOrQuery,
       headline: ans.headline,
       evidence: ans.evidence,
@@ -1159,7 +1208,7 @@ export function exportGroundedContextPacket(snapOrQuery = {}, s1OutOrLive = null
   });
 
   return {
-    version: '16.0.0-max',
+    version: '20.0.0-offline',
     telemetry: {
       socPct: snap.soc ?? null,
       sohPct: snap.soh ?? null,

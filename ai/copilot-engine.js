@@ -1,4 +1,4 @@
-// LeafPulse v10.2.0 — LeafMind Co-Pilot Compatibility & UI Facade over LeafMind Max Core (ai/brain.js)
+// LeafPulse v20.0 — LeafMind Co-Pilot & Companion Facade over LeafMind Core (ai/brain.js)
 
 import {
   initEmbedder,
@@ -8,7 +8,12 @@ import {
 } from './embedder.js';
 
 import { hybridRetrieve } from './retriever.js';
-import { getPureTextCorpusStats } from './corpus-engine.js';
+import {
+  initPureTextCorpus,
+  warmPureTextCorpus,
+  getPureTextCorpusStats,
+  isPureTextCorpusReady
+} from './corpus-engine.js';
 import {
   askLeafMind as askBrain,
   askLeafMindSmart as askBrainSmart,
@@ -22,26 +27,19 @@ import {
   initOnlineAutoConnect,
   getLearnedCacheStats,
   getEnvelopeAllocation,
-  LOCAL_VOICE_MODELS,
-  downloadLocalVoiceModel,
-  deleteLocalVoiceModel,
-  getStoredVoiceModelMeta,
-  syncVoiceModelStateFromCapabilities,
-  syncLocalLlmCapabilities,
-  getRamBoostPref,
-  setRamBoostPref,
-  getLatestLlmRuntimeStats,
-  prewarmLocalLlm,
-  cancelLocalLlmGeneration,
-  getQwen3StaticWarmPrefix,
-  computeAdaptiveRamBudget,
-  getRecommendedVoiceModelId,
+  normalizeNativeHardwareProfile,
+  resolveHardwareTier,
+  getCoachingMode,
+  setCoachingMode,
+  getCoachingProfile,
+  setCoachingProfile,
   stitchSearchEvidence,
-  isLocalLlmReady,
   buildGgfSystemPrompt,
   runRepetitiveReplay,
   getHallucinationEngineStats,
-  ingestQuote
+  ingestQuote,
+  getGapLearnerStats,
+  getLoggedGaps
 } from './brain.js';
 
 export function isCopilotVectorReady() {
@@ -49,7 +47,11 @@ export function isCopilotVectorReady() {
 }
 
 export async function initCopilotEngine(basePath = './ai/models', opts = {}) {
-  return initEmbedder(basePath, opts);
+  const [embReady] = await Promise.all([
+    initEmbedder(basePath, opts),
+    initPureTextCorpus(basePath).catch(() => false)
+  ]);
+  return embReady;
 }
 
 export function hydrateCopilotForTest({ bundle, vocab, embI8, scales, shards, kbVecs, intentVecs, manifest, dim = 256, lowMemory = false } = {}) {
@@ -105,6 +107,8 @@ export {
   recordCompletedTrip,
   getLeafMindInspectorStats,
   getPureTextCorpusStats,
+  isPureTextCorpusReady,
+  warmPureTextCorpus,
   searchKnowledgeVault,
   probeOnlineSources,
   getOnlineBrainState,
@@ -112,24 +116,17 @@ export {
   initOnlineAutoConnect,
   getLearnedCacheStats,
   getEnvelopeAllocation,
-  LOCAL_VOICE_MODELS,
-  downloadLocalVoiceModel,
-  deleteLocalVoiceModel,
-  getStoredVoiceModelMeta,
-  syncVoiceModelStateFromCapabilities,
-  syncLocalLlmCapabilities,
-  getRamBoostPref,
-  setRamBoostPref,
-  getLatestLlmRuntimeStats,
-  prewarmLocalLlm,
-  cancelLocalLlmGeneration,
-  getQwen3StaticWarmPrefix,
-  computeAdaptiveRamBudget,
-  getRecommendedVoiceModelId,
+  normalizeNativeHardwareProfile,
+  resolveHardwareTier,
+  getCoachingMode,
+  setCoachingMode,
+  getCoachingProfile,
+  setCoachingProfile,
   stitchSearchEvidence,
-  isLocalLlmReady,
   buildGgfSystemPrompt,
   runRepetitiveReplay,
   getHallucinationEngineStats,
-  ingestQuote
+  ingestQuote,
+  getGapLearnerStats,
+  getLoggedGaps
 };

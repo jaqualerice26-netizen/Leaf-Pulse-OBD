@@ -1,0 +1,58 @@
+# LeafPulse v20.1 — Practical Owner Diagnostics, Tools, Climate & Everyday Troubleshooting
+
+=== [CLIMATE_PLAYBOOK | LeafPulse HVAC Diagnostics | all] Why Your Nissan Leaf Heater Feels Weak, Lukewarm, Slow, or Blows Cold Air ===
+- A weak, lukewarm, or barely warm Nissan Leaf cabin heater usually traces to ECO mode power throttling, low coolant or air pockets in 2011-2012 liquid-PTC loops, a stuck blend door, or a failed HV PTC heating element or fuse.
+- Check Climate ECO Mode First: When ECO button is switched ON on the steering wheel or dash, the HVAC computer intentionally cuts cabin heating output by up to 40-50% to save range — press ECO OFF briefly and set temp to 75-80°F to test full heat output.
+- 2011-2012 ZE0 Liquid PTC vs 2013+ Air PTC / Heat Pump: Base S trims and 2011-2012 Leafs use a 2-5 kW resistive PTC heater, while 2013+ SV and SL trims rely on a hybrid Heat Pump that loses efficiency below 20°F and waits for PTC backup.
+- Blowing Ice-Cold Air Even at 90°F Setting: Check the Energy Usage display or LeafPulse 0x54F live Heater Watts (if it stays stuck at 0.0 kW with the Heat button pressed, suspect a blown 40A HV heater fuse, dead PTC element, or DTC B2775/P312F).
+- Low Coolant or Airlock on 2011-2012 ZE0: Air trapped inside the dedicated PTC heater coolant loop under the hood causes warm-cold surges; check the blue Nissan coolant level cold and listen for the electric circulation pump humming.
+- Clogged Cabin Air Filter: A leaf-stuffed cabin filter behind the glovebox starves warm airflow across the heater core even when the PTC element is hot — swap in a fresh CF11177 filter in 10 minutes.
+
+=== [CLIMATE_PLAYBOOK | LeafPulse HVAC Efficiency | all] Why the Nissan Leaf Heater Uses So Much Energy & How to Cut Battery Drain ===
+- Cabin heating takes a lot of battery energy in a Nissan Leaf because resistive PTC heaters draw 1.8 to 4.5 kW continuously (comparable to driving up a steady hill), cutting winter range by 20 to 35 percent.
+- S Trim Resistive PTC vs SV/SL Heat Pump Energy Draw: Base S Leafs pull 2.0-4.5 kW on pure resistance, whereas SV and SL Heat Pump trims pull only 0.6-1.4 kW above 25°F (saving nearly half the heating energy).
+- Seat Heaters & Heated Steering Wheel Strategy: Heated seats (~45 W each) and heated wheel (~35 W) draw under 130 W total — less than 3% of a cabin air heater — keeping you warm while saving 15-25% of winter battery energy.
+- Pre-Heating While Plugged In Saves Heater Energy: Schedule the Climate Control Timer 15 minutes before leaving so 120V/240V wall power warms the cabin and glass instead of draining HV heater energy on the road.
+- Lower Temp + Recirculate Saves Heater Energy: Setting 66-68°F on manual Fan 1-2 with Floor heat (toggling A/C defrost briefly only to clear windshield fog) reduces cold intake air and saves substantial heater energy.
+
+=== [OWNER_MANUAL | LeafPulse Trunk & Emergency Kit Guide | all] Tire Changing Tools, Jack, Lug Wrench, Tow Hook & Tire Repair Kit Locations ===
+- No US Nissan Leaf (2011-2025) comes with a factory spare tire, scissor jack, or lug wrench; instead it includes a 12V tire inflator compressor, sealant bottle, and screw-in tow hook tucked inside the rear left hatch side cubby.
+- Factory Tire Kit Location: Open the rear hatch and pop off the rectangular plastic panel recessed into the left rear driver-side cargo wall cubby (older/certain trims use a zippered bag or right side hatch pocket) for the 12V compressor, sealant bottle, and tow eye hook.
+- Building a True Roadside Tire Kit: Keep a compact 2,000-lb rated scissor jack, a 21 mm deep lug wrench (or 1/2-inch breaker bar + 21 mm socket), wheel chocks, and a sticky-rope tire plug kit under the rear false floor cargo tray.
+- Safe Wheel & Jack Specs: Leaf wheel nuts take a 21 mm hex socket torqued to 83 ft-lbs (113 Nm) in a star pattern, and floor or scissor jacks must lift strictly on the reinforced chassis pinch-weld notch arrows — never jack under the flat battery tray.
+- Emergency Compact Spare Compatibility: Owners wanting a real spare strap a Nissan Altima, Sentra, Rogue, or Juke 5x114.3 bolt pattern, 66.1 mm center-bore donut spare (T125/70D16 or T135/90D16 clearing front brake calipers) upright in the hatch.
+- Sealant Warning: Only use the factory slime sealant as a last resort when stranded without a plug kit or tow, because liquid sealant often clogs and ruins the internal 315 MHz TPMS tire pressure sensor valve.
+
+=== [CHARGING_GUIDE | LeafPulse Charge Time Reference | all] How Long Does a Nissan Leaf Take to Charge (L1 120V, L2 240V, CHAdeMO Fast Charge) ===
+- Real-world Nissan Leaf charging times depend on pack size (24, 30, 40, or 62 kWh) and charger power: expect roughly 3.5 to 10 hours on 240V Level 2, 12 to 40+ hours on a standard 120V wall outlet, or 25 to 45 minutes from 20% to 80% on a CHAdeMO DC fast charger.
+- 24 kWh Leaf (2011-2016) Charge Times: 240V Level 2 (6.6 kW charger on 2013+ SV/SL) fills empty-to-full in ~3.5-4 hrs (early 2011-2012 3.6 kW chargers take ~7 hrs); 120V household L1 adds ~4-5 miles/hr (~14-18 hrs full); CHAdeMO 20-80% takes ~25-30 min.
+- 30 kWh Leaf (2016-2017) Charge Times: 240V Level 2 (6.6 kW) finishes in ~5-5.5 hrs; 120V L1 takes ~20-24 hrs; CHAdeMO 20-80% takes ~30-35 min.
+- 40 kWh Leaf (2018-2025) Charge Times: 240V Level 2 (6.6 kW) takes ~6.5-7.5 hrs overnight; 120V L1 takes ~26-32 hrs (ideal for topping up daily 25-40 mile commutes overnight); 50 kW CHAdeMO 20-80% takes ~35-42 min.
+- 62 kWh Leaf Plus (2019-2025) Charge Times: 240V Level 2 (6.6 kW) takes ~9.5-11 hrs empty-to-full; 120V L1 takes ~42-50 hrs; 100 kW CHAdeMO 20-80% takes ~40-48 min.
+- Taper & Rapidgate Note: Fast charging slows sharply past 80% SOC on every Leaf (and drops toward 18-22 kW if pack temperature exceeds 115°F on hot summer trips), so unplug near 80% on road trips unless you need max distance to the next station.
+
+=== [OWNER_MANUAL | LeafPulse Daily Controls & Mysteries | all] Nissan Leaf Charge Timer Override, Blue Dash LEDs, Chimes & Hatch Release ===
+- All 3 Blue Dashboard LEDs Blinking Sequentially on Plug-In: Your Charge Timer schedule is waiting for its off-peak start window; press the Charge Timer Off override button left of the steering column (2011-2017) or toggle Immediate Charge on the dash/EV menu (2018+) right after plugging in to start charging immediately.
+- Random Clicking or Cooling Fan Running While Parked OFF: Every few hours or days, the Leaf wakes briefly for 3 minutes (center blue dash LED glows steady) to top up the 12V auxiliary battery automatically from the high-voltage pack.
+- Opening Rear Hatch When the 12V Battery Is Completely Dead: Fold rear seatbacks forward, crawl into the cargo bay, pop the small rectangular inspection cover centered near the lower hatch latch plastic trim, and flick the white/metallic manual mechanical release lever sideways.
+- Headlights & Radio Stay On After Pressing Power Off: Auto-off headlights shut off after 45 seconds (or double-press Lock on the key fob); accessory outlets sleep completely once the driver door opens and closes cleanly.
+- Key Fob Won't Unlock or Car Says No Key Detected: Swap the fob CR2025 (2011-2017) or CR2032 (2018-2025) coin battery; to drive immediately with a dead fob battery, pull the hidden metal key blade from inside the fob to unlock the door, then hold the back of the Nissan fob flat against the round Start button while pressing the brake pedal.
+
+=== [DIY_REPAIR | LeafPulse Brake, Suspension & Noise Guide | all] Grabby Brakes, Front Axle Click, Squeaks, Strut Rust & Alignment Checks ===
+- Grabby or Grinding Low-Speed Brakes: Regenerative braking handles 80-90% of normal slowdowns, letting surface rust glaze the iron rotors — coast smoothly on an empty dry road at 35-40 mph, hold shifter LEFT to Neutral (N) for 1 second, and apply firm foot brake down to 10 mph two or three times to polish rotors clean.
+- Metallic Click-Clack on Forward-Reverse Shifts: Classic dry front hub spline fretting noise covered by TSB NTB12-055; unbolt the 32 mm axle hub nut, coat the spline face with Molykote M-77 anti-fretting paste, and torque with a new cotter pin.
+- Knocking or Clunking Over Small Potholes & Driveways: Most often worn front sway bar end links (~$40 pair, 30-min DIY replacement) or cracked rear rubber lower control arm bushings.
+- Hum That Grows Louder With Speed & Changes Turning Left/Right: Quiet electric cabin exposes bad front wheel hub bearings immediately; jack the tire and check for play/rough growl when spinning the hub by hand.
+- Premature Inner or Outer Front Tire Shoulder Wear: Instant 236-250 lb-ft electric torque accelerates front tire wear; rotate front-to-rear every 7,500 miles, hold 36-38 PSI cold, and get a 4-wheel toe alignment when fitting fresh tires.
+
+=== [EV_ENGINEERING | LeafPulse Winter & Range Mastery | all] Why Winter Range Drops Suddenly & Practical Real-World Cold Tricks ===
+- Cold winter range drops 25-40% on every EV from three stacked physics penalties: dense cold air increases drag, cold battery chemistry increases internal resistance R0 (temporarily hiding usable voltage until cells warm), and running cabin heating adds 1.5-4.5 kW extra load.
+- Regen Dots Missing on Freezing Mornings: Cold lithium anodes cannot absorb strong regenerative charging current safely below 35-45°F without plating risk, so the LBC limits regen temporarily until cells warm up during driving — hydraulic friction brakes automatically cover full stopping power.
+- Slowing From 70 mph to 58 mph Saves More Time Than Pushing Speed: Aerodynamic drag rises with the square of speed; easing off 10 mph cuts energy burn ~22-28% and often eliminates an extra winter fast-charge stop.
+- Defogging Windshield Without Killing Range: Keep Recirculation OFF (or half-recirculate on ZE1) so dry outside air sweeps humid breath off the glass, aim vents at Floor+Defrost, keep temperature moderate at 66-68°F, and tap A/C ON only until fog clears.
+
+=== [BUYER_FRAUD | LeafPulse Pre-Purchase Value Playbook | all] Best Nissan Leaf Years, Used Inspection Red Flags & Pricing Reality ===
+- Top Used Value Picks: 2015 AZE0 SV or SL (legendary Lizard 24 kWh durability + 6.6 kW charger + heat pump), 2018-2022 ZE1 SV/SL 40 kWh (147 hp + CarPlay/AA + e-Pedal), and 2019+ 62 kWh Plus (214 hp + 200+ mi real range + dual-speed motor).
+- Red Flags on Any Used Leaf Listing: Suspicious 100% SOH with Hx conductance under 60% (proves hacked BMS odometer/health reset!), active P3170/P3171 dead onboard AC charger, P312F/P0AA6 heater or A/C isolation fault, or missing NTB18-039 firmware update on 2016-2017 30 kWh packs.
+- Why A/C & Heat Must Both Be Tested Before Paying: Fixing a blown liquid PTC heater ($600-$1,400) or PAG-oil-contaminated A/C compressor ($1,800-$3,000) costs as much as a quarter of a used Leaf — always verify hot vent air and ice-cold A/C vents while plugged or stationary.
+- Charging Port Sanity Check: Pop the nose door on any 2013-2021 S or SV trim before assuming it fast-charges — cars without the factory Charge/Quick Charge package only have the single right-hand J1772 AC plug and NO large round left-hand CHAdeMO port.

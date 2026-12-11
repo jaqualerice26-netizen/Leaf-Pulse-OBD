@@ -158,10 +158,10 @@ console.log('=== LeafMind Phase 3 (v11.0-p3) Sleep EWC, Holdout Gate & Vault ===
   console.log('6. Sleep EWC, Holdout Poison Rejection, Bounded Vault & Causal Brain verified.');
 }
 
-// === Phase 4 (v11.0-p4): 8-Device Hardware Tier Matrix, </think> Sanitizer & Unload Guardrails ===
-console.log('=== LeafMind Phase 4 (v11.0-p4) Hardware Profiler & LLM Guardrails ===');
+// === Phase 4 (v20.0): Device Hardware Tier Matrix ===
+console.log('=== LeafMind Phase 4 Hardware Profiler ===');
 {
-  const { resolveHardwareTier, stripThinkTags, shouldUnloadLocalLlm } = await import(path.join(root, 'ai/models-registry.js'));
+  const { resolveHardwareTier } = await import(path.join(root, 'ai/copilot-engine.js'));
 
   const matrix = [
     [{ ramGb: 2, socClass: 'legacy', freeDiskMb: 8000, isNative: true, isArm64: true }, 0],
@@ -174,14 +174,7 @@ console.log('=== LeafMind Phase 4 (v11.0-p4) Hardware Profiler & LLM Guardrails 
   for (const [cfg, expected] of matrix) {
     assert.equal(resolveHardwareTier(cfg).effectiveTier, expected, `Tier mismatch for ${JSON.stringify(cfg)}`);
   }
-
-  assert.equal(stripThinkTags('<think>internal reasoning...</think>\nSOH is 84%.'), 'SOH is 84%.');
-  assert.equal(shouldUnloadLocalLlm({ idleSec: 95 }).unload, true);
-  assert.equal(shouldUnloadLocalLlm({ hidden: true }).unload, true);
-  assert.equal(shouldUnloadLocalLlm({ thermalStatus: 'SEVERE' }).unload, true);
-  assert.equal(shouldUnloadLocalLlm({ speedKph: 45, drawerOpen: false }).unload, true);
-  assert.equal(shouldUnloadLocalLlm({ speedKph: 0, drawerOpen: true, idleSec: 10 }).unload, false);
-  console.log('7. 8-Device Hardware Tier Matrix, </think> sanitizer & unload guardrails verified.');
+  console.log('7. Device Hardware Tier Matrix verified.');
 }
 
 // === Phase 5 (v11.0-p5): 4 Morphing Faces, 12 Unique VT Anchors, Auto-Drive Morph & Stage FX ===
@@ -316,19 +309,24 @@ console.log('=== LeafPulse Phase 2-5 Native Plugins, Studio WebPs & Multi-Face U
     'android/app/src/main/java/com/leafpulse/obd/VaultStoragePlugin.java',
     'android/app/src/main/java/com/leafpulse/obd/SleepConsolidationJobService.java',
     'android/app/src/main/java/com/leafpulse/obd/DeviceProfilerPlugin.java',
-    'android/app/src/main/java/com/leafpulse/obd/LocalLlmPlugin.java',
-    'android/app/src/main/cpp/CMakeLists.txt',
-    'android/app/src/main/cpp/leafpulse_llama_jni.cpp'
+    'android/app/src/main/java/com/leafpulse/obd/LeafNativeTransportPlugin.java'
   ];
   for (const rel of requiredNative) {
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing native Phase 2-4 file: ${rel}`);
+  }
+  for (const removed of [
+    'android/app/src/main/java/com/leafpulse/obd/LocalLlmPlugin.java',
+    'android/app/src/main/cpp/CMakeLists.txt',
+    'android/app/src/main/cpp/leafpulse_llama_jni.cpp'
+  ]) {
+    assert.ok(!fs.existsSync(path.join(root, removed)), `Removed Qwen/llama.cpp bloat must stay deleted: ${removed}`);
   }
 
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   for (const id of ['studioFxCanvas', 'glanceBoard', 'proMatrixBoard', 'labOscWrap', 'tripSideStage', 'facePickerOverlay', 'lmInspTabs', 'auditSealImg']) {
     assert.ok(html.includes(`id="${id}"`), `Missing Phase 5 element #${id} in index.html`);
   }
-  console.log(`10. Verified ${webps.length} WebPs (${(totalBytes / 1048576).toFixed(2)} MB), 7 native Android/C++ files & all Phase 5 UI surfaces.`);
+  console.log(`10. Verified ${webps.length} WebPs (${(totalBytes / 1048576).toFixed(2)} MB), 5 clean native Android plugins & all Phase 5 UI surfaces.`);
 }
 
 // === Section 11: Pack Evaluation Reasoner, Uncertainty Gate & Silent Web Grounder ===

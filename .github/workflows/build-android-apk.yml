@@ -37,19 +37,12 @@ jobs:
           npm test
           npx cap sync android
 
-      - name: Vendor llama.cpp for on-device Qwen3 JNI inference
-        run: |
-          if [ ! -f android/app/src/main/cpp/third_party/llama.cpp/CMakeLists.txt ]; then
-            rm -rf android/app/src/main/cpp/third_party/llama.cpp
-            git clone --depth 1 --branch b13146 https://github.com/ggml-org/llama.cpp.git android/app/src/main/cpp/third_party/llama.cpp
-          fi
-
       - name: Build Android APK
         working-directory: android
         run: |
           chmod +x gradlew
-          VER_CODE=$((1700 + ${{ github.run_number }}))
-          ./gradlew assembleDebug -PversionCode="${VER_CODE}" -PversionName="17.0.${{ github.run_number }}"
+          VER_CODE=$((2000 + ${{ github.run_number }}))
+          ./gradlew assembleDebug -PversionCode="${VER_CODE}" -PversionName="20.0.${{ github.run_number }}"
 
       - name: Stage APK artifact
         run: |
@@ -60,7 +53,7 @@ jobs:
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v7
         with:
-          name: LeafPulse-v17.0-build-${{ github.run_number }}-android-apk
+          name: LeafPulse-v20.0-build-${{ github.run_number }}-android-apk
           path: dist/LeafPulse-latest-android.apk
 
       - name: Publish direct-download GitHub Release (Free Android Sideload)
@@ -69,15 +62,14 @@ jobs:
         run: |
           TAG="v11.0"
           SHORT_SHA="${GITHUB_SHA::7}"
-          TITLE="LeafPulse v17.0 (Build #${{ github.run_number }} · ${SHORT_SHA})"
+          TITLE="LeafPulse v20.0 (Build #${{ github.run_number }} · ${SHORT_SHA})"
           NOTES=$(cat <<EOF
-          ## LeafPulse v17.0 (Build #${{ github.run_number }} · ${SHORT_SHA})
+          ## LeafPulse v20.0 (Build #${{ github.run_number }} · ${SHORT_SHA})
 
           ### What's New
-          - **Turbo Qwen3 Dual-Brain (Higher Authority):** ARMv8.2 SIMD (dotprod+fp16), Flash Attention, Q8 KV cache, KV prefix reuse, live token streaming, and mandatory bidirectional cross-check with Qwen3 always as higher authority.
-          - **Qwen3 Hybrid Reasoning Levels (Default: High):** Switch between Instant, Balanced, and High Reasoning directly in the LeafMind Inspector.
-          - **Optional RAM Boost up to 6 GB (Hard Cap <=50% Avail):** Unlock larger context windows, mlock RAM pinning, and optional Qwen3-1.7B / Qwen3-4B models.
-          - **Google-Style Vault Search Stitching:** Atomic multi-card ranking, deduplication, and synthesis over 434 Nissan Leaf cards (never dumps raw whole cards).
+          - **LeafMind Multi-MB Pure-Text Encyclopedia Core:** Zero-bloat strictly offline Leaf companion & master-tech coach powered by a ~3 MB structured pure-text library across 15+ data types (Manuals, FSMs, DTC fault trees, NHTSA recalls, wiring pinouts, electrochemistry, driving physics, and coaching playbooks).
+          - **Hybrid Vector + BM25F++ Retrieval & Compound Synthesis (<5 ms):** Instant multi-intent question decomposition, RRF ranking, telemetry provenance guardrails, and selectable coaching depth (`Quick`, `Coach`, `Master Tech`) with zero multi-GB external model downloads.
+          - **Lean APK Build:** Removed all C++/llama.cpp native weight bloat for smaller, faster, rock-solid builds.
 
           ### How to Install on Android
           1. Tap **LeafPulse-latest-android.apk** below to download (direct 1-tap link always points here).

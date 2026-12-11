@@ -1,11 +1,11 @@
-// LeafPulse v17.0 — Google-Style Multi-Document Passage Ranking & Evidence Stitcher (ai/search-stitcher.js)
-// Treats the 434-card Knowledge Vault strictly as an indexed search corpus — NEVER dumps whole cards.
+// LeafPulse v20.0 — Google-Style Multi-Document Passage Ranking & Evidence Stitcher (ai/search-stitcher.js)
+// Searches BOTH the 434-card Vector Vault AND the Multi-MB Pure-Text Encyclopedia without dumping whole cards.
 // Pipeline:
-//   1. Domain Query Expansion & Bigram Extraction (Information Retrieval query understanding)
+//   1. Compound Question Decomposition + Domain Query Expansion & Bigram Extraction
 //   2. Sub-Card Atomic Passage Decomposition (splits gist, facts[], actions[] into ranked passages)
 //   3. Passage Scoring (IDF-like term coverage + phrase proximity + quantitative density + RRF authority)
-//   4. MMR Cross-Document Deduplication (suppresses overlapping facts across multiple cards)
-//   5. Query-Focused Evidence Stitching (natural fused summary + compact Qwen evidence nuggets)
+//   4. MMR Cross-Document Deduplication (suppresses overlapping facts across multiple cards/manuals)
+//   5. Coaching-Depth-Aware Evidence Stitching (crisp fused summary + multi-source evidence bullets)
 
 import { searchPureTextCorpus, isPureTextCorpusReady, stemCorpusToken } from './corpus-engine.js';
 
@@ -15,7 +15,10 @@ const SEARCH_STOPWORDS = new Set([
   'can', 'could', 'would', 'should', 'will', 'do', 'does', 'did', 'is', 'are', 'was', 'were', 'be',
   'been', 'have', 'has', 'had', 'i', 'me', 'my', 'you', 'your', 'we', 'our', 'it', 'its', 'this',
   'that', 'these', 'those', 'just', 'very', 'really', 'please', 'tell', 'explain', 'know', 'think',
-  'nissan', 'leaf', 'leafs', 'car', 'ev', 'vehicle'
+  'nissan', 'leaf', 'leafs', 'car', 'ev', 'vehicle',
+  'take', 'takes', 'taking', 'lot', 'lots', 'big', 'come', 'comes', 'doing', 'right', 'now',
+  'suck', 'sucks', 'sucking', 'trash', 'garbage', 'awful', 'terrible', 'bad', 'good', 'stuff', 'thing',
+  'need', 'want', 'make', 'get', 'got', 'like'
 ]);
 
 const DOMAIN_EXPANSIONS = {
@@ -29,6 +32,10 @@ const DOMAIN_EXPANSIONS = {
   hx: ['conductance', 'resistance', 'sag', 'impedance'],
   bars: ['capacity', 'soh', 'degradation'],
   ptc: ['heater', 'winter', 'cabin', 'heat', 'b2775'],
+  heater: ['ptc', 'heat', 'warm', 'lukewarm', 'coolant', 'fuse', 'b2775', 'eco', 'kw'],
+  heating: ['ptc', 'heater', 'warm', 'heat', 'kw'],
+  lukewarm: ['heater', 'ptc', 'coolant', 'eco', 'blend'],
+  energy: ['kw', 'kwh', 'power', 'draw', 'watts', 'range'],
   regen: ['braking', 'cold', 'bubbles', 'eco', 'epedal'],
   shunt: ['balance', 'imbalance', 'spread', 'cell'],
   '12v': ['auxiliary', '51r', 'brownout', 'u1000', 'c1109', 'agm'],
@@ -36,6 +43,8 @@ const DOMAIN_EXPANSIONS = {
   ccs: ['adapter', 'chademo', 'a2z', 'electway', 'plc'],
   nacs: ['tesla', 'supercharger', 'adapter', 'ccs'],
   lug: ['wheel', 'torque', '83', '114.3'],
+  spare: ['tire', 'inflator', 'sealant', 'compressor', 'donut', 'altima', 'jack', 'tools', 'cubby'],
+  tools: ['jack', 'lug', 'wrench', 'inflator', 'sealant', 'compressor', 'tow', 'hook', 'spare', 'cubby'],
   msd: ['disconnect', 'service', 'plug', 'orange', 'hvil'],
   isolation: ['p312f', 'p0aa6', 'ground', 'leakage'],
   v2h: ['v2l', 'bidirectional', 'outage', 'blackout', 'backup'],
@@ -53,6 +62,25 @@ function tokenizeClean(text = '') {
   return (String(text || '').toLowerCase().match(/[a-z0-9]+(?:[.-][a-z0-9]+)?/g) || [])
     .flatMap(t => (t.includes('-') && t.length >= 4 ? [t, ...t.split('-').filter(p => p.length >= 2)] : [t]))
     .filter(t => t.length >= 2 && !SEARCH_STOPWORDS.has(t));
+}
+
+export function splitCompoundQuery(query = '') {
+  const clean = String(query || '').trim();
+  if (clean.length < 18) return [];
+  let parts = clean
+    .split(/\s+(?:and also|and then|plus|as well as)\s+|\s*[,;?!]\s+(?:and\s+)?|\s+and\s+/i)
+    .map(p => p.trim())
+    .filter(Boolean);
+  // Also split natural run-on dual questions lacking punctuation (e.g. "Where are my tire changing tools does my car come with a spare")
+  if (parts.length < 2) {
+    parts = clean
+      .split(/\s+(?=(?:does\s+(?:my|the|a|it)|do\s+(?:leafs|they|nissan)|is\s+(?:there|my|it)|are\s+there|can\s+(?:i|you)|where\s+(?:is|are)|what\s+(?:is|are)|how\s+(?:do|long|much))\b)/i)
+      .map(p => p.trim())
+      .filter(Boolean);
+  }
+  if (parts.length < 2) return [];
+  const validParts = parts.filter(p => tokenizeClean(p).length >= 2);
+  return validParts.length >= 2 ? validParts.slice(0, 3) : [];
 }
 
 export function expandSearchTerms(query = '') {
@@ -106,7 +134,7 @@ function inferQueryNeed(ql = '') {
   return 'general';
 }
 
-function scoreAtomicPassage(passage, { baseTerms, expandedTerms, bigrams, queryNeed, parentAuthority, rrfAuthority = 0 }) {
+function scoreAtomicPassage(passage, { ql = '', baseTerms, expandedTerms, bigrams, queryNeed, parentAuthority, rrfAuthority = 0, coachingMode = 'coach' }) {
   const lower = passage.text.toLowerCase();
   const titleLower = String(passage.cardTitle || '').toLowerCase();
   const pTokens = tokenizeClean(lower);
@@ -149,17 +177,28 @@ function scoreAtomicPassage(passage, { baseTerms, expandedTerms, bigrams, queryN
 
   // Quantitative density (concrete numbers, voltages, percentages, temperatures, torques, model years)
   const quantMatches = (passage.text.match(/\b\d+(?:\.\d+)?(?:\s*(?:%|v|mv|kw|kwh|w|a|ah|mph|mi|°f|°c|deg|min|hr|hrs|years?|yr|bars?|psi|mω|ft-lbs?|nm|mm|qt|l|ohm|mohm))?\b/gi) || []).length;
-  const quantBoost = Math.min(0.14, quantMatches * 0.035);
+  const quantBoost = Math.min(0.14, quantMatches * (coachingMode === 'master' ? 0.045 : 0.035));
 
-  // Role alignment with query intent
+  // Role alignment with query intent & coaching depth
   let roleBoost = 0;
   if (queryNeed === 'action' && passage.role === 'action') roleBoost = 0.16;
   else if (queryNeed === 'mechanism' && (passage.role === 'gist' || passage.role === 'fact')) roleBoost = 0.10;
   else if (queryNeed === 'metric' && quantMatches >= 2) roleBoost = 0.12;
   else if (passage.role === 'gist') roleBoost = 0.06;
 
+  if (coachingMode === 'quick' && passage.role === 'action') roleBoost += 0.04;
+  if (coachingMode === 'master' && quantMatches >= 2) roleBoost += 0.04;
+
   // Prefer crisp, information-dense passages over overly verbose boilerplate
-  const lenPenalty = passage.text.length > 240 ? -0.06 : 0;
+  const lenPenalty = passage.text.length > (coachingMode === 'master' ? 280 : 240) ? -0.06 : 0;
+
+  // Semantic polarity alignment: keep "energy draw / uses power" queries off broken "0.0 kW / ice-cold" repair guides
+  let intentDelta = 0;
+  const asksEnergyDraw = /\b(energy|power|draw|drain|kwh|watts|range)\b/.test(ql) && !/\b(cold|ice|lukewarm|no heat|broken|suck|weak|dead|fuse|blown|0\.0)\b/.test(ql);
+  if (asksEnergyDraw) {
+    if (/\b(0\.0\s*kw|ice-cold|blown\s*\d+a|b2775|dead\s+ptc|fuse|no cabin heat|cold air|coolant pump buzz)\b/.test(lower)) intentDelta -= 0.58;
+    if (/\b(consume|consumes|pull|pulls|draw|draws|save|saving|saves|efficiency|energy|drain|1\.8|2\.0-4\.5|seat\s+heater|pre-?heat)\b/.test(lower)) intentDelta += 0.18;
+  }
 
   let score =
     0.40 * coverage +
@@ -169,9 +208,10 @@ function scoreAtomicPassage(passage, { baseTerms, expandedTerms, bigrams, queryN
     bigramBoost +
     quantBoost +
     roleBoost +
-    lenPenalty;
+    lenPenalty +
+    intentDelta;
 
-  // Anti-chimera precision penalty: passages with ZERO direct query-term matches in body cannot dominate multi-term queries
+  // Anti-chimera precision penalty: passages with ZERO direct query-term match in body cannot dominate multi-term queries
   if (baseTerms.length >= 2 && directHits === 0) {
     score *= 0.58;
   }
@@ -184,12 +224,26 @@ function scoreAtomicPassage(passage, { baseTerms, expandedTerms, bigrams, queryN
   };
 }
 
-function cleanPassageText(text = '') {
-  return String(text || '')
+export function cleanPassageText(text = '') {
+  let out = String(text || '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*[-*•]\s*/g, '')
+    // If passage is a "Q: ...? A: ..." or "Question: ... -> Answer: ..." pair, drop the question and surface the factual answer!
+    .replace(/^(?:Question:\s*["“][^"”]+["”]\s*(?:->|→)?\s*(?:Answer:\s*)?)/i, '')
+    .replace(/^(?:Q:\s*[^?]+\?\s*(?:A:\s*)?)/i, '')
+    .replace(/^A:\s*/i, '')
+    .replace(/^(?:Direct Companion Answer|Engineering Fact|Recommended Action|Complete Step-By-Step Instructions|Regional Field Strategy|Specification & Field Guidance|Cargo Space & Compact Spare Tire Fact|Quick Companion Fact|Symptom\/Scenario|Cost & Labor Estimate|Diagnostic Cross-Check & Resolution|LeafPulse Diagnostic & Fix Path|Crucial Diagnostic Check Before Replacing|Factory Tire Kit Location|Note|Tip|Fact|Action|Summary|Companion Verdict):\s*/i, '')
+    .replace(/\s*-\s+(?:Recommended Action|Engineering Fact|Direct Companion Answer|Crucial Diagnostic Check Before Replacing):\s*/gi, ' ')
+    .replace(/\s+-\s+(?=[A-Z0-9])/g, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/^(?:[-*•]\s*)+/, '')
-    .replace(/^(?:note|tip|fact|action):\s*/i, '')
     .trim();
+  // Strip stray leading Q: even without trailing '?'
+  if (/^Q:\s+/i.test(out)) {
+    out = out.replace(/^Q:\s+/i, '').trim();
+  }
+  return out;
 }
 
 function ensureSentenceEnd(text = '') {
@@ -199,24 +253,43 @@ function ensureSentenceEnd(text = '') {
 }
 
 /**
- * Multi-Document Google-Style Passage Extraction & Evidence Stitcher (v19.0).
- * Fuses BOTH the 434-card Vector Vault AND the Pure-Text Nissan Leaf Manual/Article Encyclopedia
- * via Reciprocal Rank Fusion (RRF) + MMR deduplication + strict Anti-Chimera Headline Coherence Gating.
+ * Multi-Document Google-Style Passage Extraction & Evidence Stitcher (v20.0).
+ * Fuses BOTH the 434-card Vector Vault AND the Multi-MB Pure-Text Leaf Encyclopedia
+ * via Compound Sub-Query Fusion + RRF + MMR deduplication + strict Anti-Chimera Coherence Gating.
  */
-export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, maxBullets = 3, chassis = null, dtcCodes = [] } = {}) {
+export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, maxBullets = 3, chassis = null, dtcCodes = [], coachingMode = 'coach' } = {}) {
   const safeHits = Array.isArray(hits) ? hits : [];
-  const corpusHits = isPureTextCorpusReady()
-    ? searchPureTextCorpus(query, { topK: 8, chassis, dtcCodes })
+  const resolvedBulletsCap = coachingMode === 'quick' ? Math.min(maxBullets, 2) : (coachingMode === 'master' ? Math.max(maxBullets, 4) : maxBullets);
+
+  let corpusHits = isPureTextCorpusReady()
+    ? searchPureTextCorpus(query, { topK: 8, chassis, dtcCodes, coachingMode })
     : [];
+
+  // Compound question decomposition: retrieve dedicated passages for each sub-clause so multi-part questions answer both halves cleanly
+  const subClauses = isPureTextCorpusReady() ? splitCompoundQuery(query) : [];
+  if (subClauses.length >= 2) {
+    const seenIds = new Set(corpusHits.map(c => c.id));
+    for (const subQ of subClauses) {
+      const subRes = searchPureTextCorpus(subQ, { topK: 4, chassis, dtcCodes, coachingMode });
+      for (const sr of subRes) {
+        if (!seenIds.has(sr.id)) {
+          seenIds.add(sr.id);
+          corpusHits.push({ ...sr, subClauseQuery: subQ });
+        }
+      }
+    }
+    corpusHits.sort((a, b) => b.score - a.score);
+  }
 
   if (!safeHits.length && !corpusHits.length) {
     return {
       nuggets: [],
       stitchedHeadline: '',
       stitchedBullets: [],
-      compactQwenLines: [],
+      evidenceLines: [],
       contributingCardIds: [],
       contributingSources: [],
+      subClauses,
       topPassageScore: 0,
       primaryDirectCoverage: 0,
       vaultCardCount: 0,
@@ -295,12 +368,16 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
   // 2) Decompose top Pure-Text Encyclopedia passages (Owner Manuals, FSM, NHTSA Recalls, DTC Trees, DIY Articles)
   for (let rank = 0; rank < corpusHits.length; rank++) {
     const ch = corpusHits[rank];
-    const sents = splitIntoAtomicSentences(ch.text || '');
+    const sents = splitIntoAtomicSentences(cleanPassageText(ch.text || ''));
     const items = sents.length ? sents : [cleanPassageText(ch.text || '')];
     const rrfAuthority = (1 / (K_RRF + rank + 1)) / maxRrfUnit;
     for (const s of items) {
       const cleaned = cleanPassageText(s);
       if (cleaned.length < 18) continue;
+      // Skip bare FAQ questions so they are never promoted to headlines or bullets
+      if (/^(?:q:\s*)?(?:why|how|what|when|where|do|does|can|is|are|should|could)\b[^.]{4,140}\?$/i.test(cleaned)) {
+        continue;
+      }
       rawPassages.push({
         cardId: ch.id,
         cardTitle: ch.sectionTitle,
@@ -319,12 +396,14 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
   // Score every atomic passage independently
   const scored = rawPassages.map(p => {
     const res = scoreAtomicPassage(p, {
+      ql,
       baseTerms,
       expandedTerms,
       bigrams,
       queryNeed,
       parentAuthority: p.parentAuthority,
-      rrfAuthority: p.rrfAuthority
+      rrfAuthority: p.rrfAuthority,
+      coachingMode
     });
     return { ...p, ...res };
   }).filter(p => p.score >= 0.16);
@@ -338,12 +417,13 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
   for (const cand of scored) {
     if (selected.length >= maxNuggets) break;
     const cardUsed = perCardCount.get(cand.cardId) || 0;
-    if (cardUsed >= 2 && totalDocs > 1) continue;
+    const perCardCap = (cand.score >= 0.48 && cand.directHits >= 1) ? 3 : 2;
+    if (cardUsed >= perCardCap && totalDocs > 1) continue;
 
     let redundant = false;
     for (const prev of selected) {
       const jac = tokenJaccard(cand.tokenSet, prev.tokenSet);
-      if (jac >= 0.48 || prev.text.toLowerCase().includes(cand.text.toLowerCase()) || cand.text.toLowerCase().includes(prev.text.toLowerCase())) {
+      if (jac >= 0.40 || prev.text.toLowerCase().includes(cand.text.toLowerCase()) || cand.text.toLowerCase().includes(prev.text.toLowerCase())) {
         redundant = true;
         break;
       }
@@ -359,9 +439,10 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
       nuggets: [],
       stitchedHeadline: '',
       stitchedBullets: [],
-      compactQwenLines: [],
+      evidenceLines: [],
       contributingCardIds: [],
       contributingSources: [],
+      subClauses,
       topPassageScore: 0,
       primaryDirectCoverage: 0,
       vaultCardCount: topCards.length,
@@ -371,11 +452,17 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
   }
 
   // Anti-Chimera Coherence Gate:
-  // Only fuse a secondary sentence into stitchedHeadline if it is genuinely high-scoring AND
-  // shares direct query relevance (never graft a weak/unrelated passage onto a precise fact!).
-  const primary = selected[0];
+  // Never promote a bare question sentence to primary headline; pick best declarative fact/gist first.
+  const primary = selected.find(n => !/\?$/.test(n.text)) || selected[0];
   const minSecondaryScore = Math.max(0.42, primary.score * 0.74);
-  const rawSecondaryCand = selected.find(n => n.cardId !== primary.cardId && n.role !== 'action' && (primary.text.length + n.text.length) <= 235);
+  const headlineCharCap = coachingMode === 'quick' ? 205 : (coachingMode === 'master' ? 270 : 240);
+  const rawSecondaryCand = selected.find(n =>
+    n.text !== primary.text &&
+    n.cardId !== primary.cardId &&
+    n.role !== 'action' &&
+    !/\?$/.test(n.text) &&
+    (primary.text.length + n.text.length) <= headlineCharCap
+  );
   const secondary = rawSecondaryCand && rawSecondaryCand.score >= minSecondaryScore && (baseTerms.length === 0 || rawSecondaryCand.directHits >= 1)
     ? rawSecondaryCand
     : null;
@@ -387,14 +474,21 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
 
   const usedInHeadline = new Set([primary.text, ...(secondary ? [secondary.text] : [])]);
 
-  const remaining = selected.filter(n => !usedInHeadline.has(n.text));
-  if (queryNeed === 'action') {
+  // Topic-drift filter on secondary bullets: require meaningful passage score AND direct query grounding
+  // (prevents "When Turtle triggers, turn off climate heater..." or "$180 TPMS swap" hijacking heater/spare answers).
+  const minBulletScore = Math.max(0.24, primary.score * 0.50);
+  const remaining = selected.filter(n =>
+    !usedInHeadline.has(n.text) &&
+    n.score >= minBulletScore &&
+    (baseTerms.length === 0 || n.directHits >= 1 || n.cardId === primary.cardId)
+  );
+  if (queryNeed === 'action' || coachingMode === 'quick') {
     remaining.sort((a, b) => (b.role === 'action' ? 1 : 0) - (a.role === 'action' ? 1 : 0) || b.score - a.score);
   }
-  const stitchedBullets = remaining.slice(0, maxBullets).map(n => ensureSentenceEnd(n.text));
+  const stitchedBullets = remaining.slice(0, resolvedBulletsCap).map(n => ensureSentenceEnd(n.text));
 
-  // Ultra-compact source-attributed evidence lines for Qwen (keeps prefill tokens tight & fast!)
-  const compactQwenLines = selected.slice(0, 6).map(n => {
+  // Source-attributed evidence nuggets
+  const evidenceLines = selected.slice(0, 6).map(n => {
     const tag = n.sourceBadge || (n.role === 'action' ? 'Action' : 'Fact');
     const clipped = n.text.length > 165 ? `${n.text.slice(0, 162).replace(/\s+\S*$/, '')}...` : n.text;
     return `- [${tag}] ${clipped}`;
@@ -414,9 +508,10 @@ export function stitchSearchEvidence(query = '', hits = [], { maxNuggets = 6, ma
     })),
     stitchedHeadline,
     stitchedBullets,
-    compactQwenLines,
+    evidenceLines,
     contributingCardIds: [...new Set(selected.map(n => n.cardId))],
     contributingSources: [...new Set(selected.map(n => n.sourceBadge).filter(Boolean))],
+    subClauses,
     topPassageScore: selected[0].score,
     primaryDirectCoverage: selected[0].directCoverage || 0,
     vaultCardCount: topCards.length,

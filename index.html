@@ -312,13 +312,13 @@
       <div class="card-hdr">
         <div class="acc-left">
           <div class="card-title">LeafMind Trip Co-Pilot</div>
-          <button class="learn-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Knowledge Vault" aria-label="Open LeafMind Inspector">
+          <button class="learn-btn" onclick="openLeafMindInspector()" title="Open LeafMind Core Inspector &amp; Knowledge Vault" aria-label="Open LeafMind Inspector">
             <svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
           </button>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="Dual-Brain offline mode — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>DUAL-BRAIN · Core</span></button>
-          <span class="trip-conf-pill" id="tripCpEnginePill">LeafMind v18.0</span>
+          <button class="net-pill" id="tripCpNetPill" onclick="reconnectOnlineBrain()" title="100% Offline Multi-MB Core — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>OFFLINE · Multi-MB</span></button>
+          <span class="trip-conf-pill" id="tripCpEnginePill">LeafMind v20.0</span>
         </div>
       </div>
       <div class="cp-chips" id="tripCpChips" style="margin-bottom:8px;"></div>
@@ -966,11 +966,11 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Co-Pilot</div>
-          <div class="cp-ctx-strip" id="cpContextStrip">Dual-Brain v18.0 · KleidiAI Turbo + Manual Corpus</div>
+          <div class="cp-ctx-strip" id="cpContextStrip">LeafMind v20.0 · Multi-MB Encyclopedia + CAN Core</div>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="Dual-Brain offline mode — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>DUAL-BRAIN · Core</span></button>
-          <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Max Core Inspector &amp; Vault" aria-label="Open LeafMind Inspector">
+          <button class="net-pill" id="cpNetPill" onclick="reconnectOnlineBrain()" title="100% Offline Multi-MB Core — tap to enable/disable optional web lookup"><span class="net-dot"></span><span>OFFLINE · Multi-MB</span></button>
+          <button class="cp-icon-btn" onclick="openLeafMindInspector()" title="Open LeafMind Core Inspector &amp; Vault" aria-label="Open LeafMind Inspector">
             <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
           </button>
           <button class="cp-icon-btn" id="cpSpeakBtn" onclick="toggleCopilotSpeak()" title="Toggle voice read-aloud" aria-label="Toggle voice read-aloud">
@@ -1007,7 +1007,7 @@
       <div class="cp-hdr">
         <div>
           <div class="modal-title" style="margin-bottom:2px;">LeafMind Conscious Core Inspector</div>
-          <div class="cp-ctx-strip" id="lmInspSub">Dual-Brain v18.0 · Qwen3-1.7B/4B + Pure-Text Leaf Manuals</div>
+          <div class="cp-ctx-strip" id="lmInspSub">LeafMind v20.0 · Multi-MB Offline Companion, Coach &amp; Diagnostic Core</div>
         </div>
         <button class="cp-icon-btn" onclick="closeLeafMindInspector()" title="Close" aria-label="Close Inspector">
           <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1023,57 +1023,28 @@
 
       <div class="insp-pane active" id="lmPane-engine">
         <div class="svc-grid" id="lmInspGrid">
-          <div class="svc-chip"><div class="k">Neural Encoder &amp; Corpus</div><div class="v" id="lmInspEncoder">blink-8M 256d · 434 cards · 91 manual sections</div></div>
-          <div class="svc-chip"><div class="k">Device Silicon &amp; Cores</div><div class="v" id="lmInspSilicon">Probing SoC, RAM &amp; big cores...</div></div>
-          <div class="svc-chip"><div class="k">LLM Authority Tier</div><div class="v" id="lmInspLlmTier">Qwen3-1.7B Primary · Cross-Checked</div></div>
-          <div class="svc-chip"><div class="k">Speed &amp; KV Cache</div><div class="v" id="lmInspGuard">Offline Dual-Brain Ready</div></div>
-          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">RAM Allocation &amp; KV Prefix (Optional up to 6 GB · Cap &le;50% Avail)</div><div class="v" id="lmInspRamBudget">Auto Safe · Calculating 50% available RAM ceiling...</div></div>
-          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">On-Device Qwen Authority Model</div><div class="v" id="lmInspLlmModel">Qwen3-1.7B Primary (Q4_K_M · 1.1 GB) — Checking...</div></div>
+          <div class="svc-chip"><div class="k">Neural &amp; Text Engine</div><div class="v" id="lmInspEncoder">blink-8M 256d · 434 cards · ~3,500 manual sections</div></div>
+          <div class="svc-chip"><div class="k">Device Silicon &amp; Cores</div><div class="v" id="lmInspSilicon">Probing device hardware &amp; RAM...</div></div>
+          <div class="svc-chip"><div class="k">Active Coaching Mode</div><div class="v" id="lmInspLlmTier">Companion Coach · Multi-MB Offline</div></div>
+          <div class="svc-chip"><div class="k">Retrieval Speed &amp; Grounding</div><div class="v" id="lmInspGuard">Offline Multi-MB Ready · &lt;5 ms</div></div>
+          <div class="svc-chip" style="grid-column: 1 / -1;"><div class="k">Memory Footprint (512 MB AI Envelope)</div><div class="v" id="lmInspRamBudget">~7.2 MB resident · 0 MB GGUF bloat</div></div>
         </div>
         <div class="insp-ctrl-group">
           <div class="insp-ctrl-row">
-            <label for="lmModelSelect" class="insp-ctrl-lbl">Qwen Model Tier</label>
-            <select id="lmModelSelect" class="console-input insp-model-sel" onchange="selectInspectorLlmModel(this.value)">
-              <option value="qwen3_1_7b_q4">Qwen3-1.7B Primary (1.1 GB · 8 GB Auto)</option>
-              <option value="qwen3_4b_q4">Qwen3-4B Boost (2.5 GB · 4–6 GB RAM Boost)</option>
-              <option value="qwen3_06b_q4">Qwen3-0.6B Ultra-Fast (397 MB · &le;4 GB)</option>
-              <option value="leafmind_finetuned_v1">LeafMind-v1 Custom (410 MB)</option>
-            </select>
-          </div>
-          <div class="insp-ctrl-row">
-            <span class="insp-ctrl-lbl">RAM Boost (&le;50% Avail)</span>
-            <div class="insp-seg-row" id="lmRamBoostRow">
-              <button class="pill-btn" data-ram-gb="0" onclick="setLlmRamBoost(0)">Auto</button>
-              <button class="pill-btn" data-ram-gb="2" onclick="setLlmRamBoost(2)">2 GB</button>
-              <button class="pill-btn" data-ram-gb="4" onclick="setLlmRamBoost(4)">4 GB</button>
-              <button class="pill-btn" data-ram-gb="6" onclick="setLlmRamBoost(6)">6 GB Max</button>
+            <span class="insp-ctrl-lbl">Coaching Depth</span>
+            <div class="insp-seg-row" id="lmCoachingRow">
+              <button class="pill-btn" data-coach="quick" onclick="setCoachingDepth('quick')">Quick Answer</button>
+              <button class="pill-btn primary" data-coach="coach" onclick="setCoachingDepth('coach')">Companion Coach</button>
+              <button class="pill-btn" data-coach="master" onclick="setCoachingDepth('master')">Master Tech</button>
             </div>
           </div>
-          <div class="insp-ctrl-row">
-            <span class="insp-ctrl-lbl">Qwen Reasoning</span>
-            <div class="insp-seg-row" id="lmReasoningRow">
-              <button class="pill-btn" data-reasoning="instant" onclick="setLlmReasoningLevel('instant')">Instant</button>
-              <button class="pill-btn" data-reasoning="balanced" onclick="setLlmReasoningLevel('balanced')">Balanced</button>
-              <button class="pill-btn primary" data-reasoning="high" onclick="setLlmReasoningLevel('high')">High</button>
-            </div>
-          </div>
-        </div>
-        <div id="lmLlmProgWrap" class="lm-llm-prog-wrap" style="display:none;">
-          <div class="lm-llm-prog-head">
-            <span id="lmLlmProgLbl">Downloading Qwen3-1.7B-Q4_K_M.gguf...</span>
-            <span id="lmLlmProgPct">0%</span>
-          </div>
-          <div class="lm-llm-prog-track"><div class="lm-llm-prog-fill" id="lmLlmProgFill"></div></div>
         </div>
         <div class="insp-action-row">
-          <button class="pill-btn primary" id="lmDownloadLlmBtn" onclick="downloadInspectorLlm()">Download Qwen3-1.7B (1.1 GB)</button>
-          <button class="pill-btn success" id="lmPrewarmLlmBtn" onclick="prewarmInspectorLlm()">Pre-Warm KV</button>
-          <button class="pill-btn danger" id="lmDeleteLlmBtn" onclick="deleteInspectorLlm()" style="display:none;">Remove LLM</button>
-          <button class="pill-btn" onclick="reconnectOnlineBrain()">Toggle Online Brain</button>
+          <button class="pill-btn primary" id="lmWarmCorpusBtn" onclick="warmLeafMindIndex()">Warm Encyclopedia Index</button>
+          <button class="pill-btn" onclick="reconnectOnlineBrain()">Toggle Web Grounding</button>
           <button class="pill-btn" onclick="refreshInspectorRuntime()">Refresh Silicon</button>
-          <button class="pill-btn warn" onclick="purgeLocalLlmRam()">Unload LLM RAM</button>
         </div>
-        <div class="safe-note" id="lmInspEngineNote">ARMv8.2 SIMD + Flash Attention + Turn-1 Static KV Prefix Cache + Q8 KV quantization. Qwen3-1.7B runs as the primary 8 GB Auto tier; RAM Boost unlocks Qwen3-4B (strictly capped &le;50% live available RAM) with weight pinning (mlock) and instant Stop control.</div>
+        <div class="safe-note" id="lmInspEngineNote">100% offline zero-allocation BM25 + blink-8M vector retrieval across 22 Leaf manual chapters, wiring/fuse tables, 6-ECU DTC trees, CAN PIDs &amp; EV ownership guides — instant &lt;5 ms inference with zero GGUF overhead.</div>
       </div>
 
       <div class="insp-pane" id="lmPane-learning">
@@ -1082,7 +1053,7 @@
           <div class="svc-chip"><div class="k">VIN SOH Slope</div><div class="v" id="lmInspSlope">Awaiting sessions</div></div>
           <div class="svc-chip"><div class="k">EWC / Holdout Gate</div><div class="v" id="lmInspSleep">Idle · 0% daytime drain</div></div>
           <div class="svc-chip"><div class="k">Associative Replay Graph</div><div class="v" id="lmInspReplay">0 quotes · 0 bridges</div></div>
-          <div class="svc-chip"><div class="k">200 MB AI Envelope</div><div class="v" id="lmInspVaultUsage">0.00 / 15 MB Web · 8.3 / 200 MB</div></div>
+          <div class="svc-chip"><div class="k">512 MB AI Envelope</div><div class="v" id="lmInspVaultUsage">0.00 / 15 MB Web · 7.2 / 512 MB</div></div>
         </div>
         <div class="insp-action-row">
           <button class="pill-btn success" onclick="runInspectorSleepConsolidation()">Run Sleep Consolidation &amp; Replay</button>
@@ -1108,7 +1079,7 @@
 
       <div class="insp-pane" id="lmPane-vault">
         <div class="cp-input-row">
-          <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 434 distilled cards (e.g. P0AA6, 25V-655, NTB18-039, PTC)..." oninput="renderVaultSearchResults(this.value)">
+          <input id="lmVaultSearchInput" class="console-input cp-input" type="text" placeholder="Search 434 cards &amp; 3,493 manual sections (e.g. P0AA6, 25V-655, NTB18-039, PTC, fuse)..." oninput="renderVaultSearchResults(this.value)">
         </div>
         <div id="lmVaultResults" class="lm-vault-list"></div>
       </div>
