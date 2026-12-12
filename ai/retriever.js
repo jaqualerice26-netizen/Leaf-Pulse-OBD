@@ -24,13 +24,18 @@ const STOPWORDS = new Set([
   'that', 'these', 'those', 'expect', 'get', 'got', 'give', 'tell', 'please', 'nissan', 'leaf', 'car', 'ev'
 ]);
 
+const INV_127 = 1.0 / 127.0;
+const INV_127_SQ = 1.0 / (127.0 * 127.0);
+
 const bm25Cache = {
   bundleRef: null,
-  docLens: [],
+  docLens: new Int32Array(0),
   avgDocLen: 1,
   idf: new Map(),
   postings: new Map(), // token -> Array<[docIdx, tf]>
-  prefix4: new Map()   // 4-char prefix -> Array<token>
+  prefix4: new Map(),  // 4-char prefix -> Array<token>
+  rawScratch: new Float32Array(0),
+  qvScaledScratch: new Float32Array(0)
 };
 
 export function extractQueryTokens(text) {
@@ -48,7 +53,7 @@ export function ensureBm25Index(bundle) {
   const df = new Map();
   const postings = new Map();
   const prefix4 = new Map();
-  const docLens = new Array(N);
+  const docLens = new Int32Array(N);
   let totalLen = 0;
 
   for (let i = 0; i < N; i++) {
@@ -59,6 +64,9 @@ export function ensureBm25Index(bundle) {
         appliesTo: c.appliesTo,
         role: 'curated_kb'
       });
+    }
+    if (c._headLower === undefined) {
+      c._headLower = `${c.title || ''} ${c.gist || ''}`.toLowerCase();
     }
     const head = `${c.title} ${(c.keywords || []).join(' ')} ${c.title}`;
     const body = `${c.gist} ${(c.facts || []).join(' ')} ${(c.actions || []).join(' ')}`;
@@ -99,15 +107,26 @@ export function ensureBm25Index(bundle) {
   bm25Cache.idf = idf;
   bm25Cache.postings = postings;
   bm25Cache.prefix4 = prefix4;
+  if (bm25Cache.rawScratch.length < N) {
+    bm25Cache.rawScratch = new Float32Array(N);
+  }
 }
 
 function computeBm25Scores(qTokens, cardCount) {
-  const raw = new Float32Array(cardCount);
+  let raw = bm25Cache.rawScratch;
+  if (raw.length < cardCount) {
+    raw = bm25Cache.rawScratch = new Float32Array(cardCount);
+  } else {
+    raw.fill(0, 0, cardCount);
+  }
   if (!qTokens.length) return raw;
   const k1 = 1.4;
   const b = 0.72;
   const avgLen = bm25Cache.avgDocLen;
   const docLens = bm25Cache.docLens;
+  const k1OneMinusB = k1 * (1 - b);
+  const k1BOverAvg = (k1 * b) / avgLen;
+  const k1Plus1 = k1 + 1;
 
   for (let q = 0; q < qTokens.length; q++) {
     const qt = qTokens[q];
@@ -117,8 +136,7 @@ function computeBm25Scores(qTokens, cardCount) {
       for (let p = 0; p < exactList.length; p++) {
         const docIdx = exactList[p][0];
         const tf = exactList[p][1];
-        const dl = docLens[docIdx];
-        raw[docIdx] += idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (dl / avgLen))));
+        raw[docIdx] += idf * ((tf * k1Plus1) / (tf + k1OneMinusB + k1BOverAvg * docLens[docIdx]));
       }
     } else if (qt.length >= 5) {
       const candidates = bm25Cache.prefix4.get(qt.slice(0, 4));
@@ -131,8 +149,7 @@ function computeBm25Scores(qTokens, cardCount) {
             for (let p = 0; p < plist.length; p++) {
               const docIdx = plist[p][0];
               const tf = plist[p][1];
-              const dl = docLens[docIdx];
-              raw[docIdx] += idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (dl / avgLen))));
+              raw[docIdx] += idf * ((tf * k1Plus1) / (tf + k1OneMinusB + k1BOverAvg * docLens[docIdx]));
             }
           }
         }
@@ -166,29 +183,35 @@ export function computeTelemetryTriggerBoost(card, liveCtx = {}, tState = null) 
   let boost = 0;
   const trig = card.triggers && typeof card.triggers === 'object' && !Array.isArray(card.triggers)
     ? card.triggers
-    : {};
+    : null;
 
   if (activePackId && Array.isArray(card.appliesTo)) {
     if (card.appliesTo.includes(activePackId)) boost += 0.25;
     else if (!card.appliesTo.includes('all')) boost -= 0.15;
   }
-  if (trig.frameLen && frameLen && trig.frameLen === frameLen) boost += 0.30;
-  if (trig.maxAmbientF !== null && trig.maxAmbientF !== undefined && ambF !== null && ambF <= trig.maxAmbientF) {
-    boost += 0.45;
-  }
-  if (trig.minAmbientF !== null && trig.minAmbientF !== undefined && ambF !== null && ambF >= trig.minAmbientF) {
-    boost += 0.45;
-  }
-  if (trig.maxSoh !== null && trig.maxSoh !== undefined && soh !== null && soh <= trig.maxSoh) {
-    boost += 0.35;
-  }
-  if (trig.minSpreadMv !== null && trig.minSpreadMv !== undefined && spread >= trig.minSpreadMv) {
-    boost += 0.45;
-  }
-  if (Array.isArray(trig.dtcPrefixes) && trig.dtcPrefixes.length > 0 && dtcs.length > 0) {
-    const activeCodes = dtcs.map(d => String(d.code || '').toUpperCase());
-    if (trig.dtcPrefixes.some(pref => activeCodes.some(ac => ac.startsWith(pref)))) {
-      boost += 0.85;
+  if (trig) {
+    if (trig.frameLen && frameLen && trig.frameLen === frameLen) boost += 0.30;
+    if (trig.maxAmbientF !== null && trig.maxAmbientF !== undefined && ambF !== null && ambF <= trig.maxAmbientF) {
+      boost += 0.45;
+    }
+    if (trig.minAmbientF !== null && trig.minAmbientF !== undefined && ambF !== null && ambF >= trig.minAmbientF) {
+      boost += 0.45;
+    }
+    if (trig.maxSoh !== null && trig.maxSoh !== undefined && soh !== null && soh <= trig.maxSoh) {
+      boost += 0.35;
+    }
+    if (trig.minSpreadMv !== null && trig.minSpreadMv !== undefined && spread >= trig.minSpreadMv) {
+      boost += 0.45;
+    }
+    if (Array.isArray(trig.dtcPrefixes) && trig.dtcPrefixes.length > 0 && dtcs.length > 0) {
+      let matched = false;
+      for (let i = 0; i < dtcs.length && !matched; i++) {
+        const ac = String(dtcs[i].code || '').toUpperCase();
+        for (let j = 0; j < trig.dtcPrefixes.length; j++) {
+          if (ac.startsWith(trig.dtcPrefixes[j])) { matched = true; break; }
+        }
+      }
+      if (matched) boost += 0.85;
     }
   }
 
@@ -202,9 +225,9 @@ function cardPairCosine(i, j, kbVecs, dim) {
   if (b1 + dim > kbVecs.length || b2 + dim > kbVecs.length) return 0;
   let dot = 0;
   for (let d = 0; d < dim; d++) {
-    dot += (kbVecs[b1 + d] / 127.0) * (kbVecs[b2 + d] / 127.0);
+    dot += kbVecs[b1 + d] * kbVecs[b2 + d];
   }
-  return dot;
+  return dot * INV_127_SQ;
 }
 
 export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, queryVec = null, slots = {} } = {}) {
@@ -221,6 +244,15 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
   const { kbVecs, dim } = getPrecomputedKbVectors();
   const hasVec = Boolean(qv && kbVecs && qv.length === dim && kbVecs.length >= cards.length * dim);
   const hasLive = Boolean(liveCtx.snap || (liveCtx.activeDtcs && liveCtx.activeDtcs.length > 0));
+
+  let qvScaled = null;
+  if (hasVec) {
+    if (bm25Cache.qvScaledScratch.length < dim) {
+      bm25Cache.qvScaledScratch = new Float32Array(dim);
+    }
+    qvScaled = bm25Cache.qvScaledScratch;
+    for (let d = 0; d < dim; d++) qvScaled[d] = qv[d] * INV_127;
+  }
 
   const activeChassis = resolveActiveChassis(liveCtx, slots);
   const tState = evaluateTelemetryState(liveCtx, slots, query);
@@ -242,10 +274,8 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
       role: 'curated_kb'
     }));
 
-    let chassisMask = 1.0;
     if (activeChassis && !isCrossGenCompare) {
-      chassisMask = getChassisCompatibility(facets.chassis, activeChassis);
-      if (chassisMask === 0) continue; // Hard filter incompatible generation cards from Proof & Retrieval
+      if (getChassisCompatibility(facets.chassis, activeChassis) === 0) continue;
     }
 
     if (hasLive || tState.tempF !== null) {
@@ -255,7 +285,11 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
 
     let subScale = 1.0;
     if (qSubs.length > 0 && facets.subsystem !== 'general') {
-      const maxAdj = Math.max(...qSubs.map(qs => getSubsystemCompatibility(qs, facets.subsystem)));
+      let maxAdj = 0;
+      for (let s = 0; s < qSubs.length; s++) {
+        const adj = getSubsystemCompatibility(qSubs[s], facets.subsystem);
+        if (adj > maxAdj) maxAdj = adj;
+      }
       subScale = maxAdj < 0.25 ? 0.35 : (0.72 + 0.28 * maxAdj);
     }
 
@@ -263,7 +297,7 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
     if (hasVec) {
       const base = i * dim;
       for (let d = 0; d < dim; d++) {
-        cos += qv[d] * (kbVecs[base + d] / 127.0);
+        cos += qvScaled[d] * kbVecs[base + d];
       }
     }
     const bm25 = bm25Scores[i];
@@ -272,7 +306,7 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
     // Phrase proximity signal (Google bigram proximity boost on title + gist)
     let phraseBoost = 0;
     if (qBigrams.length > 0 && bm25 > 0.05) {
-      const headLower = `${card.title || ''} ${card.gist || ''}`.toLowerCase();
+      const headLower = card._headLower ?? (card._headLower = `${card.title || ''} ${card.gist || ''}`.toLowerCase());
       for (let b = 0; b < qBigrams.length; b++) {
         if (headLower.includes(qBigrams[b])) phraseBoost += 0.04;
       }
@@ -298,23 +332,25 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
       score: baseScore,
       cosine: Math.round(cos * 1000) / 1000,
       bm25: Math.round(bm25 * 1000) / 1000,
-      triggerBoost: Math.round(trig * 1000) / 1000
+      triggerBoost: Math.round(trig * 1000) / 1000,
+      _denseRank: 0,
+      _sparseRank: 0
     });
   }
 
   // Reciprocal Rank Fusion (RRF, k = 60) bonus across dense & sparse rankings (Google hybrid search science)
   if (hasVec && candidates.length > 1) {
     const kRrf = 60;
-    const denseOrder = [...candidates].sort((a, b) => b.cosine - a.cosine);
-    const sparseOrder = [...candidates].sort((a, b) => b.bm25 - a.bm25);
-    const denseRank = new Map();
-    const sparseRank = new Map();
-    for (let r = 0; r < denseOrder.length; r++) denseRank.set(denseOrder[r].idx, r + 1);
-    for (let r = 0; r < sparseOrder.length; r++) sparseRank.set(sparseOrder[r].idx, r + 1);
+    candidates.sort((a, b) => b.cosine - a.cosine);
+    for (let r = 0; r < candidates.length; r++) candidates[r]._denseRank = r + 1;
+    candidates.sort((a, b) => b.bm25 - a.bm25);
+    for (let r = 0; r < candidates.length; r++) candidates[r]._sparseRank = r + 1;
+
     const maxRrf = (1 / (kRrf + 1)) * 2;
-    for (const c of candidates) {
-      const rrf = (c.cosine > 0.15 ? 1 / (kRrf + denseRank.get(c.idx)) : 0) +
-                  (c.bm25 > 0.05 ? 1 / (kRrf + sparseRank.get(c.idx)) : 0);
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      const rrf = (c.cosine > 0.15 ? 1 / (kRrf + c._denseRank) : 0) +
+                  (c.bm25 > 0.05 ? 1 / (kRrf + c._sparseRank) : 0);
       const rrfNorm = rrf / maxRrf;
       c.rrf = Math.round(rrfNorm * 1000) / 1000;
       // Blend 85% calibrated score + 15% RRF consensus rank to reward multi-signal agreement
@@ -323,7 +359,12 @@ export function hybridRetrieve(query, liveCtx = {}, { topK = 4, lambda = 0.78, q
   }
 
   candidates.sort((a, b) => b.score - a.score);
-  const pool = candidates.slice(0, Math.min(24, candidates.length)).filter(c => c.score > (hasVec ? 0.14 : 0.06));
+  const minThreshold = hasVec ? 0.14 : 0.06;
+  const maxPool = Math.min(24, candidates.length);
+  const pool = [];
+  for (let i = 0; i < maxPool; i++) {
+    if (candidates[i].score > minThreshold) pool.push(candidates[i]);
+  }
   if (!pool.length) return [];
 
   // Maximal Marginal Relevance (MMR, lambda = 0.78) diversification

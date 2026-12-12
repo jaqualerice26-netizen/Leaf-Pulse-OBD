@@ -3,6 +3,7 @@
 
 import { clipClean, isPlainEnglishRepairQuery } from './psych-narrator.js';
 import { isNoAnswerOfflineDraft } from './master-prompts.js';
+import { isConversationalOrLowSignalQuery } from './gap-learner.js';
 
 export const MAX_LEARNED_CACHE_BYTES = 150 * 1024 * 1024;
 export const DEFAULT_CLOUD_API_ORIGIN = 'https://ais-pre-wuiq4b4drtln5lvydn5jul-747009300878.us-west2.run.app';
@@ -187,21 +188,40 @@ export function isWebResultRelevant(query = '', hit = null) {
   return true;
 }
 
-async function fetchRawSafe(url, { timeoutMs = 2200, fetcher = null, asText = false } = {}) {
+async function fetchRawSafe(url, { timeoutMs = 2200, fetcher = null, asText = false, onError = null } = {}) {
   try {
     const capHttp = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins)
       ? window.Capacitor.Plugins.CapacitorHttp
       : null;
-    if (!fetcher && capHttp && typeof capHttp.get === 'function' && /^https?:/i.test(url)) {
-      const res = await Promise.race([
-        capHttp.get({ url, connectTimeout: timeoutMs, readTimeout: timeoutMs }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs + 250))
-      ]);
-      if (res && res.status >= 200 && res.status < 300) {
-        if (asText) return typeof res.data === 'string' ? res.data : JSON.stringify(res.data || '');
-        return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+    const capGetFn = capHttp
+      ? (typeof capHttp.get === 'function'
+        ? (opts) => capHttp.get(opts)
+        : (typeof capHttp.request === 'function' ? (opts) => capHttp.request({ ...opts, method: 'GET' }) : null))
+      : null;
+    if (!fetcher && capGetFn && /^https?:/i.test(url)) {
+      try {
+        const res = await Promise.race([
+          capGetFn({
+            url,
+            headers: { 'Accept': asText ? 'text/html,text/plain,*/*' : 'application/json' },
+            connectTimeout: timeoutMs,
+            readTimeout: timeoutMs
+          }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs + 250))
+        ]);
+        if (res && res.status >= 200 && res.status < 300) {
+          if (asText) return typeof res.data === 'string' ? res.data : JSON.stringify(res.data || '');
+          return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+        }
+        if (onError && res?.status) onError(`HTTP ${res.status}`);
+        return null;
+      } catch (capErr) {
+        if (String(capErr?.message || '') === 'timeout') {
+          if (onError) onError('timeout');
+          return null;
+        }
+        // Fall through to fetch() if CapacitorHttp throws a plugin/serialization error
       }
-      return null;
     }
 
     const doFetch = fetcher || (typeof fetch === 'function' ? fetch : null);
@@ -211,36 +231,54 @@ async function fetchRawSafe(url, { timeoutMs = 2200, fetcher = null, asText = fa
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
       const res = await doFetch(url, ctrl ? { signal: ctrl.signal } : {});
-      if (!res || !res.ok) return null;
+      if (!res || !res.ok) {
+        if (onError && res?.status) onError(`HTTP ${res.status}`);
+        return null;
+      }
       return asText ? await res.text() : await res.json();
     } finally {
       if (timer) clearTimeout(timer);
     }
   } catch (e) {
+    if (onError) onError(e?.name === 'AbortError' ? 'timeout' : (e?.message || 'network_error'));
     return null;
   }
 }
 
-async function postJsonSafe(url, payload, { timeoutMs = 16000, fetcher = null } = {}) {
+async function postJsonSafe(url, payload, { timeoutMs = 16000, fetcher = null, onError = null } = {}) {
   try {
     const capHttp = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins)
       ? window.Capacitor.Plugins.CapacitorHttp
       : null;
-    if (!fetcher && capHttp && typeof capHttp.post === 'function' && /^https?:/i.test(url)) {
-      const res = await Promise.race([
-        capHttp.post({
-          url,
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          data: payload || {},
-          connectTimeout: timeoutMs,
-          readTimeout: timeoutMs
-        }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs + 300))
-      ]);
-      if (res && res.status >= 200 && res.status < 300) {
-        return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+    const capPostFn = capHttp
+      ? (typeof capHttp.post === 'function'
+        ? (opts) => capHttp.post(opts)
+        : (typeof capHttp.request === 'function' ? (opts) => capHttp.request({ ...opts, method: 'POST' }) : null))
+      : null;
+    if (!fetcher && capPostFn && /^https?:/i.test(url)) {
+      try {
+        const res = await Promise.race([
+          capPostFn({
+            url,
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            data: payload || {},
+            connectTimeout: timeoutMs,
+            readTimeout: timeoutMs
+          }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs + 300))
+        ]);
+        if (res && res.status >= 200 && res.status < 300) {
+          return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+        }
+        if (onError && res?.status) onError(`HTTP ${res.status}`);
+        return null;
+      } catch (capErr) {
+        if (String(capErr?.message || '') === 'timeout') {
+          if (onError) onError('timeout');
+          return null;
+        }
+        // Fall through to fetch() if CapacitorHttp throws a plugin/serialization error
       }
-      return null;
     }
 
     const doFetch = fetcher || (typeof fetch === 'function' ? fetch : null);
@@ -254,12 +292,16 @@ async function postJsonSafe(url, payload, { timeoutMs = 16000, fetcher = null } 
         body: JSON.stringify(payload || {}),
         ...(ctrl ? { signal: ctrl.signal } : {})
       });
-      if (!res || !res.ok) return null;
+      if (!res || !res.ok) {
+        if (onError && res?.status) onError(`HTTP ${res.status}`);
+        return null;
+      }
       return await res.json();
     } finally {
       if (timer) clearTimeout(timer);
     }
   } catch (e) {
+    if (onError) onError(e?.name === 'AbortError' ? 'timeout' : (e?.message || 'network_error'));
     return null;
   }
 }
@@ -418,7 +460,7 @@ function getCachedKnowledge(normKey) {
 
 export function searchCachedWebKnowledge(query = '', domainHint = 'general') {
   const q = String(query || '').trim();
-  if (!q) return null;
+  if (!q || isConversationalOrLowSignalQuery(q)) return null;
   const normKey = `${domainHint}:${q.toLowerCase().replace(/\s+/g, ' ')}`;
   const exact = getCachedKnowledge(normKey);
   if (exact) return { ...exact, cacheMatchScore: 1.0 };
@@ -433,6 +475,7 @@ export function searchCachedWebKnowledge(query = '', domainHint = 'general') {
   let bestScore = 0;
   for (const [k, entry] of Object.entries(map)) {
     if (!entry || !entry.headline || now - (entry.ts || 0) > CACHE_TTL_MS) continue;
+    if (entry.query && isConversationalOrLowSignalQuery(entry.query)) continue;
     if (!isWebResultRelevant(q, entry)) continue;
     const hayText = `${entry.query || k} ${entry.headline} ${(entry.bullets || []).join(' ')}`;
     const eTokens = tokenizeWebQuery(hayText);
@@ -455,6 +498,7 @@ export function searchCachedWebKnowledge(query = '', domainHint = 'general') {
 
 function saveCachedKnowledge(normKey, val, rawQuery = '') {
   if (!normKey || !val || !val.headline) return;
+  if (rawQuery && isConversationalOrLowSignalQuery(rawQuery)) return;
   const map = readCacheMap();
   map[normKey] = {
     query: String(rawQuery || '').trim(),
@@ -743,11 +787,22 @@ export async function probeOnlineSources({ force = false, timeoutMs = 2200, fetc
     const useProxy = isWebProxyAvailable(fetcher);
     const isNative = isNativeCapacitorRuntime();
 
+    let proxyErr = null;
     if (useProxy) {
       const statusUrl = resolveAiApiUrl('/api/verify-status', fetcher);
-      const aiStatus = await fetchRawSafe(statusUrl, { timeoutMs: Math.min(timeoutMs, isNative ? 3500 : 1800) });
+      const statusTimeout = isNative ? Math.max(timeoutMs, 5000) : Math.min(timeoutMs, 1800);
+      let aiStatus = await fetchRawSafe(statusUrl, {
+        timeoutMs: statusTimeout,
+        onError: (msg) => { proxyErr = msg; }
+      });
+      if (!aiStatus && isNative) {
+        aiStatus = await fetchRawSafe(statusUrl, {
+          timeoutMs: statusTimeout + 1500,
+          onError: (msg) => { proxyErr = msg; }
+        });
+      }
       const googleAiReady = Boolean(aiStatus?.ok && aiStatus.googleAiAvailable);
-      if (googleAiReady || !isNative) {
+      if (googleAiReady || aiStatus?.ok || !isNative) {
         onlineState.providers = {
           googleAi: googleAiReady,
           google: googleAiReady,
@@ -762,16 +817,23 @@ export async function probeOnlineSources({ force = false, timeoutMs = 2200, fetc
         onlineState.lastCheckedMs = Date.now();
         onlineState.latencyMs = Math.max(1, Date.now() - t0);
         onlineState.status = googleAiReady ? 'online' : 'offline';
-        onlineState.lastError = googleAiReady ? null : 'Google AI server unreachable';
+        onlineState.lastError = googleAiReady
+          ? null
+          : (aiStatus?.ok
+            ? 'Google AI key not configured on server'
+            : (proxyErr ? `Google AI server unreachable (${proxyErr})` : 'Google AI server unreachable'));
         notifyOnlineState();
         activeProbePromise = null;
         return getOnlineBrainState();
+      }
+      if (!proxyErr && aiStatus?.ok && !aiStatus.googleAiAvailable) {
+        proxyErr = 'Google AI key missing on cloud server';
       }
       // On native Capacitor, if cloud backend isn't reachable yet, fall through to direct public providers so online still works
     }
 
     const [proxyRes, googleHtmlRes, grokRes, dictRes, ddgRes, pubRes] = await Promise.all([
-      useProxy ? fetchRawSafe('/api/web-ground?q=Nissan+Leaf', { timeoutMs }) : Promise.resolve(null),
+      useProxy ? fetchRawSafe(resolveAiApiUrl('/api/web-ground?q=Nissan+Leaf', fetcher), { timeoutMs: isNative ? Math.max(timeoutMs, 4000) : timeoutMs }) : Promise.resolve(null),
       !useProxy ? fetchRawSafe('https://www.google.com/search?q=Nissan+Leaf&hl=en&gbv=1', { timeoutMs, fetcher, asText: true }) : Promise.resolve(null),
       fetchRawSafe('https://www.spaceless.com/grokipedia/page/Nissan_Leaf', { timeoutMs, fetcher }),
       fetchRawSafe('https://api.dictionaryapi.dev/api/v2/entries/en/integrity', { timeoutMs, fetcher }),
@@ -1130,9 +1192,23 @@ export function isPersonalTelemetryQuery(rawQuery = '', ans = null, { hasLiveTel
   return Boolean(mentionsMyVehicle && asksLiveMeasurement);
 }
 
+const NON_VERIFY_CONVERSATIONAL_TOOLS = new Set([
+  'Human Partner Voice',
+  'Situational Check-In',
+  'Offline Status Check',
+  'Companion Briefing',
+  'Companion Coach',
+  'Conscious Reset',
+  'Intent Clarification',
+  'Experiential Memory'
+]);
+
 export function shouldVerifyFactualAnswer(rawQuery = '', ans = null, liveCtx = {}, { allowWeb = false, usedWebPhase2 = false, psychState = 'standard', allowOnline = false, forceVerify = false } = {}) {
   if (!allowWeb || !ans || !ans.headline) return false;
   if (psychState === 'repair' || isPlainEnglishRepairQuery(rawQuery)) return false;
+  if (!forceVerify && (SKIP_PSYCH_STATES.has(psychState) || ans.isHumanized || NON_VERIFY_CONVERSATIONAL_TOOLS.has(ans.tool) || isConversationalOrLowSignalQuery(rawQuery))) {
+    return false;
+  }
   if (ans.tool === 'Intent Clarification') return false;
   // Already internally labeled as a verified saved/preloaded article — skip redundant online re-check & prevent double-saving
   const asksLiveBreaking = /\b(recall|nhtsa|latest|today|2025|2026|current|news|stop\s*drive|campaign)\b/i.test(String(rawQuery || ''));

@@ -18,7 +18,8 @@ export function appraiseUserAffect(rawQuery = '', history = []) {
 
   if (
     /^(hey|hi|hello|yo|sup|good morning|good afternoon|good evening|morning|how are you|how's it going|what's up)\b/i.test(ql) ||
-    /\b(how are we (doing|looking)|everything (good|ok|okay)|check on (the |my )?(car|leaf|pack)|status check)\b/i.test(ql)
+    /\b(how are we (doing|looking)|everything (good|ok|okay)|check on (the |my )?(car|leaf|pack)|status check)\b/i.test(ql) ||
+    /^(?:are\s+we\s+|we\s+|is\s+everything\s+|everything\s+|all\s+|you\s+)?(?:good|ok|okay|alright|fine|doing\s+(?:good|ok|okay|well))\s*[?!.]*$/i.test(ql)
   ) {
     return { mood: 'social_checkin', register: 'warm_partner', frustration: false, urgency: false };
   }

@@ -25,6 +25,8 @@ export function createSystem1State() {
     shadow: createShadowState(),
     routes: createRouteMemory(),
     latent: new Float32Array(64),
+    _cfcIn: new Float32Array(8),
+    _mlpIn: new Float32Array(14),
     lastOutput: null
   };
 }
@@ -43,16 +45,15 @@ export function tickSystem1(s1, snap, sensor = {}, now = Date.now()) {
     volts, amps, speedKph, avgF, relElevFt: gradeOut.relElevFt, spread: snap.spread || 15
   }, now);
 
-  const cfcFeatures = [
-    speedMph / 75,
-    amps / 150,
-    gradeOut.gradePct / 12,
-    (avgF - 65) / 45,
-    hvacKw / 5,
-    (snap.spread || 15) / 100,
-    (ecmOut.r0Mohm - 85) / 85,
-    (soc - 50) / 50
-  ];
+  const cfcFeatures = s1._cfcIn || (s1._cfcIn = new Float32Array(8));
+  cfcFeatures[0] = speedMph / 75;
+  cfcFeatures[1] = amps / 150;
+  cfcFeatures[2] = gradeOut.gradePct / 12;
+  cfcFeatures[3] = (avgF - 65) / 45;
+  cfcFeatures[4] = hvacKw / 5;
+  cfcFeatures[5] = (snap.spread || 15) / 100;
+  cfcFeatures[6] = (ecmOut.r0Mohm - 85) / 85;
+  cfcFeatures[7] = (soc - 50) / 50;
   const h16 = stepCfcLiquid(s1.cfc, cfcFeatures, ecmOut.dtSec);
 
   // Pack unified 64-float VehicleLatentState
@@ -70,11 +71,21 @@ export function tickSystem1(s1, snap, sensor = {}, now = Date.now()) {
   // Head 1: Physics-Guided Residual Micro-MLP (inference only when speedKph > 3)
   let physOut = null;
   if (speedKph > 3) {
-    const f14 = [
-      speedMph / 75, gradeOut.gradePct / 12, (avgF - 65) / 45, hvacKw / 5,
-      soc / 100, ecmOut.r0Mohm / 200, h16[0], h16[1], h16[4], h16[5],
-      h16[10], h16[11], gradeOut.roadRoughnessRms, ecmOut.elevRateFtPerMin / 100
-    ];
+    const f14 = s1._mlpIn || (s1._mlpIn = new Float32Array(14));
+    f14[0] = speedMph / 75;
+    f14[1] = gradeOut.gradePct / 12;
+    f14[2] = (avgF - 65) / 45;
+    f14[3] = hvacKw / 5;
+    f14[4] = soc / 100;
+    f14[5] = ecmOut.r0Mohm / 200;
+    f14[6] = h16[0];
+    f14[7] = h16[1];
+    f14[8] = h16[4];
+    f14[9] = h16[5];
+    f14[10] = h16[10];
+    f14[11] = h16[11];
+    f14[12] = gradeOut.roadRoughnessRms;
+    f14[13] = ecmOut.elevRateFtPerMin / 100;
     physOut = predictPhysicsGuidedWhPerMi(s1.mlpWeights, {
       speedMph, gradePct: gradeOut.gradePct, hvacKw, tempF: avgF
     }, f14);

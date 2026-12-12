@@ -226,6 +226,22 @@ function extractSpecialCodes(text = '') {
   return [...normalized];
 }
 
+function countWordsFast(str) {
+  let count = 0;
+  let inWord = false;
+  for (let i = 0, len = str.length; i < len; i++) {
+    const ch = str.charCodeAt(i);
+    const isWs = ch <= 32;
+    if (isWs) {
+      inWord = false;
+    } else if (!inWord) {
+      inWord = true;
+      count++;
+    }
+  }
+  return count;
+}
+
 /**
  * Parses the compact plain-text encyclopedia into indexed passages & builds inverted BM25F + stem + code index.
  */
@@ -282,9 +298,6 @@ export function ingestPureTextCorpus(rawText = '') {
       buffer = '';
       if (clean.length < 30) return;
       const pIdx = passages.length;
-      const combinedForIndex = `${sec.title} ${sec.sourceBadge} ${clean}`;
-      const tokens = tokenizeCorpus(combinedForIndex);
-      const stemSet = new Set(tokens.map(stemCorpusToken));
       passages.push({
         id: `txt_${sIdx}_${pIdx}`,
         sectionIdx: sIdx,
@@ -296,9 +309,6 @@ export function ingestPureTextCorpus(rawText = '') {
         text: clean,
         lower: clean.toLowerCase(),
         titleLower: sec.title.toLowerCase(),
-        tokens,
-        tokenSet: new Set(tokens),
-        stemSet,
         dtcCodes: extractSpecialCodes(`${sec.title} ${clean}`)
       });
     };
@@ -323,16 +333,23 @@ export function ingestPureTextCorpus(rawText = '') {
   const stemToToks = new Map();
   const prefix4 = new Map();
   const dtcIndex = new Map();
-  const docLens = new Array(N);
+  const docLens = new Int32Array(N);
   let totalLen = 0;
 
   for (let i = 0; i < N; i++) {
     const p = passages[i];
     // Weight title tokens 2x for BM25F-style title authority
     const titleToks = tokenizeCorpus(p.sectionTitle);
+    const bodyToks = tokenizeCorpus(`${p.sectionTitle} ${p.sourceBadge} ${p.text}`);
     const tf = new Map();
-    for (const t of titleToks) tf.set(t, (tf.get(t) || 0) + 2);
-    for (const t of p.tokens) tf.set(t, (tf.get(t) || 0) + 1);
+    for (let j = 0; j < titleToks.length; j++) {
+      const t = titleToks[j];
+      tf.set(t, (tf.get(t) || 0) + 2);
+    }
+    for (let j = 0; j < bodyToks.length; j++) {
+      const t = bodyToks[j];
+      tf.set(t, (tf.get(t) || 0) + 1);
+    }
 
     for (const [tok, count] of tf.entries()) {
       df.set(tok, (df.get(tok) || 0) + 1);
@@ -354,13 +371,14 @@ export function ingestPureTextCorpus(rawText = '') {
       plist.push([i, count]);
     }
 
-    for (const code of p.dtcCodes) {
+    for (let c = 0; c < p.dtcCodes.length; c++) {
+      const code = p.dtcCodes[c];
       let clist = dtcIndex.get(code);
       if (!clist) { clist = []; dtcIndex.set(code, clist); }
       clist.push(i);
     }
 
-    docLens[i] = p.tokens.length + titleToks.length * 2;
+    docLens[i] = bodyToks.length + titleToks.length * 2;
     totalLen += docLens[i];
   }
 
@@ -380,7 +398,7 @@ export function ingestPureTextCorpus(rawText = '') {
   corpusState.sectionCount = sections.length;
   corpusState.sourceCounts = sourceCounts;
   corpusState.rawBytes = text.length;
-  corpusState.wordCount = (text.match(/\S+/g) || []).length;
+  corpusState.wordCount = countWordsFast(text);
   corpusState.scoreScratch = new Float32Array(N);
   corpusState.baseCountScratch = new Uint8Array(N);
   corpusState.seenEpochScratch = new Uint32Array(N);

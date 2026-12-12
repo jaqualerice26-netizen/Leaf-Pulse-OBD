@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "js/types.js",
+    "js/ui-vc-studio.js",
+    "js/ui-themes-pro.js",
+    "js/ui-service-tpms.js",
+    "js/ui-trip.js",
+    "js/themes.js",
+    "js/pro-billing.js",
+    "js/stage-fx.js",
+    "server-billing.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "www",
+    "android",
+    "ios",
+    "ai/models"
+  ]
+}

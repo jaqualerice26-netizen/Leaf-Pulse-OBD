@@ -46,7 +46,11 @@ import {
   handleStageVisibility,
   stepStageFx,
   updateStageParticleMode,
-  attachStageCanvas
+  setStageHolidayAmbience,
+  attachStageCanvas,
+  createSeasonalWallpaperEngine,
+  syncSeasonalWallpaper,
+  stopSeasonalWallpaper
 } from './stage-fx.js';
 
 import { interpolateNumericDisplay } from './num-roller.js';
@@ -82,6 +86,17 @@ import {
 } from './state.js';
 
 import { LEARN_TOPICS } from './learn.js';
+
+import {
+  isProUnlocked,
+  subscribeProEntitlement,
+  initProBillingRuntime
+} from './pro-billing.js';
+
+import { createTripIntelController } from './ui-trip.js';
+import { createServiceTpmsController } from './ui-service-tpms.js';
+import { createVcStudioController } from './ui-vc-studio.js';
+import { createThemesProController } from './ui-themes-pro.js';
 
 import {
   withBusLock,
@@ -150,13 +165,7 @@ import {
 } from './abrp.js';
 
 import {
-  TEMP_BANDS,
-  getVehicleTripProfile,
-  getAmbientTempInfo,
   maybeRefreshLocalWeather,
-  saveGeoPin,
-  deleteGeoPin,
-  finalizeActiveTrip,
   clearActiveTripOnly,
   persistActiveTrip
 } from './trip.js';
@@ -181,39 +190,48 @@ import {
   clearTelemetryLog
 } from './reports.js';
 
-import {
-  WINDOW_CORNERS,
-  createDefaultControlState,
-  getLeafControlModelMeta,
-  evaluateControlSafety,
-  computeWindowActuationPlan,
-  probeBcmCapabilities,
-  executeVehicleControlCommand,
-  executeWindowControlPlan,
-  stopAllActiveVehicleTests,
-  clampWindowPct
-} from './vehicle-controls.js';
+import { summarizeCellShunts } from './service-pro.js';
 
-import {
-  DEFAULT_BCM_PREFS,
-  loadServiceProPrefs,
-  saveServiceProPrefs,
-  applyTpmsWheelMap,
-  rotateTpmsWheelMap,
-  evaluateTpmsHealth,
-  evaluateTpmsRelearnMatch,
-  isVspWritableForModel,
-  isEpbSupportedForModel,
-  probeServiceCapabilities,
-  startTpmsRelearnRoutine,
-  applyBcmCustomization,
-  applyVspCustomization,
-  runEpbServiceMode,
-  computeBrakeBlending,
-  summarizeCellShunts
-} from './service-pro.js';
+// --- DOM Initialization & Zero-Thrash Element/Value Cache ---
+const _lpElCache = new Map();
+const _lpHmEls = new Array(96);
+const _lpHistBarEls = new Array(12);
+const _lpHistBins = new Int32Array(12);
+const _lpKwhSegEls = new Array(10);
 
-// --- DOM Initialization ---
+function getCachedEl(id) {
+  let el = _lpElCache.get(id);
+  if (!el || !el.isConnected) {
+    el = document.getElementById(id);
+    if (el) _lpElCache.set(id, el);
+  }
+  return el;
+}
+
+function setTxtIf(el, txt) {
+  if (!el) return;
+  const s = String(txt ?? '');
+  if (el.textContent !== s) el.textContent = s;
+}
+
+function setHtmlIf(el, html) {
+  if (!el) return;
+  if (el._lpHtml !== html) {
+    el._lpHtml = html;
+    el.innerHTML = html;
+  }
+}
+
+function setStyleIf(el, prop, val) {
+  if (!el) return;
+  let c = el._lpSty;
+  if (!c) c = el._lpSty = Object.create(null);
+  if (c[prop] !== val) {
+    c[prop] = val;
+    el.style[prop] = val;
+  }
+}
+
 const kwhSegsEl = document.getElementById('kwhSegs');
 if (kwhSegsEl) {
   for (let i = 0; i < 10; i++) {
@@ -221,6 +239,7 @@ if (kwhSegsEl) {
     s.className = 'kwh-seg';
     s.id = 'ks' + i;
     kwhSegsEl.appendChild(s);
+    _lpKwhSegEls[i] = s;
   }
 }
 
@@ -236,6 +255,7 @@ if (hmLeft && hmRight && hmRear) {
     if (i < 24) hmLeft.appendChild(cell);
     else if (i < 48) hmRight.appendChild(cell);
     else hmRear.appendChild(cell);
+    _lpHmEls[i] = cell;
   }
 }
 
@@ -249,6 +269,7 @@ if (histBarsEl) {
     hb.id = 'hb' + i;
     hb.style.height = '4px';
     histBarsEl.appendChild(hb);
+    _lpHistBarEls[i] = hb;
   }
 }
 
@@ -261,7 +282,7 @@ export function logNote(msg) {
   if (el) el.textContent = msg;
 }
 
-const MODAL_IDS = ['pinModal', 'widgetModal', 'autoConnectModal', 'learnModal', 'controlsModal'];
+const MODAL_IDS = ['proUpgradeModal', 'themeStudioModal', 'pinModal', 'widgetModal', 'autoConnectModal', 'learnModal', 'controlsModal'];
 const TAB_ORDER = ['overview', 'trip', 'power', 'cells', 'tools'];
 
 function pushOverlayHistory(id) {
@@ -393,6 +414,7 @@ export function toggleAcc(id) {
 }
 
 export async function sendManualCanCmd() {
+  if (!requirePro('raw_can_console')) return;
   haptic(14);
   const input = document.getElementById('manualCanInput');
   const sendBtn = document.getElementById('manualCanSendBtn');
@@ -493,6 +515,7 @@ export function toggleAbrpBridge() {
   const token = inp ? inp.value.trim() : state.abrp.token;
   const apiKey = keyInp ? keyInp.value.trim() : state.abrp.apiKey;
   const nextEnabled = !state.abrp.enabled;
+  if (nextEnabled && !requirePro('abrp_bridge')) return;
   if (nextEnabled && (!token || !apiKey)) {
     haptic('warn');
     logNote('Enter both your free Iternio App API Key and ABRP Generic User Token first.');
@@ -571,8 +594,8 @@ export function renderServicePanel() {
   badge.textContent = 'Backed Up';
   badge.style.color = 'var(--green)';
   grid.innerHTML = `
-    <div class="svc-chip"><div class="k">ECU Firmware (${fwEntries.length})</div><div class="v">${fwText}</div></div>
-    <div class="svc-chip"><div class="k">BCM 22C001 TPMS IDs</div><div class="v">${tpmsText}</div></div>`;
+    <div class="svc-chip"><div class="k">ECU Firmware (${fwEntries.length})</div><div class="v">${escHtml(fwText)}</div></div>
+    <div class="svc-chip"><div class="k">BCM 22C001 TPMS IDs</div><div class="v">${escHtml(tpmsText)}</div></div>`;
   if (note) {
     const dt = b.savedAt ? new Date(b.savedAt).toLocaleString() : 'saved locally';
     note.textContent = `Read-only backup (${b.vin ? 'VIN ...' + b.vin.slice(-6) : 'No VIN'}) saved ${dt}. Verify 745/765 raw frames in Console before trusting for any future write routine.`;
@@ -827,10 +850,14 @@ export function renderVehiclePowerUI(vp) {
 export function updateConnButtons(connected) {
   const cBtn = document.getElementById('connectBtn');
   const rBtn = document.getElementById('resetBtn');
-  cBtn.textContent = connected ? 'Disconnect' : (state.bleMode === 'auto' ? 'Connect' : 'Pick');
-  cBtn.classList.toggle('primary', !connected);
-  cBtn.classList.toggle('danger', connected);
-  rBtn.style.display = connected ? 'inline-block' : 'none';
+  if (cBtn) {
+    cBtn.textContent = connected ? 'Disconnect' : (state.bleMode === 'auto' ? 'Connect' : 'Pick');
+    cBtn.classList.toggle('primary', !connected);
+    cBtn.classList.toggle('danger', connected);
+  }
+  if (rBtn) {
+    rBtn.style.display = connected ? 'inline-block' : 'none';
+  }
 }
 
 export function resolveVehicleVisualAssets(spec, isChargingLive = false, kw = 0) {
@@ -847,30 +874,37 @@ export function resolveVehicleVisualAssets(spec, isChargingLive = false, kw = 0)
   const sideSrc = isZe1 ? 'assets/v11/leaf-ze1-side.webp' : 'assets/v11/leaf-ze0-side.webp';
   const chassisSrc = isZe1 ? 'assets/v11/chassis-top-ze1.webp' : 'assets/v11/chassis-top-ze0.webp';
   return { heroSrc, sideSrc, chassisSrc };
-}export function syncControls() {
+}
+
+export function syncControls() {
   const spec = getCurrentModelSpec();
-  document.getElementById('unit-pct').classList.toggle('active', state.heroUnit === 'pct');
-  document.getElementById('unit-mi').classList.toggle('active', state.heroUnit === 'mi');
+  document.getElementById('unit-pct')?.classList.toggle('active', state.heroUnit === 'pct');
+  document.getElementById('unit-mi')?.classList.toggle('active', state.heroUnit === 'mi');
   document.getElementById('odo-auto')?.classList.toggle('active', state.odoUnit === 'auto');
   document.getElementById('odo-km')?.classList.toggle('active', state.odoUnit === 'km');
   document.getElementById('odo-mi')?.classList.toggle('active', state.odoUnit === 'mi');
   document.getElementById('chg-0')?.classList.toggle('active', state.chargeTargetPct === 0);
   document.getElementById('chg-80')?.classList.toggle('active', state.chargeTargetPct === 80);
   document.getElementById('chg-90')?.classList.toggle('active', state.chargeTargetPct === 90);
-  document.getElementById('ble-auto').classList.toggle('active', state.bleMode === 'auto');
-  document.getElementById('ble-man').classList.toggle('active', state.bleMode === 'manual');
+  document.getElementById('ble-auto')?.classList.toggle('active', state.bleMode === 'auto');
+  document.getElementById('ble-man')?.classList.toggle('active', state.bleMode === 'manual');
   updateConnButtons(isBleConnected());
 
   const ecoBtn = document.getElementById('eff-eco');
   const drvBtn = document.getElementById('eff-drv');
-  ecoBtn.textContent = `ECO ${spec.ecoEff.toFixed(1)}`;
-  drvBtn.textContent = `Drive ${spec.drvEff.toFixed(1)}`;
-  ecoBtn.classList.toggle('active', state.effMode === 'eco');
-  drvBtn.classList.toggle('active', state.effMode === 'drv');
-  document.getElementById('eff-auto').classList.toggle('active', state.effMode === 'auto');
+  if (ecoBtn) {
+    ecoBtn.textContent = `ECO ${spec.ecoEff.toFixed(1)}`;
+    ecoBtn.classList.toggle('active', state.effMode === 'eco');
+  }
+  if (drvBtn) {
+    drvBtn.textContent = `Drive ${spec.drvEff.toFixed(1)}`;
+    drvBtn.classList.toggle('active', state.effMode === 'drv');
+  }
+  document.getElementById('eff-auto')?.classList.toggle('active', state.effMode === 'auto');
 
   const activeEff = getActiveEff();
-  document.getElementById('effReadout').textContent = activeEff.toFixed(2);
+  const effReadoutEl = document.getElementById('effReadout');
+  if (effReadoutEl) effReadoutEl.textContent = activeEff.toFixed(2);
   const modeTag = state.effMode === 'eco' ? 'ECO' : (state.effMode === 'drv' ? 'DRV' : (state.effMode === 'auto' ? 'SMART' : 'CUST'));
   const modeChipTxtEl = document.getElementById('heroModeChipTxt');
   if (modeChipTxtEl) modeChipTxtEl.textContent = `${modeTag} ${activeEff.toFixed(2)}`;
@@ -887,7 +921,8 @@ export function resolveVehicleVisualAssets(spec, isChargingLive = false, kw = 0)
 
   const savedId = storageGet('lp_last_dev_id');
   const savedName = storageGet('lp_last_dev_name');
-  document.getElementById('savedDevLbl').textContent = savedId ? (savedName || 'Saved Adapter') : 'Auto / Multi-Transport';
+  const savedDevLbl = document.getElementById('savedDevLbl');
+  if (savedDevLbl) savedDevLbl.textContent = savedId ? (savedName || 'Saved Adapter') : 'Auto / Multi-Transport';
 }
 
 export function openControlsModal() {
@@ -923,8 +958,10 @@ export function setOdoUnit(u) {
 }
 
 export function setChargeTarget(pct) {
+  const nextPct = [0, 80, 90].includes(pct) ? pct : 0;
+  if (nextPct > 0 && !requirePro('charge_chime')) return;
   haptic('select');
-  state.chargeTargetPct = [0, 80, 90].includes(pct) ? pct : 0;
+  state.chargeTargetPct = nextPct;
   state.chargeAlertFired = false;
   storageSet('lp_charge_target', String(state.chargeTargetPct));
   syncControls();
@@ -1035,7 +1072,12 @@ export function chooseZe1PackSize(specId) {
 let stopActiveBleScan = null;
 
 function escHtml(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function selectConnectTab(tab) {
@@ -1104,6 +1146,7 @@ export function setReconnectMode(mode = 'aggressive') {
 }
 
 export async function toggleBgKeepAlive() {
+  if (!state.bgServiceEnabled && !requirePro('bg_keepalive')) return;
   haptic('select');
   state.bgServiceEnabled = !state.bgServiceEnabled;
   storageSet('lp_bg_service', state.bgServiceEnabled ? '1' : '0');
@@ -1395,7 +1438,11 @@ export function cycleInstCard(key) {
   haptic('light');
   state.instFlip[key] = ((state.instFlip[key] || 0) + 1) % 3;
   if (state.latestSnap) {
-    renderInstSubtitles(state.latestSnap, !isBleConnected() && !state.pollingActive ? true : false);
+    const isCached = !isBleConnected() || Boolean(state.busDiagStatus);
+    const vp = isCached
+      ? computeVehiclePowerState(0, false, true)
+      : (state.latestSnap.vehiclePower || computeVehiclePowerState(state.latestSnap.amps, state.latestSnap.pwr?.isCharging, false));
+    renderInstSubtitles(state.latestSnap, !isCached && vp.mode === 'CHARGING');
   }
 }
 
@@ -1614,15 +1661,38 @@ export function switchTab(name, skipHistory = false) {
   }
 
   if (name === 'power') {
+    if (state.latestSnap) {
+      const d = state.latestSnap;
+      const isCached = !isBleConnected() || Boolean(state.busDiagStatus);
+      const vp = isCached
+        ? computeVehiclePowerState(0, false, true)
+        : (d.vehiclePower || computeVehiclePowerState(d.amps, d.pwr?.isCharging, false));
+      renderPowerTabDOM(d, isCached, !isCached && vp.mode === 'CHARGING', d.pwr, Date.now());
+    } else {
+      renderLiveSagGraph();
+    }
     requestAnimationFrame(() => renderLiveSagGraph());
   } else if (name === 'cells') {
-    requestAnimationFrame(() => { if (state.latestSnap) renderCellsChart(state.latestSnap); });
+    if (state.latestSnap) {
+      renderCellsTabDOM(state.latestSnap, true);
+      requestAnimationFrame(() => { if (state.latestSnap) renderCellsChart(state.latestSnap); });
+    }
   } else if (name === 'trip') {
     ensureGpsWatch();
     maybeRefreshLocalWeather();
     renderTripIntelUI();
+    renderTripCopilotChips();
   } else if (name === 'tools') {
+    if (state.latestSnap) updateBuyerVerdict(state.latestSnap);
     renderVcStudioUI();
+  } else if (name === 'overview' && state.latestSnap) {
+    const isCached = !isBleConnected() || Boolean(state.busDiagStatus);
+    if (motionState.activeFace === 'pro' || motionState.activeFace === 'lab') {
+      renderProMatrixBoard(state.latestSnap, isCached);
+    }
+    if (motionState.activeFace === 'lab') {
+      renderLabOscilloscopes(state.latestSnap);
+    }
   }
 }
 
@@ -1786,12 +1856,12 @@ function applyCellHeatmapFilter(d) {
   const cells = d && Array.isArray(d.cells) ? d.cells : [];
   const weakSet = cellChartFilter === 'weak' ? getWeakestTenSet(cells) : null;
   for (let i = 0; i < 96; i++) {
-    const hm = document.getElementById('hm' + i);
+    const hm = _lpHmEls[i] || document.getElementById('hm' + i);
     if (!hm) continue;
     let dim = false;
     if (cellChartFilter === 'shunts') dim = !state.shuntCells.has(i);
     else if (cellChartFilter === 'weak') dim = weakSet ? !weakSet.has(i) : false;
-    hm.style.opacity = dim ? '0.24' : '1';
+    setStyleIf(hm, 'opacity', dim ? '0.24' : '1');
   }
 }
 
@@ -1952,361 +2022,37 @@ if (manualInputEl) {
   });
 }
 
-// --- Adaptive Trip & Geo-Pin Intelligence UI ---
-export function renderTripIntelUI() {
-  const d = state.latestSnap;
-  const spec = (d && d.spec) ? d.spec : getCurrentModelSpec();
-  const profile = getVehicleTripProfile();
-  const smart = state.smartRange;
-  const amb = getAmbientTempInfo(d ? d.avgF : null);
-
-  const milesEl = document.getElementById('trSmartMiles');
-  const rateEl = document.getElementById('trSmartRate');
-  const confEl = document.getElementById('trConfBadge');
-  const useBtn = document.getElementById('trUseSmartBtn');
-
-  if (milesEl) {
-    const miVal = (smart && smart.drivableMiles !== null && smart.drivableMiles !== undefined)
-      ? Math.round(smart.drivableMiles)
-      : (d && d.milesSelected !== null ? Math.round(d.milesSelected) : '--');
-    milesEl.innerHTML = `${miVal} <span>mi</span>`;
-  }
-  if (rateEl) {
-    const eff = smart ? smart.predictedEff : state.learnedEff;
-    const wh = smart ? smart.whPerMi : Math.round(1000 / Math.max(1, eff));
-    rateEl.textContent = `${eff.toFixed(2)} mi/kWh · ${wh} Wh/mi`;
-  }
-  if (confEl) {
-    const cPct = smart ? smart.confidencePct : Math.min(97, Math.round((profile.learnedMiles / (profile.learnedMiles + 10)) * 100));
-    confEl.textContent = cPct >= 65 ? `${cPct}% LEARNED` : (cPct >= 20 ? `${cPct}% ADAPTING` : 'CALIBRATING');
-  }
-  if (useBtn) {
-    const isSmartActive = state.effMode === 'auto';
-    useBtn.textContent = isSmartActive ? 'Active on Cockpit' : 'Use Smart Range';
-    useBtn.classList.toggle('primary', isSmartActive);
-    useBtn.classList.toggle('success', !isSmartActive);
-  }
-
-  const cw = document.getElementById('trChipWeather');
-  const cs = document.getElementById('trChipStyle');
-  const ct = document.getElementById('trChipTerrain');
-  if (cw) cw.textContent = smart ? smart.weatherTag : `${Math.round(amb.tempF)}°F Ambient`;
-  if (cs) cs.textContent = smart ? smart.styleTag : `Balanced · ${profile.regenPctEwma || 18}% Regen`;
-  if (ct) ct.textContent = smart ? smart.terrainTag : (profile.climbFtPerMiEwma >= 25 ? `Hilly (${profile.climbFtPerMiEwma} ft/mi)` : 'Flat Route');
-
-  const hzLbl = document.getElementById('tripHorizonLbl');
-  const hzPct = document.getElementById('tripHorizonPct');
-  const hzFill = document.getElementById('tripHorizonFill');
-  if (hzLbl && hzPct && hzFill) {
-    const leadPin = smart?.pinForecasts?.find(f => !f.isHere && f.arrivalSocPct !== null);
-    if (leadPin) {
-      hzLbl.textContent = `DEST · ${leadPin.pin.name.toUpperCase()} (${leadPin.roadMiles.toFixed(1)} mi)`;
-      hzPct.textContent = leadPin.arrivalSocPct > 0 ? `${leadPin.arrivalSocPct}% ARRIVAL` : 'SHORT';
-      hzFill.style.width = `${clampVal(leadPin.arrivalSocPct, 6, 100)}%`;
-    } else {
-      const miLeft = smart?.drivableMiles ?? state.latestSnap?.milesSelected ?? null;
-      hzLbl.textContent = miLeft !== null ? `HORIZON · ~${Math.round(miLeft)} MI REMAINING` : 'HORIZON FORECAST · READY';
-      const socPct = state.latestSnap?.soc ?? 50;
-      hzPct.textContent = state.latestSnap ? `${socPct.toFixed(0)}% SOC` : '--% ARRIVAL';
-      hzFill.style.width = `${clampVal(socPct, 6, 100)}%`;
-    }
-  }
-
-  const gpsLbl = document.getElementById('trGpsFixLbl');
-  if (gpsLbl) {
-    if (smart && smart.currentPin) {
-      gpsLbl.textContent = `At ${smart.currentPin.name}`;
-      gpsLbl.style.color = 'var(--green)';
-    } else if (state.latestCoords) {
-      const altTxt = (state.latestCoords.alt !== null && state.latestCoords.alt !== undefined)
-        ? ` · ${Math.round(state.latestCoords.alt * 3.28084)} ft`
-        : '';
-      gpsLbl.textContent = `GPS Lock${altTxt}`;
-      gpsLbl.style.color = 'var(--cyan)';
-    } else {
-      gpsLbl.textContent = 'GPS Needed to Pin';
-      gpsLbl.style.color = 'var(--muted)';
-    }
-  }
-
-  const pins = Array.isArray(state.geoPins) ? state.geoPins : [];
-  const homePin = pins.find(p => p.id === 'home');
-  const workPin = pins.find(p => p.id === 'work');
-  const hBtn = document.getElementById('pinHomeBtn');
-  const wBtn = document.getElementById('pinWorkBtn');
-  if (hBtn) hBtn.textContent = homePin ? 'Update Home' : 'Pin Home';
-  if (wBtn) wBtn.textContent = workPin ? 'Update Work' : 'Pin Work';
-
-  const pinListEl = document.getElementById('geoPinsList');
-  if (pinListEl) {
-    if (!pins.length) {
-      pinListEl.innerHTML = '<div class="safe-note" style="margin-top:4px;">Pin Home &amp; Work once at your driveway/office. LeafPulse learns your exact hills, weather, and commute kWh, and auto-completes trips upon arrival without false-stopping at red lights.</div>';
-    } else {
-      const forecasts = (smart && Array.isArray(smart.pinForecasts))
-        ? smart.pinForecasts
-        : pins.map(pin => ({ pin, isHere: false, roadMiles: null, estKwh: null, elevDeltaFt: null, arrivalSocPct: null, status: 'unknown' }));
-      pinListEl.innerHTML = forecasts.map(f => {
-        const p = f.pin;
-        const distTxt = f.isHere ? 'Here now' : (f.roadMiles !== null ? `${f.roadMiles.toFixed(1)} mi` : 'GPS ready');
-        const elevTxt = (f.elevDeltaFt !== null && Math.abs(f.elevDeltaFt) >= 35) ? ` · ${f.elevDeltaFt > 0 ? '+' : ''}${f.elevDeltaFt} ft` : '';
-        const kwhTxt = f.estKwh !== null ? ` · ~${f.estKwh.toFixed(1)} kWh` : '';
-        const routeTxt = f.usedCorridor ? ' · Learned route' : '';
-        let pillTxt = 'PINNED';
-        let pillCls = '';
-        if (f.isHere) {
-          pillTxt = `AT ${p.name.toUpperCase()}`;
-          pillCls = ' here';
-        } else if (f.arrivalSocPct !== null) {
-          pillTxt = f.arrivalSocPct > 0 ? `Arr ~${f.arrivalSocPct}%` : 'SHORT';
-          if (f.status === 'tight') pillCls = ' tight';
-          else if (f.status === 'unreachable') pillCls = ' warn';
-        }
-        return `<div class="pin-card${f.isHere ? ' here' : ''}">
-          <div>
-            <div class="pin-title">${escHtml(p.name)}</div>
-            <div class="pin-meta">${distTxt}${elevTxt}${kwhTxt}${routeTxt}</div>
-          </div>
-          <div class="pin-right">
-            <span class="pin-soc-pill${pillCls}">${pillTxt}</span>
-            <button class="pin-del-btn" onclick="removeGeoPin('${escHtml(p.id)}')" title="Remove pin" aria-label="Remove pin"><svg class="lp-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-          </div>
-        </div>`;
-      }).join('');
-    }
-  }
-
-  const parkCard = document.getElementById('tripParkCard');
-  if (parkCard) {
-    const pk = state.autoParkPin;
-    if (pk && pk.ts && (Date.now() - pk.ts) < 24 * 3600 * 1000) {
-      parkCard.style.display = 'block';
-      const minsAgo = Math.max(0, Math.round((Date.now() - pk.ts) / 60000));
-      const tEl = document.getElementById('tripParkTime');
-      const mEl = document.getElementById('tripParkMeta');
-      if (tEl) tEl.textContent = minsAgo < 1 ? 'Just parked' : `${minsAgo}m ago`;
-      if (mEl) {
-        const coordStr = (Number.isFinite(Number(pk.lat)) && Number.isFinite(Number(pk.lon)))
-          ? `${Number(pk.lat).toFixed(4)}, ${Number(pk.lon).toFixed(4)}`
-          : 'Location pending GPS';
-        const socStr = pk.soc !== null && pk.soc !== undefined ? `${pk.soc.toFixed(0)}% SOC` : '--% SOC';
-        const miStr = pk.milesDriven > 0 ? ` · ${pk.milesDriven.toFixed(1)} mi drive` : '';
-        mEl.textContent = `${coordStr} · ${socStr}${miStr} (Walk-away sensor ${pk.recentSteps || 8}+ steps)`;
-      }
-    } else {
-      parkCard.style.display = 'none';
-    }
-  }
-
-  const trip = state.activeTrip;
-  const sessEl = document.getElementById('trSessionState');
-  if (sessEl) {
-    if (trip && trip.active) {
-      const stoppedSec = trip.stoppedSinceMs ? Math.round((Date.now() - trip.stoppedSinceMs) / 1000) : 0;
-      const fromTxt = trip.originName && trip.originName !== 'Current Start' ? ` · From ${trip.originName}` : '';
-      const recTxt = trip.reconciledMiles > 0 ? ` · Odo +${trip.reconciledMiles.toFixed(1)} mi` : '';
-      sessEl.textContent = stoppedSec >= 10
-        ? `STOPPED (${stoppedSec}s)${fromTxt}${recTxt}`
-        : `DRIVING LIVE${fromTxt}${recTxt}`;
-      sessEl.style.color = 'var(--green)';
-    } else {
-      sessEl.textContent = 'IDLE · Auto-starts when driving';
-      sessEl.style.color = 'var(--text)';
-    }
-  }
-
-  const miNow = (trip && trip.active) ? trip.miles : (state.tripData.miles || 0);
-  const kwhNow = (trip && trip.active) ? trip.netKwh : (state.tripData.netKwhUsed || 0);
-  const effNow = (miNow >= 0.08 && kwhNow > 0.005) ? Math.min(8.0, miNow / kwhNow).toFixed(2) : '--';
-  const regenNow = (trip && trip.active && trip.dischargeKwh > 0.01)
-    ? Math.round((trip.regenKwh / trip.dischargeKwh) * 100)
-    : 0;
-
-  const tMi = document.getElementById('trLiveMi'); if (tMi) tMi.textContent = `${miNow.toFixed(1)} mi`;
-  const tKw = document.getElementById('trLiveKwh'); if (tKw) tKw.textContent = `${kwhNow.toFixed(2)} kWh`;
-  const tEf = document.getElementById('trLiveEff'); if (tEf) tEf.textContent = effNow === '--' ? '--' : `${effNow} mi/kWh`;
-  const tRg = document.getElementById('trLiveRegen'); if (tRg) tRg.textContent = `${regenNow}%`;
-
-  const tripConfEl = document.getElementById('tripLabConf');
-  const tripGradeEl = document.getElementById('tripLabGrade');
-  const tripRegenEl = document.getElementById('tripLabRegen');
-  const tripMultEl = document.getElementById('tripLabTempMult');
-  if (tripConfEl) {
-    const band = d?.system1?.conformal?.arrivalSocBand;
-    tripConfEl.textContent = Array.isArray(band) && band.length === 2
-      ? `${band[0].toFixed(0)}–${band[1].toFixed(0)}%`
-      : (smart?.confidencePct ? `${smart.confidencePct}% conf` : '--%');
-  }
-  if (tripGradeEl) {
-    const wh = smart ? smart.whPerMi : Math.round(1000 / Math.max(1, state.learnedEff || 3.5));
-    const climb = profile.climbFtPerMiEwma ? `${Math.round(profile.climbFtPerMiEwma)}ft/mi` : 'flat';
-    tripGradeEl.textContent = `${wh} Wh/mi · ${climb}`;
-  }
-  if (tripRegenEl) {
-    const rKwh = (trip && trip.active && Number.isFinite(trip.regenKwh)) ? trip.regenKwh : 0;
-    tripRegenEl.textContent = `${rKwh.toFixed(2)} kWh (${regenNow}%)`;
-  }
-  if (tripMultEl) {
-    const bandObj = TEMP_BANDS.find(b => b.key === (smart?.tempBand || 'mild'));
-    const mult = bandObj ? bandObj.mult : 1.0;
-    tripMultEl.textContent = `${mult.toFixed(2)}× (${Math.round(amb.tempF)}°F)`;
-  }
-
-  const learnTot = document.getElementById('trLearnedTotal');
-  if (learnTot) learnTot.textContent = `${(profile.learnedMiles || 0).toFixed(1)} mi learned`;
-
-  const bandsEl = document.getElementById('trTempBands');
-  if (bandsEl) {
-    const activeBandKey = smart ? smart.tempBand : null;
-    bandsEl.innerHTML = TEMP_BANDS.map(b => {
-      const rec = profile.tempBuckets && profile.tempBuckets[b.key];
-      const hasData = rec && rec.miles >= 0.2 && rec.eff;
-      const val = hasData ? rec.eff.toFixed(1) : `~${(spec.ecoEff * b.mult).toFixed(1)}`;
-      const sub = hasData ? `${rec.miles.toFixed(0)}mi` : 'est';
-      return `<div class="tb-box${activeBandKey === b.key ? ' active' : ''}">
-        <div class="tb-lbl">${b.label}</div>
-        <div class="tb-val">${val}</div>
-        <div class="tb-sub">${sub}</div>
-      </div>`;
-    }).join('');
-  }
-
-  const histEl = document.getElementById('trHistoryList');
-  if (histEl) {
-    const hist = (state.tripIntelStore && Array.isArray(state.tripIntelStore.history)) ? state.tripIntelStore.history : [];
-    if (!hist.length) {
-      histEl.innerHTML = '<div class="safe-note" style="margin-top:8px;">Completed trips auto-log here when you arrive at a pinned place, plug in, or park.</div>';
-    } else {
-      histEl.innerHTML = hist.slice(0, 6).map(h => {
-        const elev = h.climbFt >= 25 ? ` · +${h.climbFt}ft climb` : '';
-        const odoTag = h.reconciledMiles > 0
-          ? ` · Odo +${h.reconciledMiles.toFixed(1)}mi`
-          : (h.odometerVerified ? ' · Odo' : '');
-        return `<div class="trip-hist-item">
-          <div class="trip-hist-top"><span>${escHtml(h.originName)} → ${escHtml(h.destName)}</span><span style="color:var(--green);">${h.eff.toFixed(2)} mi/kWh</span></div>
-          <div class="trip-hist-sub">${h.miles.toFixed(1)} mi · ${h.netKwh.toFixed(2)} kWh net (${h.regenPct}% regen) · ${h.avgTempF}°F · ${h.whPerMi} Wh/mi${elev}${odoTag}</div>
-        </div>`;
-      }).join('');
-    }
-  }
-}
-
-function withCurrentGpsFix(onCoords) {
-  ensureGpsWatch();
-  if (state.latestCoords) {
-    onCoords(state.latestCoords);
-    return;
-  }
-  if ('geolocation' in navigator) {
-    logNote('Acquiring GPS fix to drop pin...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.latestCoords = {
-          lat: pos.coords.latitude.toFixed(6),
-          lon: pos.coords.longitude.toFixed(6),
-          alt: pos.coords.altitude,
-          speed: pos.coords.speed,
-          ts: Date.now()
-        };
-        maybeRefreshLocalWeather();
-        onCoords(state.latestCoords);
-      },
-      () => {
-        haptic('warn');
-        logNote('Allow Location permission so LeafPulse can pin Home, Work & hills.');
-      },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
-    );
-  }
-}
-
-export function quickPinPlace(kind) {
-  haptic('select');
-  withCurrentGpsFix((c) => {
-    const label = kind === 'home' ? 'Home' : 'Work';
-    saveGeoPin({ kind, name: label, lat: c.lat, lon: c.lon, altM: c.alt });
-    haptic('success');
-    renderTripIntelUI();
-    logNote(`Pinned ${label} (${Number(c.lat).toFixed(4)}, ${Number(c.lon).toFixed(4)}) for auto-arrival & forecasts.`);
-  });
-}
-
-export function openCustomPinModal() {
-  haptic('select');
-  ensureGpsWatch();
-  const lbl = document.getElementById('pinCoordsLbl');
-  const inp = document.getElementById('pinNameInput');
-  if (inp) inp.value = '';
-  if (lbl) {
-    lbl.textContent = state.latestCoords
-      ? `GPS Fix: ${state.latestCoords.lat}, ${state.latestCoords.lon}`
-      : 'Acquiring GPS coordinates...';
-  }
-  openOverlayModal('pinModal');
-  if (!state.latestCoords) {
-    withCurrentGpsFix((c) => {
-      const l = document.getElementById('pinCoordsLbl');
-      if (l) l.textContent = `GPS Fix: ${c.lat}, ${c.lon}`;
-    });
-  }
-}
-
-export function closePinModal(e) {
-  closeOverlayModal('pinModal', e);
-}
-
-export function saveCustomPinFromModal() {
-  const kind = document.getElementById('pinKindSelect')?.value || 'charger';
-  const rawName = (document.getElementById('pinNameInput')?.value || '').trim();
-  withCurrentGpsFix((c) => {
-    const pin = saveGeoPin({ kind, name: rawName, lat: c.lat, lon: c.lon, altM: c.alt });
-    haptic('success');
-    closePinModal();
-    renderTripIntelUI();
-    if (pin) logNote(`Saved pin "${pin.name}" at your current location.`);
-  });
-}
-
-export function removeGeoPin(id) {
-  haptic('heavy');
-  deleteGeoPin(id);
-  renderTripIntelUI();
-  logNote('Removed saved location pin.');
-}
-
-export function finishTripNow() {
-  if (!state.activeTrip || !state.activeTrip.active) {
-    haptic('warn');
-    logNote('No active drive in progress yet — starts automatically when you roll.');
-    return;
-  }
-  const done = finalizeActiveTrip('manual', null, Date.now());
-  if (!done) {
-    haptic('light');
-    logNote('Drive was under 0.15 mi — cleared stub without skewing averages.');
-    return;
-  }
-  renderTripIntelUI();
-  if (state.latestSnap) {
-    recalcSnapEfficiency(state.latestSnap);
-    renderHUD(state.latestSnap, !isBleConnected() || Boolean(state.busDiagStatus));
-  }
-}
-
-export function activateSmartEffMode() {
-  setEffMode('auto');
-  renderTripIntelUI();
-  logNote('Cockpit hero range now uses Adaptive Smart Range (local weather + hills + style).');
-}
+// --- Adaptive Trip & Geo-Pin Intelligence UI (delegated to js/ui-trip.js) ---
+export const {
+  renderTripIntelUI,
+  quickPinPlace,
+  openCustomPinModal,
+  closePinModal,
+  saveCustomPinFromModal,
+  removeGeoPin,
+  finishTripNow,
+  activateSmartEffMode
+} = createTripIntelController({
+  escHtml,
+  clampVal,
+  logNote,
+  ensureGpsWatch,
+  openOverlayModal,
+  closeOverlayModal,
+  setEffMode,
+  renderHUD: (snap, isCached) => renderHUD(snap, isCached)
+});
 
 function handleTripCompleted(entry) {
   if (!entry) return;
   haptic('success');
   logNote(`Trip learned: ${entry.miles.toFixed(1)} mi · ${entry.eff.toFixed(2)} mi/kWh (${entry.regenPct}% regen) → ${entry.destName}.`);
+  const fallbackMph = entry.speedRegime === 'hwy' ? 60 : (entry.speedRegime === 'city' ? 25 : 38);
   recordCompletedTrip({
     miles: entry.miles,
-    kwh: entry.kwh,
-    avgSpeedMph: entry.avgMph || 38,
-    tempF: entry.tempF ?? 65,
+    kwh: entry.netKwh ?? entry.kwh,
+    avgSpeedMph: entry.avgMph || fallbackMph,
+    tempF: entry.avgTempF ?? entry.tempF ?? 65,
     regenRatio: (entry.regenPct || 0) / 100
   }, state.vehicleVin).then(() => {
     const vaultPlugin = getCapPlugin('VaultStorage');
@@ -2325,307 +2071,64 @@ function handleTripCompleted(entry) {
   renderTripIntelUI();
 }
 
-// --- Visual Spatial TPMS Studio, Guided Relearn & Persistent BCM/VSP/EPB Service Studio ---
-const serviceProPrefs = loadServiceProPrefs();
-let lastTpmsRenderKey = '';
-let lastBrakeRenderKey = '';
+// --- Visual Spatial TPMS Studio, Guided Relearn & Persistent BCM/VSP/EPB Service Studio (delegated to js/ui-service-tpms.js) ---
+const ecuBusyLocks = new Set();
 
-export function renderTpmsUI() {
-  const mapped = applyTpmsWheelMap(state.tpmsPsi || {}, serviceProPrefs.tpmsWheelMap);
-  const renderKey = `${mapped.fl}|${mapped.fr}|${mapped.rl}|${mapped.rr}|${serviceProPrefs.tpmsTargetPsi}|${state.carCanStatus}`;
-  if (renderKey === lastTpmsRenderKey) return;
-  lastTpmsRenderKey = renderKey;
-
-  const health = evaluateTpmsHealth(mapped, serviceProPrefs.tpmsTargetPsi);
-  const fmt = (x) => (x !== null && x !== undefined && x >= 15) ? `${x.toFixed(1)} PSI` : '-- PSI';
-
-  const posMap = [
-    ['fl', 'FL'],
-    ['fr', 'FR'],
-    ['rl', 'RL'],
-    ['rr', 'RR']
-  ];
-  for (const [key, suf] of posMap) {
-    const c = health.corners[key];
-    const psiEl = document.getElementById(`psi${suf}`);
-    if (psiEl) psiEl.textContent = fmt(c.psi);
-    const deltaEl = document.getElementById(`tpmsDelta${suf}`);
-    if (deltaEl) deltaEl.textContent = c.label;
-    const podEl = document.getElementById(`tpmsPod${suf}`);
-    if (podEl) {
-      podEl.classList.remove('is-ok', 'is-warn', 'is-low', 'is-high');
-      if (c.status !== 'stale') podEl.classList.add(`is-${c.status}`);
+async function runGuardedEcuAction(busyKey, btnIds, fn, onSettled = null) {
+  if (ecuBusyLocks.has(busyKey)) {
+    haptic('tick');
+    return null;
+  }
+  ecuBusyLocks.add(busyKey);
+  const snapshots = (Array.isArray(btnIds) ? btnIds : [btnIds])
+    .filter(Boolean)
+    .map(id => document.getElementById(id))
+    .filter(Boolean)
+    .map(el => {
+      const prevDisabled = el.disabled;
+      el.disabled = true;
+      el.setAttribute('aria-busy', 'true');
+      return { el, prevDisabled };
+    });
+  try {
+    return await fn();
+  } finally {
+    ecuBusyLocks.delete(busyKey);
+    for (const { el, prevDisabled } of snapshots) {
+      el.removeAttribute('aria-busy');
+      el.disabled = prevDisabled;
+    }
+    if (typeof onSettled === 'function') {
+      try { onSettled(); } catch (_) {}
     }
   }
-
-  const hdr = document.getElementById('tpmsHdrVal');
-  if (hdr) hdr.textContent = `${mapped.fl ?? '--'}/${mapped.fr ?? '--'}/${mapped.rl ?? '--'}/${mapped.rr ?? '--'}`;
-
-  const targetEl = document.getElementById('tpmsTargetVal');
-  if (targetEl) targetEl.textContent = `${health.target} PSI`;
-
-  const healthEl = document.getElementById('tpmsHealthLine');
-  if (healthEl) {
-    const evOnlyHint = (health.validCount === 0 && state.carCanStatus === 'ev_only')
-      ? 'CAR-CAN pins 6/14 silent — 0x385 TPMS requires CAR-CAN'
-      : health.summary;
-    healthEl.textContent = evOnlyHint;
-    healthEl.classList.remove('is-ok', 'is-warn', 'is-danger');
-    if (health.severity !== 'muted') healthEl.classList.add(`is-${health.severity}`);
-  }
-
-  // Update Guided BCM Relearn 35/32/29/26 PSI corner match steps
-  const relearn = evaluateTpmsRelearnMatch(state.tpmsPsi || {});
-  const stepIdMap = { fl: 'tpmsStepFl', fr: 'tpmsStepFr', rr: 'tpmsStepRr', rl: 'tpmsStepRl' };
-  for (const s of relearn.steps) {
-    const el = document.getElementById(stepIdMap[s.key]);
-    if (el) el.classList.toggle('matched', s.matched);
-  }
 }
 
-export function stepTpmsTarget(delta) {
-  serviceProPrefs.tpmsTargetPsi = Math.max(28, Math.min(44, (serviceProPrefs.tpmsTargetPsi || 36) + Number(delta || 0)));
-  saveServiceProPrefs({ tpmsTargetPsi: serviceProPrefs.tpmsTargetPsi });
-  haptic('tick');
-  renderTpmsUI();
-}
-
-export function rotateTpmsMap(pattern) {
-  serviceProPrefs.tpmsWheelMap = rotateTpmsWheelMap(serviceProPrefs.tpmsWheelMap, pattern);
-  saveServiceProPrefs({ tpmsWheelMap: serviceProPrefs.tpmsWheelMap });
-  haptic('select');
-  renderTpmsUI();
-  logNote(pattern === 'reset'
-    ? 'TPMS wheel corner mapping reset to factory FL/FR/RL/RR.'
-    : `TPMS wheel labels rotated (${pattern === 'cross' ? 'Cross' : 'Front ↔ Rear'}) cleanly.`);
-}
-
-export async function startTpmsRelearn() {
-  haptic('select');
-  const noteEl = document.getElementById('tpmsRelearnNote');
-  if (noteEl) noteEl.textContent = 'Sending BCM 0x745 TPMS Registration Routine (31 01 01 01)...';
-  const res = await startTpmsRelearnRoutine(getVcSafetyCtx());
-  if (noteEl) noteEl.textContent = res.message;
-  haptic(res.ok ? 'success' : 'warn');
-  logNote(res.message);
-}
-
-export function renderServiceProStudioUI() {
-  const bcm = serviceProPrefs.bcm;
-  document.querySelectorAll('#acc-bcm-pro .svc-seg[data-bcm-group]').forEach((seg) => {
-    const key = seg.dataset.bcmGroup;
-    const curVal = String(bcm[key]);
-    seg.querySelectorAll('.svc-seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', String(btn.dataset.val) === curVal);
-    });
-  });
-
-  const chirpBtn = document.getElementById('bcmChirpToggle');
-  if (chirpBtn) {
-    chirpBtn.classList.toggle('active', Boolean(bcm.lockHornChirp));
-    chirpBtn.setAttribute('aria-pressed', bcm.lockHornChirp ? 'true' : 'false');
-    chirpBtn.textContent = bcm.lockHornChirp ? 'On' : 'Off';
-  }
-
-  const vsp = serviceProPrefs.vsp;
-  const vspIds = [
-    ['vspStartupBtn', 'startupChime'],
-    ['vspForwardBtn', 'forwardSound'],
-    ['vspReverseBtn', 'reverseSound'],
-    ['vspChargeBtn', 'chargeChime']
-  ];
-  for (const [id, key] of vspIds) {
-    document.getElementById(id)?.classList.toggle('active', Boolean(vsp[key]));
-  }
-
-  const vspCompat = isVspWritableForModel(
-    state.selectedProfile,
-    state.vehicleYear,
-    state.vehicleChassis,
-    state.detectedSpec
-  );
-  const vspNote = document.getElementById('vspCompatNote');
-  const capVsp = state.ecuCapabilities?.vsp;
-  if (vspNote) {
-    vspNote.textContent = (capVsp && capVsp.probed && capVsp.lastDiag) ? capVsp.lastDiag : vspCompat.reason;
-  }
-  const vspSaveBtn = document.getElementById('vspSaveBtn');
-  if (vspSaveBtn) vspSaveBtn.disabled = !vspCompat.writable;
-
-  const epbCompat = isEpbSupportedForModel(
-    state.selectedProfile,
-    state.vehicleYear,
-    state.vehicleChassis,
-    state.detectedSpec
-  );
-  const epbNote = document.getElementById('epbCompatNote');
-  const capEpb = state.ecuCapabilities?.epb;
-  if (epbNote) {
-    epbNote.textContent = (capEpb && capEpb.probed && capEpb.lastDiag) ? capEpb.lastDiag : epbCompat.reason;
-  }
-  const epbLockLive = !epbCompat.supported && (isBleConnected() || Boolean(state.vehicleVin));
-  const epbRetractBtn = document.getElementById('epbRetractBtn');
-  const epbClampBtn = document.getElementById('epbClampBtn');
-  if (epbRetractBtn) epbRetractBtn.disabled = epbLockLive;
-  if (epbClampBtn) epbClampBtn.disabled = epbLockLive;
-
-  const probeEl = document.getElementById('svcProbeSummary');
-  if (probeEl) {
-    const capBcm = state.ecuCapabilities?.bcm;
-    const busTxt = state.carCanStatus === 'ev_only' ? 'EV-CAN Only' : (state.carCanStatus === 'live' ? 'CAR-CAN Live' : 'Not Probed');
-    const bcmTxt = capBcm?.probed ? (capBcm.sessionOk ? 'BCM Ready' : 'BCM Silent/NRC') : 'BCM Unprobed';
-    const vspTxt = !vspCompat.writable ? 'VSP Locked' : (capVsp?.probed ? (capVsp.writable ? 'VSP Ready' : 'VSP Check') : 'VSP Probeable');
-    const epbTxt = epbCompat.supported ? (capEpb?.probed ? (capEpb.securityRequired ? 'EPB 0x27 Lock' : 'EPB Ready') : 'ZE1 EPB') : 'EPB N/A';
-    probeEl.textContent = `${busTxt} · ${bcmTxt} · ${vspTxt} · ${epbTxt}`;
-    probeEl.classList.toggle('is-ready', Boolean(capBcm?.sessionOk));
-    probeEl.classList.toggle('is-warn', Boolean(capBcm?.probed && !capBcm.sessionOk));
-  }
-
-  const safety = evaluateControlSafety(getVcSafetyCtx());
-  const badge = document.getElementById('bcmProBadge');
-  if (badge) badge.textContent = safety.label;
-}
-
-export async function probeServiceEcus() {
-  haptic('select');
-  const fb = document.getElementById('svcProFeedback');
-  if (fb) fb.textContent = 'Probing BCM (0x745), VSP (0x73F), and ABS/EPB (0x740) sessions...';
-  const res = await probeServiceCapabilities(getVcSafetyCtx());
-  renderServiceProStudioUI();
-  renderVcStudioUI();
-  if (fb) fb.textContent = res.message;
-  haptic(res.ok ? 'success' : 'warn');
-  logNote(res.message);
-}
-
-export function setBcmPref(key, val) {
-  serviceProPrefs.bcm[key] = val;
-  saveServiceProPrefs({ bcm: serviceProPrefs.bcm });
-  haptic('tick');
-  renderServiceProStudioUI();
-}
-
-export function toggleBcmBool(key) {
-  serviceProPrefs.bcm[key] = !serviceProPrefs.bcm[key];
-  saveServiceProPrefs({ bcm: serviceProPrefs.bcm });
-  haptic('tick');
-  renderServiceProStudioUI();
-}
-
-export async function saveBcmProSettings() {
-  haptic('select');
-  const fb = document.getElementById('svcProFeedback');
-  if (fb) fb.textContent = 'Writing BCM customization rules to 0x745...';
-  const res = await applyBcmCustomization(serviceProPrefs.bcm, getVcSafetyCtx());
-  renderServiceProStudioUI();
-  if (fb) fb.textContent = res.message;
-  haptic(res.ok ? 'success' : 'warn');
-  logNote(res.message);
-}
-
-export function resetBcmProDefaults() {
-  serviceProPrefs.bcm = Object.assign({}, DEFAULT_BCM_PREFS);
-  saveServiceProPrefs({ bcm: serviceProPrefs.bcm });
-  haptic('select');
-  renderServiceProStudioUI();
-  const fb = document.getElementById('svcProFeedback');
-  if (fb) fb.textContent = 'BCM preferences reset to Nissan factory defaults. Tap Write BCM Settings to apply.';
-}
-
-export function toggleVspPref(key) {
-  serviceProPrefs.vsp[key] = !serviceProPrefs.vsp[key];
-  saveServiceProPrefs({ vsp: serviceProPrefs.vsp });
-  haptic('tick');
-  renderServiceProStudioUI();
-}
-
-export async function saveVspProSettings() {
-  haptic('select');
-  const fb = document.getElementById('svcProFeedback');
-  if (fb) fb.textContent = 'Sending VSP sound mask to ECU 0x73F...';
-  const res = await applyVspCustomization(serviceProPrefs.vsp, getVcSafetyCtx());
-  renderServiceProStudioUI();
-  if (fb) fb.textContent = res.message;
-  haptic(res.ok ? 'success' : 'warn');
-  logNote(res.message);
-}
-
-export async function triggerEpbService(action) {
-  haptic('medium');
-  const fb = document.getElementById('svcProFeedback');
-  if (fb) fb.textContent = `Sending ZE1 EPB ${action === 'retract' ? 'retract' : 'recalibrate'} routine to 0x740...`;
-  const res = await runEpbServiceMode(action, getVcSafetyCtx());
-  renderServiceProStudioUI();
-  if (fb) fb.textContent = res.message;
-  haptic(res.ok ? 'success' : 'warn');
-  logNote(res.message);
-}
-
-function renderBrakeBlendingUI(d) {
-  const hasBrakeTelemetry = Boolean(state.canPower?.hasLiveBrakePressure);
-  const b = computeBrakeBlending({
-    kw: d?.kw ?? 0,
-    speedKph: state.canPower?.speedKph ?? 0,
-    brakeBar: state.canPower?.brakeBar ?? 0,
-    isCharging: Boolean(d?.pwr?.isCharging),
-    hasBrakeTelemetry
-  });
-  const key = `${b.grade}|${b.regenKw}|${b.frictionKw}|${b.barLabel}|${b.regenSharePct}`;
-  if (key === lastBrakeRenderKey) return;
-  lastBrakeRenderKey = key;
-
-  const gradeEl = document.getElementById('brakeGradeBadge');
-  if (gradeEl) gradeEl.textContent = b.grade;
-  const rFill = document.getElementById('brakeRegenFill');
-  const fFill = document.getElementById('brakeFrictionFill');
-  if (rFill) rFill.style.width = `${b.regenSharePct}%`;
-  if (fFill) fFill.style.width = `${b.frictionSharePct}%`;
-  const rVal = document.getElementById('brakeRegenVal');
-  if (rVal) rVal.textContent = `${b.regenKw.toFixed(1)} kW (${b.regenSharePct}%)`;
-  const fVal = document.getElementById('brakeFrictionVal');
-  if (fVal) fVal.textContent = b.telemetryAvailable ? `${b.frictionKw.toFixed(1)} kW (${b.frictionSharePct}%)` : 'Unmeasured';
-  const barVal = document.getElementById('brakeBarVal');
-  if (barVal) barVal.textContent = b.barLabel;
-}
-
-export function renderDtcs() {
-  const listEl = document.getElementById('dtcList');
-  const cntEl = document.getElementById('dtcCountLbl');
-  const total = ECU_TARGETS.length;
-  const respCount = state.dtcScanState.respondedEcus.length;
-
-  if (!state.dtcScanState.scanned) {
-    cntEl.textContent = 'Ready';
-    cntEl.style.color = 'var(--cyan)';
-    listEl.textContent = 'Scans LBC (Battery), VCM (Vehicle), Charger, Inverter (784), ABS (740), and BCM modules. Unplug charger and use Ignition ON (2 presses without brake) to clear codes.';
-    return;
-  }
-  if (respCount === 0) {
-    cntEl.textContent = `0/${total} ECUs`;
-    cntEl.style.color = 'var(--red)';
-    listEl.innerHTML = '<span style="color:var(--red);font-weight:600;">No ECUs responded to UDS or KWP fault queries. Ensure car is ON and check bus connection—cannot verify 0 faults.</span>';
-    return;
-  }
-  if (!state.activeDtcs.length) {
-    const partial = state.dtcScanState.silentEcus.length > 0;
-    cntEl.textContent = partial ? `0 Faults (${respCount}/${total})` : '0 Faults (Verified)';
-    cntEl.style.color = partial ? 'var(--amber)' : 'var(--green)';
-    listEl.innerHTML = partial
-      ? `<span style="color:var(--amber);font-weight:600;">0 faults in ${state.dtcScanState.respondedEcus.join(', ')}.</span> <span style="color:var(--muted);">No reply from: ${state.dtcScanState.silentEcus.join(', ')} (opposite CAN pin pair on 2011–12 Leaf).</span>`
-      : `<span style="color:var(--green);font-weight:600;">Verified 0 active fault codes across all ${total} ECUs (${state.dtcScanState.respondedEcus.join(', ')}).</span>`;
-  } else {
-    cntEl.textContent = `${state.activeDtcs.length} Faults`;
-    cntEl.style.color = 'var(--red)';
-    const silentNote = state.dtcScanState.silentEcus.length
-      ? `<div class="safe-note">No reply from: ${state.dtcScanState.silentEcus.join(', ')} (on 2011–12 Leaf, LBC/CHG are on EV-CAN pins 12/13 and VCM/ABS/BCM are on CAR-CAN pins 6/14).</div>` : '';
-    listEl.innerHTML = state.activeDtcs.map(d =>
-      `<div class="dtc-item ${d.isHard ? '' : 'pending'}">
-        <div class="dtc-top"><span class="dtc-code">[${d.ecu}] ${d.code}</span><span class="dtc-tag">${d.status || 'STORED'}</span></div>
-        <div>${d.desc}</div>
-      </div>`
-    ).join('') + silentNote;
-  }
-}
+export const {
+  renderTpmsUI,
+  stepTpmsTarget,
+  rotateTpmsMap,
+  startTpmsRelearn,
+  renderServiceProStudioUI,
+  probeServiceEcus,
+  setBcmPref,
+  toggleBcmBool,
+  saveBcmProSettings,
+  resetBcmProDefaults,
+  toggleVspPref,
+  saveVspProSettings,
+  triggerEpbService,
+  runDtcScanGuarded,
+  runServiceBackupGuarded,
+  renderBrakeBlendingUI,
+  renderDtcs
+} = createServiceTpmsController({
+  logNote,
+  requirePro: (k) => requirePro(k),
+  runGuardedEcuAction,
+  getVcSafetyCtx: () => getVcSafetyCtx(),
+  renderVcStudioUI: () => renderVcStudioUI()
+});
 
 // --- Zero-Thrash Living Widget & Tile Renderers ---
 export function renderEmptyWidgets() {
@@ -2637,12 +2140,18 @@ export function renderEmptyWidgets() {
 }
 
 export function renderTileInto(tileKey, metricId, d) {
-  const el = document.getElementById('render-' + tileKey);
+  const el = getCachedEl('render-' + tileKey);
   if (!el) return;
 
-  if (el.dataset.metricId !== metricId) {
+  if (el.dataset.metricId !== metricId || !el._lpRefs) {
     el.dataset.metricId = metricId;
     el.innerHTML = `<div class="mini-lbl"></div><div class="mini-val"></div><div class="tile-meter"><div class="tile-meter-fill"></div></div><div class="mini-sub"></div>`;
+    el._lpRefs = {
+      lbl: el.querySelector('.mini-lbl'),
+      val: el.querySelector('.mini-val'),
+      sub: el.querySelector('.mini-sub'),
+      fill: el.querySelector('.tile-meter-fill')
+    };
   }
 
   let lbl = '', val = '--', sub = '', pct = 0, barCol = 'var(--cyan)';
@@ -2747,24 +2256,24 @@ export function renderTileInto(tileKey, metricId, d) {
     sub = vs.peakSpread > 0 ? `@ ${vs.peakSpreadAmps}A (#${vs.peakWeakIdx})` : 'Load ≥15A';
   }
 
-  el.querySelector('.mini-lbl').textContent = lbl;
-  el.querySelector('.mini-val').textContent = val;
-  el.querySelector('.mini-sub').textContent = sub;
-  const fill = el.querySelector('.tile-meter-fill');
-  if (fill) {
-    fill.style.width = `${pct}%`;
-    fill.style.background = barCol;
+  const refs = el._lpRefs;
+  setTxtIf(refs.lbl, lbl);
+  setTxtIf(refs.val, val);
+  setTxtIf(refs.sub, sub);
+  if (refs.fill) {
+    setStyleIf(refs.fill, 'width', `${pct}%`);
+    setStyleIf(refs.fill, 'background', barCol);
   }
 }
 
 export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
-  const tagEl = document.getElementById('tag-' + slotKey);
-  const bodyEl = document.getElementById('render-' + slotKey);
+  const tagEl = getCachedEl('tag-' + slotKey);
+  const bodyEl = getCachedEl('render-' + slotKey);
   if (!tagEl || !bodyEl) return;
-  tagEl.textContent = WIDGET_CATALOG[widgetId]?.title || 'WIDGET';
+  setTxtIf(tagEl, WIDGET_CATALOG[widgetId]?.title || 'WIDGET');
 
   if (widgetId === 'power_split') {
-    if (bodyEl.dataset.widgetId !== 'power_split') {
+    if (bodyEl.dataset.widgetId !== 'power_split' || !bodyEl._lpRefs) {
       bodyEl.dataset.widgetId = 'power_split';
       bodyEl.innerHTML = `
         <div class="card-hdr" style="padding-right:76px;">
@@ -2783,7 +2292,24 @@ export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
           <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--cyan)"></span>A/C</div><div class="leg-val"><div class="leg-amps" data-r="aa">0 A</div><div class="leg-watts" data-r="aw">0 W</div></div></div>
           <div class="leg-item"><div class="leg-left"><span class="leg-dot" style="background:var(--violet)"></span>12V Aux</div><div class="leg-val"><div class="leg-amps" data-r="xa">0 A</div><div class="leg-watts" data-r="xw">0 W</div></div></div>
         </div>`;
+      bodyEl._lpRefs = {
+        sub: bodyEl.querySelector('[data-r="sub"]'),
+        bm: bodyEl.querySelector('[data-r="bm"]'),
+        bh: bodyEl.querySelector('[data-r="bh"]'),
+        ba: bodyEl.querySelector('[data-r="ba"]'),
+        bx: bodyEl.querySelector('[data-r="bx"]'),
+        ml: bodyEl.querySelector('[data-r="ml"]'),
+        ma: bodyEl.querySelector('[data-r="ma"]'),
+        mw: bodyEl.querySelector('[data-r="mw"]'),
+        ha: bodyEl.querySelector('[data-r="ha"]'),
+        hw: bodyEl.querySelector('[data-r="hw"]'),
+        aa: bodyEl.querySelector('[data-r="aa"]'),
+        aw: bodyEl.querySelector('[data-r="aw"]'),
+        xa: bodyEl.querySelector('[data-r="xa"]'),
+        xw: bodyEl.querySelector('[data-r="xw"]')
+      };
     }
+    const r = bodyEl._lpRefs;
     const pwr = d ? d.pwr : { totalW: 0, motorW: 0, heaterW: 0, acW: 0, auxW: 0, motorA: 0, heaterA: 0, acA: 0, auxA: 0, isRegen: false };
     const amps = d ? d.amps : 0;
     const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
@@ -2791,35 +2317,40 @@ export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
     const pctH = Math.round((pwr.heaterW / sumW) * 100);
     const pctA = Math.round((pwr.acW / sumW) * 100);
     const pctX = Math.round((pwr.auxW / sumW) * 100);
-    bodyEl.querySelector('[data-r="sub"]').textContent = `${amps} A · ${pwr.totalW} W`;
-    bodyEl.querySelector('[data-r="bm"]').style.width = `${pctM}%`;
-    bodyEl.querySelector('[data-r="bh"]').style.width = `${pctH}%`;
-    bodyEl.querySelector('[data-r="ba"]').style.width = `${pctA}%`;
-    bodyEl.querySelector('[data-r="bx"]').style.width = `${pctX}%`;
-    bodyEl.querySelector('[data-r="ml"]').textContent = pwr.isRegen ? 'Regen' : 'Motor';
-    bodyEl.querySelector('[data-r="ma"]').textContent = `${pwr.motorA} A`;
-    bodyEl.querySelector('[data-r="mw"]').textContent = `${pwr.motorW} W`;
-    bodyEl.querySelector('[data-r="ha"]').textContent = `${pwr.heaterA} A`;
-    bodyEl.querySelector('[data-r="hw"]').textContent = `${pwr.heaterW} W`;
-    bodyEl.querySelector('[data-r="aa"]').textContent = `${pwr.acA} A`;
-    bodyEl.querySelector('[data-r="aw"]').textContent = `${pwr.acW} W`;
-    bodyEl.querySelector('[data-r="xa"]').textContent = `${pwr.auxA} A`;
-    bodyEl.querySelector('[data-r="xw"]').textContent = `${pwr.auxW} W`;
+    setTxtIf(r.sub, `${amps} A · ${pwr.totalW} W`);
+    setStyleIf(r.bm, 'width', `${pctM}%`);
+    setStyleIf(r.bh, 'width', `${pctH}%`);
+    setStyleIf(r.ba, 'width', `${pctA}%`);
+    setStyleIf(r.bx, 'width', `${pctX}%`);
+    setTxtIf(r.ml, pwr.isRegen ? 'Regen' : 'Motor');
+    setTxtIf(r.ma, `${pwr.motorA} A`);
+    setTxtIf(r.mw, `${pwr.motorW} W`);
+    setTxtIf(r.ha, `${pwr.heaterA} A`);
+    setTxtIf(r.hw, `${pwr.heaterW} W`);
+    setTxtIf(r.aa, `${pwr.acA} A`);
+    setTxtIf(r.aw, `${pwr.acW} W`);
+    setTxtIf(r.xa, `${pwr.auxA} A`);
+    setTxtIf(r.xw, `${pwr.auxW} W`);
   } else if (widgetId === 'pack_outlook' || widgetId === 'cell_summary') {
-    if (bodyEl.dataset.widgetId !== 'insight_' + widgetId) {
+    if (bodyEl.dataset.widgetId !== 'insight_' + widgetId || !bodyEl._lpRefs) {
       bodyEl.dataset.widgetId = 'insight_' + widgetId;
       bodyEl.innerHTML = `<div class="insight" style="padding:2px 0;gap:12px;"><div class="grade-badge" data-r="badge"></div><div class="insight-text" data-r="txt"></div></div>`;
+      bodyEl._lpRefs = {
+        badge: bodyEl.querySelector('[data-r="badge"]'),
+        txt: bodyEl.querySelector('[data-r="txt"]')
+      };
     }
+    const r = bodyEl._lpRefs;
     const badge = widgetId === 'pack_outlook'
       ? (d ? (d.soh === null ? 'HOLD' : (d.soh >= 70 ? 'HEALTHY' : 'DEGRADED')) : 'OFFLINE')
       : (d ? (d.isBalanced ? 'BALANCED' : 'SPREAD') : '96 CELLS');
     const text = widgetId === 'pack_outlook'
       ? (d ? d.practicalOutlook : 'Connect your scanner to view live pack capacity & range outlook.')
       : (d ? d.balanceText : '96-cell voltage balance & degradation analysis.');
-    bodyEl.querySelector('[data-r="badge"]').textContent = badge;
-    bodyEl.querySelector('[data-r="txt"]').textContent = text;
+    setTxtIf(r.badge, badge);
+    setTxtIf(r.txt, text);
   } else if (widgetId === 'charge_timers') {
-    if (bodyEl.dataset.widgetId !== 'charge_timers') {
+    if (bodyEl.dataset.widgetId !== 'charge_timers' || !bodyEl._lpRefs) {
       bodyEl.dataset.widgetId = 'charge_timers';
       bodyEl.innerHTML = `
         <div class="chg-grid" style="margin-top:6px;">
@@ -2828,14 +2359,22 @@ export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
           <div class="chg-stat"><div class="lbl" data-r="ct">Charger Curve</div><div class="val" data-r="tr" style="color:var(--amber);">--</div></div>
         </div>
         <div class="verdict-line" data-r="note"></div>`;
+      bodyEl._lpRefs = {
+        t80: bodyEl.querySelector('[data-r="t80"]'),
+        t100: bodyEl.querySelector('[data-r="t100"]'),
+        tr: bodyEl.querySelector('[data-r="tr"]'),
+        ct: bodyEl.querySelector('[data-r="ct"]'),
+        note: bodyEl.querySelector('[data-r="note"]')
+      };
     }
-    bodyEl.querySelector('[data-r="t80"]').textContent = d && isChargingLive ? fmtMins(d.chg.min_to_80) : '--';
-    bodyEl.querySelector('[data-r="t100"]').textContent = d && isChargingLive ? fmtMins(d.chg.min_to_100) : '--';
-    bodyEl.querySelector('[data-r="tr"]').textContent = d && isChargingLive ? d.chg.curve_label : '--';
-    bodyEl.querySelector('[data-r="ct"]').textContent = d ? d.chg.charger_title : 'Charger Curve';
-    bodyEl.querySelector('[data-r="note"]').textContent = d ? d.chg.verdict : 'Plug in to view onboard charger completion times.';
+    const r = bodyEl._lpRefs;
+    setTxtIf(r.t80, d && isChargingLive ? fmtMins(d.chg.min_to_80) : '--');
+    setTxtIf(r.t100, d && isChargingLive ? fmtMins(d.chg.min_to_100) : '--');
+    setTxtIf(r.tr, d && isChargingLive ? d.chg.curve_label : '--');
+    setTxtIf(r.ct, d ? d.chg.charger_title : 'Charger Curve');
+    setTxtIf(r.note, d ? d.chg.verdict : 'Plug in to view onboard charger completion times.');
   } else if (widgetId === 'smart_trip') {
-    if (bodyEl.dataset.widgetId !== 'smart_trip') {
+    if (bodyEl.dataset.widgetId !== 'smart_trip' || !bodyEl._lpRefs) {
       bodyEl.dataset.widgetId = 'smart_trip';
       bodyEl.innerHTML = `
         <div class="card-hdr" style="padding-right:76px;">
@@ -2847,38 +2386,53 @@ export function renderWidgetInto(slotKey, widgetId, d, isChargingLive = false) {
           <div class="cond-chip" data-r="c2">Balanced</div>
           <div class="cond-chip" data-r="c3">Pins 0</div>
         </div>`;
+      bodyEl._lpRefs = {
+        title: bodyEl.querySelector('[data-r="title"]'),
+        sub: bodyEl.querySelector('[data-r="sub"]'),
+        c1: bodyEl.querySelector('[data-r="c1"]'),
+        c2: bodyEl.querySelector('[data-r="c2"]'),
+        c3: bodyEl.querySelector('[data-r="c3"]')
+      };
     }
+    const r = bodyEl._lpRefs;
     const sr = state.smartRange;
     const mi = sr && sr.drivableMiles !== null ? `${Math.round(sr.drivableMiles)} mi local` : 'Smart Range';
     const nextPin = sr && sr.pinForecasts ? sr.pinForecasts.find(f => !f.isHere && f.arrivalSocPct !== null) : null;
-    bodyEl.querySelector('[data-r="title"]').textContent = nextPin ? `${mi} · ${nextPin.pin.name} ~${nextPin.arrivalSocPct}%` : mi;
-    bodyEl.querySelector('[data-r="sub"]').textContent = sr ? `${sr.predictedEff.toFixed(2)} mi/kWh (${sr.confidencePct}%)` : `${state.learnedEff.toFixed(2)} mi/kWh`;
-    bodyEl.querySelector('[data-r="c1"]').textContent = sr ? sr.weatherTag : 'Calibrating';
-    bodyEl.querySelector('[data-r="c2"]').textContent = sr ? sr.terrainTag : 'Flat';
-    bodyEl.querySelector('[data-r="c3"]').textContent = `${(state.geoPins || []).length} Pins · Tap`;
+    setTxtIf(r.title, nextPin ? `${mi} · ${nextPin.pin.name} ~${nextPin.arrivalSocPct}%` : mi);
+    setTxtIf(r.sub, sr ? `${sr.predictedEff.toFixed(2)} mi/kWh (${sr.confidencePct}%)` : `${state.learnedEff.toFixed(2)} mi/kWh`);
+    setTxtIf(r.c1, sr ? sr.weatherTag : 'Calibrating');
+    setTxtIf(r.c2, sr ? sr.terrainTag : 'Flat');
+    setTxtIf(r.c3, `${(state.geoPins || []).length} Pins · Tap`);
   }
 }
 
-export function updateBuyerVerdict(d) {
-  const v = getVerdict(d);
-  document.getElementById('repModelLbl').textContent = d ? (d.mismatchReason ? 'Mismatch' : d.packLabel) : 'Ready';
-  const tEl = document.getElementById('verdictTitle');
-  tEl.textContent = v.title;
-  tEl.style.color = v.color;
-  document.getElementById('verdictDesc').textContent = v.desc;
+export function updateBuyerVerdict(d, precomputedLm = null) {
+  const audit = runIntegrityAudit(d, precomputedLm);
+  const v = getVerdict(d, audit);
+  const setT = (id, txt, color) => {
+    const el = getCachedEl(id);
+    if (!el) return null;
+    setTxtIf(el, txt);
+    if (color) setStyleIf(el, 'color', color);
+    return el;
+  };
+  setT('repModelLbl', d ? (d.mismatchReason ? 'Mismatch' : d.packLabel) : 'Ready');
+  setT('verdictTitle', v.title, v.color);
+  setT('verdictDesc', v.desc);
 
-  const audit = runIntegrityAudit(d);
-  const auditBox = document.getElementById('integrityAuditBox');
-  const auditBadge = document.getElementById('auditBadge');
-  const auditDesc = document.getElementById('auditDesc');
+  const auditBox = getCachedEl('integrityAuditBox');
+  const auditBadge = getCachedEl('auditBadge');
+  const auditDesc = getCachedEl('auditDesc');
   if (auditBox && auditBadge && auditDesc) {
-    auditBox.classList.remove('clean', 'caution', 'alert');
-    if (audit.status === 'CLEAN') auditBox.classList.add('clean');
-    else if (audit.status === 'CAUTION') auditBox.classList.add('caution');
-    else if (audit.status === 'ALERT') auditBox.classList.add('alert');
-    auditBadge.textContent = audit.badge;
-    auditDesc.textContent = audit.summary;
-    const sealImg = document.getElementById('auditSealImg');
+    const targetCls = audit.status === 'CLEAN' ? 'clean' : (audit.status === 'CAUTION' ? 'caution' : (audit.status === 'ALERT' ? 'alert' : ''));
+    if (auditBox._lpAuditCls !== targetCls) {
+      auditBox._lpAuditCls = targetCls;
+      auditBox.classList.remove('clean', 'caution', 'alert');
+      if (targetCls) auditBox.classList.add(targetCls);
+    }
+    setTxtIf(auditBadge, audit.badge);
+    setTxtIf(auditDesc, audit.summary);
+    const sealImg = getCachedEl('auditSealImg');
     if (sealImg) {
       const targetSeal = (audit.status === 'CAUTION' || audit.status === 'ALERT')
         ? 'assets/v11/badge-bms-warning.webp'
@@ -2887,29 +2441,23 @@ export function updateBuyerVerdict(d) {
     }
   }
 
-  document.getElementById('rpSoh').textContent = d ? `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)` : '--';
-  document.getElementById('rpHx').textContent = d ? `${fmtHx(d.hx)} / ${d.gids !== null ? d.gids : '--'}` : '--';
-  document.getElementById('rpSoc').textContent = d ? `${d.soc.toFixed(1)}% (${d.remainKwh !== null ? d.remainKwh + ' kWh' : '--'})` : '--';
-  document.getElementById('rpSpread').textContent = d ? `${d.spread} mV` : '--';
-  document.getElementById('rpVolts').textContent = d ? `${d.volts} V` : '--';
-  document.getElementById('rpV12').textContent = state.volt12V !== null ? `${state.volt12V.toFixed(1)} V` : '--';
+  setT('rpSoh', d ? `${fmtSoh(d.soh, d.sohSource)} (${d.ah} Ah)` : '--');
+  setT('rpHx', d ? `${fmtHx(d.hx)} / ${d.gids !== null ? d.gids : '--'}` : '--');
+  setT('rpSoc', d ? `${d.soc.toFixed(1)}% (${d.remainKwh !== null ? d.remainKwh + ' kWh' : '--'})` : '--');
+  setT('rpSpread', d ? `${d.spread} mV` : '--');
+  setT('rpVolts', d ? `${d.volts} V` : '--');
+  setT('rpV12', state.volt12V !== null ? `${state.volt12V.toFixed(1)} V` : '--');
 
   const vs = state.vehicleStats;
-  const odoEl = document.getElementById('rpOdo');
-  const chgEl = document.getElementById('rpCharges');
-  const sagEl = document.getElementById('rpSag');
-  if (odoEl) odoEl.textContent = formatOdo(vs.odo).text;
-  if (chgEl) chgEl.textContent = (vs.qc !== null || vs.l1l2 !== null) ? `${vs.qc ?? '--'} / ${vs.l1l2 ?? '--'}` : '--';
-  if (sagEl) {
-    sagEl.textContent = vs.peakSpread > 0
-      ? `${vs.peakSpread} mV @ ${vs.peakSpreadAmps} A (Cell #${vs.peakWeakIdx})`
-      : '--';
-  }
+  setT('rpOdo', formatOdo(vs.odo).text);
+  setT('rpCharges', (vs.qc !== null || vs.l1l2 !== null) ? `${vs.qc ?? '--'} / ${vs.l1l2 ?? '--'}` : '--');
+  setT('rpSag', vs.peakSpread > 0 ? `${vs.peakSpread} mV @ ${vs.peakSpreadAmps} A (Cell #${vs.peakWeakIdx})` : '--');
 }
 
 // --- Phase 5 Motion, 4-Face Morph & Stage FX Controllers ---
 const motionState = createMotionState();
 const stageFx = createStageFxController();
+const seasonalWallpaper = createSeasonalWallpaperEngine();
 let rolledHeroPrimary = null;
 let rolledHeroSecondary = null;
 let lastHeroUnit = null;
@@ -3086,10 +2634,10 @@ function populateFacePickerLive() {
   const lEl = document.getElementById('fpLiveLab');
   if (snap) {
     const socStr = Number.isFinite(snap.soc) ? `${snap.soc.toFixed(0)}%` : '--%';
-    const miStr = Number.isFinite(snap.rangeMi) ? `${Math.round(snap.rangeMi)} mi` : '-- mi';
+    const miStr = Number.isFinite(snap.milesSelected) ? `${Math.round(snap.milesSelected)} mi` : '-- mi';
     const kwStr = Number.isFinite(snap.pwr?.kw) ? `${snap.pwr.kw >= 0 ? '+' : ''}${snap.pwr.kw.toFixed(1)} kW` : 'Liquid Glass';
-    const spreadStr = Number.isFinite(snap.spreadMv) ? `${Math.round(snap.spreadMv)} mV` : '-- mV';
-    const r0 = snap.system1?.ecm?.r0_mohm;
+    const spreadStr = Number.isFinite(snap.spread) ? `${Math.round(snap.spread)} mV` : '-- mV';
+    const r0 = snap.system1?.ecm?.r0Mohm;
     if (gEl) gEl.textContent = `${socStr} · ${miStr}`;
     if (sEl) sEl.textContent = `${socStr} · ${kwStr}`;
     if (pEl) pEl.textContent = `96-Cell · ${spreadStr}`;
@@ -3267,6 +2815,9 @@ export function selectFaceFromPicker(face) {
 
 export function setCockpitFace(face) {
   if (!FACES.includes(face)) return;
+  if ((face === 'pro' || face === 'lab') && !requirePro(face === 'lab' ? 'lab_face' : 'pro_face')) {
+    return;
+  }
   haptic('select');
   motionState.autoMorphedToGlance = false;
   motionState.parkedFace = face;
@@ -3399,6 +2950,182 @@ function renderLabOscilloscopes(d) {
   }
 }
 
+// --- Power & Cells Tab Render Helpers (Deferred when hidden, hydrated immediately on switchTab) ---
+function renderPowerTabDOM(d, isCached, isChargingLive, pwr, nowMs) {
+  const setGl = (id, v) => setTxtIf(getCachedEl(id), v);
+  const setH = (id, html) => setHtmlIf(getCachedEl(id), html);
+  const setW = (id, w) => setStyleIf(getCachedEl(id), 'width', w);
+
+  const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
+  const pctM = Math.round((Math.abs(pwr.motorW) / sumW) * 100);
+  const pctH = Math.round((pwr.heaterW / sumW) * 100);
+  const pctA = Math.round((pwr.acW / sumW) * 100);
+  const pctX = Math.round((pwr.auxW / sumW) * 100);
+
+  setGl('pwrModeLbl', isChargingLive ? 'CHARGING INTO PACK' : (pwr.isRegen ? 'REGEN INTO PACK' : 'TOTAL BATTERY CURRENT'));
+  const bigAmps = getCachedEl('pwrBigAmps');
+  if (bigAmps) {
+    setHtmlIf(bigAmps, `${d.amps} <span>A</span>`);
+    setStyleIf(bigAmps, 'color', isChargingLive ? 'var(--cyan)' : (pwr.isRegen ? 'var(--green)' : '#f3f7fc'));
+  }
+  setGl('pwrBigSub', `${d.kw} kW · ${d.volts} V · Peak ${state.peakAmps} A`);
+
+  const fMot = getCachedEl('flowMotor');
+  if (fMot) {
+    fMot.classList.toggle('active', !isCached && Math.abs(pwr.motorW) > 80);
+    fMot.classList.toggle('reverse', pwr.isRegen);
+    setStyleIf(fMot, 'stroke', pwr.isRegen ? '#1fe886' : '#3b82f6');
+  }
+  getCachedEl('flowHeater')?.classList.toggle('active', !isCached && pwr.heaterW > 50);
+  getCachedEl('flowAc')?.classList.toggle('active', !isCached && pwr.acW > 50);
+  getCachedEl('flowAux')?.classList.toggle('active', !isCached && pwr.auxW > 20);
+  getCachedEl('flowCharge')?.classList.toggle('active', isChargingLive);
+
+  setGl('ptMotorVal', `${pwr.motorW} W`);
+  setGl('ptHeaterVal', `${pwr.heaterW} W`);
+  setGl('ptAcVal', `${pwr.acW} W`);
+  setGl('ptAuxVal', `${pwr.auxW} W`);
+
+  setGl('pMotorTitle', pwr.isRegen ? 'Regen Braking' : 'Drivetrain / Motor');
+  setH('pMotorTxt', `${pwr.motorA} A <span>${pwr.motorW} W (${pctM}%)</span>`);
+  setW('pMotorBar', pctM + '%');
+  setH('pHeaterTxt', `${pwr.heaterA} A <span>${pwr.heaterW} W (${pctH}%)</span>`);
+  setW('pHeaterBar', pctH + '%');
+  setH('pAcTxt', `${pwr.acA} A <span>${pwr.acW} W (${pctA}%)</span>`);
+  setW('pAcBar', pctA + '%');
+  setH('pAuxTxt', `${pwr.auxA} A <span>${pwr.auxW} W (${pctX}%)</span>`);
+  setW('pAuxBar', pctX + '%');
+
+  setGl('canSrcBadge', isCached ? 'Cached' : (state.canPower.hasLiveCan ? 'CAR-CAN Live' : 'LBC Active'));
+  const ambInfo = getAmbientTempInfo(d.avgF);
+  setGl('tPack', (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F');
+  setGl('tAmbTemp', ambInfo.source === 'default' ? '--°F' : `${Math.round(ambInfo.tempF)}°F`);
+  setGl('tCabinTemp', state.canPower.cabinTempF !== null ? `${state.canPower.cabinTempF}°F` : '--°F');
+  const hasBaro = Boolean(latestSensorFusion && (nowMs - latestSensorFusion.ts) <= 10000 && Number.isFinite(latestSensorFusion.altM));
+  setGl('elevLbl', hasBaro ? 'BARO Elev' : 'GPS Elev');
+  setGl(
+    'tElev',
+    (state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined && !Number.isNaN(state.latestCoords.alt))
+      ? `${Math.round(state.latestCoords.alt * 3.28084)} ft`
+      : '-- ft'
+  );
+
+  // Power GLANCE strip + LAB Impedance Readouts
+  setGl('pgPackTemp', (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F');
+  setGl('pgCabinTemp', state.canPower.cabinTempF !== null ? `${state.canPower.cabinTempF}°F` : '--°F');
+  setGl('pgPeakAmps', `${state.peakAmps || 0} A`);
+  setGl('pgSafeKw', d.system1?.sag?.safeMaxKw ? `${d.system1.sag.safeMaxKw.toFixed(0)} kW` : '-- kW');
+
+  const r0Val = d.system1?.ecm?.r0Mohm;
+  setGl('pwrLabR0', r0Val ? `${Math.round(r0Val)} mΩ` : '-- mΩ');
+  const i2r = r0Val && Number.isFinite(d.amps) ? Math.round((d.amps * d.amps * r0Val) / 1000) : null;
+  setGl('pwrLabLoss', i2r !== null ? `${i2r} W` : '-- W');
+  const slope = (state.vehicleStats.peakSpread > 0 && state.vehicleStats.peakSpreadAmps > 2)
+    ? (state.vehicleStats.peakSpread / state.vehicleStats.peakSpreadAmps).toFixed(2)
+    : null;
+  setGl('pwrLabSlope', slope !== null ? `${slope} mV/A` : '-- mV/A');
+  setGl('pwrLabCeiling', d.system1?.sag?.safeMaxKw ? `${d.system1.sag.safeMaxKw.toFixed(1)} kW` : '-- kW');
+
+  renderBrakeBlendingUI(d);
+}
+
+function renderCellsTabDOM(d, skipCanvas = false) {
+  if (!d) return;
+  const setGl = (id, v) => setTxtIf(getCachedEl(id), v);
+  setGl('minmax', `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`);
+  setGl('shuntSummary', `${d.hz} Hz · ${state.shuntCells.size} shunts`);
+  const shuntInfo = summarizeCellShunts(d.cells, state.shuntCells);
+  setGl(
+    'shuntBadgeLine',
+    shuntInfo.count > 0
+      ? `Shunts (${shuntInfo.count}): ${shuntInfo.listLabel}`
+      : `Shunts: ${shuntInfo.status}`
+  );
+  setGl('histMeta', `GIDs ${d.gids !== null && d.gids !== undefined ? d.gids : '--'} · ${d.vMin}–${d.vMax} mV`);
+  setGl('cAhr', d.ah + ' Ah');
+  setGl('cHx', fmtHx(d.hx));
+  setGl('cSpread', d.spread + ' mV');
+  const balBadgeEl = getCachedEl('cBalanceBadge');
+  if (balBadgeEl) {
+    setTxtIf(balBadgeEl, d.isBalanced ? 'BALANCED' : 'SPREAD');
+    balBadgeEl.classList.remove('muted');
+  }
+  setGl('cBalanceNote', d.balanceText);
+
+  // Zero-allocation Cells LAB Sigma & Anomaly Inspector
+  const cells = d.cells;
+  if (Array.isArray(cells)) {
+    let validCount = 0;
+    let sum = 0;
+    for (let i = 0; i < cells.length; i++) {
+      const v = cells[i];
+      if (v !== null && v !== undefined) {
+        validCount++;
+        sum += v;
+      }
+    }
+    if (validCount >= 16) {
+      const mean = d.vAvg || (sum / validCount);
+      let sqSum = 0;
+      for (let i = 0; i < cells.length; i++) {
+        const v = cells[i];
+        if (v !== null && v !== undefined) {
+          const dv = v - mean;
+          sqSum += dv * dv;
+        }
+      }
+      const sigma = Math.sqrt(sqSum / validCount);
+      const zWeak = sigma > 0.1 ? Math.abs((d.vMin - mean) / sigma) : 0;
+      setGl('cellsLabSigma', `${sigma.toFixed(1)} mV`);
+      setGl('cellsLabZScore', `-#${d.weakIdx} (${zWeak.toFixed(1)}σ)`);
+    }
+  }
+  setGl('cellsLabShunts', `${state.shuntCells.size} / 96`);
+  setGl(
+    'cellsLabPeakWeak',
+    state.vehicleStats.peakSpread > 0
+      ? `#${state.vehicleStats.peakWeakIdx} (${state.vehicleStats.peakSpread} mV)`
+      : '--'
+  );
+
+  if (state.lastScrubIdx < 0) setGl('scrubInfo', `Avg ${d.vAvg} mV`);
+  _lpHistBins.fill(0);
+  const hSpan = Math.max(12, d.vMax - d.vMin);
+
+  for (let i = 0; i < 96; i++) {
+    const mv = cells[i];
+    const hm = _lpHmEls[i] || document.getElementById('hm' + i);
+    const isShunt = state.shuntCells.has(i);
+    const activeSuffix = state.lastScrubIdx === i ? ' active' : '';
+
+    if (mv === null || mv === undefined) {
+      const cls = 'hm-cell ' + (isShunt ? 'shunt' : 'na') + activeSuffix;
+      if (hm && hm._lpCls !== cls) { hm._lpCls = cls; hm.className = cls; }
+      continue;
+    }
+
+    const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
+    const diff = d.vAvg - mv;
+    const cls = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok'))) + activeSuffix;
+    if (hm && hm._lpCls !== cls) { hm._lpCls = cls; hm.className = cls; }
+
+    const binIdx = Math.min(11, Math.max(0, Math.floor(((mv - d.vMin) / hSpan) * 12)));
+    _lpHistBins[binIdx]++;
+  }
+  applyCellHeatmapFilter(d);
+  if (!skipCanvas) renderCellsChart(d);
+
+  let maxBin = 1;
+  for (let b = 0; b < 12; b++) {
+    if (_lpHistBins[b] > maxBin) maxBin = _lpHistBins[b];
+  }
+  const invMaxBin = 1 / maxBin;
+  for (let b = 0; b < 12; b++) {
+    const hb = _lpHistBarEls[b] || document.getElementById('hb' + b);
+    if (hb) setStyleIf(hb, 'height', Math.max(4, Math.round((_lpHistBins[b] * invMaxBin) * 46)) + 'px');
+  }
+}
+
 // Stage FX & SensorFusion lifecycle are coordinated by the unified unfreezeAndResume / handleAppPause controller below.
 // --- Main Cockpit HUD Renderer ---
 export function renderHUD(d, isCached = false) {
@@ -3414,28 +3141,34 @@ export function renderHUD(d, isCached = false) {
 
   document.body.classList.toggle('charging', isChargingLive);
   document.body.classList.toggle('regen', !isCached && pwr.isRegen);
-  document.getElementById('chargeCard').classList.toggle('visible', isChargingLive);
+  getCachedEl('chargeCard')?.classList.toggle('visible', isChargingLive);
 
   renderVehiclePowerUI(vp);
 
-  const mmBanner = document.getElementById('mismatchBanner');
-  if (d.mismatchReason && !isCached) {
-    document.getElementById('mismatchText').textContent = d.mismatchReason;
-    mmBanner.classList.add('visible');
-  } else {
-    mmBanner.classList.remove('visible');
+  const mmBanner = getCachedEl('mismatchBanner');
+  if (mmBanner) {
+    if (d.mismatchReason && !isCached) {
+      setTxtIf(getCachedEl('mismatchText'), d.mismatchReason);
+      mmBanner.classList.add('visible');
+    } else {
+      mmBanner.classList.remove('visible');
+    }
   }
 
-  const holdBanner = document.getElementById('holdBanner');
-  if (d.ze1HoldAmbiguous && !isCached) {
-    document.getElementById('holdText').textContent =
-      `Measured ${d.ah} Ah on a 2018+ ZE1 frame (88–122 Ah overlap between 40 kWh and 62 kWh). Waiting for 2161 SOH or tap your pack below:`;
-    holdBanner.classList.add('visible');
-  } else {
-    holdBanner.classList.remove('visible');
+  const holdBanner = getCachedEl('holdBanner');
+  if (holdBanner) {
+    if (d.ze1HoldAmbiguous && !isCached) {
+      setTxtIf(
+        getCachedEl('holdText'),
+        `Measured ${d.ah} Ah on a 2018+ ZE1 frame (88–122 Ah overlap between 40 kWh and 62 kWh). Waiting for 2161 SOH or tap your pack below:`
+      );
+      holdBanner.classList.add('visible');
+    } else {
+      holdBanner.classList.remove('visible');
+    }
   }
 
-  const lelinkBanner = document.getElementById('lelinkZe1Banner');
+  const lelinkBanner = getCachedEl('lelinkZe1Banner');
   if (lelinkBanner) {
     const isZe1 = state.lastFrameLen === 53 || Boolean(d.spec && d.spec.ze1);
     const isLelink = Boolean(state.bleDevice && /lelink/i.test(state.bleDevice.name || ''));
@@ -3443,54 +3176,65 @@ export function renderHUD(d, isCached = false) {
   }
 
   const statusText = !isCached ? 'LIVE' : (state.busDiagStatus === 'NO_LBC' ? 'NO LBC' : (state.busDiagStatus === 'CAR_OFF' ? 'CAR OFF' : 'CACHED'));
-  document.getElementById('st').textContent = statusText;
+  setTxtIf(getCachedEl('st'), statusText);
   const accentColor = isCached ? '#ffb020' : (isChargingLive ? '#24d2ff' : (d.soc > 35 ? '#1fe886' : (d.soc > 18 ? '#ffb020' : '#ff4757')));
-  document.getElementById('dot').style.background = accentColor;
-  document.getElementById('dot').style.boxShadow = `0 0 12px ${accentColor}`;
+  const dotEl = getCachedEl('dot');
+  if (dotEl) {
+    setStyleIf(dotEl, 'background', accentColor);
+    setStyleIf(dotEl, 'boxShadow', `0 0 12px ${accentColor}`);
+  }
 
   const instantSnap = isCached || lastHeroUnit !== state.heroUnit || (d.soc <= 12);
   lastHeroUnit = state.heroUnit;
   const hasMiles = d.milesSelected !== null && d.milesSelected !== undefined;
 
+  const hpEl = getCachedEl('heroPrimary');
+  const hpsEl = getCachedEl('heroPrimarySub');
+  const hsEl = getCachedEl('heroSecondary');
   if (state.heroUnit === 'mi') {
     const targetPri = hasMiles ? Math.round(d.milesSelected) : null;
     rolledHeroPrimary = targetPri !== null ? Math.round(interpolateNumericDisplay(rolledHeroPrimary, targetPri, 0.35, instantSnap)) : null;
     rolledHeroSecondary = interpolateNumericDisplay(rolledHeroSecondary, d.soc, 0.35, instantSnap);
-    document.getElementById('heroPrimary').innerHTML = `${rolledHeroPrimary !== null ? rolledHeroPrimary : '--'}<span>mi</span>`;
-    document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST RANGE' : (isChargingLive ? 'EST. RANGE · CHARGING' : 'EST. RANGE');
-    document.getElementById('heroSecondary').innerHTML = `${rolledHeroSecondary.toFixed(1)} <span>% SOC</span>`;
+    setHtmlIf(hpEl, `${rolledHeroPrimary !== null ? rolledHeroPrimary : '--'}<span>mi</span>`);
+    setTxtIf(hpsEl, isCached ? 'STALE / LAST RANGE' : (isChargingLive ? 'EST. RANGE · CHARGING' : 'EST. RANGE'));
+    setHtmlIf(hsEl, `${rolledHeroSecondary.toFixed(1)} <span>% SOC</span>`);
   } else {
     rolledHeroPrimary = interpolateNumericDisplay(rolledHeroPrimary, d.soc, 0.35, instantSnap);
     rolledHeroSecondary = hasMiles ? Math.round(interpolateNumericDisplay(rolledHeroSecondary, d.milesSelected, 0.35, instantSnap) * 10) / 10 : null;
-    document.getElementById('heroPrimary').innerHTML = `${rolledHeroPrimary.toFixed(1)}<span>%</span>`;
-    document.getElementById('heroPrimarySub').textContent = isCached ? 'STALE / LAST CHARGE' : (isChargingLive ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE'));
-    document.getElementById('heroSecondary').innerHTML = `${rolledHeroSecondary !== null ? rolledHeroSecondary : '--'} <span>mi</span>`;
+    setHtmlIf(hpEl, `${rolledHeroPrimary.toFixed(1)}<span>%</span>`);
+    setTxtIf(hpsEl, isCached ? 'STALE / LAST CHARGE' : (isChargingLive ? `CHARGING +${d.kw} KW` : (pwr.isRegen ? 'REGEN BRAKING' : 'TRUE CHARGE')));
+    setHtmlIf(hsEl, `${rolledHeroSecondary !== null ? rolledHeroSecondary : '--'} <span>mi</span>`);
   }
 
-  const setGl = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const setGl = (id, v) => setTxtIf(getCachedEl(id), v);
   setGl('glanceKwh', (d.remainKwh !== null && d.remainKwh !== undefined) ? `${d.remainKwh} kWh` : '-- kWh');
   setGl('glanceWatts', `${d.amps < 0 ? '+' : ''}${d.kw} kW`);
   setGl('glanceSoh', fmtSoh(d.soh, d.sohSource));
   setGl('glanceTemp', (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F');
 
   const visuals = resolveVehicleVisualAssets(d.spec || getCurrentModelSpec(), isChargingLive, Math.abs(Number(d.kw) || 0));
-  const carImgEl = document.getElementById('heroCarImg');
+  const carImgEl = getCachedEl('heroCarImg');
   if (carImgEl && carImgEl.getAttribute('src') !== visuals.heroSrc) carImgEl.setAttribute('src', visuals.heroSrc);
-  const sideImgEl = document.getElementById('tripSideCarImg');
+  const sideImgEl = getCachedEl('tripSideCarImg');
   if (sideImgEl && sideImgEl.getAttribute('src') !== visuals.sideSrc) sideImgEl.setAttribute('src', visuals.sideSrc);
-  const pwrImgEl = document.getElementById('pwrChassisImg');
+  const pwrImgEl = getCachedEl('pwrChassisImg');
   if (pwrImgEl && pwrImgEl.getAttribute('src') !== visuals.chassisSrc) pwrImgEl.setAttribute('src', visuals.chassisSrc);
-  const cellsBgEl = document.getElementById('cellsChassisBg');
+  const cellsBgEl = getCachedEl('cellsChassisBg');
   if (cellsBgEl && cellsBgEl.getAttribute('src') !== visuals.chassisSrc) cellsBgEl.setAttribute('src', visuals.chassisSrc);
 
-  const wrapEl = document.getElementById('carVisualWrap');
+  const wrapEl = getCachedEl('carVisualWrap');
   if (wrapEl) {
-    wrapEl.classList.remove('thermal-frost', 'thermal-nominal', 'thermal-amber', 'thermal-critical');
+    let thermalCls = '';
     if (d.avgF !== null && d.avgF !== undefined) {
-      if (d.avgF < 36) wrapEl.classList.add('thermal-frost');
-      else if (d.avgF <= 90) wrapEl.classList.add('thermal-nominal');
-      else if (d.avgF <= 112) wrapEl.classList.add('thermal-amber');
-      else wrapEl.classList.add('thermal-critical');
+      if (d.avgF < 36) thermalCls = 'thermal-frost';
+      else if (d.avgF <= 90) thermalCls = 'thermal-nominal';
+      else if (d.avgF <= 112) thermalCls = 'thermal-amber';
+      else thermalCls = 'thermal-critical';
+    }
+    if (wrapEl._lpThermalCls !== thermalCls) {
+      wrapEl._lpThermalCls = thermalCls;
+      wrapEl.classList.remove('thermal-frost', 'thermal-nominal', 'thermal-amber', 'thermal-critical');
+      if (thermalCls) wrapEl.classList.add(thermalCls);
     }
   }
 
@@ -3510,14 +3254,18 @@ export function renderHUD(d, isCached = false) {
   });
   if (carImgEl) {
     const glowColor = isChargingLive ? 'rgba(36, 210, 255, 0.34)' : (pwr.isRegen ? 'rgba(31, 232, 134, 0.38)' : 'rgba(36, 210, 255, 0.16)');
-    carImgEl.style.transform = `rotate(${stageFx.gradeDeg}deg)`;
-    carImgEl.style.filter = `drop-shadow(0 8px 18px ${glowColor})`;
+    setStyleIf(carImgEl, 'transform', `rotate(${stageFx.gradeDeg}deg)`);
+    setStyleIf(carImgEl, 'filter', `drop-shadow(0 8px 18px ${glowColor})`);
   }
-  const tiltEl = document.getElementById('tripChassisTilt');
-  if (tiltEl) tiltEl.style.setProperty('--grade-deg', `${stageFx.gradeDeg}deg`);
-  const wheelDeg = Math.round((stageFx.wheelAngleRad * 180) / Math.PI);
-  document.getElementById('tripWheelFront')?.style.setProperty('--wheel-deg', `${wheelDeg}deg`);
-  document.getElementById('tripWheelRear')?.style.setProperty('--wheel-deg', `${wheelDeg}deg`);
+  if (state.activeTab === 'trip') {
+    const tiltEl = getCachedEl('tripChassisTilt');
+    if (tiltEl) setStyleIf(tiltEl, '--grade-deg', `${stageFx.gradeDeg}deg`);
+    const wheelDeg = Math.round((stageFx.wheelAngleRad * 180) / Math.PI);
+    const wf = getCachedEl('tripWheelFront');
+    const wr = getCachedEl('tripWheelRear');
+    if (wf && wf._lpWheel !== wheelDeg) { wf._lpWheel = wheelDeg; wf.style.setProperty('--wheel-deg', `${wheelDeg}deg`); }
+    if (wr && wr._lpWheel !== wheelDeg) { wr._lpWheel = wheelDeg; wr.style.setProperty('--wheel-deg', `${wheelDeg}deg`); }
+  }
 
   if (!isCached) {
     tickAutoDriveMorph(motionState, {
@@ -3526,42 +3274,48 @@ export function renderHUD(d, isCached = false) {
       isParked: vp.mode !== 'READY' || speedKph < 0.5
     }, applyCockpitFaceDom);
   }
-  if (state.activeTab === 'tools') {
-    renderVcStudioUI();
+
+  const activeTab = state.activeTab || 'overview';
+  if (activeTab === 'overview') {
+    if (motionState.activeFace === 'pro' || motionState.activeFace === 'lab') {
+      renderProMatrixBoard(d, isCached);
+    }
+    const labR0 = getCachedEl('labR0');
+    if (labR0 && s1) {
+      setTxtIf(labR0, s1.ecm?.r0Mohm ? `${Math.round(s1.ecm.r0Mohm)} mΩ` : '-- mΩ');
+      setTxtIf(getCachedEl('labSafeKw'), s1.sag?.safeMaxKw ? `${Math.round(s1.sag.safeMaxKw)} kW` : '-- kW');
+      const band = s1.conformal?.arrivalSocBand;
+      setTxtIf(getCachedEl('labConf'), band ? `${band[0]}–${band[1]}% (CVaR ${s1.conformal.cvarTailSoc}%)` : '--%');
+      const gTxt = `${(baroGrade ?? 0).toFixed(1)}%`;
+      const icTxt = s1.electrochem?.peakMv ? ` · ${s1.electrochem.peakMv} mV` : '';
+      setTxtIf(getCachedEl('labChem'), `${gTxt}${icTxt}`);
+    }
+    if (motionState.activeFace === 'lab') {
+      renderLabOscilloscopes(d);
+    }
   }
 
-  if (motionState.activeFace === 'pro' || motionState.activeFace === 'lab') {
-    renderProMatrixBoard(d, isCached);
+  const barFill = getCachedEl('socBarFill');
+  if (barFill) {
+    setStyleIf(barFill, 'width', Math.max(3, Math.min(100, d.soc)) + '%');
+    setStyleIf(
+      barFill,
+      'background',
+      isChargingLive
+        ? 'linear-gradient(90deg, #0ea5e9, #24d2ff)'
+        : `linear-gradient(90deg, ${accentColor}, #24d2ff)`
+    );
   }
-  const labR0 = document.getElementById('labR0');
-  if (labR0 && s1) {
-    labR0.textContent = s1.ecm?.r0Mohm ? `${Math.round(s1.ecm.r0Mohm)} mΩ` : '-- mΩ';
-    document.getElementById('labSafeKw').textContent = s1.sag?.safeMaxKw ? `${Math.round(s1.sag.safeMaxKw)} kW` : '-- kW';
-    const band = s1.conformal?.arrivalSocBand;
-    document.getElementById('labConf').textContent = band ? `${band[0]}–${band[1]}% (CVaR ${s1.conformal.cvarTailSoc}%)` : '--%';
-    const gTxt = `${(baroGrade ?? 0).toFixed(1)}%`;
-    const icTxt = s1.electrochem?.peakMv ? ` · ${s1.electrochem.peakMv} mV` : '';
-    document.getElementById('labChem').textContent = `${gTxt}${icTxt}`;
-  }
-  if (motionState.activeFace === 'lab') {
-    renderLabOscilloscopes(d);
-  }
-
-  const barFill = document.getElementById('socBarFill');
-  barFill.style.width = Math.max(3, Math.min(100, d.soc)) + '%';
-  barFill.style.background = isChargingLive
-    ? 'linear-gradient(90deg, #0ea5e9, #24d2ff)'
-    : `linear-gradient(90deg, ${accentColor}, #24d2ff)`;
-  document.getElementById('heroOpinion').textContent = d.practicalOutlook;
-  document.getElementById('heroTag').textContent = d.packLabel;
+  setGl('heroOpinion', d.practicalOutlook);
+  setGl('heroTag', d.packLabel);
 
   if (isChargingLive) {
-    document.getElementById('t80').textContent = fmtMins(chg.min_to_80);
-    document.getElementById('t100').textContent = fmtMins(chg.min_to_100);
-    document.getElementById('chgRateLbl').textContent = chg.charger_title;
-    document.getElementById('tdash').textContent = chg.curve_label;
+    setGl('t80', fmtMins(chg.min_to_80));
+    setGl('t100', fmtMins(chg.min_to_100));
+    setGl('chgRateLbl', chg.charger_title);
+    setGl('tdash', chg.curve_label);
     const addedTxt = (d.chargeAddedKwh && d.chargeAddedKwh > 0) ? ` (+${d.chargeAddedKwh.toFixed(2)} kWh added)` : '';
-    document.getElementById('chgVerdict').textContent = `${chg.verdict}${addedTxt}`;
+    setGl('chgVerdict', `${chg.verdict}${addedTxt}`);
     if (state.chargeTargetPct > 0 && !state.chargeAlertFired && d.soc >= state.chargeTargetPct) {
       state.chargeAlertFired = true;
       playChargeTargetChime(state.chargeTargetPct);
@@ -3569,24 +3323,30 @@ export function renderHUD(d, isCached = false) {
   }
 
   const hasKwh = d.remainKwh !== null && d.remainKwh !== undefined && d.healthCapKwh !== null && d.healthCapKwh !== undefined;
-  document.getElementById('mKwh').innerHTML = `${hasKwh ? d.remainKwh : '--'} <span>kWh</span>`;
+  setHtmlIf(getCachedEl('mKwh'), `${hasKwh ? d.remainKwh : '--'} <span>kWh</span>`);
   const activeSegs = hasKwh ? Math.round((d.remainKwh / Math.max(1, d.healthCapKwh)) * 10) : 0;
   for (let i = 0; i < 10; i++) {
-    const seg = document.getElementById('ks' + i);
+    const seg = _lpKwhSegEls[i] || document.getElementById('ks' + i);
+    if (!seg) continue;
     seg.classList.toggle('on', i < activeSegs && d.soc > 20);
     seg.classList.toggle('warn', i < activeSegs && d.soc <= 20);
   }
 
-  document.getElementById('mVolt').innerHTML = `${d.volts} <span>V</span>`;
+  setHtmlIf(getCachedEl('mVolt'), `${d.volts} <span>V</span>`);
   const vRatio = Math.max(0.05, Math.min(1, (d.volts - 310) / 95));
-  document.getElementById('voltArc').style.strokeDashoffset = (92 * (1 - vRatio)).toFixed(1);
+  const voltArcEl = getCachedEl('voltArc');
+  if (voltArcEl) setStyleIf(voltArcEl, 'strokeDashoffset', (92 * (1 - vRatio)).toFixed(1));
 
-  const ampsEl = document.getElementById('mAmps');
-  ampsEl.innerHTML = `${d.amps} <span>A</span>`;
-  ampsEl.style.color = isChargingLive ? 'var(--cyan)' : (d.amps > 0 ? 'var(--amber)' : 'var(--green)');
+  const ampsEl = getCachedEl('mAmps');
+  if (ampsEl) {
+    setHtmlIf(ampsEl, `${d.amps} <span>A</span>`);
+    setStyleIf(ampsEl, 'color', isChargingLive ? 'var(--cyan)' : (d.amps > 0 ? 'var(--amber)' : 'var(--green)'));
+  }
   const pctFlow = Math.min(50, (Math.abs(d.amps) / 140) * 50);
-  document.getElementById('ampBarNeg').style.width = d.amps < 0 ? pctFlow + '%' : '0%';
-  document.getElementById('ampBarPos').style.width = d.amps > 0 ? pctFlow + '%' : '0%';
+  const ampNegEl = getCachedEl('ampBarNeg');
+  const ampPosEl = getCachedEl('ampBarPos');
+  if (ampNegEl) setStyleIf(ampNegEl, 'width', d.amps < 0 ? pctFlow + '%' : '0%');
+  if (ampPosEl) setStyleIf(ampPosEl, 'width', d.amps > 0 ? pctFlow + '%' : '0%');
 
   renderInstSubtitles(d, isChargingLive);
 
@@ -3596,130 +3356,11 @@ export function renderHUD(d, isCached = false) {
   renderTileInto('tile2', state.layout.tile2, d);
   renderTileInto('tile3', state.layout.tile3, d);
 
-  const sumW = Math.max(1, Math.abs(pwr.motorW) + pwr.heaterW + pwr.acW + pwr.auxW);
-  const pctM = Math.round((Math.abs(pwr.motorW) / sumW) * 100);
-  const pctH = Math.round((pwr.heaterW / sumW) * 100);
-  const pctA = Math.round((pwr.acW / sumW) * 100);
-  const pctX = Math.round((pwr.auxW / sumW) * 100);
-
-  document.getElementById('pwrModeLbl').textContent = isChargingLive ? 'CHARGING INTO PACK' : (pwr.isRegen ? 'REGEN INTO PACK' : 'TOTAL BATTERY CURRENT');
-  const bigAmps = document.getElementById('pwrBigAmps');
-  bigAmps.innerHTML = `${d.amps} <span>A</span>`;
-  bigAmps.style.color = isChargingLive ? 'var(--cyan)' : (pwr.isRegen ? 'var(--green)' : '#f3f7fc');
-  document.getElementById('pwrBigSub').textContent = `${d.kw} kW · ${d.volts} V · Peak ${state.peakAmps} A`;
-
-  const fMot = document.getElementById('flowMotor');
-  fMot.classList.toggle('active', !isCached && Math.abs(pwr.motorW) > 80);
-  fMot.classList.toggle('reverse', pwr.isRegen);
-  fMot.style.stroke = pwr.isRegen ? '#1fe886' : '#3b82f6';
-  document.getElementById('flowHeater').classList.toggle('active', !isCached && pwr.heaterW > 50);
-  document.getElementById('flowAc').classList.toggle('active', !isCached && pwr.acW > 50);
-  document.getElementById('flowAux').classList.toggle('active', !isCached && pwr.auxW > 20);
-  document.getElementById('flowCharge').classList.toggle('active', isChargingLive);
-
-  document.getElementById('ptMotorVal').textContent = `${pwr.motorW} W`;
-  document.getElementById('ptHeaterVal').textContent = `${pwr.heaterW} W`;
-  document.getElementById('ptAcVal').textContent = `${pwr.acW} W`;
-  document.getElementById('ptAuxVal').textContent = `${pwr.auxW} W`;
-
-  document.getElementById('pMotorTitle').textContent = pwr.isRegen ? 'Regen Braking' : 'Drivetrain / Motor';
-  document.getElementById('pMotorTxt').innerHTML = `${pwr.motorA} A <span>${pwr.motorW} W (${pctM}%)</span>`;
-  document.getElementById('pMotorBar').style.width = pctM + '%';
-  document.getElementById('pHeaterTxt').innerHTML = `${pwr.heaterA} A <span>${pwr.heaterW} W (${pctH}%)</span>`;
-  document.getElementById('pHeaterBar').style.width = pctH + '%';
-  document.getElementById('pAcTxt').innerHTML = `${pwr.acA} A <span>${pwr.acW} W (${pctA}%)</span>`;
-  document.getElementById('pAcBar').style.width = pctA + '%';
-  document.getElementById('pAuxTxt').innerHTML = `${pwr.auxA} A <span>${pwr.auxW} W (${pctX}%)</span>`;
-  document.getElementById('pAuxBar').style.width = pctX + '%';
-
-  document.getElementById('canSrcBadge').textContent = isCached ? 'Cached' : (state.canPower.hasLiveCan ? 'CAR-CAN Live' : 'LBC Active');
-  const ambInfo = getAmbientTempInfo(d.avgF);
-  const tPackEl = document.getElementById('tPack');
-  if (tPackEl) tPackEl.textContent = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
-  const tAmbEl = document.getElementById('tAmbTemp');
-  if (tAmbEl) tAmbEl.textContent = ambInfo.source === 'default' ? '--°F' : `${Math.round(ambInfo.tempF)}°F`;
-  const tCabEl = document.getElementById('tCabinTemp');
-  if (tCabEl) tCabEl.textContent = state.canPower.cabinTempF !== null ? `${state.canPower.cabinTempF}°F` : '--°F';
-  const elevLblEl = document.getElementById('elevLbl');
-  const hasBaro = Boolean(latestSensorFusion && (nowMs - latestSensorFusion.ts) <= 10000 && Number.isFinite(latestSensorFusion.altM));
-  if (elevLblEl) elevLblEl.textContent = hasBaro ? 'BARO Elev' : 'GPS Elev';
-  const tElevEl = document.getElementById('tElev');
-  if (tElevEl) {
-    tElevEl.textContent = (state.latestCoords && state.latestCoords.alt !== null && state.latestCoords.alt !== undefined && !Number.isNaN(state.latestCoords.alt))
-      ? `${Math.round(state.latestCoords.alt * 3.28084)} ft`
-      : '-- ft';
-  }
-
-  // Power GLANCE strip + LAB Impedance Readouts
-  const pgPack = document.getElementById('pgPackTemp');
-  if (pgPack) pgPack.textContent = (d.avgF !== null && d.avgF !== undefined) ? `${d.avgF}°F` : '--°F';
-  const pgCab = document.getElementById('pgCabinTemp');
-  if (pgCab) pgCab.textContent = state.canPower.cabinTempF !== null ? `${state.canPower.cabinTempF}°F` : '--°F';
-  const pgPeak = document.getElementById('pgPeakAmps');
-  if (pgPeak) pgPeak.textContent = `${state.peakAmps || 0} A`;
-  const pgSafe = document.getElementById('pgSafeKw');
-  if (pgSafe) pgSafe.textContent = d.system1?.sag?.safeMaxKw ? `${d.system1.sag.safeMaxKw.toFixed(0)} kW` : '-- kW';
-
-  const r0Val = d.system1?.ecm?.r0Mohm;
-  const pwrLabR0 = document.getElementById('pwrLabR0');
-  if (pwrLabR0) pwrLabR0.textContent = r0Val ? `${Math.round(r0Val)} mΩ` : '-- mΩ';
-  const pwrLabLoss = document.getElementById('pwrLabLoss');
-  if (pwrLabLoss) {
-    const i2r = r0Val && Number.isFinite(d.amps) ? Math.round((d.amps * d.amps * r0Val) / 1000) : null;
-    pwrLabLoss.textContent = i2r !== null ? `${i2r} W` : '-- W';
-  }
-  const pwrLabSlope = document.getElementById('pwrLabSlope');
-  if (pwrLabSlope) {
-    const slope = (state.vehicleStats.peakSpread > 0 && state.vehicleStats.peakSpreadAmps > 2)
-      ? (state.vehicleStats.peakSpread / state.vehicleStats.peakSpreadAmps).toFixed(2)
-      : null;
-    pwrLabSlope.textContent = slope !== null ? `${slope} mV/A` : '-- mV/A';
-  }
-  const pwrLabCeiling = document.getElementById('pwrLabCeiling');
-  if (pwrLabCeiling) pwrLabCeiling.textContent = d.system1?.sag?.safeMaxKw ? `${d.system1.sag.safeMaxKw.toFixed(1)} kW` : '-- kW';
-
-  renderBrakeBlendingUI(d);
-  document.getElementById('minmax').textContent = `Low: ${d.vMin} mV (#${d.weakIdx}) · High: ${d.vMax} mV`;
-  document.getElementById('shuntSummary').textContent = `${d.hz} Hz · ${state.shuntCells.size} shunts`;
-  const shuntInfo = summarizeCellShunts(d.cells, state.shuntCells);
-  const shuntBadgeEl = document.getElementById('shuntBadgeLine');
-  if (shuntBadgeEl) {
-    shuntBadgeEl.textContent = shuntInfo.count > 0
-      ? `Shunts (${shuntInfo.count}): ${shuntInfo.listLabel}`
-      : `Shunts: ${shuntInfo.status}`;
-  }
-  document.getElementById('histMeta').textContent = `GIDs ${d.gids !== null && d.gids !== undefined ? d.gids : '--'} · ${d.vMin}–${d.vMax} mV`;
-  document.getElementById('cAhr').textContent = d.ah + ' Ah';
-  document.getElementById('cHx').textContent = fmtHx(d.hx);
-  document.getElementById('cSpread').textContent = d.spread + ' mV';
-  const balBadgeEl = document.getElementById('cBalanceBadge');
-  balBadgeEl.textContent = d.isBalanced ? 'BALANCED' : 'SPREAD';
-  balBadgeEl.classList.remove('muted');
-  document.getElementById('cBalanceNote').textContent = d.balanceText;
-
-  // Cells LAB Sigma & Anomaly Inspector
-  const validCells = Array.isArray(d.cells) ? d.cells.filter(v => v !== null && v !== undefined) : [];
-  if (validCells.length >= 16) {
-    const mean = d.vAvg || (validCells.reduce((a, b) => a + b, 0) / validCells.length);
-    const variance = validCells.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / validCells.length;
-    const sigma = Math.sqrt(variance);
-    const zWeak = sigma > 0.1 ? Math.abs((d.vMin - mean) / sigma) : 0;
-    const cSigEl = document.getElementById('cellsLabSigma');
-    if (cSigEl) cSigEl.textContent = `${sigma.toFixed(1)} mV`;
-    const cZEl = document.getElementById('cellsLabZScore');
-    if (cZEl) cZEl.textContent = `-#${d.weakIdx} (${zWeak.toFixed(1)}σ)`;
-  }
-  const cShuntEl = document.getElementById('cellsLabShunts');
-  if (cShuntEl) cShuntEl.textContent = `${state.shuntCells.size} / 96`;
-  const cPeakEl = document.getElementById('cellsLabPeakWeak');
-  if (cPeakEl) {
-    cPeakEl.textContent = state.vehicleStats.peakSpread > 0
-      ? `#${state.vehicleStats.peakWeakIdx} (${state.vehicleStats.peakSpread} mV)`
-      : '--';
-  }
-
+  // Side-effects always stay fresh across every CAN frame
+  state.latestCells = d.cells;
+  let precomputedLm = null;
   if (!isCached) {
-    analyzeLiveState({
+    precomputedLm = analyzeLiveState({
       snap: d,
       vehicleVin: state.vehicleVin,
       vehicleYear: state.vehicleYear,
@@ -3727,41 +3368,19 @@ export function renderHUD(d, isCached = false) {
       lastFrameLen: state.lastFrameLen
     }, { recordToLedger: true });
   }
-  updateBuyerVerdict(d);
-  renderLiveSagGraph();
-  renderTripIntelUI();
-  renderTripCopilotChips();
 
-  state.latestCells = d.cells;
-  if (state.lastScrubIdx < 0) document.getElementById('scrubInfo').textContent = `Avg ${d.vAvg} mV`;
-  const bins = new Array(12).fill(0);
-  const hSpan = Math.max(12, d.vMax - d.vMin);
-
-  for (let i = 0; i < 96; i++) {
-    const mv = d.cells[i];
-    const hm = document.getElementById('hm' + i);
-    const isShunt = state.shuntCells.has(i);
-    const activeSuffix = state.lastScrubIdx === i ? ' active' : '';
-
-    if (mv === null || mv === undefined) {
-      hm.className = 'hm-cell ' + (isShunt ? 'shunt' : 'na') + activeSuffix;
-      continue;
-    }
-
-    const isWeak = !isShunt && mv <= d.vMin + 10 && !d.isBalanced;
-    const diff = d.vAvg - mv;
-    hm.className = 'hm-cell ' + (isShunt ? 'shunt' : (isWeak ? 'low' : (diff > 14 ? 'mid' : 'ok'))) + activeSuffix;
-
-    const binIdx = Math.min(11, Math.max(0, Math.floor(((mv - d.vMin) / hSpan) * 12)));
-    bins[binIdx]++;
-  }
-  applyCellHeatmapFilter(d);
-  renderCellsChart(d);
-
-  const maxBin = Math.max(1, ...bins);
-  for (let b = 0; b < 12; b++) {
-    const hb = document.getElementById('hb' + b);
-    hb.style.height = Math.max(4, Math.round((bins[b] / maxBin) * 46)) + 'px';
+  // Defer offscreen tab DOM & Canvas work until active (hydrated on switchTab)
+  if (activeTab === 'power') {
+    renderPowerTabDOM(d, isCached, isChargingLive, pwr, nowMs);
+    renderLiveSagGraph();
+  } else if (activeTab === 'cells') {
+    renderCellsTabDOM(d, false);
+  } else if (activeTab === 'trip') {
+    renderTripIntelUI();
+    renderTripCopilotChips();
+  } else if (activeTab === 'tools') {
+    updateBuyerVerdict(d, precomputedLm);
+    renderVcStudioUI();
   }
 }
 
@@ -4193,8 +3812,10 @@ export function restoreLastSession() {
 
   if (state.volt12V !== null) {
     const hdr = document.getElementById('v12HdrPill');
-    hdr.textContent = state.volt12V.toFixed(1) + 'V';
-    hdr.style.color = state.volt12V >= 12.6 ? 'var(--green)' : (state.volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
+    if (hdr) {
+      hdr.textContent = state.volt12V.toFixed(1) + 'V';
+      hdr.style.color = state.volt12V >= 12.6 ? 'var(--green)' : (state.volt12V >= 12.1 ? 'var(--amber)' : 'var(--red)');
+    }
   }
   if (state.tpmsPsi && (state.tpmsPsi.fl >= 15 || state.tpmsPsi.fr >= 15 || state.tpmsPsi.rl >= 15 || state.tpmsPsi.rr >= 15)) {
     renderTpmsUI();
@@ -4207,6 +3828,7 @@ export function restoreLastSession() {
 
 function handleAppPause() {
   handleStageVisibility(stageFx, true);
+  stopSeasonalWallpaper(seasonalWallpaper);
   releaseWakeLock();
   flushContinuityAnchor(true);
   const sf = getCapPlugin('SensorFusion');
@@ -4222,6 +3844,7 @@ async function unfreezeAndResume() {
   lastResumeAtMs = now;
 
   handleStageVisibility(stageFx, false);
+  refreshCockpitAppearance();
   getCapPlugin('SensorFusion')?.setIdlePaused?.({ paused: false }).catch(() => {});
 
   if (state.userManuallyDisconnected) return;
@@ -4283,832 +3906,94 @@ window.addEventListener('pagehide', () => handleAppPause());
 window.addEventListener('leafpulse:appResume', () => unfreezeAndResume());
 window.addEventListener('leafpulse:appPause', () => handleAppPause());
 
-// --- Apple Visual-First Spatial Vehicle Control Studio Controller ---
-const vcState = createDefaultControlState();
-let vcHornTimer = null;
-let vcHornLocateTimer = null;
-let vcLockPulseTimer = null;
-let vcMorphTimer = null;
-let vcWinRafId = null;
-let vcWinAbortCtrl = null;
-let vcWinGen = 0;
-let vcActivePopover = null;
+// --- Apple Visual-First Spatial Vehicle Control Studio Controller (delegated to js/ui-vc-studio.js) ---
+export const {
+  getVcSafetyCtx,
+  renderVcStudioUI,
+  bindVcVerticalSliders,
+  bindVcSpatialStage,
+  openVcDepthPopover,
+  closeVcDepthPopover,
+  runVcHornLocate,
+  probeVcBcm,
+  setVcViewMode,
+  runVcAction,
+  cycleVcLights,
+  toggleVcHazards,
+  tapVcHotspot,
+  selectVcWindowZone,
+  previewVcWindowSlider,
+  commitVcWindowSlider,
+  stepVcWindowPct,
+  setVcWindowPreset,
+  stopVcAllTests
+} = createVcStudioController({
+  logNote,
+  requirePro: (k) => requirePro(k),
+  runGuardedEcuAction,
+  renderServiceProStudioUI: () => renderServiceProStudioUI()
+});
 
-function getVcSafetyCtx() {
-  const speedFresh = state.canPower.lastSpeedMs > 0 && (Date.now() - state.canPower.lastSpeedMs) <= 5000;
-  return {
-    connected: isBleConnected(),
-    speedKph: speedFresh ? (state.canPower.speedKph || 0) : 0,
-    busDiagStatus: state.busDiagStatus,
-    hasLiveCan: state.canPower.hasLiveCan,
-    powerMode: state.vehiclePower?.mode || 'OFF'
-  };
+// --- Theme & Holiday Studio + LeafPulse Pro Monetization Controller (delegated to js/ui-themes-pro.js) ---
+export const {
+  refreshCockpitAppearance,
+  renderProUpgradeModalUI,
+  commitActivePreviewToPro,
+  openThemeStudio,
+  closeThemeStudio,
+  selectColorTheme,
+  selectHolidayPack,
+  revertThemePreview,
+  toggleAutoHolidayPacks,
+  toggleHolidayParticles,
+  requirePro,
+  toggleProExclusives,
+  openProUpgradeModal,
+  closeProUpgradeModal,
+  selectProPlan,
+  toggleProSyncDrawer,
+  submitProCheckout,
+  handleRestorePro,
+  submitProEmailSync
+} = createThemesProController({
+  motionState,
+  stageFx,
+  seasonalWallpaper,
+  setTxtIf,
+  setStyleIf,
+  openOverlayModal,
+  closeOverlayModal,
+  logNote
+});
+
+function clearDtcsGuarded() {
+  if (!requirePro('dtc_clear')) return;
+  return clearDtcs();
 }
 
-function getZoneDisplayPct() {
-  if (vcState.selectedWindowZone === 'all') {
-    const vals = WINDOW_CORNERS.map(c => vcState.windows[c] || 0);
-    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
-  }
-  return clampWindowPct(vcState.windows[vcState.selectedWindowZone] ?? 0);
+function exportServiceBackupJsonGuarded() {
+  if (!requirePro('ecu_backup')) return;
+  return exportServiceBackupJson();
 }
 
-function formatWinStatusLabel() {
-  if (vcState.windowMoving) {
-    const zLbl = vcState.selectedWindowZone === 'all' ? 'All' : vcState.selectedWindowZone.toUpperCase();
-    return `Moving ${zLbl} -> ${vcState.windowTargetPct}%`;
-  }
-  const vals = WINDOW_CORNERS.map(c => vcState.windows[c] || 0);
-  const allEqual = vals.every(v => v === vals[0]);
-  if (allEqual) {
-    if (vals[0] === 0) return 'All Closed · 0%';
-    if (vals[0] === 100) return 'All Open · 100%';
-    return `All · ${vals[0]}%`;
-  }
-  const openCount = vals.filter(v => v > 0).length;
-  return `${openCount} Open · FL ${vals[0]}% / FR ${vals[1]}%`;
+function exportTelemetryCsvGuarded() {
+  if (!requirePro('trip_csv')) return;
+  return exportTelemetryCsv();
 }
 
-let lastVcRenderKey = '';
-
-export function renderVcStudioUI() {
-  const stage = document.getElementById('vcStage');
-  if (!stage) return;
-
-  const meta = getLeafControlModelMeta(
-    state.selectedProfile,
-    state.vehicleYear,
-    state.vehicleChassis,
-    state.detectedSpec
-  );
-  const safety = evaluateControlSafety(getVcSafetyCtx());
-  const bcmCap = state.ecuCapabilities?.bcm;
-  const w = vcState.windows || {};
-  const vcKey = [
-    meta.id, safety.mode, safety.label, state.carCanStatus,
-    bcmCap?.probed, bcmCap?.sessionOk, bcmCap?.winAllSupported,
-    vcState.viewMode, vcState.locked, vcState.unlockMode, vcState.lights,
-    vcState.hazards, vcState.hornActive, vcState.selectedWindowZone,
-    vcState.windowMoving, vcState.windowTargetPct,
-    w.fl, w.fr, w.rl, w.rr,
-    safety.blockedReason || vcState.lastFeedback
-  ].join('|');
-  if (vcKey === lastVcRenderKey) return;
-  lastVcRenderKey = vcKey;
-
-  const badge = document.getElementById('vcModeBadge');
-  if (badge) badge.textContent = safety.label;
-
-  const statusLine = document.getElementById('vcStatusLine');
-  if (statusLine) {
-    const busSuffix = state.carCanStatus === 'ev_only'
-      ? 'EV-CAN Only (Needs 6/14)'
-      : (bcmCap?.probed ? (bcmCap.sessionOk ? 'BCM Probed' : 'BCM Silent/NRC') : meta.tierLabel);
-    statusLine.textContent = `${meta.yearLabel} · ${safety.label} · ${busSuffix}`;
-    statusLine.classList.remove('is-live', 'is-blocked', 'is-caution');
-    if (safety.mode === 'live_parked') statusLine.classList.add('is-live');
-    else if (safety.mode === 'blocked_moving') statusLine.classList.add('is-blocked');
-    else if (safety.mode === 'caution_bus_asleep') statusLine.classList.add('is-caution');
-  }
-
-  const viewSeg = document.getElementById('vcViewSeg');
-  if (viewSeg) viewSeg.setAttribute('data-active', vcState.viewMode);
-  document.getElementById('vcView3qBtn')?.classList.toggle('active', vcState.viewMode === '3q');
-  document.getElementById('vcView3qBtn')?.setAttribute('aria-selected', vcState.viewMode === '3q' ? 'true' : 'false');
-  document.getElementById('vcViewTopBtn')?.classList.toggle('active', vcState.viewMode === 'top');
-  document.getElementById('vcViewTopBtn')?.setAttribute('aria-selected', vcState.viewMode === 'top' ? 'true' : 'false');
-
-  stage.setAttribute('data-view', vcState.viewMode);
-  stage.classList.toggle('is-lights-low', vcState.lights === 'low');
-  stage.classList.toggle('is-lights-high', vcState.lights === 'high');
-  stage.classList.toggle('is-hazards', Boolean(vcState.hazards));
-  stage.classList.toggle('is-horn', Boolean(vcState.hornActive));
-
-  // Proportional SVG glass aperture bars (0% = full glass closed scaleY(1); 100% = recessed scaleY(0.15))
-  const scaleFor = (pct) => (1 - (clampWindowPct(pct) * 0.0085)).toFixed(3);
-  const flTop = document.getElementById('vcFxWinFlTop');
-  const frTop = document.getElementById('vcFxWinFrTop');
-  const rlTop = document.getElementById('vcFxWinRlTop');
-  const rrTop = document.getElementById('vcFxWinRrTop');
-  const fl3q = document.getElementById('vcFxWinFl3q');
-  const rl3q = document.getElementById('vcFxWinRl3q');
-  if (flTop) flTop.style.transform = `scaleY(${scaleFor(vcState.windows.fl)})`;
-  if (frTop) frTop.style.transform = `scaleY(${scaleFor(vcState.windows.fr)})`;
-  if (rlTop) rlTop.style.transform = `scaleY(${scaleFor(vcState.windows.rl)})`;
-  if (rrTop) rrTop.style.transform = `scaleY(${scaleFor(vcState.windows.rr)})`;
-  if (fl3q) fl3q.style.transform = `scaleY(${scaleFor(vcState.windows.fl)})`;
-  if (rl3q) rl3q.style.transform = `scaleY(${scaleFor(vcState.windows.rl)})`;
-
-  // Spatial Car Control Nodes + Live Micro-Tags
-  const capMap = { fl: 'Fl', fr: 'Fr', rl: 'Rl', rr: 'Rr' };
-  let sumPct = 0;
-  for (const c of WINDOW_CORNERS) {
-    sumPct += clampWindowPct(vcState.windows[c] ?? 0);
-  }
-  const allAvg = Math.round(sumPct / WINDOW_CORNERS.length);
-  const anyWindowOpen = WINDOW_CORNERS.some(c => (vcState.windows[c] || 0) > 0);
-
-  document.getElementById('vcHsLights')?.classList.toggle('active', vcState.lights !== 'off');
-  document.getElementById('vcHsLocks')?.classList.toggle('active', !vcState.locked);
-  document.getElementById('vcHsLocks')?.classList.toggle('is-green', !vcState.locked);
-  document.getElementById('vcHsWindows')?.classList.toggle('active', anyWindowOpen || vcState.windowMoving);
-  document.getElementById('vcHsHorn')?.classList.toggle('active', vcState.hornActive);
-  document.getElementById('vcHsHazards')?.classList.toggle('active', vcState.hazards);
-  document.getElementById('vcHsHazards')?.classList.toggle('is-amber', vcState.hazards);
-
-  const tagLights = document.getElementById('vcTagLights');
-  if (tagLights) tagLights.textContent = vcState.lights === 'high' ? 'High' : (vcState.lights === 'low' ? 'Low' : 'Off');
-  const tagHorn = document.getElementById('vcTagHorn');
-  if (tagHorn) tagHorn.textContent = vcState.hornActive ? 'Active' : 'Horn';
-  const tagLocks = document.getElementById('vcTagLocks');
-  if (tagLocks) tagLocks.textContent = vcState.unlockMode === 'locked' ? 'Locked' : (vcState.unlockMode === 'driver' ? 'Driver' : 'Open');
-  const tagWindows = document.getElementById('vcTagWindows');
-  if (tagWindows) tagWindows.textContent = anyWindowOpen || vcState.windowMoving ? `${allAvg}%` : 'Closed';
-  const tagHazards = document.getElementById('vcTagHazards');
-  if (tagHazards) tagHazards.textContent = vcState.hazards ? 'On' : '4-Way';
-
-  // Fluid Depth Popover Controls (Lights Fluid Track, Lock Orbs, Hazards Orbs, Horn)
-  const lightLevel = vcState.lights === 'high' ? '2' : (vcState.lights === 'low' ? '1' : '0');
-  const lightTrack = document.getElementById('vcLightFluidTrack');
-  if (lightTrack) {
-    lightTrack.setAttribute('data-level', lightLevel);
-    lightTrack.setAttribute('aria-valuenow', lightLevel);
-    lightTrack.querySelectorAll('.vc-fluid-stop[data-lmode]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.lmode === vcState.lights);
-    });
-  }
-  const popLightsVal = document.getElementById('vcPopLightsVal');
-  if (popLightsVal) {
-    popLightsVal.textContent = vcState.lights === 'high' ? 'High Beam' : (vcState.lights === 'low' ? 'Low Beam' : 'Off');
-  }
-
-  document.getElementById('vcActLock')?.classList.toggle('active', vcState.unlockMode === 'locked');
-  document.getElementById('vcActUnlockDrv')?.classList.toggle('active', vcState.unlockMode === 'driver');
-  document.getElementById('vcActUnlockAll')?.classList.toggle('active', vcState.unlockMode === 'all');
-  const popLocksVal = document.getElementById('vcPopLocksVal');
-  if (popLocksVal) {
-    popLocksVal.textContent = vcState.unlockMode === 'locked' ? 'Locked' : (vcState.unlockMode === 'driver' ? 'Driver Open' : 'All Open');
-  }
-
-  document.getElementById('vcActHazards')?.classList.toggle('active-amber', vcState.hazards);
-  document.getElementById('vcActHazardsOff')?.classList.toggle('active', !vcState.hazards);
-  const popHazardsVal = document.getElementById('vcPopHazardsVal');
-  if (popHazardsVal) popHazardsVal.textContent = vcState.hazards ? 'Flashing 4-Way' : 'Off';
-  document.getElementById('vcActHorn')?.classList.toggle('active', vcState.hornActive);
-
-  // Precision Power Windows UI (Apple Control Center Vertical Fill-Bar Sliders)
-  const moveBadge = document.getElementById('vcWinMoveBadge');
-  if (moveBadge) moveBadge.textContent = formatWinStatusLabel();
-
-  document.querySelectorAll('#vcZoneRow .vc-zone-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.wzone === vcState.selectedWindowZone);
-  });
-
-  for (const c of WINDOW_CORNERS) {
-    const suf = capMap[c];
-    const pct = clampWindowPct(vcState.windows[c] ?? 0);
-    const pctEl = document.getElementById(`vcWinPct${suf}`);
-    const fillEl = document.getElementById(`vcWinFill${suf}`);
-    const cardEl = document.getElementById(`vcCorner${suf}`);
-    if (pctEl) pctEl.textContent = `${pct}%`;
-    if (fillEl) fillEl.style.height = `${pct}%`;
-    if (cardEl) {
-      cardEl.classList.toggle('selected', vcState.selectedWindowZone === 'all' || vcState.selectedWindowZone === c);
-      cardEl.classList.toggle('is-filled', pct >= 28);
-      cardEl.setAttribute('aria-valuenow', String(pct));
-    }
-  }
-  const allFillEl = document.getElementById('vcWinFillAll');
-  const allPctEl = document.getElementById('vcWinPctAll');
-  const allCardEl = document.getElementById('vcCornerAll');
-  if (allFillEl) allFillEl.style.height = `${allAvg}%`;
-  if (allPctEl) allPctEl.textContent = `${allAvg}%`;
-  if (allCardEl) {
-    allCardEl.classList.toggle('selected', vcState.selectedWindowZone === 'all');
-    allCardEl.classList.toggle('is-filled', allAvg >= 28);
-    allCardEl.setAttribute('aria-valuenow', String(allAvg));
-  }
-
-  const targetShown = vcState.windowMoving ? vcState.windowTargetPct : getZoneDisplayPct();
-  const sliderEl = document.getElementById('vcWinSlider');
-  if (sliderEl && document.activeElement !== sliderEl) {
-    sliderEl.value = String(targetShown);
-  }
-  const targetLbl = document.getElementById('vcWinTargetLbl');
-  if (targetLbl) targetLbl.textContent = `${sliderEl ? sliderEl.value : targetShown}%`;
-
-  const shownNum = Number(sliderEl ? sliderEl.value : targetShown);
-  document.querySelectorAll('.vc-preset-btn').forEach(btn => {
-    const m = btn.textContent.match(/(\d+)%/);
-    btn.classList.toggle('active', Boolean(m && Number(m[1]) === shownNum));
-  });
-
-  const fbEl = document.getElementById('vcFeedbackLine');
-  if (fbEl) {
-    fbEl.textContent = safety.blockedReason || vcState.lastFeedback;
-  }
+function downloadBuyerPdfGuarded() {
+  if (!requirePro('buyer_pdf')) return;
+  return downloadBuyerPdf();
 }
 
-function bindVcVerticalSliders() {
-  const rack = document.getElementById('vcCcWinRack');
-  if (!rack || rack.__lpSlidersBound) return;
-  rack.__lpSlidersBound = true;
-  const capMap = { fl: 'Fl', fr: 'Fr', rl: 'Rl', rr: 'Rr', all: 'All' };
-
-  rack.querySelectorAll('.vc-vslider[data-vzone]').forEach((slider) => {
-    const zone = slider.dataset.vzone;
-    let dragging = false;
-    let moved = false;
-    let startY = 0;
-    let lastPct = 0;
-    let lastDetent = -1;
-
-    const pctFromClientY = (clientY) => {
-      const rect = slider.getBoundingClientRect();
-      if (!rect.height) return 0;
-      const ratio = (rect.bottom - clientY) / rect.height;
-      return clampWindowPct(Math.round(ratio * 100));
-    };
-
-    const previewZoneFill = (pct) => {
-      const targets = zone === 'all' ? [...WINDOW_CORNERS, 'all'] : [zone];
-      for (const t of targets) {
-        const suf = capMap[t];
-        const f = document.getElementById(`vcWinFill${suf}`);
-        const p = document.getElementById(`vcWinPct${suf}`);
-        const c = document.getElementById(`vcCorner${suf}`);
-        if (f) f.style.height = `${pct}%`;
-        if (p) p.textContent = `${pct}%`;
-        if (c) {
-          c.classList.toggle('is-filled', pct >= 28);
-          c.setAttribute('aria-valuenow', String(pct));
-        }
-      }
-      const rangeEl = document.getElementById('vcWinSlider');
-      if (rangeEl) rangeEl.value = String(pct);
-      const targetLbl = document.getElementById('vcWinTargetLbl');
-      if (targetLbl) targetLbl.textContent = `${pct}%`;
-    };
-
-    slider.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      dragging = true;
-      moved = false;
-      startY = e.clientY;
-      vcState.selectedWindowZone = zone;
-      lastPct = pctFromClientY(e.clientY);
-      lastDetent = Math.floor(lastPct / 10);
-      slider.classList.add('is-dragging');
-      if (slider.setPointerCapture) {
-        try { slider.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-      document.querySelectorAll('#vcZoneRow .vc-zone-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.wzone === zone);
-      });
-    });
-
-    slider.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      if (!moved && Math.abs(e.clientY - startY) < 6) return;
-      moved = true;
-      const pct = pctFromClientY(e.clientY);
-      lastPct = pct;
-      const detent = Math.floor(pct / 10);
-      if (detent !== lastDetent) {
-        lastDetent = detent;
-        haptic('tick');
-      }
-      previewZoneFill(pct);
-    });
-
-    const finishDrag = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      slider.classList.remove('is-dragging');
-      if (slider.releasePointerCapture && e.pointerId !== undefined) {
-        try { slider.releasePointerCapture(e.pointerId); } catch (_) {}
-      }
-      if (moved) {
-        commitVcWindowSlider(lastPct);
-      } else {
-        selectVcWindowZone(zone);
-      }
-    };
-    slider.addEventListener('pointerup', finishDrag);
-    slider.addEventListener('pointercancel', finishDrag);
-
-    slider.addEventListener('keydown', (e) => {
-      const cur = zone === 'all'
-        ? Math.round(WINDOW_CORNERS.reduce((s, c) => s + (vcState.windows[c] || 0), 0) / WINDOW_CORNERS.length)
-        : (vcState.windows[zone] || 0);
-      let next = null;
-      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') next = clampWindowPct(cur + 5);
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') next = clampWindowPct(cur - 5);
-      else if (e.key === 'Home') next = 0;
-      else if (e.key === 'End') next = 100;
-      if (next !== null) {
-        e.preventDefault();
-        vcState.selectedWindowZone = zone;
-        commitVcWindowSlider(next);
-      }
-    });
-  });
+function shareBuyerReportGuarded() {
+  if (!requirePro('buyer_pdf')) return;
+  return shareBuyerReport();
 }
 
-function triggerVcLockPulse() {
-  const stage = document.getElementById('vcStage');
-  if (!stage) return;
-  stage.classList.remove('is-lock-pulse');
-  void stage.offsetWidth;
-  stage.classList.add('is-lock-pulse');
-  clearTimeout(vcLockPulseTimer);
-  vcLockPulseTimer = setTimeout(() => {
-    stage.classList.remove('is-lock-pulse');
-  }, 580);
-}
-
-function animateWindowsToTarget(plan, onComplete) {
-  if (vcWinRafId) { cancelAnimationFrame(vcWinRafId); vcWinRafId = null; }
-  const gen = ++vcWinGen;
-  const startWindows = Object.assign({}, vcState.windows);
-  const startTime = performance.now();
-  const duration = Math.max(120, plan.durationMs);
-  vcState.windowMoving = true;
-  vcState.windowTargetPct = plan.targetPct;
-  renderVcStudioUI();
-
-  const step = (now) => {
-    if (gen !== vcWinGen || !vcState.windowMoving) {
-      vcWinRafId = null;
-      return;
-    }
-    const progress = Math.min(1, (now - startTime) / duration);
-    for (const c of plan.corners) {
-      const from = startWindows[c] || 0;
-      vcState.windows[c] = Math.round(from + (plan.targetPct - from) * progress);
-    }
-    renderVcStudioUI();
-    if (progress < 1) {
-      vcWinRafId = requestAnimationFrame(step);
-    } else {
-      vcWinRafId = null;
-      vcState.windowMoving = false;
-      for (const c of plan.corners) vcState.windows[c] = plan.targetPct;
-      renderVcStudioUI();
-      if (onComplete) onComplete();
-    }
-  };
-  vcWinRafId = requestAnimationFrame(step);
-}
-
-export function openVcDepthPopover(part, originEl = null) {
-  const stage = document.getElementById('vcStage');
-  const layer = document.getElementById('vcDepthLayer');
-  if (!stage || !layer) return;
-
-  const validParts = ['lights', 'locks', 'windows', 'horn', 'hazards'];
-  if (!validParts.includes(part)) return;
-
-  const targetNode = originEl || stage.querySelector(`.vc-hotspot[data-vc-node="${part}"]`);
-  if (targetNode) {
-    const sRect = stage.getBoundingClientRect();
-    const nRect = targetNode.getBoundingClientRect();
-    if (sRect.width > 0 && sRect.height > 0) {
-      const px = Math.max(12, Math.min(88, ((nRect.left + nRect.width / 2 - sRect.left) / sRect.width) * 100));
-      const py = Math.max(12, Math.min(88, ((nRect.top + nRect.height / 2 - sRect.top) / sRect.height) * 100));
-      stage.style.setProperty('--vc-pop-x', `${px.toFixed(1)}%`);
-      stage.style.setProperty('--vc-pop-y', `${py.toFixed(1)}%`);
-    }
-  }
-
-  vcActivePopover = part;
-  vcState.activeHotspot = part;
-  layer.querySelectorAll('.vc-pop-pane[data-vc-pop]').forEach((pane) => {
-    pane.classList.toggle('active', pane.dataset.vcPop === part);
-  });
-  stage.classList.remove('is-pressing');
-  stage.style.setProperty('--depth-p', '1');
-  stage.classList.add('is-depth-open');
-  layer.setAttribute('aria-hidden', 'false');
-  haptic('select');
-  renderVcStudioUI();
-}
-
-export function closeVcDepthPopover(e) {
-  if (e && typeof e === 'object' && e.target && e.currentTarget && e.target !== e.currentTarget) return;
-  const stage = document.getElementById('vcStage');
-  const layer = document.getElementById('vcDepthLayer');
-  if (!stage) return;
-  vcActivePopover = null;
-  stage.classList.remove('is-depth-open', 'is-pressing');
-  stage.style.setProperty('--depth-p', '0');
-  if (layer) layer.setAttribute('aria-hidden', 'true');
-  haptic('tick');
-}
-
-export function runVcHornLocate() {
-  clearTimeout(vcHornLocateTimer);
-  runVcAction('horn_pulse');
-  vcHornLocateTimer = setTimeout(() => {
-    runVcAction('horn_pulse');
-  }, 480);
-}
-
-export async function probeVcBcm() {
-  haptic('select');
-  vcState.lastFeedback = 'Probing BCM (0x745 → 0x765) extended session...';
-  renderVcStudioUI();
-  const res = await probeBcmCapabilities(getVcSafetyCtx());
-  vcState.lastFeedback = res.message;
-  renderVcStudioUI();
-  renderServiceProStudioUI();
-  haptic(res.ok ? 'success' : 'warn');
-  logNote(res.message);
-}
-
-function bindVcSpatialStage() {
-  const stage = document.getElementById('vcStage');
-  if (!stage || stage.__lpSpatialBound) return;
-  stage.__lpSpatialBound = true;
-
-  // A) Touch-Sensitive Expanding Fluid Icons with Software Time-Depth Perception (260ms press-charge)
-  const HOLD_MS = 260;
-  stage.querySelectorAll('.vc-hotspot[data-vc-node]').forEach((node) => {
-    const part = node.dataset.vcNode;
-    let activePid = null;
-    let startT = 0;
-    let startX = 0;
-    let startY = 0;
-    let rafId = null;
-    let popped = false;
-    let canceled = false;
-
-    const resetCharge = () => {
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-      node.style.setProperty('--node-p', '0');
-      node.classList.remove('is-charging');
-      stage.classList.remove('is-pressing');
-      if (!stage.classList.contains('is-depth-open')) {
-        stage.style.setProperty('--depth-p', '0');
-      }
-    };
-
-    const tickCharge = (now) => {
-      if (activePid === null || popped || canceled) return;
-      const p = Math.min(1, Math.max(0, (now - startT) / HOLD_MS));
-      node.style.setProperty('--node-p', p.toFixed(3));
-      stage.style.setProperty('--depth-p', (p * 0.72).toFixed(3));
-      if (p >= 1) {
-        popped = true;
-        rafId = null;
-        node.style.setProperty('--node-p', '0');
-        node.classList.remove('is-charging');
-        stage.classList.remove('is-pressing');
-        haptic('medium');
-        openVcDepthPopover(part, node);
-        return;
-      }
-      rafId = requestAnimationFrame(tickCharge);
-    };
-
-    node.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      e.stopPropagation();
-      activePid = e.pointerId;
-      startT = performance.now();
-      startX = e.clientX;
-      startY = e.clientY;
-      popped = false;
-      canceled = false;
-      node.classList.add('is-charging');
-      stage.classList.add('is-pressing');
-      haptic('light');
-      if (node.setPointerCapture) {
-        try { node.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-      rafId = requestAnimationFrame(tickCharge);
-    });
-
-    node.addEventListener('pointermove', (e) => {
-      if (activePid !== e.pointerId || popped || canceled) return;
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 14) {
-        canceled = true;
-        resetCharge();
-      }
-    });
-
-    const endPress = (e) => {
-      if (activePid !== e.pointerId) return;
-      activePid = null;
-      if (node.releasePointerCapture) {
-        try { node.releasePointerCapture(e.pointerId); } catch (_) {}
-      }
-      const wasPopped = popped;
-      const wasCanceled = canceled;
-      resetCharge();
-      if (!wasPopped && !wasCanceled) {
-        tapVcHotspot(part);
-      }
-    };
-
-    node.addEventListener('pointerup', endPress);
-    node.addEventListener('pointercancel', (e) => {
-      canceled = true;
-      endPress(e);
-    });
-    node.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      openVcDepthPopover(part, node);
-    });
-    node.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        if (e.shiftKey) openVcDepthPopover(part, node);
-        else tapVcHotspot(part);
-      }
-    });
-  });
-
-  // B) Seamless Vertical Swipe on the Car to Tilt Perspective (3/4 <-> Top-Down)
-  const world = document.getElementById('vcWorld');
-  if (world) {
-    let swiping = false;
-    let sx = 0;
-    let sy = 0;
-    world.addEventListener('pointerdown', (e) => {
-      if (e.target?.closest?.('.vc-hotspot') || stage.classList.contains('is-depth-open')) return;
-      swiping = true;
-      sx = e.clientX;
-      sy = e.clientY;
-    });
-    world.addEventListener('pointerup', (e) => {
-      if (!swiping) return;
-      swiping = false;
-      const dx = e.clientX - sx;
-      const dy = e.clientY - sy;
-      if (Math.abs(dy) >= 44 && Math.abs(dy) > Math.abs(dx) * 1.35) {
-        if (dy < 0 && vcState.viewMode !== 'top') setVcViewMode('top');
-        else if (dy > 0 && vcState.viewMode !== '3q') setVcViewMode('3q');
-      }
-    });
-    world.addEventListener('pointercancel', () => { swiping = false; });
-  }
-
-  // C) Seamless Fluid Horizontal Drag on Headlight Beam Track (#vcLightFluidTrack)
-  const lightTrack = document.getElementById('vcLightFluidTrack');
-  if (lightTrack && !lightTrack.__lpFluidBound) {
-    lightTrack.__lpFluidBound = true;
-    const modes = ['off', 'low', 'high'];
-    const actions = ['lights_off', 'lights_low', 'lights_high'];
-    let dragging = false;
-    let moved = false;
-    let startX = 0;
-    let lastIdx = 0;
-
-    const idxFromClientX = (clientX) => {
-      const rect = lightTrack.getBoundingClientRect();
-      if (!rect.width) return 0;
-      const r = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
-      return r < 0.333 ? 0 : (r < 0.666 ? 1 : 2);
-    };
-
-    lightTrack.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      dragging = true;
-      moved = false;
-      startX = e.clientX;
-      lastIdx = idxFromClientX(e.clientX);
-      if (lightTrack.setPointerCapture) {
-        try { lightTrack.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-    });
-    lightTrack.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      if (!moved && Math.abs(e.clientX - startX) < 8) return;
-      moved = true;
-      const idx = idxFromClientX(e.clientX);
-      if (idx !== lastIdx) {
-        lastIdx = idx;
-        haptic('tick');
-        if (vcState.lights !== modes[idx]) {
-          runVcAction(actions[idx]);
-        }
-      }
-    });
-    const finishLightDrag = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      if (lightTrack.releasePointerCapture && e.pointerId !== undefined) {
-        try { lightTrack.releasePointerCapture(e.pointerId); } catch (_) {}
-      }
-      if (moved && vcState.lights !== modes[lastIdx]) {
-        runVcAction(actions[lastIdx]);
-      }
-    };
-    lightTrack.addEventListener('pointerup', finishLightDrag);
-    lightTrack.addEventListener('pointercancel', finishLightDrag);
-    lightTrack.addEventListener('keydown', (e) => {
-      const curIdx = modes.indexOf(vcState.lights);
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        runVcAction(actions[Math.min(2, Math.max(0, curIdx) + 1)]);
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        runVcAction(actions[Math.max(0, (curIdx < 0 ? 0 : curIdx) - 1)]);
-      }
-    });
-  }
-}
-
-export function setVcViewMode(mode) {
-  const next = mode === 'top' ? 'top' : '3q';
-  const changed = vcState.viewMode !== next;
-  vcState.viewMode = next;
-  if (vcActivePopover) closeVcDepthPopover(true);
-  if (changed) {
-    const stage = document.getElementById('vcStage');
-    if (stage) {
-      stage.classList.remove('is-morphing');
-      void stage.offsetWidth;
-      stage.classList.add('is-morphing');
-      clearTimeout(vcMorphTimer);
-      vcMorphTimer = setTimeout(() => stage.classList.remove('is-morphing'), 540);
-    }
-  }
-  haptic('select');
-  renderVcStudioUI();
-}
-
-export async function runVcAction(actionId) {
-  haptic('select');
-  const safety = evaluateControlSafety(getVcSafetyCtx());
-  if (safety.blockedReason) {
-    haptic('warn');
-    vcState.lastFeedback = safety.blockedReason;
-    renderVcStudioUI();
-    return;
-  }
-
-  // Apply optimistic visual state immediately cleanly
-  if (actionId === 'lock') {
-    vcState.locked = true;
-    vcState.unlockMode = 'locked';
-    triggerVcLockPulse();
-  } else if (actionId === 'unlock_driver') {
-    vcState.locked = false;
-    vcState.unlockMode = 'driver';
-    triggerVcLockPulse();
-  } else if (actionId === 'unlock_all') {
-    vcState.locked = false;
-    vcState.unlockMode = 'all';
-    triggerVcLockPulse();
-  } else if (actionId === 'lights_off') {
-    vcState.lights = 'off';
-  } else if (actionId === 'lights_low') {
-    vcState.lights = 'low';
-  } else if (actionId === 'lights_high') {
-    vcState.lights = 'high';
-  } else if (actionId === 'hazards_on') {
-    vcState.hazards = true;
-  } else if (actionId === 'hazards_off') {
-    vcState.hazards = false;
-  } else if (actionId === 'horn_pulse') {
-    vcState.hornActive = true;
-    clearTimeout(vcHornTimer);
-    vcHornTimer = setTimeout(() => {
-      vcState.hornActive = false;
-      renderVcStudioUI();
-    }, 420);
-  }
-  renderVcStudioUI();
-
-  const res = await executeVehicleControlCommand(actionId, getVcSafetyCtx());
-  vcState.lastFeedback = res.message;
-  if (!res.ok) haptic('warn');
-  else if (!res.preview) haptic('success');
-  renderVcStudioUI();
-}
-
-export function cycleVcLights() {
-  const nextAction = vcState.lights === 'off' ? 'lights_low' : (vcState.lights === 'low' ? 'lights_high' : 'lights_off');
-  return runVcAction(nextAction);
-}
-
-export function toggleVcHazards() {
-  return runVcAction(vcState.hazards ? 'hazards_off' : 'hazards_on');
-}
-
-export function tapVcHotspot(part) {
-  vcState.activeHotspot = part;
-  if (part === 'lights') return cycleVcLights();
-  if (part === 'locks') return runVcAction(vcState.locked ? 'unlock_all' : 'lock');
-  if (part === 'hazards') return toggleVcHazards();
-  if (part === 'horn') return runVcAction('horn_pulse');
-  if (part === 'windows') {
-    openVcDepthPopover('windows', document.getElementById('vcHsWindows'));
-    return;
-  }
-}
-
-export function selectVcWindowZone(zone) {
-  vcState.selectedWindowZone = ['all', 'fl', 'fr', 'rl', 'rr'].includes(zone) ? zone : 'all';
-  const curPct = getZoneDisplayPct();
-  vcState.windowTargetPct = curPct;
-  const sliderEl = document.getElementById('vcWinSlider');
-  if (sliderEl) sliderEl.value = String(curPct);
-  haptic('tick');
-  renderVcStudioUI();
-}
-
-export function previewVcWindowSlider(val) {
-  const pct = clampWindowPct(val);
-  vcState.windowTargetPct = pct;
-  const targetLbl = document.getElementById('vcWinTargetLbl');
-  if (targetLbl) targetLbl.textContent = `${pct}%`;
-  haptic('tick');
-}
-
-export async function commitVcWindowSlider(val) {
-  const targetPct = clampWindowPct(val);
-  const plan = computeWindowActuationPlan(vcState.windows, vcState.selectedWindowZone, targetPct);
-  if (!plan.maxDeltaPct) {
-    vcState.lastFeedback = `${plan.zone.toUpperCase()} window already at ${targetPct}%.`;
-    renderVcStudioUI();
-    return;
-  }
-
-  const safety = evaluateControlSafety(getVcSafetyCtx());
-  if (safety.blockedReason) {
-    haptic('warn');
-    vcState.lastFeedback = safety.blockedReason;
-    renderVcStudioUI();
-    return;
-  }
-
-  if (vcWinAbortCtrl) {
-    vcWinAbortCtrl.abort();
-  }
-  vcWinAbortCtrl = new AbortController();
-  const localAbort = vcWinAbortCtrl;
-
-  animateWindowsToTarget(plan);
-
-  const res = await executeWindowControlPlan(plan, getVcSafetyCtx(), localAbort.signal);
-  if (localAbort.signal.aborted) {
-    vcState.windowMoving = false;
-    renderVcStudioUI();
-    return;
-  }
-
-  if (res.ok && !res.preview) {
-    haptic('success');
-  } else if (!res.ok) {
-    haptic('warn');
-    vcWinGen++;
-    vcState.windowMoving = false;
-    if (vcWinRafId) { cancelAnimationFrame(vcWinRafId); vcWinRafId = null; }
-  }
-  vcState.lastFeedback = res.message;
-  renderVcStudioUI();
-}
-
-export function stepVcWindowPct(delta) {
-  const sliderEl = document.getElementById('vcWinSlider');
-  const base = sliderEl ? Number(sliderEl.value) : getZoneDisplayPct();
-  const next = clampWindowPct(base + Number(delta || 0));
-  if (sliderEl) sliderEl.value = String(next);
-  return commitVcWindowSlider(next);
-}
-
-export function setVcWindowPreset(pct) {
-  const target = clampWindowPct(pct);
-  const sliderEl = document.getElementById('vcWinSlider');
-  if (sliderEl) sliderEl.value = String(target);
-  return commitVcWindowSlider(target);
-}
-
-export async function stopVcAllTests() {
-  haptic('heavy');
-  vcWinGen++;
-  if (vcWinAbortCtrl) {
-    vcWinAbortCtrl.abort();
-    vcWinAbortCtrl = null;
-  }
-  if (vcWinRafId) {
-    cancelAnimationFrame(vcWinRafId);
-    vcWinRafId = null;
-  }
-  clearTimeout(vcHornTimer);
-  clearTimeout(vcHornLocateTimer);
-  vcState.windowMoving = false;
-  vcState.hornActive = false;
-  vcState.lights = 'off';
-  vcState.hazards = false;
-  renderVcStudioUI();
-
-  const res = await stopAllActiveVehicleTests(getVcSafetyCtx());
-  vcState.lastFeedback = res.message;
-  renderVcStudioUI();
+function exportCellsCsvGuarded() {
+  if (!requirePro('cells_csv')) return;
+  return exportCellsCsv();
 }
 
 // --- Register UI Hooks for Lower Modules ---
@@ -5207,17 +4092,17 @@ Object.assign(window, {
   handleConnectBtn,
   resetLink,
   readTpmsPressures,
-  scanDtcs,
-  clearDtcs,
-  readServiceBackupSnapshot,
-  exportServiceBackupJson,
+  scanDtcs: runDtcScanGuarded,
+  clearDtcs: clearDtcsGuarded,
+  readServiceBackupSnapshot: runServiceBackupGuarded,
+  exportServiceBackupJson: exportServiceBackupJsonGuarded,
   toggleAbrpBridge,
   toggleTelemetryLog,
-  exportTelemetryCsv,
+  exportTelemetryCsv: exportTelemetryCsvGuarded,
   clearTelemetryLog,
-  downloadBuyerPdf,
-  shareBuyerReport,
-  exportCellsCsv,
+  downloadBuyerPdf: downloadBuyerPdfGuarded,
+  shareBuyerReport: shareBuyerReportGuarded,
+  exportCellsCsv: exportCellsCsvGuarded,
   sendManualCanCmd,
   copyRawCanLog,
   clearRawCanLog,
@@ -5277,7 +4162,22 @@ Object.assign(window, {
   previewVcWindowSlider,
   commitVcWindowSlider,
   stepVcWindowPct,
-  setVcWindowPreset
+  setVcWindowPreset,
+  openThemeStudio,
+  closeThemeStudio,
+  selectColorTheme,
+  selectHolidayPack,
+  revertThemePreview,
+  toggleAutoHolidayPacks,
+  toggleHolidayParticles,
+  openProUpgradeModal,
+  closeProUpgradeModal,
+  selectProPlan,
+  toggleProExclusives,
+  toggleProSyncDrawer,
+  submitProCheckout,
+  handleRestorePro,
+  submitProEmailSync
 });
 
 // --- LeafMind v20.0 Multi-MB Companion, Range Coach & Inspector ---
@@ -5348,21 +4248,22 @@ async function getCopilotContextFor(q) {
 }
 
 export function renderTripCopilotChips() {
-  const chipsEl = document.getElementById('tripCpChips');
-  const pillEl = document.getElementById('tripCpEnginePill');
+  const chipsEl = getCachedEl('tripCpChips');
+  const pillEl = getCachedEl('tripCpEnginePill');
   const ctx = getCopilotLiveContext();
   if (pillEl) {
-    pillEl.textContent = ctx.snap ? 'OBD Live' : 'Trip AI';
+    setTxtIf(pillEl, ctx.snap ? 'OBD Live' : 'Trip AI');
   }
   if (!chipsEl) return;
   const tripPrompts = [];
   if (ctx.geoPins && ctx.geoPins.length > 0) tripPrompts.push(`Can I make it to ${ctx.geoPins[0].name}?`);
   tripPrompts.push('Compare 45 vs 55 vs 65 mph on a 35 mi trip');
   tripPrompts.push('How do I get max winter range?');
-  tripPrompts.push('Common pack degradation easy fixes');
-  chipsEl.innerHTML = tripPrompts.slice(0, 3).map(p =>
+  if (tripPrompts.length < 3) tripPrompts.push('Common pack degradation easy fixes');
+  const html = tripPrompts.slice(0, 3).map(p =>
     `<button class="cp-chip" onclick="sendTripCopilotPrompt('${escHtml(p).replace(/'/g, '&#39;')}')">${escHtml(p)}</button>`
   ).join('');
+  setHtmlIf(chipsEl, html);
 }
 
 let webLookupEnabled = true;
@@ -5371,8 +4272,6 @@ export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
   const pills = ['cpNetPill', 'tripCpNetPill']
     .map(id => document.getElementById(id))
     .filter(Boolean);
-  const corpusStats = getPureTextCorpusStats();
-  const corpusLabel = corpusStats?.sectionCount ? `Multi-MB (${corpusStats.sectionCount})` : 'Multi-MB';
   const activeNames = [
     net.providers?.googleAi ? 'Google AI' : null,
     !net.providers?.googleAi && net.providers?.google ? 'Google' : null,
@@ -5380,7 +4279,7 @@ export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
     !net.providers?.googleAi && net.providers?.dict ? 'Dict' : null
   ].filter(Boolean);
   for (const el of pills) {
-    el.classList.remove('online', 'checking');
+    el.classList.remove('online', 'checking', 'offline');
     const txtSpan = el.querySelector('span:last-child');
     if (webLookupEnabled && net.status === 'online') {
       el.classList.add('online');
@@ -5390,6 +4289,10 @@ export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
       el.classList.add('checking');
       if (txtSpan) txtSpan.textContent = 'SYNCING...';
       el.title = 'Connecting Google AI verification...';
+    } else if (webLookupEnabled && net.status === 'offline') {
+      el.classList.add('offline');
+      if (txtSpan) txtSpan.textContent = 'AI Offline · Retry';
+      el.title = `Google AI unavailable (${net.lastError || 'network unreachable'}) — tap to retry connection`;
     } else {
       el.classList.add('online');
       if (txtSpan) txtSpan.textContent = 'Offline Core';
@@ -5400,9 +4303,10 @@ export function renderOnlineBrainStatus(net = getOnlineBrainState()) {
 
 export async function reconnectOnlineBrain() {
   haptic('select');
-  if (webLookupEnabled) {
+  const curNet = getOnlineBrainState();
+  if (webLookupEnabled && curNet.status === 'online') {
     webLookupEnabled = false;
-    renderOnlineBrainStatus(getOnlineBrainState());
+    renderOnlineBrainStatus(curNet);
     await refreshInspectorRuntime().catch(() => {});
     logNote('Switched to 100% Offline LeafMind mode');
     return;
@@ -5415,8 +4319,7 @@ export async function reconnectOnlineBrain() {
   if (st.status === 'online') {
     logNote(`Online verification active (${st.latencyMs || '--'} ms)`);
   } else {
-    renderOnlineBrainStatus(st);
-    logNote('Network unreachable right now — will verify automatically when internet returns');
+    logNote(`Google AI offline (${st.lastError || 'network unreachable'}) — using local LeafMind Core.`);
   }
 }
 
@@ -5581,10 +4484,12 @@ function renderLeafMindBotInnerHtml(ans, bubbleId = null) {
     ? `<div class="cp-cite-row">${ans.citations.slice(0, 4).map(c => {
         const label = c.type === 'web_reference' ? (c.title || c.org || 'Web Source') : (c.docRef || c.title);
         const safeUrl = c.url && /^https?:\/\//i.test(String(c.url)) ? String(c.url) : '';
-        const onClk = c.type === 'web_reference' && safeUrl
-          ? `window.open('${escHtml(safeUrl).replace(/'/g, '&#39;')}', '_blank', 'noopener,noreferrer')`
-          : `openLeafMindInspector('${escHtml(c.docRef || '').replace(/'/g, '&#39;')}')`;
-        return `<button class="cp-cite-pill" onclick="${onClk}" title="${escHtml((c.org || '') + ': ' + (c.title || ''))}">${escHtml(label)}</button>`;
+        const titleAttr = escHtml((c.org || '') + ': ' + (c.title || ''));
+        if (c.type === 'web_reference' && safeUrl) {
+          return `<a class="cp-cite-pill" href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" title="${titleAttr}">${escHtml(label)}</a>`;
+        }
+        const onClk = `openLeafMindInspector('${escHtml(c.docRef || '').replace(/'/g, '&#39;')}')`;
+        return `<button class="cp-cite-pill" onclick="${onClk}" title="${titleAttr}">${escHtml(label)}</button>`;
       }).join('')}</div>`
     : '';
 
@@ -5729,6 +4634,7 @@ export async function sendTripCopilotPrompt(presetText = null) {
 }
 
 export function setInspectorTab(tab = 'engine') {
+  if (tab === 'electrochem' && !requirePro('master_tech_ai')) return;
   haptic('tick');
   document.querySelectorAll('#lmInspTabs .insp-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.ltab === tab);
@@ -5770,6 +4676,7 @@ function renderCoachingModeUi() {
 }
 
 export async function setCoachingDepth(mode = 'coach') {
+  if (mode === 'master' && !requirePro('master_tech_ai')) return;
   haptic('select');
   const profile = setCoachingMode(mode);
   renderCoachingModeUi();
@@ -5889,6 +4796,7 @@ export async function refreshInspectorRuntime() {
 }
 
 export async function runInspectorSleepConsolidation() {
+  if (!requirePro('master_tech_ai')) return;
   haptic('select');
   const sleepEl = document.getElementById('lmInspSleep');
   const noteEl = document.getElementById('lmInspSleepNote');
@@ -6329,9 +5237,9 @@ export function runCopilotAction(cmd) {
   else if (cmd === 'tab:cells') switchTab('cells');
   else if (cmd === 'tab:tools') switchTab('tools');
   else if (cmd === 'act:smart_eff') activateSmartEffMode();
-  else if (cmd === 'act:pdf') downloadBuyerPdf();
+  else if (cmd === 'act:pdf') downloadBuyerPdfGuarded();
   else if (cmd === 'act:connect' && typeof window.openConnectHub === 'function') window.openConnectHub();
-  else if (cmd === 'act:scan_dtcs') { switchTab('tools'); scanDtcs(); }
+  else if (cmd === 'act:scan_dtcs') { switchTab('tools'); runDtcScanGuarded(); }
 }
 
 let activeCopilotGenId = 0;
@@ -6577,21 +5485,23 @@ export async function sendCopilotPrompt(presetText = null) {
   }
 }
 
-// --- Android Back / Popstate Stack Handling ---
-window.addEventListener('popstate', () => {
+// --- Android 14/15 Predictive Back + Popstate Stack Handling ---
+function handleInAppBackDismiss() {
   const vcStageEl = document.getElementById('vcStage');
   if (vcStageEl && vcStageEl.classList.contains('is-depth-open')) {
     closeVcDepthPopover(true);
-    return;
+    return true;
   }
   const pickerEl = document.getElementById('facePickerOverlay');
   if (pickerEl && pickerEl.classList.contains('open')) {
     closeFacePicker(true);
-    return;
+    return true;
   }
   const modalClosers = {
     leafMindInspectorModal: closeLeafMindInspector,
     copilotModal: closeCopilotModal,
+    proUpgradeModal: closeProUpgradeModal,
+    themeStudioModal: closeThemeStudio,
     pinModal: closePinModal,
     widgetModal: closeWidgetModal,
     autoConnectModal: closeAutoConnectModal,
@@ -6602,11 +5512,70 @@ window.addEventListener('popstate', () => {
     const el = document.getElementById(id);
     if (el && (el.classList.contains('open') || el.style.display === 'flex')) {
       modalClosers[id]?.(true);
-      return;
+      return true;
     }
   }
   if (state.activeTab && state.activeTab !== 'overview') {
     switchTab('overview', true);
+    return true;
+  }
+  return false;
+}
+
+window.__lpHandleNativeBack = handleInAppBackDismiss;
+window.addEventListener('popstate', () => {
+  handleInAppBackDismiss();
+});
+
+// --- Native Android & Chrome PWA App Shortcuts Deep-Link Router ---
+export function handleLaunchShortcut(rawAction) {
+  const action = String(rawAction || '').trim().toLowerCase();
+  if (!action) return false;
+  if (action === 'connect') {
+    openConnectHub();
+    return true;
+  }
+  if (action === 'cells') {
+    switchTab('cells');
+    return true;
+  }
+  if (action === 'controls') {
+    openControlsModal();
+    return true;
+  }
+  if (action === 'copilot') {
+    openCopilotModal();
+    return true;
+  }
+  return false;
+}
+window.__lpHandleShortcut = handleLaunchShortcut;
+
+// Desktop / tablet keyboard Escape support to dismiss topmost open sheet
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const pickerEl = document.getElementById('facePickerOverlay');
+  if (pickerEl && pickerEl.classList.contains('open')) {
+    closeFacePicker(true);
+    return;
+  }
+  const closers = {
+    proUpgradeModal: closeProUpgradeModal,
+    leafMindInspectorModal: closeLeafMindInspector,
+    copilotModal: closeCopilotModal,
+    themeStudioModal: closeThemeStudio,
+    pinModal: closePinModal,
+    widgetModal: closeWidgetModal,
+    autoConnectModal: closeAutoConnectModal,
+    learnModal: closeLearn,
+    controlsModal: closeControlsModal
+  };
+  for (const id of ['proUpgradeModal', 'leafMindInspectorModal', 'copilotModal', 'themeStudioModal', 'pinModal', 'widgetModal', 'autoConnectModal', 'learnModal', 'controlsModal']) {
+    const el = document.getElementById(id);
+    if (el && (el.classList.contains('open') || el.style.display === 'flex')) {
+      closers[id]?.(true);
+      return;
+    }
   }
 });
 
@@ -6622,6 +5591,8 @@ const runStartup = () => {
   bindSheetDrag('autoConnectModal', closeAutoConnectModal);
   bindSheetDrag('widgetModal', closeWidgetModal);
   bindSheetDrag('pinModal', closePinModal);
+  bindSheetDrag('themeStudioModal', closeThemeStudio);
+  bindSheetDrag('proUpgradeModal', closeProUpgradeModal);
   bindSheetDrag('copilotModal', closeCopilotModal);
   bindSheetDrag('leafMindInspectorModal', closeLeafMindInspector);
 
@@ -6655,6 +5626,22 @@ const runStartup = () => {
   }
 
   attachStageCanvas(stageFx, document.getElementById('studioFxCanvas'));
+  refreshCockpitAppearance();
+  subscribeProEntitlement(() => {
+    commitActivePreviewToPro();
+    refreshCockpitAppearance();
+    renderProUpgradeModalUI();
+  });
+  initProBillingRuntime().then((res) => {
+    if (res?.checkoutReturn?.message) {
+      logNote(res.checkoutReturn.message);
+      const fb = document.getElementById('proFeedbackMsg');
+      if (fb) fb.textContent = res.checkoutReturn.message;
+      if (res.checkoutReturn.status === 'success') {
+        haptic('success');
+      }
+    }
+  }).catch(() => {});
   ensureNativeSensorFusion();
   subscribeOnlineState(renderOnlineBrainStatus);
   initOnlineAutoConnect();
@@ -6672,8 +5659,9 @@ const runStartup = () => {
   syncControls();
   const savedFace = storageGet('lp_cockpit_face');
   if (savedFace && FACES.includes(savedFace)) {
-    motionState.activeFace = savedFace;
-    motionState.parkedFace = savedFace;
+    const allowedFace = ((savedFace === 'pro' || savedFace === 'lab') && !isProUnlocked()) ? 'studio' : savedFace;
+    motionState.activeFace = allowedFace;
+    motionState.parkedFace = allowedFace;
   }
   const savedAuto = storageGet('lp_auto_morph');
   if (savedAuto !== null) motionState.autoDriveMorph = savedAuto !== '0';
@@ -6707,7 +5695,29 @@ const runStartup = () => {
     updateFacePillGlider(motionState.activeFace);
     setTimeout(dismissLaunchVeil, 280);
   });
-  if (state.bleMode === 'auto') setTimeout(() => autoConnectOnLoad(), 220);
+
+  // Execute native Android App Shortcut or Chrome PWA ?shortcut= launch target
+  let launchShortcut = '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const qShort = params.get('shortcut');
+    if (qShort) {
+      launchShortcut = qShort;
+      params.delete('shortcut');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash || ''}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  } catch (e) {}
+  if (!launchShortcut && window.__lpPendingShortcut) {
+    launchShortcut = window.__lpPendingShortcut;
+    window.__lpPendingShortcut = '';
+  }
+  if (launchShortcut) {
+    setTimeout(() => handleLaunchShortcut(launchShortcut), 320);
+  } else if (state.bleMode === 'auto') {
+    setTimeout(() => autoConnectOnLoad(), 220);
+  }
 };
 if (document.readyState === 'complete') {
   runStartup();

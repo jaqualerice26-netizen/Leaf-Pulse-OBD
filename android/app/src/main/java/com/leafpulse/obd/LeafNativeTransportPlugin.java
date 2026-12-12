@@ -7,8 +7,13 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothSocket;
+import android.companion.AssociationInfo;
+import android.companion.AssociationRequest;
+import android.companion.BluetoothDeviceFilter;
+import android.companion.CompanionDeviceManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -54,6 +59,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 /**
  * LeafPulse v11.0 Native Android Transport Plugin.
@@ -187,6 +194,89 @@ public class LeafNativeTransportPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("devices", devices);
         call.resolve(ret);
+    }
+
+    /**
+     * Google Android CompanionDeviceManager (API 26–35) system pairing sheet for OBD-II scanners.
+     * Offers smoother OS-managed Bluetooth pairing and background presence without blanket location prompts.
+     */
+    @SuppressLint("MissingPermission")
+    @PluginMethod
+    public void associateObdCompanion(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            JSObject ret = new JSObject();
+            ret.put("supported", false);
+            ret.put("reason", "requires_android_8_plus");
+            call.resolve(ret);
+            return;
+        }
+        CompanionDeviceManager cdm = (CompanionDeviceManager) getContext().getSystemService(Context.COMPANION_DEVICE_SERVICE);
+        if (cdm == null || getActivity() == null) {
+            JSObject ret = new JSObject();
+            ret.put("supported", false);
+            ret.put("reason", "service_unavailable");
+            call.resolve(ret);
+            return;
+        }
+        final String rawPattern = call.getString("namePattern", "(?i).*(OBD|ELM|VLINK|VGATE|LELINK|BAFX|KONNWEI|CARISTA|VEEPEAK|VIECAR|SCAN).*");
+        try {
+            BluetoothDeviceFilter filter = new BluetoothDeviceFilter.Builder()
+                    .setNamePattern(Pattern.compile(rawPattern))
+                    .build();
+            AssociationRequest request = new AssociationRequest.Builder()
+                    .addDeviceFilter(filter)
+                    .setSingleDevice(false)
+                    .build();
+            final AtomicBoolean settled = new AtomicBoolean(false);
+            CompanionDeviceManager.Callback cb = new CompanionDeviceManager.Callback() {
+                private void launchChooser(IntentSender chooserLauncher) {
+                    if (!settled.compareAndSet(false, true)) return;
+                    try {
+                        getActivity().startIntentSenderForResult(chooserLauncher, 0x4C50, null, 0, 0, 0);
+                        JSObject ret = new JSObject();
+                        ret.put("supported", true);
+                        ret.put("launched", true);
+                        ret.put("protocol", "CompanionDeviceManager");
+                        call.resolve(ret);
+                    } catch (Exception e) {
+                        call.reject("Companion chooser failed: " + e.getMessage());
+                    }
+                }
+
+                @Override
+                public void onDeviceFound(IntentSender chooserLauncher) {
+                    launchChooser(chooserLauncher);
+                }
+
+                @Override
+                public void onAssociationPending(IntentSender chooserLauncher) {
+                    launchChooser(chooserLauncher);
+                }
+
+                @Override
+                public void onAssociationCreated(AssociationInfo associationInfo) {
+                    if (!settled.compareAndSet(false, true)) return;
+                    JSObject ret = new JSObject();
+                    ret.put("supported", true);
+                    ret.put("associated", true);
+                    ret.put("protocol", "CompanionDeviceManager");
+                    call.resolve(ret);
+                }
+
+                @Override
+                public void onFailure(CharSequence error) {
+                    if (!settled.compareAndSet(false, true)) return;
+                    call.reject("Companion pairing error: " + (error != null ? error.toString() : "unknown"));
+                }
+            };
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                cdm.associate(request, getContext().getMainExecutor(), cb);
+            } else {
+                cdm.associate(request, cb, null);
+            }
+        } catch (Exception e) {
+            call.reject("CompanionDeviceManager request failed: " + e.getMessage());
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -453,17 +543,22 @@ public class LeafNativeTransportPlugin extends Plugin {
         call.resolve(ret);
     }
 
-    @SuppressLint("BatteryLife")
     @PluginMethod
     public void requestBatteryExemption(PluginCall call) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
                 if (pm != null && !pm.isIgnoringBatteryOptimizations(getContext().getPackageName())) {
-                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                    i.setData(Uri.parse("package:" + getContext().getPackageName()));
+                    Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    getContext().startActivity(i);
+                    if (i.resolveActivity(getContext().getPackageManager()) != null) {
+                        getContext().startActivity(i);
+                    } else {
+                        Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        fallback.setData(Uri.parse("package:" + getContext().getPackageName()));
+                        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(fallback);
+                    }
                 }
             }
         } catch (Exception ignored) {}

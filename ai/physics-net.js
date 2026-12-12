@@ -89,6 +89,9 @@ export function computePhysicsBaselineWhPerMi({
   return Math.max(100, Math.min(750, whPerMi));
 }
 
+const INF_H1 = new Float32Array(MLP_H1);
+const INF_H2 = new Float32Array(MLP_H2);
+
 function forwardInternal(weights, features14) {
   const z1 = new Float32Array(MLP_H1);
   const h1 = new Float32Array(MLP_H1);
@@ -120,7 +123,24 @@ function forwardInternal(weights, features14) {
 }
 
 export function forwardPhysicsMlp(weights, features14) {
-  return forwardInternal(weights, features14).residual;
+  let off = W1_OFF;
+  for (let j = 0; j < MLP_H1; j++) {
+    let sum = weights[B1_OFF + j];
+    for (let i = 0; i < MLP_IN; i++) sum += (features14[i] || 0) * weights[off++];
+    INF_H1[j] = sum > 0 ? sum : 0.01 * sum;
+  }
+
+  off = W2_OFF;
+  for (let k = 0; k < MLP_H2; k++) {
+    let sum = weights[B2_OFF + k];
+    for (let j = 0; j < MLP_H1; j++) sum += INF_H1[j] * weights[off++];
+    INF_H2[k] = sum > 0 ? sum : 0.01 * sum;
+  }
+
+  let rawOut = weights[B3_OFF] || 0;
+  for (let k = 0; k < MLP_H2; k++) rawOut += INF_H2[k] * weights[W3_OFF + k];
+  const th = Math.tanh(Number.isFinite(rawOut) ? rawOut : 0);
+  return Math.max(-0.35, Math.min(0.35, th * 0.35));
 }
 
 export function predictPhysicsGuidedWhPerMi(weights, physInputs, features14 = null) {

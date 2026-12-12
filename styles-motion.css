@@ -183,12 +183,12 @@ body.face-morphing.morph-dir-backward .view.active > .diag-drawer {
   left: 0;
   width: 0;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(31, 232, 134, 0.24), rgba(36, 210, 255, 0.24));
-  border: 1px solid rgba(116, 245, 216, 0.42);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 16px rgba(36, 210, 255, 0.2);
+  background: linear-gradient(135deg, rgba(var(--theme-accent-rgb, 31, 232, 134), 0.26), rgba(var(--theme-secondary-rgb, 36, 210, 255), 0.24));
+  border: 1px solid rgba(var(--theme-accent-rgb, 116, 245, 216), 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 16px rgba(var(--theme-secondary-rgb, 36, 210, 255), 0.22);
   pointer-events: none;
   opacity: 0;
-  transition: transform 0.36s cubic-bezier(0.22, 1.16, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  transition: transform 0.36s cubic-bezier(0.22, 1.16, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background 0.3s ease, border-color 0.3s ease;
   will-change: transform, width;
   z-index: 0;
 }
@@ -203,7 +203,7 @@ body.face-morphing.morph-dir-backward .view.active > .diag-drawer {
 .face-pill-btn:active { transform: scale(0.93); }
 .face-pill-btn.active {
   color: #ffffff;
-  text-shadow: 0 0 12px rgba(36, 210, 255, 0.4);
+  text-shadow: 0 0 12px rgba(var(--theme-secondary-rgb, 36, 210, 255), 0.4);
 }
 .face-row-actions {
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
@@ -219,8 +219,8 @@ body.face-morphing.morph-dir-backward .view.active > .diag-drawer {
 }
 .face-auto-chip:active { transform: scale(0.94); }
 .face-auto-chip.on {
-  border-color: rgba(36, 210, 255, 0.45); color: var(--cyan);
-  background: rgba(36, 210, 255, 0.14);
+  border-color: rgba(var(--theme-secondary-rgb, 36, 210, 255), 0.45); color: var(--theme-secondary, var(--cyan));
+  background: rgba(var(--theme-secondary-rgb, 36, 210, 255), 0.14);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 .face-carousel-btn {
@@ -985,11 +985,13 @@ body[data-face="lab"] .diag-drawer {
 }
 .insp-tabs::-webkit-scrollbar { display: none; }
 .insp-tab {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  text-align: center;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
-  padding: 6px 10px;
+  padding: 6px 7px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(18, 22, 27, 0.8);
@@ -1065,7 +1067,7 @@ body.face-picking .view.active {
 .face-picker-overlay {
   position: fixed;
   inset: 0;
-  z-index: 95;
+  z-index: 880;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1220,7 +1222,7 @@ body.face-picking .view.active {
   padding: 0;
   border-radius: 999px;
   border: 0;
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.42);
   cursor: pointer;
   transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease;
 }

@@ -200,11 +200,34 @@ const STOPWORDS = new Set([
   'can', 'could', 'would', 'should', 'does', 'doesn', 'don', 'did', 'didn', 'won', 'isn',
   'about', 'into', 'like', 'just', 'very', 'much', 'many', 'more', 'most', 'some', 'any',
   'because', 'since', 'really', 'still', 'also', 'then', 'than', 'them', 'there', 'their',
-  'mine', 'my', 'our', 'work', 'working', 'works', 'mean', 'means', 'plain', 'english',
+  'mine', 'my', 'our', 'work', 'working', 'works', 'worked', 'mean', 'means', 'plain', 'english',
   'tell', 'give', 'explain', 'help', 'know', 'think', 'need', 'want', 'car', 'leaf', 'nissan',
-  'take', 'takes', 'taking', 'lot', 'lots', 'big', 'come', 'comes', 'doing', 'right', 'now',
-  'suck', 'sucks', 'sucking', 'trash', 'garbage', 'awful', 'terrible', 'bad', 'good', 'stuff', 'thing'
+  'take', 'takes', 'taking', 'lot', 'lots', 'big', 'come', 'comes', 'doing', 'done', 'right', 'now',
+  'suck', 'sucks', 'sucking', 'trash', 'garbage', 'awful', 'terrible', 'bad', 'good', 'stuff', 'thing',
+  'all', 'everything', 'anything', 'nothing', 'something', 'everyone', 'someone',
+  'ok', 'okay', 'fine', 'well', 'great', 'nice', 'cool', 'sure', 'yeah', 'yep', 'nope', 'yes',
+  'hey', 'hello', 'hi', 'bye', 'please', 'thanks', 'thank', 'thx', 'sorry', 'here',
+  'today', 'tonight', 'tomorrow', 'yesterday', 'ready', 'looks', 'look', 'looking',
+  'seem', 'seems', 'feel', 'feels', 'feeling', 'going', 'getting', 'got', 'get',
+  'making', 'made', 'make', 'being', 'been', 'every', 'each', 'other', 'another',
+  'same', 'such', 'only', 'even', 'ever', 'never', 'always', 'usually', 'actually',
+  'basically', 'literally', 'pretty', 'quite', 'little', 'bit', 'alright', 'worry'
 ]);
+
+const NON_FACTUAL_CONVERSATIONAL_TOOLS = new Set([
+  'Human Partner Voice',
+  'Situational Check-In',
+  'Offline Status Check',
+  'Companion Briefing',
+  'Companion Coach',
+  'Conscious Reset',
+  'Intent Clarification',
+  'Experiential Memory',
+  'Plain-English Translator',
+  'Technical Breakdown'
+]);
+
+const PURE_CONVERSATIONAL_RE = /^(?:(?:hey|hi|hello|yo|sup|good\s+(?:morning|afternoon|evening|night)|morning|thanks?|thank\s*you|thx|ty|cheers|cool|nice|awesome|perfect|great|sweet|ok|okay|alright|got\s+it|sounds?\s+good|makes?\s+sense|no\s+worries|never\s+mind|nevermind|all\s+good|we\s+good|are\s+we\s+good|everything\s+(?:good|ok|okay|alright|fine)|is\s+everything\s+(?:good|ok|okay|alright|fine)|you\s+good|doing\s+(?:good|ok|okay|well)|how\s+are\s+(?:you|we)(?:\s+(?:doing|looking))?(?:\s+right\s+now)?|how'?s\s+it\s+(?:going|looking)|what'?s\s+up|should\s+i\s+worry(?:\s+about\s+(?:anything|it|that))?|am\s+i\s+(?:ok|okay)|who\s+are\s+you|what\s+are\s+you|what'?s\s+your\s+name|tell\s+me\s+about\s+yourself|what|huh|why|more|explain\s+more|and|then|so|what\s+now|now\s+what|what\s+about\s+now|ok(?:ay)?\s+what\s+about\s+now|fix\s+it|what\s+to\s+do|what\s+should\s+i\s+do|that(?:'s| is)\s+not\s+what\s+i\s+asked|not\s+what\s+i\s+(?:asked|meant))[\s,!?.]*)+$/i;
 
 export function extractConstraintTokens(query = '') {
   const cleaned = String(query || '')
@@ -224,19 +247,46 @@ export function extractConstraintTokens(query = '') {
   return out;
 }
 
-function tokenPresentInText(tok, lowText) {
-  if (!tok || !lowText) return false;
-  if (lowText.includes(tok)) return true;
-  if (tok.endsWith('ies') && tok.length >= 6 && lowText.includes(`${tok.slice(0, -3)}y`)) return true;
-  if (tok.endsWith('ing') && tok.length >= 6 && lowText.includes(tok.slice(0, -3))) return true;
-  if (tok.endsWith('ed') && tok.length >= 6 && lowText.includes(tok.slice(0, -2))) return true;
-  if (tok.endsWith('es') && tok.length >= 5 && lowText.includes(tok.slice(0, -2))) return true;
-  if (tok.endsWith('s') && tok.length >= 4 && !tok.endsWith('ss') && lowText.includes(tok.slice(0, -1))) return true;
-  if (tok.length >= 6) {
+export function isConversationalOrLowSignalQuery(query = '') {
+  const q = String(query || '').trim();
+  if (!q || q.length < 2) return true;
+  if (PURE_CONVERSATIONAL_RE.test(q)) return true;
+  return extractConstraintTokens(q).length === 0;
+}
+
+function extractTextWords(lowText = '') {
+  const s = String(lowText || '').toLowerCase();
+  if (!s) return [];
+  const raw = s.split(/[^a-z0-9]+/).filter(Boolean);
+  const joined = s.replace(/([a-z0-9])-([a-z0-9])/g, '$1$2').split(/[^a-z0-9]+/).filter(Boolean);
+  return joined.length === raw.length ? raw : [...new Set([...raw, ...joined])];
+}
+
+function wordMatchesToken(tok, w) {
+  if (!tok || !w) return false;
+  if (w === tok) return true;
+  const tokClean = tok.includes('-') ? tok.replace(/-/g, '') : tok;
+  if (w === tokClean) return true;
+  if (tok.endsWith('ies') && tok.length >= 6 && w === `${tok.slice(0, -3)}y`) return true;
+  if (tok.endsWith('ing') && tok.length >= 6 && (w === tok.slice(0, -3) || w === `${tok.slice(0, -3)}e`)) return true;
+  if (tok.endsWith('ed') && tok.length >= 6 && (w === tok.slice(0, -2) || w === tok.slice(0, -1))) return true;
+  if (tok.endsWith('es') && tok.length >= 5 && (w === tok.slice(0, -2) || w === tok.slice(0, -1))) return true;
+  if (tok.endsWith('s') && tok.length >= 4 && !tok.endsWith('ss') && w === tok.slice(0, -1)) return true;
+  if (tok.length >= 4) {
+    if (w === `${tok}s` || w === `${tok}es` || w === `${tok}ed` || w === `${tok}ing`) return true;
+    if (tok.endsWith('y') && w === `${tok.slice(0, -1)}ies`) return true;
+  }
+  if (tok.length >= 6 && w.length >= 5) {
     const stem = tok.slice(0, Math.min(tok.length - 2, 6));
-    if (stem.length >= 4 && lowText.includes(stem)) return true;
+    if (stem.length >= 4 && w.startsWith(stem)) return true;
   }
   return false;
+}
+
+function tokenPresentInText(tok, lowText, cachedWords = null) {
+  if (!tok || !lowText) return false;
+  const words = cachedWords || extractTextWords(lowText);
+  return words.some(w => wordMatchesToken(tok, w));
 }
 
 const GENERIC_ACTION_OR_MODIFIER_TOKENS = new Set([
@@ -245,7 +295,10 @@ const GENERIC_ACTION_OR_MODIFIER_TOKENS = new Set([
   'keep', 'keeping', 'best', 'type', 'types', 'kind', 'kinds', 'replace', 'replacing',
   'install', 'installing', 'check', 'checking', 'safe', 'safely', 'damage', 'damaging',
   'change', 'changing', 'buy', 'buying', 'cost', 'costs', 'worth', 'make', 'making',
-  'start', 'stop', 'run', 'running', 'turn', 'open', 'close', 'get', 'getting',
+  'start', 'started', 'starting', 'stop', 'stopped', 'stopping', 'run', 'running',
+  'turn', 'open', 'close', 'get', 'getting', 'broken', 'broke', 'fail', 'failed', 'failing',
+  'issue', 'issues', 'problem', 'problems', 'trouble', 'wrong', 'weird', 'strange',
+  'often', 'sometimes', 'cause', 'causes', 'caused', 'better', 'worst',
   'last', 'long', 'fast', 'slow', 'high', 'low', 'new', 'old', 'real', 'true',
   'way', 'ways', 'method', 'methods', 'product', 'products', 'cleaner', 'fluid', 'part', 'parts'
 ]);
@@ -263,6 +316,7 @@ export function measureConstraintCoverage(query = '', candidateText = '') {
     };
   }
   const low = String(candidateText || '').toLowerCase();
+  const cachedWords = extractTextWords(low);
   const matched = [];
   const missingTokens = [];
   const subjectTokens = [];
@@ -270,7 +324,7 @@ export function measureConstraintCoverage(query = '', candidateText = '') {
   for (const tok of tokens) {
     const isSubject = !GENERIC_ACTION_OR_MODIFIER_TOKENS.has(tok);
     if (isSubject) subjectTokens.push(tok);
-    if (tokenPresentInText(tok, low)) {
+    if (tokenPresentInText(tok, low, cachedWords)) {
       matched.push(tok);
     } else {
       missingTokens.push(tok);
@@ -378,8 +432,11 @@ export function rememberVerifiedFact({
   forceUpdate = false
 } = {}) {
   if (!query || !answer || !answer.headline) return null;
+  if (isConversationalOrLowSignalQuery(query)) return null;
+  if (answer.isHumanized || NON_FACTUAL_CONVERSATIONAL_TOOLS.has(answer.tool)) return null;
   const triggerTokens = extractConstraintTokens(query);
   if (!triggerTokens.length) return null;
+  const subjectTokens = triggerTokens.filter(t => !GENERIC_ACTION_OR_MODIFIER_TOKENS.has(t));
 
   const norm = String(query).trim().toLowerCase().replace(/\s+/g, ' ');
   const exactNorm = normalizeQueryExact(query);
@@ -428,6 +485,7 @@ export function rememberVerifiedFact({
     sourceLabel: sourceLabel || (existingIdx >= 0 ? facts[existingIdx].sourceLabel : null),
     topicBucket: resolvedTopicBucket,
     triggerTokens,
+    subjectTokens,
     chassisScope,
     headline: String(answer.headline).trim(),
     plainBullets: incomingBullets,
@@ -474,12 +532,13 @@ function normalizeQueryExact(q = '') {
 }
 
 export function retrieveLearnedFacts(query = '', chassisId = null, { includePreloaded = true } = {}) {
+  if (isConversationalOrLowSignalQuery(query)) return [];
   const qNorm = String(query || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const qExact = normalizeQueryExact(query);
   const qTokens = extractConstraintTokens(query);
-  if (!qTokens.length && !qNorm) return [];
+  if (!qTokens.length) return [];
 
-  const userFacts = readList(FACTS_KEY);
+  const userFacts = readList(FACTS_KEY).filter(f => f && !isConversationalOrLowSignalQuery(f.query || ''));
   const exactPreload = includePreloaded && qNorm
     ? (preloadedNormMap.get(qNorm) || preloadedNormMap.get(`${qExact}?`) || preloadedNormMap.get(qExact))
     : null;
@@ -518,7 +577,8 @@ export function retrieveLearnedFacts(query = '', chassisId = null, { includePrel
       continue;
     }
 
-    const fTokens = Array.isArray(f.triggerTokens) ? f.triggerTokens : [];
+    const rawFTokens = Array.isArray(f.triggerTokens) ? f.triggerTokens : [];
+    const fTokens = isPreloaded ? rawFTokens : rawFTokens.filter(t => !STOPWORDS.has(t));
     if (!fTokens.length || !qTokens.length) continue;
 
     if (isPreloaded) {
@@ -526,11 +586,13 @@ export function retrieveLearnedFacts(query = '', chassisId = null, { includePrel
       if (f.questionType === 'slang_terminology' && !asksGlossaryDef) continue;
 
       const fQueryOnly = String(f.query || '').toLowerCase();
+      const fQueryWords = extractTextWords(fQueryOnly);
       let triggerOverlap = 0;
       let subjectOverlap = 0;
       let distinctiveOverlap = 0;
       for (const qt of qTokens) {
-        const hit = fTokens.some(ft => ft === qt || tokenPresentInText(qt, ft) || tokenPresentInText(ft, qt)) || tokenPresentInText(qt, fQueryOnly);
+        const hit = fTokens.some(ft => ft === qt || wordMatchesToken(qt, ft) || wordMatchesToken(ft, qt)) ||
+          tokenPresentInText(qt, fQueryOnly, fQueryWords);
         if (hit) {
           triggerOverlap++;
           if (!GENERIC_ACTION_OR_MODIFIER_TOKENS.has(qt)) {
@@ -564,12 +626,20 @@ export function retrieveLearnedFacts(query = '', chassisId = null, { includePrel
       continue;
     }
 
+    // Match ONLY against the saved question's clean trigger/subject tokens (never loose substring checks on answer prose!)
     let triggerOverlap = 0;
     let subjectOverlap = 0;
     let strongSubjectOverlap = 0;
-    const fQueryBlob = `${f.query} ${f.headline || ''}`.toLowerCase();
+    const fQueryOnly = String(f.query || '').toLowerCase();
+    const fQueryWords = extractTextWords(fQueryOnly);
+    const fDistinctive = (Array.isArray(f.subjectTokens) && f.subjectTokens.length
+      ? f.subjectTokens
+      : fTokens.filter(t => !GENERIC_ACTION_OR_MODIFIER_TOKENS.has(t))
+    ).filter(t => !PRELOAD_WEAK_TOKENS.has(t));
+
     for (const qt of qTokens) {
-      const hit = fTokens.some(ft => ft === qt || tokenPresentInText(qt, ft) || tokenPresentInText(ft, qt)) || tokenPresentInText(qt, fQueryBlob);
+      const hit = fTokens.some(ft => ft === qt || wordMatchesToken(qt, ft) || wordMatchesToken(ft, qt)) ||
+        tokenPresentInText(qt, fQueryOnly, fQueryWords);
       if (hit) {
         triggerOverlap++;
         if (!GENERIC_ACTION_OR_MODIFIER_TOKENS.has(qt)) {
@@ -581,6 +651,7 @@ export function retrieveLearnedFacts(query = '', chassisId = null, { includePrel
     if (triggerOverlap === 0) continue;
     if (qSubjects.length > 0 && subjectOverlap === 0) continue;
     if (qDistinctive.length > 0 && strongSubjectOverlap === 0) continue;
+    if (fDistinctive.length > 0 && strongSubjectOverlap === 0 && qTokens.length <= 3) continue;
 
     // Symmetrical coverage against both the query tokens and the remembered fact's trigger tokens
     const qRatio = triggerOverlap / Math.max(1, qTokens.length);
@@ -590,11 +661,11 @@ export function retrieveLearnedFacts(query = '', chassisId = null, { includePrel
     const chassisBonus = (!chassisId || f.chassisScope === 'universal' || f.chassisScope === chassisId) ? 0.08 : -0.15;
     const correctionBonus = f.category === 'self_corrections' ? 0.25 : (f.category === 'slang_terminology' ? 0.12 : 0);
     const score = Math.round((symRatio + chassisBonus + correctionBonus + userPriorityBonus) * 100) / 100;
-    const minRatio = f.category === 'self_corrections' ? 0.45 : 0.52;
+    const minRatio = f.category === 'self_corrections' ? 0.50 : 0.54;
     if (
-      (triggerOverlap >= 2 && symRatio >= minRatio && subjRatio >= 0.6) ||
+      (triggerOverlap >= 2 && symRatio >= minRatio && subjRatio >= 0.6 && fRatio >= 0.4) ||
       (qTokens.length === 1 && fTokens.length === 1 && triggerOverlap === 1) ||
-      (f.category === 'self_corrections' && subjectOverlap >= 1 && subjRatio >= 0.75 && qRatio >= 0.5)
+      (f.category === 'self_corrections' && strongSubjectOverlap >= 1 && subjRatio >= 0.75 && qRatio >= 0.55 && fRatio >= 0.45)
     ) {
       scored.push({ fact: f, overlap: triggerOverlap, score });
     }

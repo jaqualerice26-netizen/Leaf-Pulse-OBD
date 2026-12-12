@@ -42,9 +42,53 @@
         }).catch(function () {});
       }
     } catch (e) {}
+    try {
+      var tp = JSON.parse(localStorage.getItem('lp_theme_prefs_v1') || 'null');
+      var pt = JSON.parse(localStorage.getItem('lp_pro_token_v1') || 'null');
+      var hasCachedPro = !!(pt && pt.payload && pt.payload.isPro && typeof pt.signature === 'string' && pt.signature.length === 64);
+      var map = {
+        nismo_carbon: ['#08090c', '8, 9, 12', '#ff3b52', '255, 59, 82', '#e2e8f0', '226, 232, 240'],
+        midnight_cobalt: ['#050914', '5, 9, 20', '#38bdf8', '56, 189, 248', '#818cf8', '129, 140, 248'],
+        solar_desert: ['#0b0d10', '11, 13, 16', '#f59e0b', '245, 158, 11', '#fcd34d', '252, 211, 77'],
+        sakura_neon: ['#080612', '8, 6, 18', '#f472b6', '244, 114, 182', '#c084fc', '192, 132, 252'],
+        lab_monochrome: ['#07080a', '7, 8, 10', '#f1f5f9', '241, 245, 249', '#94a3b8', '148, 163, 184']
+      };
+      var hmap = {
+        winter_frost: ['#7dd3fc', '125, 211, 252', '#e2e8f0', '226, 232, 240', './assets/themes/holiday_winter_frost.webp', '0.36'],
+        lunar_spark: ['#fbbf24', '251, 191, 36', '#fb7185', '251, 113, 133', './assets/themes/holiday_lunar_spark.webp', '0.34'],
+        spring_sakura: ['#f9a8d4', '249, 168, 212', '#34d399', '52, 211, 153', './assets/themes/holiday_spring_sakura.webp', '0.35'],
+        summer_solstice: ['#34d399', '52, 211, 153', '#facc15', '250, 204, 21', './assets/themes/holiday_summer_solstice.webp', '0.36'],
+        harvest_ember: ['#fb923c', '251, 146, 60', '#f59e0b', '245, 158, 11', './assets/themes/holiday_harvest_ember.webp', '0.36']
+      };
+      var pal = hasCachedPro && tp && map[tp.activeThemeId];
+      var rs = document.documentElement.style;
+      if (pal) {
+        rs.setProperty('--bg', pal[0]);
+        rs.setProperty('--theme-bg-rgb', pal[1]);
+        rs.setProperty('--theme-accent', pal[2]);
+        rs.setProperty('--theme-accent-rgb', pal[3]);
+        rs.setProperty('--theme-secondary', pal[4]);
+        rs.setProperty('--theme-secondary-rgb', pal[5]);
+        rs.setProperty('--theme-texture', 'url("./assets/themes/' + tp.activeThemeId + '.webp")');
+        var tm = document.querySelector('meta[name="theme-color"]');
+        if (tm) tm.setAttribute('content', pal[0]);
+      }
+      var hpal = hasCachedPro && tp && hmap[tp.holidayOverrideId];
+      if (hpal) {
+        rs.setProperty('--theme-accent', hpal[0]);
+        rs.setProperty('--theme-accent-rgb', hpal[1]);
+        rs.setProperty('--theme-secondary', hpal[2]);
+        rs.setProperty('--theme-secondary-rgb', hpal[3]);
+        rs.setProperty('--theme-texture', 'url("' + hpal[4] + '")');
+        rs.setProperty('--theme-texture-opacity', hpal[5]);
+      }
+    } catch (e) {}
   })();
 </script>
-<title>LeafPulse</title>
+<title>LeafPulse OBD</title>
+<meta name="description" content="Offline-first Nissan Leaf OBD-II telemetry dashboard and LeafMind co-pilot with live Google AI fact-checking and self-correcting offline memory.">
+<meta property="og:title" content="LeafPulse OBD">
+<meta property="og:description" content="Offline-first Nissan Leaf OBD-II telemetry dashboard and LeafMind co-pilot with live Google AI fact-checking and self-correcting offline memory.">
 </head>
 <body class="app-launching">
   <!-- Seamless Obsidian Launch Veil (Matches Native Android/PWA Splash Crest Zero-Flash) -->
@@ -64,6 +108,7 @@
       <div class="lp-launch-wordmark">LeafPulse</div>
     </div>
   </div>
+  <canvas id="seasonalAmbientCanvas" class="seasonal-ambient-canvas" aria-hidden="true"></canvas>
 
   <!-- Single Hairline Liquid Glass Top Telemetry Strip -->
   <header class="topbar">
@@ -124,6 +169,9 @@
     </div>
     <div class="face-row-actions">
       <button class="face-auto-chip on" id="autoMorphBtn" onclick="toggleAutoDriveMorph()" title="Auto-simplify to GLANCE when driving &gt;10 mph">AUTO</button>
+      <button class="face-carousel-btn" id="themeStudioBtn" onclick="openThemeStudio()" title="Color Themes &amp; Holiday Packs" aria-label="Open Theme Studio">
+        <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.68-.75 1.68-1.68 0-.43-.17-.83-.44-1.13-.27-.3-.43-.69-.43-1.13 0-.93.75-1.68 1.68-1.68H16.5c3.04 0 5.5-2.46 5.5-5.5 0-4.96-4.48-8.88-10-8.88z"/></svg>
+      </button>
       <button class="face-carousel-btn" onclick="openFacePicker()" title="Watch-face preview picker" aria-label="Open watch face picker">
         <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7" height="14" rx="2"/><rect x="14" y="5" width="7" height="14" rx="2"/></svg>
       </button>
@@ -155,7 +203,7 @@
         <div class="energy-rail"><div class="energy-rail-fill" id="socBarFill"></div></div>
         <div class="hero-foot">
           <span id="heroOpinion">Connect your scanner to stream live pack telemetry.</span>
-          <span id="heroTag" style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);white-space:nowrap;">ZE0 24 kWh</span>
+          <span id="heroTag" style="font-family:var(--font-mono);font-size:10px;color:var(--theme-secondary,var(--cyan));white-space:nowrap;">ZE0 24 kWh</span>
         </div>
       </div>
 
@@ -1019,7 +1067,7 @@
               <div class="tpms-rstep" id="tpmsStepRr"><span>RR</span><b>29 PSI</b></div>
               <div class="tpms-rstep" id="tpmsStepRl"><span>RL</span><b>26 PSI</b></div>
             </div>
-            <button type="button" class="pill-btn success" style="width:100%;margin-top:8px;" onclick="startTpmsRelearn()">Start BCM TPMS Registration (0x745)</button>
+            <button type="button" class="pill-btn success" id="tpmsRelearnBtn" style="width:100%;margin-top:8px;" onclick="startTpmsRelearn()">Start BCM TPMS Registration (0x745)</button>
             <div class="safe-note" id="tpmsRelearnNote">Set tires to 35/32/29/26 PSI, tap Start in Park (0.0 mph), then drive &gt;15 mph until all 4 corners lock in green. Re-inflate to target PSI when finished.</div>
           </div>
         </details>
@@ -1081,7 +1129,7 @@
             <button type="button" class="svc-toggle active" id="bcmChirpToggle" onclick="toggleBcmBool('lockHornChirp')" aria-pressed="true">On</button>
           </div>
           <div class="btn-row" style="margin-top:8px;">
-            <button type="button" class="pill-btn primary" onclick="saveBcmProSettings()">Write BCM Settings (0x745)</button>
+            <button type="button" class="pill-btn primary" id="bcmSaveBtn" onclick="saveBcmProSettings()">Write BCM Settings (0x745)</button>
             <button type="button" class="pill-btn" onclick="resetBcmProDefaults()">Factory Defaults</button>
           </div>
         </div>
@@ -1126,7 +1174,7 @@
         <div class="dtc-state-bar" id="dtcStateBar">Vehicle state: waiting for live CAN (0x11A + HV current)...</div>
         <div class="dtc-list" id="dtcList" style="margin-top:0;">Scans LBC (Battery), VCM (Vehicle), Charger, Inverter (784), ABS (740), and BCM modules. Unplug charger and use Ignition ON (2 presses without brake) to clear codes.</div>
         <div class="btn-row">
-          <button class="pill-btn success" onclick="scanDtcs()">Scan All 6 ECUs</button>
+          <button class="pill-btn success" id="scanDtcBtn" onclick="scanDtcs()">Scan All 6 ECUs</button>
           <button class="pill-btn danger" id="clearDtcBtn" onclick="clearDtcs()">Clear Faults</button>
         </div>
       </div>
@@ -1186,7 +1234,7 @@
               <div class="svc-chip"><div class="k">BCM TPMS IDs</div><div class="v">Backup Required</div></div>
             </div>
             <div class="btn-row">
-              <button class="pill-btn primary" onclick="readServiceBackupSnapshot()">Read Firmware &amp; TPMS IDs</button>
+              <button class="pill-btn primary" id="svcBackupReadBtn" onclick="readServiceBackupSnapshot()">Read Firmware &amp; TPMS IDs</button>
               <button class="pill-btn" onclick="exportServiceBackupJson()">Export JSON Backup</button>
             </div>
             <div class="safe-note" id="svcBackupNote">Read-first safety pattern: backs up VIN-stamped ECU firmware &amp; strict BCM 22C001 raw frames before any future write routine.</div>
@@ -1328,6 +1376,16 @@
           <span id="effReadout" style="font-family:var(--font-mono);font-size:12px;font-weight:700;padding:0 8px;">3.50</span>
           <button class="adj-btn" onclick="stepEff(0.1)">+</button>
         </div>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">Themes &amp; Holiday Packs</span>
+        <button type="button" class="pill-btn" id="ctrlThemeBtn" onclick="closeControlsModal();openThemeStudio()">Obsidian Pulse</button>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-lbl">LeafPulse Pro</span>
+        <button type="button" class="pill-btn" id="ctrlProBtn" onclick="closeControlsModal();openProUpgradeModal('theme_pack')">Free Core · Upgrade</button>
       </div>
 
       <button class="pill-btn primary" style="width:100%;margin-top:12px;padding:11px;" onclick="closeControlsModal()">Done</button>
@@ -1511,8 +1569,8 @@
       </div>
 
       <div class="insp-tabs" id="lmInspTabs" role="tablist">
-        <button class="insp-tab active" data-ltab="engine" onclick="setInspectorTab('engine')">Engine &amp; Mode</button>
-        <button class="insp-tab" data-ltab="learning" onclick="setInspectorTab('learning')">Learned Memory</button>
+        <button class="insp-tab active" data-ltab="engine" onclick="setInspectorTab('engine')">Engine</button>
+        <button class="insp-tab" data-ltab="learning" onclick="setInspectorTab('learning')">Memory</button>
         <button class="insp-tab" data-ltab="electrochem" onclick="setInspectorTab('electrochem')">dQ/dV Lab</button>
         <button class="insp-tab" id="lmInspVaultTabBtn" data-ltab="vault" onclick="setInspectorTab('vault')">Vault (434)</button>
       </div>
@@ -1600,9 +1658,12 @@
 
   <!-- Apple Watch Style Swipeable Watchface Gallery -->
   <div class="face-picker-overlay" id="facePickerOverlay" onclick="closeFacePicker(event)">
-    <div class="face-picker-top">
+    <div class="face-picker-top" onclick="event.stopPropagation()">
       <div class="face-picker-hdr">WATCHFACE STUDIO · SWIPE &amp; TAP TO APPLY</div>
-      <button type="button" class="face-picker-close" onclick="closeFacePicker(true)" aria-label="Close watch face picker">Done</button>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="face-picker-close" onclick="closeFacePicker(true);openThemeStudio()" aria-label="Open Color Themes and Holiday Packs">Themes</button>
+        <button type="button" class="face-picker-close" onclick="closeFacePicker(true)" aria-label="Close watch face picker">Done</button>
+      </div>
     </div>
     <div class="face-carousel" id="faceCarousel" onclick="event.stopPropagation()">
       <button class="face-card" data-face="glance" onclick="selectFaceFromPicker('glance')">
@@ -1643,6 +1704,133 @@
       <button type="button" class="face-dot active" data-face="studio" onclick="scrollFaceCarouselTo('studio')" aria-label="Preview STUDIO"></button>
       <button type="button" class="face-dot" data-face="pro" onclick="scrollFaceCarouselTo('pro')" aria-label="Preview PRO"></button>
       <button type="button" class="face-dot" data-face="lab" onclick="scrollFaceCarouselTo('lab')" aria-label="Preview LAB"></button>
+    </div>
+  </div>
+
+  <!-- Non-Destructive Live Theme & Holiday Preview Bar -->
+  <div class="theme-preview-banner" id="themePreviewBanner" role="status" aria-live="polite">
+    <div class="tpb-text">
+      <span id="tpbTitle">Previewing Nismo Carbon</span>
+      <span class="tpb-sub" id="tpbCountdown">12s live cockpit preview · Tap Unlock to keep</span>
+    </div>
+    <div class="tpb-actions">
+      <button type="button" class="pill-btn" style="min-height:44px;padding:8px 12px;" onclick="revertThemePreview()">Revert</button>
+      <button type="button" class="pill-btn primary" style="min-height:44px;padding:8px 13px;" onclick="openProUpgradeModal('theme_pack')">Unlock Pro</button>
+    </div>
+    <div class="tpb-progress" aria-hidden="true"><span class="tpb-progress-fill" id="tpbProgressFill"></span></div>
+  </div>
+
+  <!-- Theme & Holiday Studio Bottom Sheet -->
+  <div class="modal-backdrop" id="themeStudioModal" onclick="closeThemeStudio(event)">
+    <div class="modal-sheet theme-studio-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+      <div class="ts-hdr-row">
+        <div class="modal-title" style="margin-bottom:0;">Theme &amp; Holiday Studio</div>
+        <button type="button" class="ts-pro-status-btn" id="tsProBadgeBtn" onclick="openProUpgradeModal('theme_pack')">Unlock Pro</button>
+      </div>
+      <div class="modal-sub" id="tsSubNote">4K studio material textures carried across every cockpit, trip, power, cell, and tool screen. Tap any Pro finish for a live 12s preview.</div>
+
+      <div class="ts-active-hero" id="tsActiveHeroCard">
+        <img class="ts-active-hero-tex" id="tsActiveHeroImg" src="./assets/themes/obsidian_pulse.webp" alt="Active cockpit material finish" decoding="async" referrerpolicy="no-referrer">
+        <div class="ts-active-hero-scrim" aria-hidden="true"></div>
+        <div class="ts-active-hero-body">
+          <div class="ts-active-hero-kicker" id="tsActiveHeroKicker">Active Finish · All 5 Screens</div>
+          <div class="ts-active-hero-name" id="tsActiveHeroName">Obsidian Pulse</div>
+          <div class="ts-active-hero-meta" id="tsActiveHeroMeta">Brushed Obsidian Titanium · Calendar Auto-Trigger Ready</div>
+        </div>
+      </div>
+
+      <div class="ts-section-hdr">
+        <span class="ts-section-title">4K Cockpit Material Themes</span>
+        <span class="ts-section-meta" id="tsActiveThemeMeta">Active · Obsidian Pulse</span>
+      </div>
+      <div class="theme-grid" id="themeCatalogGrid"></div>
+
+      <div class="ts-section-hdr">
+        <span class="ts-section-title">Seasonal Holiday Packs</span>
+        <span class="ts-section-meta" id="tsCalendarMeta">Calendar Auto-Trigger</span>
+      </div>
+
+      <div class="ctrl-row" style="padding:7px 0;">
+        <span class="ctrl-lbl">Auto-Activate on Holidays</span>
+        <button type="button" class="svc-toggle active" id="autoHolidayToggleBtn" style="min-height:44px;min-width:74px;" onclick="toggleAutoHolidayPacks()" aria-pressed="true">On</button>
+      </div>
+
+      <div class="ctrl-row" style="padding:7px 0 10px;">
+        <span class="ctrl-lbl">Living Seasonal Wallpaper FX</span>
+        <button type="button" class="svc-toggle active" id="holidayParticlesToggleBtn" style="min-height:44px;min-width:74px;" onclick="toggleHolidayParticles()" aria-pressed="true">On</button>
+      </div>
+
+      <div class="holiday-list" id="holidayCatalogList"></div>
+
+      <button type="button" class="pill-btn primary" style="width:100%;min-height:46px;margin-top:14px;" onclick="closeThemeStudio()">Done</button>
+    </div>
+  </div>
+
+  <!-- LeafPulse Pro & Google Play + RevenueCat Bottom Sheet -->
+  <div class="modal-backdrop" id="proUpgradeModal" onclick="closeProUpgradeModal(event)">
+    <div class="modal-sheet pro-upgrade-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+
+      <div class="pro-hero-surface">
+        <img class="pro-hero-tex" id="proHeroTexImg" src="./assets/themes/nismo_carbon.webp" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer">
+        <div class="pro-hero-scrim" aria-hidden="true"></div>
+        <div class="pro-hero-content">
+          <div class="ts-hdr-row" style="align-items:flex-start;">
+            <div style="min-width:0;">
+              <div class="pro-hero-kicker" id="proSheetCategory">4K Cockpit Studio · LeafPulse Pro</div>
+              <div class="modal-title pro-hero-title" id="proSheetTitle">Unlock 4K Material Themes &amp; Service Tools</div>
+            </div>
+            <button type="button" class="cp-icon-btn" style="min-width:44px;min-height:44px;flex-shrink:0;" onclick="closeProUpgradeModal()" aria-label="Close LeafPulse Pro">
+              <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="modal-sub pro-hero-sub" id="proSheetSubtitle">Core OBD telemetry, 96-cell map, and LeafMind Co-Pilot stay free forever. Upgrade once for service writes, forensic exports, and all 4K themes.</div>
+          <div class="pro-dealer-roi" id="proDealerAnchor">One $180 dealer diagnostic visit = 10 years of LeafPulse Pro</div>
+        </div>
+      </div>
+
+      <div class="pro-pillar-list">
+        <div class="pro-pillar-row">
+          <div class="pro-pillar-title">6 × 4K Themes, 5 Living Seasonal Wallpapers &amp; PRO / LAB Faces</div>
+          <div class="pro-pillar-sub">Forged carbon, frosted snowfall, summer greenery, ECM R₀ &amp; dQ/dV physics across all 5 tabs</div>
+        </div>
+        <div class="pro-pillar-row">
+          <div class="pro-pillar-title">Dealership 6-ECU Service Bay ($180+ shop fee → $0)</div>
+          <div class="pro-pillar-sub">ZE1 EPB brake retract, TPMS 35/32/29/26 relearn, BCM/VSP coding, live 3D controls &amp; DTC erase</div>
+        </div>
+        <div class="pro-pillar-row">
+          <div class="pro-pillar-title">BMS Fraud PDF, Master Tech AI, 80% Chime &amp; 24/7 ABRP Bridge</div>
+          <div class="pro-pillar-sub">Spot reset-pack scams, 96-cell/GPS CSVs, raw CAN console &amp; 24/7 background telemetry</div>
+        </div>
+        <button type="button" class="pro-exclusives-toggle" id="proExclusivesToggle" onclick="toggleProExclusives()" aria-expanded="false" aria-controls="proExclusivesDrawer">
+          <span>Compare all 12 LeafPulse exclusives vs. LeafSpy &amp; OBD apps</span>
+          <svg class="lp-chev pro-exclusives-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="pro-exclusives-drawer" id="proExclusivesDrawer" hidden></div>
+      </div>
+
+      <div class="pro-plan-grid" id="proPlanGrid"></div>
+
+      <button type="button" class="pro-primary-cta" id="proCheckoutBtn" onclick="submitProCheckout()">Start 7-Day Free Trial · $17.99/yr</button>
+      <div class="pro-trust-foot">Core OBD + Co-Pilot free forever · 1-tap cancel · 14-day offline grace</div>
+
+      <div class="pro-secondary-links">
+        <button type="button" class="pro-link-btn" style="min-height:44px;" onclick="handleRestorePro()">Restore Purchases</button>
+        <button type="button" class="pro-link-btn" style="min-height:44px;" onclick="toggleProSyncDrawer()" id="proSyncToggleBtn">Sync Devices</button>
+        <a class="pro-link-btn" style="min-height:44px;display:inline-flex;align-items:center;" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a>
+      </div>
+
+      <div class="pro-sync-box" id="proSyncBox" style="display:none;">
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;" id="proSyncStatusLbl">Optional: link an email so your Google Play or RevenueCat Pro unlock syncs across every device. No account required to scan your car.</div>
+        <div style="display:flex;gap:7px;align-items:center;">
+          <label for="proEmailInput" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Cross-platform sync email</label>
+          <input id="proEmailInput" class="console-input" style="flex:1;min-height:44px;" type="email" autocomplete="email" placeholder="driver@example.com" onkeydown="if(event.key==='Enter'){event.preventDefault();submitProEmailSync();}">
+          <button type="button" class="pill-btn primary" style="min-height:44px;padding:0 14px;white-space:nowrap;" id="proEmailSyncBtn" onclick="submitProEmailSync()">Link Email</button>
+        </div>
+      </div>
+
+      <div class="pro-feedback-msg" id="proFeedbackMsg" role="status" aria-live="polite"></div>
     </div>
   </div>
 

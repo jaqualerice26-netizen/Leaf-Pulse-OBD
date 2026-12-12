@@ -5,7 +5,7 @@
 //  3) Live Telemetry Hard State Constraints & Inhibitory Vetoes
 //  4) Epistemic Abstention Gate & Source Trust Hierarchy
 
-import { embedText512, getKnowledgeBundle } from './embedder.js';
+import { embedText512, getKnowledgeBundle, isVectorEmbedderReady } from './embedder.js';
 import {
   SOURCE_TRUST,
   inferNodeFacets,
@@ -43,6 +43,7 @@ const engineState = {
   recentBridges: [],
   bridgeBias: new Float32Array(PROJ_DIM),
   hydrated: false,
+  nodesNeedVecUpgrade: true,
   bgTimer: null
 };
 
@@ -55,6 +56,7 @@ export function clearHallucinationMemoryForTest() {
   engineState.recentBridges = [];
   engineState.bridgeBias.fill(0);
   engineState.hydrated = true;
+  engineState.nodesNeedVecUpgrade = true;
 }
 
 function tokenizeConcepts(text = '') {
@@ -318,6 +320,7 @@ export function ingestQuote(rawText, {
     lastUsedAt: Date.now()
   };
 
+  if (!vec) engineState.nodesNeedVecUpgrade = true;
   engineState.nodes.set(id, node);
   engineState.order.push(id);
 
@@ -414,11 +417,15 @@ export function ensureVaultSeeded() {
 }
 
 export function upgradeNodeEmbeddings() {
+  if (!engineState.nodesNeedVecUpgrade || !isVectorEmbedderReady()) return;
+  let anyMissing = false;
   for (const node of engineState.nodes.values()) {
     if (!node.vec) {
       node.vec = embedText512(`${node.title ? `${node.title}: ` : ''}${node.text}`);
+      if (!node.vec) anyMissing = true;
     }
   }
+  engineState.nodesNeedVecUpgrade = anyMissing;
 }
 
 export function ingestWebKnowledgePacket(query = '', webHit = null) {

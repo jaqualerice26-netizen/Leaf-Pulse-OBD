@@ -21,6 +21,18 @@ import {
 const textDecoder = new TextDecoder('ascii');
 const textEncoder = new TextEncoder();
 
+const HEX_LOWER = new Array(256);
+const DIGITS2 = new Array(100);
+for (let i = 0; i < 256; i++) HEX_LOWER[i] = (i < 16 ? '0' : '') + i.toString(16);
+for (let i = 0; i < 100; i++) DIGITS2[i] = (i < 10 ? '0' : '') + i;
+
+function hexNibble(code) {
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 65 && code <= 70) return code - 55;
+  if (code >= 97 && code <= 102) return code - 87;
+  return -1;
+}
+
 // --- Native Capacitor Plugin Bridges ---
 export function isNativeCapacitorBle() {
   return Boolean(
@@ -82,12 +94,13 @@ export function bytesToBleHexString(input) {
   } else {
     return '';
   }
-  if (!view.length) return '';
-  const parts = new Array(view.length);
-  for (let i = 0; i < view.length; i++) {
-    parts[i] = view[i].toString(16).padStart(2, '0');
+  const len = view.length;
+  if (!len) return '';
+  let out = HEX_LOWER[view[0]];
+  for (let i = 1; i < len; i++) {
+    out += ' ' + HEX_LOWER[view[i]];
   }
-  return parts.join(' ');
+  return out;
 }
 
 export function bleHexStringToDataView(input) {
@@ -100,13 +113,23 @@ export function bleHexStringToDataView(input) {
     return new DataView(input);
   }
   if (typeof input === 'string') {
-    const clean = input.replace(/[^0-9a-fA-F]/g, '');
-    const len = Math.floor(clean.length / 2);
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) & 0xff;
+    const slen = input.length;
+    const bytes = new Uint8Array(slen >> 1);
+    let hi = -1;
+    let outLen = 0;
+    for (let i = 0; i < slen; i++) {
+      const nib = hexNibble(input.charCodeAt(i));
+      if (nib < 0) continue;
+      if (hi < 0) {
+        hi = nib;
+      } else {
+        bytes[outLen++] = (hi << 4) | nib;
+        hi = -1;
+      }
     }
-    return new DataView(bytes.buffer);
+    return outLen === bytes.length
+      ? new DataView(bytes.buffer)
+      : new DataView(bytes.slice(0, outLen).buffer);
   }
   return new DataView(new ArrayBuffer(0));
 }
@@ -594,10 +617,7 @@ export function isBusLockStale(maxAgeMs = 8500) {
 // --- Raw CAN / ELM327 120-Entry Ring Buffer ---
 function formatTimestamp() {
   const d = new Date();
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const ss = String(d.getSeconds()).padStart(2, '0');
-  return `${hh}:${mm}:${ss}`;
+  return `${DIGITS2[d.getHours()] || '00'}:${DIGITS2[d.getMinutes()] || '00'}:${DIGITS2[d.getSeconds()] || '00'}`;
 }
 
 export function pushRawCanLog(dir, text) {
@@ -606,8 +626,9 @@ export function pushRawCanLog(dir, text) {
     .trim();
   const entry = `[${formatTimestamp()}] ${dir}: ${payload || '(empty)'}`;
   state.rawCanLog.push(entry);
-  while (state.rawCanLog.length > RAW_CAN_LOG_MAX) {
-    state.rawCanLog.shift();
+  const excess = state.rawCanLog.length - RAW_CAN_LOG_MAX;
+  if (excess > 0) {
+    state.rawCanLog.splice(0, excess);
   }
   uiHooks.onRawCanLog();
   return entry;
@@ -643,11 +664,23 @@ export function onBleNotify(event) {
   state.lastRxMs = Date.now();
   const chunk = textDecoder.decode(event.target.value);
   state.rxBuffer += chunk;
+  if (state.rxBuffer.length > 16384) {
+    state.rxBuffer = state.rxBuffer.slice(-8192);
+  }
   if (state.sniffTargetId && state.sniffResolve) {
-    const lines = state.rxBuffer.split(/[\r\n]+/);
-    for (const raw of lines) {
-      const clean = raw.trim().toUpperCase().replace(/\s+/g, '');
-      if (clean.startsWith(state.sniffTargetId) && clean.length >= 11) {
+    const buf = state.rxBuffer;
+    const target = state.sniffTargetId;
+    let start = Math.max(0, buf.length - chunk.length - 48);
+    if (start > 0) {
+      const nl = buf.lastIndexOf('\n', start);
+      const cr = buf.lastIndexOf('\r', start);
+      start = Math.max(nl, cr) + 1;
+    }
+    const tailSlice = buf.slice(start);
+    const lines = tailSlice.split(/[\r\n]+/);
+    for (let i = 0; i < lines.length; i++) {
+      const clean = lines[i].trim().toUpperCase().replace(/\s+/g, '');
+      if (clean.startsWith(target) && clean.length >= 11) {
         const res = state.sniffResolve;
         state.sniffResolve = null;
         state.sniffTargetId = null;
@@ -656,7 +689,7 @@ export function onBleNotify(event) {
       }
     }
   }
-  if (state.rxBuffer.includes('>') && state.pendingResolve) {
+  if (state.pendingResolve && state.rxBuffer.indexOf('>') !== -1) {
     const out = state.rxBuffer.replace(/>/g, '').trim();
     state.rxBuffer = '';
     clearTimeout(state.pendingTimer);
@@ -933,11 +966,11 @@ export async function sniffCanFrame(canId, timeoutMs = 280) {
 
 export function parseHexBytes(frame, idLen = 3) {
   if (!frame || frame.length < idLen + 2) return [];
-  const hex = frame.slice(idLen);
   const bytes = [];
-  for (let i = 0; i + 1 < hex.length; i += 2) {
-    const b = parseInt(hex.slice(i, i + 2), 16);
-    if (!Number.isNaN(b)) bytes.push(b);
+  for (let i = idLen; i + 1 < frame.length; i += 2) {
+    const hi = hexNibble(frame.charCodeAt(i));
+    const lo = hexNibble(frame.charCodeAt(i + 1));
+    if (hi >= 0 && lo >= 0) bytes.push((hi << 4) | lo);
   }
   return bytes;
 }
@@ -1093,7 +1126,24 @@ export async function findPermittedDevice() {
   }
 }
 
+let wakeLockWanted = false;
+let wakeVisibilityBound = false;
+
+async function requestBrowserWakeLock() {
+  if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  try {
+    state.wakeLock = await navigator.wakeLock.request('screen');
+    uiHooks.setWakeBadge(true);
+    state.wakeLock.addEventListener('release', () => {
+      state.wakeLock = null;
+      uiHooks.setWakeBadge(false);
+    });
+  } catch (e) {}
+}
+
 export async function acquireWakeLock() {
+  wakeLockWanted = true;
   const plugin = getNativeTransportPlugin();
   if (plugin) {
     try {
@@ -1102,15 +1152,19 @@ export async function acquireWakeLock() {
       return;
     } catch (e) {}
   }
-  if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
-  try {
-    state.wakeLock = await navigator.wakeLock.request('screen');
-    uiHooks.setWakeBadge(true);
-    state.wakeLock.addEventListener('release', () => uiHooks.setWakeBadge(false));
-  } catch (e) {}
+  if (!wakeVisibilityBound && typeof document !== 'undefined') {
+    wakeVisibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeLockWanted && !state.wakeLock) {
+        requestBrowserWakeLock();
+      }
+    });
+  }
+  await requestBrowserWakeLock();
 }
 
 export function releaseWakeLock() {
+  wakeLockWanted = false;
   const plugin = getNativeTransportPlugin();
   if (plugin) {
     plugin.setKeepScreenOn({ enabled: false }).catch(() => {});

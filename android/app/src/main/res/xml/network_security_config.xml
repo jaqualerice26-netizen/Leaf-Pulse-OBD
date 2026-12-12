@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Enforce HTTPS-only for all remote API and web requests on Play Store builds.
+         Raw TCP sockets for local Wi-Fi ELM327 OBD-II adapters (e.g. 192.168.0.10:35000)
+         operate at the socket layer and remain unaffected. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

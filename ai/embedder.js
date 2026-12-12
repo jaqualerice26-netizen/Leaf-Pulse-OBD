@@ -22,9 +22,14 @@ const state = {
   intentVecs: null // Int8Array (protoCount * dim)
 };
 
+const VOICE_FIX_RE = /(?:lethal|state\s+of\s+help|cha\s*demo|leaf\s*spy|\d+\s+percent)/;
+const WP_VOICE_RE = /(?:lethal|state\s+of\s+help)/;
+const vocabWordCache = new WeakMap();
+
 export function normalizeVoiceQuery(raw) {
-  return String(raw || '')
-    .toLowerCase()
+  const lower = String(raw || '').toLowerCase();
+  if (!VOICE_FIX_RE.test(lower)) return lower.trim();
+  return lower
     .replace(/\bnissan\s+lethal\b/g, 'nissan leaf')
     .replace(/\blethal\b/g, 'leaf')
     .replace(/\bstate\s+of\s+help\b/g, 'state of health')
@@ -214,25 +219,45 @@ export function getPrecomputedIntentVectors() {
 export function tokenizeWordPiece(text, customVocab = null) {
   const vocab = customVocab || state.vocab;
   if (!vocab) return [];
-  const cleaned = String(text || '')
-    .toLowerCase()
-    .replace(/\bnissan\s+lethal\b/g, 'nissan leaf')
-    .replace(/\blethal\b/g, 'leaf')
-    .replace(/\bstate\s+of\s+help\b/g, 'state of health');
+  let cleaned = String(text || '').toLowerCase();
+  if (WP_VOICE_RE.test(cleaned)) {
+    cleaned = cleaned
+      .replace(/\bnissan\s+lethal\b/g, 'nissan leaf')
+      .replace(/\blethal\b/g, 'leaf')
+      .replace(/\bstate\s+of\s+help\b/g, 'state of health');
+  }
   const words = cleaned.match(WORD_RE);
   if (!words) return [];
+
+  let wCache = vocabWordCache.get(vocab);
+  if (!wCache) {
+    wCache = new Map();
+    vocabWordCache.set(vocab, wCache);
+  }
 
   const unkId = vocab['[UNK]'];
   const ids = [];
   for (let wIdx = 0; wIdx < words.length; wIdx++) {
     const word = words[wIdx];
+    const cached = wCache.get(word);
+    if (cached !== undefined) {
+      if (typeof cached === 'number') {
+        ids.push(cached);
+      } else {
+        for (let i = 0; i < cached.length; i++) ids.push(cached[i]);
+      }
+      continue;
+    }
+
     const direct = vocab[word];
     if (direct !== undefined) {
+      if (wCache.size < 2048) wCache.set(word, direct);
       ids.push(direct);
       continue;
     }
     const spDirect = vocab['▁' + word] ?? vocab['Ġ' + word];
     if (spDirect !== undefined) {
+      if (wCache.size < 2048) wCache.set(word, spDirect);
       ids.push(spDirect);
       continue;
     }
@@ -260,8 +285,10 @@ export function tokenizeWordPiece(text, customVocab = null) {
       start = end;
     }
     if (!failed && subIds.length > 0) {
+      if (wCache.size < 2048) wCache.set(word, subIds);
       for (let i = 0; i < subIds.length; i++) ids.push(subIds[i]);
     } else if (unkId !== undefined) {
+      if (wCache.size < 2048) wCache.set(word, unkId);
       ids.push(unkId);
     }
   }

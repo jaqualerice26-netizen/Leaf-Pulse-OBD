@@ -80,10 +80,19 @@ public class LeafKeepAliveService extends Service {
                 try {
                     startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
                     return;
-                } catch (Exception ignoredInner) {}
+                } catch (SecurityException ignoredInner) {
+                    // On Android 14/15, starting a typed FGS without runtime permissions throws SecurityException;
+                    // stop cleanly rather than crashing the host app.
+                    stopSelfCleanly();
+                    return;
+                } catch (Exception ignoredOther) {}
             }
         }
-        startForeground(NOTIF_ID, notif);
+        try {
+            startForeground(NOTIF_ID, notif);
+        } catch (Exception ignored) {
+            stopSelfCleanly();
+        }
     }
 
     private void ensureChannel() {

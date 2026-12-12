@@ -4,7 +4,7 @@
 
 import { estimateLeafCapacityBars } from './intent-router.js';
 import { extractHypotheticalScenario } from './psych-narrator.js';
-import { retrieveLearnedFacts } from './gap-learner.js';
+import { retrieveLearnedFacts, isConversationalOrLowSignalQuery } from './gap-learner.js';
 import { stitchSearchEvidence } from './search-stitcher.js';
 
 export const CHASSIS_TRUTH = {
@@ -395,7 +395,10 @@ export function gatherDistilledFactPacket({
     dtcCodes: activeDtcCodes
   });
 
-  const learnedMatches = retrieveLearnedFacts(query, chassis.id);
+  const skipLearned =
+    isConversationalOrLowSignalQuery(query) ||
+    ['repair', 'deep_dive', 'checkin', 'memory_log', 'frustration'].includes(psychState);
+  const learnedMatches = skipLearned ? [] : retrieveLearnedFacts(query, chassis.id);
   const toggleBudget = computeToggleBudget(psychState);
 
   const vehicle = {

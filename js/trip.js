@@ -399,6 +399,7 @@ export function finalizeActiveTrip(reason = 'manual', destPin = null, now = Date
     eff: tripEff,
     whPerMi: Math.round(1000 / tripEff),
     avgTempF,
+    avgMph: trip.movingSec > 5 ? Math.round((trip.miles / (trip.movingSec / 3600)) * 10) / 10 : null,
     tempKey: tempInfo.key,
     speedRegime: domSpeed,
     climbFt: Math.round(trip.climbFt),

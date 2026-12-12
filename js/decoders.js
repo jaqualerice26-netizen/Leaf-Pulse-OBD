@@ -17,32 +17,53 @@ import {
 import { tickAdaptiveTrip, computeSmartRange } from './trip.js';
 import { createSystem1State, tickSystem1 } from '../ai/system1.js';
 
+const COLON_RE_CACHE = new Map();
+const THREE_HEX_RE = /^[0-9A-F]{3}$/;
+
+function hexNibble(code) {
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 65 && code <= 70) return code - 55;
+  if (code >= 97 && code <= 102) return code - 87;
+  return -1;
+}
+
+function getColonRe(respId) {
+  let re = COLON_RE_CACHE.get(respId);
+  if (!re) {
+    re = new RegExp(`^(?:${respId})?([0-9A-F]+):([0-9A-F]+)$`);
+    if (COLON_RE_CACHE.size >= 32) COLON_RE_CACHE.clear();
+    COLON_RE_CACHE.set(respId, re);
+  }
+  return re;
+}
+
 // --- Dual-Mode ISO-TP Parser (CAF1 Colon, CAF1 Direct, and Raw PCI) ---
 export function pushHexBytes(hex, arr, maxLen = null) {
-  for (let i = 0; i + 1 < hex.length; i += 2) {
+  const hlen = hex.length;
+  for (let i = 0; i + 1 < hlen; i += 2) {
     if (maxLen !== null && arr.length >= maxLen) break;
-    const b = parseInt(hex.slice(i, i + 2), 16);
-    if (!Number.isNaN(b)) arr.push(b);
+    const hi = hexNibble(hex.charCodeAt(i));
+    const lo = hexNibble(hex.charCodeAt(i + 1));
+    if (hi >= 0 && lo >= 0) arr.push((hi << 4) | lo);
   }
 }
 
 export function parseIsotp(lines, respId = LBC_RESP_ID) {
   if (!Array.isArray(lines) || !lines.length) return [];
-  const cleaned = lines
-    .map(l => String(l || '').trim().toUpperCase().replace(/\s+/g, ''))
-    .filter(Boolean);
 
   let expectedLen = null;
   const colonChunks = [];
   const idLines = [];
-  const colonRe = new RegExp(`^(?:${respId})?([0-9A-F]+):([0-9A-F]+)$`);
+  const colonRe = getColonRe(respId);
 
-  for (const line of cleaned) {
-    if (/^[0-9A-F]{3}$/.test(line) && line !== respId) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = String(lines[i] || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!line) continue;
+    if (line.length === 3 && line !== respId && THREE_HEX_RE.test(line)) {
       expectedLen = parseInt(line, 16);
       continue;
     }
-    const cm = line.match(colonRe);
+    const cm = colonRe.exec(line);
     if (cm) {
       colonChunks.push(cm[2]);
       continue;
@@ -115,11 +136,15 @@ export function decodeGroup61(p) {
 
 export function decodeShunts(p) {
   if (p.length < 14 || p[0] !== 0x61 || p[1] !== 0x06) return null;
-  const d = p.slice(2, 14);
-  if (d.every(b => b === 0xFF)) return null;
+  let allFf = true;
+  for (let i = 2; i < 14; i++) {
+    if (p[i] !== 0xFF) { allFf = false; break; }
+  }
+  if (allFf) return null;
   const active = new Set();
   for (let byteIdx = 0; byteIdx < 12; byteIdx++) {
-    const val = d[byteIdx];
+    const val = p[2 + byteIdx];
+    if (!val) continue;
     for (let bit = 0; bit < 8; bit++) {
       if (val & (1 << bit)) active.add(byteIdx * 8 + bit);
     }
@@ -130,30 +155,39 @@ export function decodeShunts(p) {
 export function decodeGroup01(p, cells) {
   if ((p.length !== 41 && p.length !== 43 && p.length !== 53) || p[0] !== 0x61 || p[1] !== 0x01) return null;
   state.lastFrameLen = p.length;
-  const d = p.slice(2);
-  const rawI = (d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3];
+  const rawI = (p[2] << 24) | (p[3] << 16) | (p[4] << 8) | p[5];
   const amps = (Math.round((-rawI / 1024.0) * 10) / 10) || 0;
 
   const isZe1Frame = p.length === 53;
   const is30Frame = p.length === 43;
 
-  const validCells = Array.isArray(cells) ? cells.filter(v => v !== null && v !== undefined) : [];
-  const fallbackRawV = isZe1Frame ? ((d[20] << 8) | d[21]) : ((d[18] << 8) | d[19]);
-  const cellSumV = validCells.length >= 90
-    ? (validCells.reduce((a, b) => a + b, 0) / validCells.length) * 0.096
+  let cellSum = 0;
+  let validCellCount = 0;
+  if (Array.isArray(cells)) {
+    for (let i = 0; i < cells.length; i++) {
+      const v = cells[i];
+      if (v !== null && v !== undefined) {
+        cellSum += v;
+        validCellCount++;
+      }
+    }
+  }
+  const fallbackRawV = isZe1Frame ? ((p[22] << 8) | p[23]) : ((p[20] << 8) | p[21]);
+  const cellSumV = validCellCount >= 90
+    ? (cellSum / validCellCount) * 0.096
     : (fallbackRawV * 0.01);
   const volts = Math.round(cellSumV * 10) / 10;
 
   let hx = null;
   let rawSoc, ah01;
   if (isZe1Frame) {
-    rawSoc = ((d[31] << 16) | (d[32] << 8) | d[33]) / 10000.0;
-    ah01 = Math.round((((d[35] << 16) | (d[36] << 8) | d[37]) / 10000.0) * 100) / 100;
+    rawSoc = ((p[33] << 16) | (p[34] << 8) | p[35]) / 10000.0;
+    ah01 = Math.round((((p[37] << 16) | (p[38] << 8) | p[39]) / 10000.0) * 100) / 100;
     hx = state.cachedGroup61.hx;
   } else {
-    hx = state.cachedGroup61.hx !== null ? state.cachedGroup61.hx : Math.round((((d[26] << 8) | d[27]) / 100.0) * 100) / 100;
-    rawSoc = ((d[29] << 16) | (d[30] << 8) | d[31]) / 10000.0;
-    ah01 = Math.round((((d[33] << 16) | (d[34] << 8) | d[35]) / 10000.0) * 100) / 100;
+    hx = state.cachedGroup61.hx !== null ? state.cachedGroup61.hx : Math.round((((p[28] << 8) | p[29]) / 100.0) * 100) / 100;
+    rawSoc = ((p[31] << 16) | (p[32] << 8) | p[33]) / 10000.0;
+    ah01 = Math.round((((p[35] << 16) | (p[36] << 8) | p[37]) / 10000.0) * 100) / 100;
   }
 
   const ah = (state.cachedGroup61.ah !== null) ? state.cachedGroup61.ah : ah01;
@@ -230,14 +264,14 @@ export function decodeGroup01(p, cells) {
 
 export function decodeCells(p) {
   if (p.length < 194 || p[0] !== 0x61 || p[1] !== 0x02) return [];
-  const cells = [];
+  const cells = new Array(96);
   let validCount = 0;
-  for (let i = 2; i < 194; i += 2) {
+  for (let idx = 0, i = 2; idx < 96; idx++, i += 2) {
     const mv = (p[i] << 8) | p[i + 1];
     if (mv === 0xFFFF || mv < 2000 || mv > 4500) {
-      cells.push(null);
+      cells[idx] = null;
     } else {
-      cells.push(mv);
+      cells[idx] = mv;
       validCount++;
     }
   }
@@ -367,7 +401,12 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
     state.vehicleStats.peakWeakIdx = weakIdx;
   }
 
-  const avgC = tempsC.length ? (tempsC.reduce((a, b) => a + b, 0) / tempsC.length) : null;
+  let avgC = null;
+  if (tempsC.length) {
+    let tSum = 0;
+    for (let i = 0; i < tempsC.length; i++) tSum += tempsC[i];
+    avgC = tSum / tempsC.length;
+  }
   const avgF = avgC !== null ? cToF(avgC) : null;
 
   let healthCapKwh = null;
@@ -441,9 +480,12 @@ export function buildSnapshot(stats, cells, tempsC, hzVal) {
   const signedKw = Math.round((totalW / 1000) * 100) / 100;
   state.graphHistory.push({ t: now, kw: signedKw, volts: stats.volts, spread, amps: stats.amps });
   const cutoff = now - GRAPH_WINDOW_SEC * 1000;
-  while (state.graphHistory.length > 0 && (state.graphHistory[0].t < cutoff || state.graphHistory.length > 360)) {
-    state.graphHistory.shift();
+  const gh = state.graphHistory;
+  let trimCount = 0;
+  while (trimCount < gh.length && (gh[trimCount].t < cutoff || (gh.length - trimCount) > 360)) {
+    trimCount++;
   }
+  if (trimCount > 0) gh.splice(0, trimCount);
 
   const isBalanced = spread <= 30;
   const sohLabel = stats.soh !== null ? `${fmtSoh(stats.soh, stats.sohSource)} SOH` : `${stats.ah} Ah (awaiting 2161 SOH)`;

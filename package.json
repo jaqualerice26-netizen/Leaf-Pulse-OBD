@@ -13,6 +13,7 @@
     "cap:sync": "npm run sync:www && npx cap sync",
     "cap:android": "npm run sync:www && npx cap sync android",
     "cap:ios": "npm run sync:www && npx cap sync ios",
+    "preflight": "node scripts/preflight-release.mjs",
     "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {

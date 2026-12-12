@@ -1,13 +1,58 @@
 {
   "name": "LeafPulse OBD",
   "short_name": "LeafPulse",
+  "description": "Nissan Leaf OBD-II cockpit, 96-cell battery telemetry, 3D vehicle controls, and LeafMind diagnostic Co-Pilot.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "navigate-existing",
+      "auto"
+    ]
+  },
+  "categories": [
+    "auto",
+    "utilities"
+  ],
   "background_color": "#04060a",
   "theme_color": "#04060a",
   "orientation": "portrait",
+  "shortcuts": [
+    {
+      "name": "Connect OBD-II Scanner",
+      "short_name": "Connect OBD",
+      "description": "Open the BLE, Bluetooth Classic, or Wi-Fi OBD scanner hub",
+      "url": "./index.html?shortcut=connect",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "96-Cell Pack Health",
+      "short_name": "96-Cell Health",
+      "description": "Inspect live 96-cell voltage spread, balance, and pack temperature",
+      "url": "./index.html?shortcut=cells",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "3D Vehicle Controls",
+      "short_name": "3D Controls",
+      "description": "Open interactive 3D locks, horn, lights, windows, and VSP controls",
+      "url": "./index.html?shortcut=controls",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ask LeafMind Co-Pilot",
+      "short_name": "Ask LeafMind",
+      "description": "Ask LeafMind diagnostics, DTC decoding, and battery guidance",
+      "url": "./index.html?shortcut=copilot",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     {
       "src": "icon-192.png",

@@ -507,6 +507,7 @@ export async function executeWindowControlPlan(plan, safetyCtx = {}, abortSignal
     state.pausedForTask = true;
     const activeLocalIds = [];
     let usedCornerFallback = false;
+    let windowsReleased = false;
     try {
       const ses = await openBcmSession({ session: '10C0', fallbackSession: '1003' });
       if (!ses.ok && !ses.noData) {
@@ -563,6 +564,7 @@ export async function executeWindowControlPlan(plan, safetyCtx = {}, abortSignal
       for (const lid of activeLocalIds) {
         await queryLbc(formatWinCmd(lid, 0x00), 1400).catch(() => []);
       }
+      windowsReleased = true;
 
       return {
         ok: true,
@@ -575,8 +577,10 @@ export async function executeWindowControlPlan(plan, safetyCtx = {}, abortSignal
           : `${plan.zone.toUpperCase()} -> ${plan.targetPct}% timed burst (${plan.durationMs} ms${usedCornerFallback ? ', corner 0x05–08 fallback' : ''}) complete.`
       };
     } finally {
-      for (const lid of activeLocalIds) {
-        try { await queryLbc(formatWinCmd(lid, 0x00), 1000); } catch (e) {}
+      if (!windowsReleased && activeLocalIds.length > 0) {
+        for (const lid of activeLocalIds) {
+          try { await queryLbc(formatWinCmd(lid, 0x00), 1000); } catch (e) {}
+        }
       }
       try { await restoreLbcBus(); } catch (e) {}
       state.pausedForTask = prevPaused;

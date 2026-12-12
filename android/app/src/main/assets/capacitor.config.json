@@ -2,6 +2,13 @@
 	"appId": "com.leafpulse.obd",
 	"appName": "LeafPulse",
 	"webDir": "www",
+	"backgroundColor": "#04060a",
+	"android": {
+		"backgroundColor": "#04060a"
+	},
+	"ios": {
+		"backgroundColor": "#04060a"
+	},
 	"server": {
 		"androidScheme": "https"
 	},

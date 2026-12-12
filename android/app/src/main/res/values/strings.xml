@@ -4,4 +4,12 @@
     <string name="title_activity_main">LeafPulse</string>
     <string name="package_name">com.leafpulse.obd</string>
     <string name="custom_url_scheme">com.leafpulse.obd</string>
+    <string name="shortcut_connect_short">Connect OBD</string>
+    <string name="shortcut_connect_long">Connect OBD-II Scanner</string>
+    <string name="shortcut_cells_short">96-Cell Health</string>
+    <string name="shortcut_cells_long">Inspect 96-Cell Pack Health</string>
+    <string name="shortcut_controls_short">3D Controls</string>
+    <string name="shortcut_controls_long">Open 3D Vehicle Controls</string>
+    <string name="shortcut_copilot_short">Ask LeafMind</string>
+    <string name="shortcut_copilot_long">Ask LeafMind Co-Pilot</string>
 </resources>

@@ -8,6 +8,7 @@ import {
   buildExpandMasterPrompt,
   parseGoogleAiExpandResponse
 } from './ai/master-prompts.js';
+import { mountBillingRoutes } from './server-billing.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,18 +17,51 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(express.json({ limit: '32kb' }));
 
 // Allow real downloaded Capacitor Android/iOS apps (https://localhost / capacitor://localhost) and PWAs to call /api/*
+function isAllowedBillingOrigin(origin, req) {
+  if (!origin) return true;
+  if (/^(?:https?|capacitor):\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)) return true;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim().toLowerCase();
+  try {
+    const u = new URL(origin);
+    if (host && u.host.toLowerCase() === host) return true;
+    if (u.protocol === 'https:' && (u.hostname.endsWith('.run.app') || u.hostname.endsWith('.web.app') || u.hostname.endsWith('.firebaseapp.com'))) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 app.use('/api', (req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  const isBilling = req.path.startsWith('/billing');
+  const origin = String(req.headers.origin || '').trim();
+  if (isBilling) {
+    if (origin && isAllowedBillingOrigin(origin, req)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  }
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
   }
   return next();
 });
+
+mountBillingRoutes(app);
 
 let geminiClient = null;
 let hydrogenRateLimitedUntil = 0;
@@ -91,6 +125,7 @@ app.use('/assets', express.static(path.join(__dirname, 'assets'), staticOpts));
 // Serve root web entry files
 const rootFiles = new Set([
   'index.html',
+  'privacy.html',
   'styles.css',
   'styles-motion.css',
   'manifest.json',
@@ -526,11 +561,17 @@ app.get('/api/web-ground', async (req, res) => {
 
 app.get('/api/verify-status', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  const available = Boolean(getGeminiClient());
   return res.json({
     ok: true,
-    googleAiAvailable: Boolean(getGeminiClient()),
+    googleAiAvailable: available,
     model: 'gemini-3.5-flash-lite',
-    fallbackModel: 'gemini-4-hydrogen'
+    fallbackModel: 'gemini-4-hydrogen',
+    capabilities: {
+      gemini4Hydrogen: available,
+      googleSearchGrounding: available,
+      structuredJsonSchema: true
+    }
   });
 });
 
@@ -588,7 +629,7 @@ app.post('/api/verify-answer', async (req, res) => {
     psychState
   });
 
-  const needsLiveWebSearch = /\b(recall|nhtsa|2025|2026|latest|current|today|news|tax\s*credit|incentive|stop\s*drive|campaign)\b/i.test(query);
+  const needsLiveWebSearch = /\b(recall|nhtsa|tsb|bulletin|2025|2026|2027|latest|current|today|news|tax\s*credit|incentive|stop\s*drive|campaign|firmware|software\s*update|nacs|chademo\s*adapter|supercharger|price)\b/i.test(query);
 
   function withTimeout(promise, ms) {
     let timer = null;

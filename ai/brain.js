@@ -42,7 +42,7 @@ import {
 import { composeZeroFluffResponse } from './synthesizer.js';
 import { runLeafMindTools } from './tools.js';
 import { evaluateReasoningCortex } from './reasoner.js';
-import { buildConsciousState } from './consciousness.js';
+import { buildConsciousState, appraiseUserAffect } from './consciousness.js';
 import { evaluateDecisionCortex } from './decision-cortex.js';
 import { evaluateMoralCompass } from './moral-compass.js';
 import { evaluateBioPsychState } from './bio-psych.js';
@@ -89,7 +89,9 @@ import {
   renderDualLayerScenarioResponse,
   renderPlainEnglishRepair,
   renderTechnicalDeepDive,
-  enrichAnswerWithDualAudience
+  enrichAnswerWithDualAudience,
+  isPlainEnglishRepairQuery,
+  isTechnicalDeepDiveQuery
 } from './psych-narrator.js';
 import {
   gatherDistilledFactPacket,
@@ -101,6 +103,7 @@ import {
   retrieveLearnedFacts,
   rememberVerifiedFact,
   composePairedInference,
+  isConversationalOrLowSignalQuery,
   getGapLearnerStats,
   getLoggedGaps,
   getSortedLearnedCatalog,
@@ -572,11 +575,18 @@ export function askLeafMind(rawQuery, liveCtx = {}) {
   }
 
   // 2) Remembered Real-World Answers -> Pair with Base Knowledge to Infer
-  // Guard: when live OBD is connected on a personal live-car telemetry question, live CAN sensors stay authoritative over cached offline answers.
+  // Guard: never hijack conversational check-ins, greetings, gratitude, bare follow-ups, or live CAN sensor questions.
   const hasLiveCan = Boolean(liveCtx?.snap);
   const blockCachedForLiveCan = hasLiveCan && isPersonalTelemetryQuery(query, null, { hasLiveTelemetry: true });
+  const affectPreview = appraiseUserAffect(query, convMemory.history);
+  const isBareConversationalTurn =
+    isConversationalOrLowSignalQuery(query) ||
+    ['checkin', 'memory_log', 'frustration', 'repair', 'deep_dive'].includes(psychState) ||
+    ['social_checkin', 'appreciative', 'curious_enthusiast'].includes(affectPreview.mood) ||
+    isPlainEnglishRepairQuery(ql) ||
+    isTechnicalDeepDiveQuery(ql);
   const vaultLearned = factPacket.memoryAndVault?.learnedMatches;
-  const rawLearnedHits = blockCachedForLiveCan
+  const rawLearnedHits = (blockCachedForLiveCan || isBareConversationalTurn)
     ? []
     : ((Array.isArray(vaultLearned) && vaultLearned.length > 0)
         ? vaultLearned
@@ -1162,8 +1172,7 @@ export async function askLeafMindSmart(rawQuery, liveCtx = {}, opts = {}) {
     allowWeb &&
     !opts.fetcher &&
     typeof window !== 'undefined' &&
-    !(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) &&
-    /^https?:$/i.test(window.location?.protocol || '')
+    (/^https?:$/i.test(window.location?.protocol || '') || Boolean(window.Capacitor?.isNativePlatform?.()))
   );
   let usedWebPhase2 = false;
 

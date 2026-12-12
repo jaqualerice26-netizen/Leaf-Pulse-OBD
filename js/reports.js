@@ -32,8 +32,10 @@ export function triggerBlobDownload(blob, filename, title = 'Share LeafPulse Fil
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+const _auditSnapCache = new WeakMap();
+
 // --- Automated BMS-Reset & Pack-Fraud Integrity Audit (Beats LeafSpy Pro) ---
-export function runIntegrityAudit(d) {
+export function runIntegrityAudit(d, precomputedLm = null) {
   if (!d) {
     return {
       status: 'PENDING',
@@ -43,9 +45,15 @@ export function runIntegrityAudit(d) {
     };
   }
 
-  const flags = [];
   const vs = state.vehicleStats;
   const frameLen = d.frameLen || state.lastFrameLen;
+  const cacheKey = `${state.vehicleVin || ''}|${state.vehicleYear || ''}|${frameLen || ''}|${vs.odo ?? ''}|${vs.qc ?? ''}|${vs.l1l2 ?? ''}|${vs.peakSpread || 0}|${vs.peakSpreadAmps || 0}|${d.soh ?? ''}|${d.hx ?? ''}`;
+  const cached = _auditSnapCache.get(d);
+  if (cached && cached.key === cacheKey) {
+    return cached.result;
+  }
+
+  const flags = [];
 
   // 1. BMS Reset Suspected: SOH inflated sharply above internal conductance (Hx)
   if (d.soh !== null && d.hx !== null) {
@@ -111,7 +119,7 @@ export function runIntegrityAudit(d) {
   }
 
   // 5. LeafMind Max Core: VIN-Matched NHTSA Recalls, Longitudinal Recurring Weak Cells & Geotab SOH Slope
-  const lm = analyzeLiveState({
+  const lm = precomputedLm || analyzeLiveState({
     snap: d,
     vehicleVin: state.vehicleVin,
     vehicleYear: state.vehicleYear,
@@ -176,32 +184,35 @@ export function runIntegrityAudit(d) {
   const hasAlert = flags.some(f => f.severity === 'ALERT');
   const hasCaution = flags.some(f => f.severity === 'CAUTION');
 
+  let result;
   if (hasAlert) {
-    return {
+    result = {
       status: 'ALERT',
       badge: 'TAMPER ALERT',
       summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | ') + slopeNote,
       flags
     };
-  }
-  if (hasCaution) {
-    return {
+  } else if (hasCaution) {
+    result = {
       status: 'CAUTION',
       badge: 'AUDIT NOTE',
       summary: flags.map(f => `${f.title}: ${f.detail}`).join(' | ') + slopeNote,
       flags
     };
+  } else {
+    result = {
+      status: 'CLEAN',
+      badge: 'INTEGRITY PASS',
+      summary: `No BMS-reset divergence, load-collapse anomaly, or VIN/pack-frame mismatch detected.${slopeNote}`,
+      flags: []
+    };
   }
-  return {
-    status: 'CLEAN',
-    badge: 'INTEGRITY PASS',
-    summary: `No BMS-reset divergence, load-collapse anomaly, or VIN/pack-frame mismatch detected.${slopeNote}`,
-    flags: []
-  };
+  _auditSnapCache.set(d, { key: cacheKey, result });
+  return result;
 }
 
 // --- Buyer Report Insight + Pure-JS Vector PDF Maker ---
-export function getVerdict(d) {
+export function getVerdict(d, precomputedAudit = null) {
   if (!d) {
     return {
       title: 'AWAITING LIVE CAN TELEMETRY',
@@ -224,7 +235,7 @@ export function getVerdict(d) {
     };
   }
 
-  const audit = runIntegrityAudit(d);
+  const audit = precomputedAudit || runIntegrityAudit(d);
   if (audit.status === 'ALERT') {
     return {
       title: 'CAUTION — INTEGRITY / BMS TAMPER FLAG',

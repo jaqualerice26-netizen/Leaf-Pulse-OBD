@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="connect"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_connect_short"
+        android:shortcutLongLabel="@string/shortcut_connect_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.leafpulse.obd"
+            android:targetClass="com.leafpulse.obd.MainActivity">
+            <extra android:name="lp_shortcut" android:value="connect" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cells"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_cells_short"
+        android:shortcutLongLabel="@string/shortcut_cells_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.leafpulse.obd"
+            android:targetClass="com.leafpulse.obd.MainActivity">
+            <extra android:name="lp_shortcut" android:value="cells" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="controls"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_controls_short"
+        android:shortcutLongLabel="@string/shortcut_controls_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.leafpulse.obd"
+            android:targetClass="com.leafpulse.obd.MainActivity">
+            <extra android:name="lp_shortcut" android:value="controls" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="copilot"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_copilot_short"
+        android:shortcutLongLabel="@string/shortcut_copilot_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.leafpulse.obd"
+            android:targetClass="com.leafpulse.obd.MainActivity">
+            <extra android:name="lp_shortcut" android:value="copilot" />
+        </intent>
+    </shortcut>
+</shortcuts>

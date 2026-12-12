@@ -140,7 +140,8 @@ export function composeHumanConversationalResponse({ query = '', ql = '', consci
   // 2) Social Check-In / "How are we doing" vs Casual Greeting ("Hi" / "Hey")
   if (affect.mood === 'social_checkin') {
     if (!snap) {
-      const asksStatusNow = /\b(how are we|doing right now|status check|check on|everything (?:good|ok|okay)|how'?s it looking)\b/i.test(ql);
+      const asksStatusNow = /\b(how are we|doing right now|status check|check on|everything (?:good|ok|okay)|how'?s it looking)\b/i.test(ql) ||
+        /^(?:are\s+we\s+|we\s+|all\s+|is\s+everything\s+|everything\s+|you\s+)?(?:good|ok|okay|alright|fine|doing\s+(?:good|ok|okay|well))\s*[?!.]*$/i.test(ql);
       if (asksStatusNow) {
         return {
           headline: `All quiet on telemetry right now — OBD is offline, and my offline Leaf Encyclopedia & trip math are standing by.`,
