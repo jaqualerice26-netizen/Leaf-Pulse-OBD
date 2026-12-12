@@ -121,6 +121,7 @@ const staticOpts = {
 app.use('/js', express.static(path.join(__dirname, 'js'), staticOpts));
 app.use('/ai', express.static(path.join(__dirname, 'ai'), staticOpts));
 app.use('/assets', express.static(path.join(__dirname, 'assets'), staticOpts));
+app.use('/showcase', express.static(path.join(__dirname, 'public-site'), staticOpts));
 
 // Serve root web entry files
 const rootFiles = new Set([
@@ -286,7 +287,7 @@ function isServerHitRelevant(query = '', hit = null) {
   return toks.some(t => tokenMatchesHay(t, hay));
 }
 
-const WIKI_USER_AGENT = 'LeafPulseOBD/20.0 (https://github.com/jaqualerice26-netizen/Leaf-Pulse-OBD)';
+const WIKI_USER_AGENT = 'LeafPulseOBD/21.0 (mailto:jaricepeak@gmail.com)';
 
 function extractTopicSlugs(query = '') {
   const q = String(query || '').trim();

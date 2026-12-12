@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#06090e">
+  <title>LeafPulse OBD — Nissan Leaf Diagnostics &amp; Battery Telemetry</title>
+  <meta name="description" content="Factory-depth 96-cell battery telemetry, 6-ECU diagnostics, BMS tamper audit, 3D vehicle controls, and offline LeafMind AI engineered for 2011–2025 Nissan Leaf.">
+  <meta property="og:title" content="LeafPulse OBD — Nissan Leaf Diagnostics &amp; Battery Telemetry">
+  <meta property="og:description" content="96-cell battery electrochemistry, 6-ECU service bay, BMS tamper audit, and offline AI for 2011–2025 Nissan Leaf.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/png" href="./assets/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #06090e;
+      --surface: #0d131c;
+      --surface-alt: #111926;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f7fb;
+      --text-secondary: #a5b4c6;
+      --text-muted: #76889e;
+      --accent: #1fe886;
+      --accent-ink: #04150c;
+      --accent-soft: rgba(31, 232, 134, 0.12);
+      --danger: #f87171;
+      --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --radius-lg: 20px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+      letter-spacing: 0.01em;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top Bar Contract: exactly 3 zones, single row, whitespace-nowrap */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(6, 9, 14, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      height: 64px;
+    }
+
+    .brand-wordmark {
+      font-family: var(--font-display);
+      font-size: 1.125rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-links a {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding: 4px 0;
+      border-bottom: 1px solid transparent;
+      transition: color 160ms var(--ease), border-color 160ms var(--ease);
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+      border-bottom-color: rgba(255, 255, 255, 0.32);
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 10px 20px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 0.875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 160ms var(--ease), filter 160ms var(--ease);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 20px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
+    }
+
+    .btn-secondary:hover {
+      border-color: rgba(255, 255, 255, 0.36);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 48px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+      gap: 48px;
+      align-items: stretch;
+    }
+
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .meta-line {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      margin: 0 0 18px;
+      letter-spacing: 0.01em;
+    }
+
+    .meta-sep {
+      margin: 0 8px;
+      color: rgba(255, 255, 255, 0.24);
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.35rem, 4.1vw, 3.65rem);
+      font-weight: 700;
+      line-height: 1.07;
+      letter-spacing: -0.03em;
+      margin: 0 0 20px;
+      text-wrap: balance;
+      max-width: 14ch;
+    }
+
+    .hero-lead {
+      font-size: 1.0625rem;
+      color: var(--text-secondary);
+      margin: 0 0 32px;
+      max-width: 52ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .hero-actions .btn-primary {
+      min-height: 46px;
+      padding: 12px 24px;
+      font-size: 0.9375rem;
+    }
+
+    .hero-media {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at 60% 35%, #162233 0%, #090d14 78%);
+      min-height: 360px;
+      display: flex;
+      align-items: stretch;
+    }
+
+    .hero-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .media-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 52%, rgba(6, 9, 14, 0.84) 100%);
+      pointer-events: none;
+    }
+
+    .hero-caption {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      font-size: 0.8125rem;
+      color: #d6e2ef;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Full-width KPI proof bar directly below hero split */
+    .kpi-strip {
+      margin-top: 40px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kpi-cell {
+      padding: 24px 20px;
+      border-right: 1px solid var(--border);
+    }
+
+    .kpi-cell:last-child {
+      border-right: 0;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.625rem;
+      font-weight: 600;
+      color: var(--text);
+      margin: 0 0 4px;
+    }
+
+    .kpi-label {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    /* Section chrome */
+    section.band {
+      padding: 80px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      margin-bottom: 40px;
+      flex-wrap: wrap;
+    }
+
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.75rem, 2.8vw, 2.35rem);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      margin: 0 0 10px;
+      text-wrap: balance;
+    }
+
+    .section-sub {
+      color: var(--text-secondary);
+      margin: 0;
+      max-width: 60ch;
+      font-size: 0.975rem;
+    }
+
+    /* Interactive Watchface Switcher */
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .segmented button {
+      min-height: 38px;
+      padding: 8px 16px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease);
+    }
+
+    .segmented button:hover {
+      color: var(--text);
+    }
+
+    .segmented button[aria-selected="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+
+    .cockpit-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 36px;
+      align-items: stretch;
+    }
+
+    .cockpit-stage {
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      aspect-ratio: 16 / 10;
+      position: relative;
+    }
+
+    .cockpit-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: opacity 180ms var(--ease);
+    }
+
+    .cockpit-detail {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 8px 0;
+    }
+
+    .cockpit-detail h3 {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+    }
+
+    .cockpit-detail p {
+      color: var(--text-secondary);
+      margin: 0 0 22px;
+    }
+
+    .spec-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .spec-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      padding: 13px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .spec-key {
+      color: var(--text-muted);
+    }
+
+    .spec-val {
+      color: var(--text);
+      font-weight: 500;
+      text-align: right;
+    }
+
+    /* Asymmetric Capabilities Bento */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .bento-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .span-7 { grid-column: span 7; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+
+    .bento-card h3 {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      margin: 0 0 10px;
+    }
+
+    .bento-card p {
+      color: var(--text-secondary);
+      margin: 0;
+      font-size: 0.9375rem;
+    }
+
+    .bento-media {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: #080c12;
+      aspect-ratio: 16 / 9;
+    }
+
+    .bento-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .bento-meta {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Themes Preview Row (quiet flat surface swatches) */
+    .theme-strip {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .theme-tile {
+      position: relative;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 16 / 9;
+      background: var(--surface);
+    }
+
+    .theme-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .theme-tile figcaption {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 28px 16px 14px;
+      background: linear-gradient(180deg, transparent 0%, rgba(6, 9, 14, 0.88) 100%);
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .theme-tile figcaption span {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    /* Pricing & Adapters */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .plan-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .plan-card.featured {
+      border-color: rgba(31, 232, 134, 0.42);
+      background: linear-gradient(180deg, rgba(31, 232, 134, 0.05) 0%, var(--surface) 45%);
+    }
+
+    .plan-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin: 14px 0 8px;
+    }
+
+    .plan-price {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 2.25rem;
+      font-weight: 600;
+      line-height: 1;
+    }
+
+    .plan-term {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    .check-list {
+      list-style: none;
+      padding: 0;
+      margin: 20px 0 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .check-list li {
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.92rem;
+      color: #d6e1ee;
+    }
+
+    .adapter-row {
+      margin-top: 32px;
+      padding-top: 28px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .adapter-list {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+
+    .adapter-item strong {
+      display: block;
+      font-size: 0.92rem;
+      margin-bottom: 2px;
+    }
+
+    .adapter-item span {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    /* Beta Access / Get App Form */
+    .cta-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 40px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+      gap: 36px;
+      align-items: center;
+    }
+
+    .notify-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .notify-form input[type="email"] {
+      flex: 1;
+      min-width: 0;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9375rem;
+    }
+
+    .notify-form input[type="email"]::placeholder {
+      color: var(--text-muted);
+    }
+
+    .form-feedback {
+      font-size: 0.85rem;
+      min-height: 22px;
+      margin: 0;
+      color: var(--text-secondary);
+    }
+
+    .form-feedback.ok { color: var(--accent); }
+    .form-feedback.err { color: var(--danger); }
+
+    /* Quiet Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid,
+      .cockpit-split,
+      .pricing-grid,
+      .cta-panel {
+        grid-template-columns: 1fr;
+      }
+      .span-7, .span-5, .span-6 { grid-column: span 12; }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-cell:nth-child(2) { border-right: 0; }
+      .kpi-cell:nth-child(1), .kpi-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+      .adapter-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .theme-strip { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 680px) {
+      .nav-links { display: none; }
+      .header-inner { height: 58px; gap: 16px; }
+      .hero { padding: 44px 0 32px; }
+      section.band { padding: 56px 0; }
+      .cta-panel { padding: 24px; }
+      .input-row { flex-direction: column; }
+      .segmented { flex-wrap: wrap; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand-wordmark">LeafPulse OBD</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#cockpit">Cockpit</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#pricing">Pricing</a>
+        <a href="./privacy.html">Privacy</a>
+      </nav>
+      <a href="#get-app" class="btn-primary">Get the App</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="meta-line">
+              Nissan Leaf 2011–2025<span class="meta-sep" aria-hidden="true">·</span>ZE0, AZE0 &amp; ZE1<span class="meta-sep" aria-hidden="true">·</span>24 to 62 kWh
+            </p>
+            <h1>Factory-depth diagnostics for every Nissan Leaf.</h1>
+            <p class="hero-lead">
+              Turn a standard OBD-II adapter into a high-contrast cockpit, 96-cell battery lab, 6-ECU service bay, and offline AI engineer—built strictly for Nissan Leaf CAN architecture with all telemetry kept on your device.
+            </p>
+            <div class="hero-actions">
+              <a id="liveDemoLink" href="../" class="btn-primary">Open Interactive Demo</a>
+              <a href="#get-app" class="btn-secondary">Google Play Release</a>
+            </div>
+          </div>
+
+          <div class="hero-media">
+            <img src="./assets/studio-leaf-3q.jpg" alt="LeafPulse OBD three-quarter studio render of a Nissan Leaf on an obsidian surface" referrerpolicy="no-referrer">
+            <div class="media-scrim" aria-hidden="true"></div>
+            <div class="hero-caption">
+              <span>Dual-Bus CAR-CAN &amp; EV-CAN Telemetry</span>
+              <span class="mono">79B / 7BB · 745 / 765</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-strip" aria-label="Core platform specifications">
+          <div class="kpi-cell">
+            <p class="kpi-value">96</p>
+            <p class="kpi-label">Individual cell-pair voltages in mV</p>
+          </div>
+          <div class="kpi-cell">
+            <p class="kpi-value">6 ECUs</p>
+            <p class="kpi-label">LBC, VCM, Charger, Inverter, ABS &amp; BCM</p>
+          </div>
+          <div class="kpi-cell">
+            <p class="kpi-value">0.0 mph</p>
+            <p class="kpi-label">Hardware park interlock on live commands</p>
+          </div>
+          <div class="kpi-cell">
+            <p class="kpi-value">0 Ads</p>
+            <p class="kpi-label">Offline-first local storage, zero trackers</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cockpit" class="band">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Four cockpit faces built for driving and shop diagnostics.</h2>
+            <p class="section-sub">Switch cleanly between high-contrast highway readability and dealership-grade cell electrochemistry without burying gauges behind menus.</p>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Cockpit face preview">
+            <button type="button" role="tab" aria-selected="true" data-face="glance">Glance</button>
+            <button type="button" role="tab" aria-selected="false" data-face="studio">Studio</button>
+            <button type="button" role="tab" aria-selected="false" data-face="pro">Pro Matrix</button>
+            <button type="button" role="tab" aria-selected="false" data-face="lab">Electrochem Lab</button>
+          </div>
+        </div>
+
+        <div class="cockpit-split">
+          <div class="cockpit-stage">
+            <img id="faceImg" src="./assets/face-glance.jpg" alt="LeafPulse Glance high-contrast driving watchface" referrerpolicy="no-referrer">
+          </div>
+          <div class="cockpit-detail">
+            <p id="faceTier" class="meta-line">Included Free · Auto-activates above 10 mph</p>
+            <h3 id="faceTitle">Glance Driving Face</h3>
+            <p id="faceDesc">Large, low-glare OLED numerals show real state of charge, estimated remaining miles, and live kW flow at a fraction of a second glance while on the road.</p>
+            <ul class="spec-list" id="faceSpecs">
+              <li><span class="spec-key">Primary Readouts</span><span class="spec-val mono">SOC % · Remaining Miles · Live kW</span></li>
+              <li><span class="spec-key">Auto Drive Morph</span><span class="spec-val">Transitions smoothly above 10 mph</span></li>
+              <li><span class="spec-key">Night Legibility</span><span class="spec-val">True-black OLED canvas</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="capabilities" class="band">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Built around real Nissan Leaf hardware truth.</h2>
+            <p class="section-sub">Every diagnostic routine targets verified Nissan Leaf CAN headers—never generic OBD-II guesses.</p>
+          </div>
+        </div>
+
+        <div class="bento">
+          <article class="bento-card span-7">
+            <div>
+              <h3>01. 3D Vehicle Control Studio</h3>
+              <p>Operate door locks, horn locate, headlights, hazards, and five precision vertical window sliders over BCM <span class="mono">0x745 → 0x765</span> with a mandatory <span class="mono">0.0 mph</span> park safety interlock and instant Stop All abort.</p>
+            </div>
+            <div class="bento-media">
+              <img src="./assets/studio-leaf-top.jpg" alt="Top-down studio view of the Nissan Leaf used in Vehicle Control Studio" referrerpolicy="no-referrer">
+            </div>
+            <div class="bento-meta">Park-locked CAN writes · Auto-restores LBC 79B/7BB bus filter after every command</div>
+          </article>
+
+          <article class="bento-card span-5">
+            <div>
+              <h3>02. Dealership 6-ECU Service Bay</h3>
+              <p>Retract and recalibrate 2018–2025 ZE1 rear electronic parking brake calipers (<span class="mono">0x740</span>) for pad replacement, run guided <span class="mono">35 / 32 / 29 / 26 PSI</span> TPMS wheel registration, and customize persistent BCM and VSP audio settings after read-first safety probes.</p>
+            </div>
+            <div class="bento-meta">DTC scanning across all 6 ECUs stays free forever · VIN-stamped JSON backup</div>
+          </article>
+
+          <article class="bento-card span-5">
+            <div>
+              <h3>03. Used-Leaf BMS Tamper Audit</h3>
+              <p>Cross-checks SOH against <span class="mono">Hx</span> internal conductance, under-load cell sag, VIN byte length, and <span class="mono">0x5C5</span> odometer against Quick Charge and L2 counters to detect reset battery packs before you buy—with a clean PDF report export.</p>
+            </div>
+            <div class="bento-media">
+              <img src="./assets/pack-cutaway-iso.webp" alt="Isometric cutaway of a Nissan Leaf high-voltage battery pack" referrerpolicy="no-referrer">
+            </div>
+            <div class="bento-meta">96-cell spread &amp; outlier Z-score analysis · Printable buyer inspection PDF</div>
+          </article>
+
+          <article class="bento-card span-7">
+            <div>
+              <h3>04. Offline LeafMind Co-Pilot &amp; 4K Material Studio</h3>
+              <p>Ask plain-English battery, fault-code, or charging questions offline anywhere in an underground garage using 980+ indexed Nissan Leaf diagnostic entries—with optional online fact-checking when signal returns. Personalize all five screens with 6 bespoke 4K material themes and 5 lightweight living seasonal wallpapers.</p>
+            </div>
+            <div class="theme-strip" aria-label="Sample 4K theme finishes">
+              <figure class="theme-tile">
+                <img src="./assets/nismo_carbon.webp" alt="Nismo Carbon 2x2 dry forged carbon material texture" referrerpolicy="no-referrer">
+                <figcaption>Nismo Carbon<span>Forged weave finish</span></figcaption>
+              </figure>
+              <figure class="theme-tile">
+                <img src="./assets/holiday_winter_frost.webp" alt="Winter Frost seasonal crystalline ice finish" referrerpolicy="no-referrer">
+                <figcaption>Winter Frost<span>Auto seasonal pack</span></figcaption>
+              </figure>
+              <figure class="theme-tile">
+                <img src="./assets/holiday_summer_solstice.webp" alt="Summer Solstice seasonal greenery finish" referrerpolicy="no-referrer">
+                <figcaption>Summer Solstice<span>Auto seasonal pack</span></figcaption>
+              </figure>
+            </div>
+            <div class="bento-meta">Fixed 576-byte animation buffer · Auto-pauses in background &amp; honors Reduced Motion</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="band">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Core OBD-II diagnostics stay free forever.</h2>
+            <p class="section-sub">Upgrade only if you want dealership service tools, BMS fraud reports, 24/7 ABRP background telemetry, or 4K seasonal themes. One-tap cancel via Google Play.</p>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Pro billing plan">
+            <button type="button" role="tab" aria-selected="false" data-plan="monthly">Monthly</button>
+            <button type="button" role="tab" aria-selected="true" data-plan="annual">Annual (Best Value)</button>
+            <button type="button" role="tab" aria-selected="false" data-plan="lifetime">Lifetime</button>
+          </div>
+        </div>
+
+        <div class="pricing-grid">
+          <div class="plan-card">
+            <div>
+              <p class="meta-line">Everyday Driver · No Account Required</p>
+              <h3>Free Core</h3>
+              <div class="plan-price-row">
+                <span class="plan-price">$0</span>
+                <span class="plan-term">forever</span>
+              </div>
+              <ul class="check-list">
+                <li>Bluetooth LE, Bluetooth Classic SPP &amp; Wi-Fi ELM327</li>
+                <li>Live SOC, SOH, Hx, GIDs, 96-cell voltage chart &amp; TPMS</li>
+                <li>Glance &amp; Studio cockpit faces + Obsidian Pulse theme</li>
+                <li>Live Powertrain X-Ray &amp; hydraulic/regen brake blend</li>
+                <li>6-ECU fault code scanner &amp; offline LeafMind Co-Pilot</li>
+                <li>3D Vehicle Control Studio offline interactive preview</li>
+              </ul>
+            </div>
+            <a href="#get-app" class="btn-secondary">Start Free on Android</a>
+          </div>
+
+          <div class="plan-card featured">
+            <div>
+              <p id="proPlanMeta" class="meta-line">7-Day Free Trial · 14-Day Offline Garage Grace</p>
+              <h3>LeafPulse Pro</h3>
+              <div class="plan-price-row">
+                <span id="proPlanPrice" class="plan-price">$17.99</span>
+                <span id="proPlanTerm" class="plan-term">/ year ($1.50/mo)</span>
+              </div>
+              <ul class="check-list">
+                <li>Pro Matrix &amp; Electrochem Lab watchfaces (dQ/dV &amp; ECM R₀)</li>
+                <li>Live BCM Vehicle Controls (locks, horn, lights &amp; windows)</li>
+                <li>ZE1 Rear EPB brake service, TPMS 35/32/29/26 &amp; BCM/VSP coding</li>
+                <li>Safe IGN-ON DTC clear &amp; Used-Leaf BMS Tamper Audit PDF</li>
+                <li>80% / 90% longevity charge chime &amp; 24/7 ABRP live bridge</li>
+                <li>All 6 × 4K Material Themes + 5 Living Seasonal Wallpapers</li>
+              </ul>
+            </div>
+            <a href="#get-app" class="btn-primary" id="proPlanCta">Start 7-Day Free Trial on Google Play</a>
+          </div>
+        </div>
+
+        <div class="adapter-row">
+          <div>
+            <h3>Tested OBD-II Adapter Compatibility</h3>
+            <p class="section-sub">Supports Android 15 CompanionDeviceManager zero-location pairing alongside standard Bluetooth Classic and Wi-Fi adapters.</p>
+            <div class="adapter-list">
+              <div class="adapter-item">
+                <strong>OBDLink CX / LX / MX+</strong>
+                <span>Recommended · High-speed STN</span>
+              </div>
+              <div class="adapter-item">
+                <strong>Veepeak OBDCheck BLE+</strong>
+                <span>Reliable BLE 4.0+ budget pick</span>
+              </div>
+              <div class="adapter-item">
+                <strong>Vgate iCar Pro BLE</strong>
+                <span>Fast sleep &amp; low 12V draw</span>
+              </div>
+              <div class="adapter-item">
+                <strong>Wi-Fi ELM327 TCP</strong>
+                <span>192.168.0.10:35000 fallback</span>
+              </div>
+            </div>
+          </div>
+          <img src="./assets/component-obd-dongle.webp" alt="Bluetooth OBD-II diagnostic adapter" width="120" height="120" style="border-radius:14px;border:1px solid var(--border);object-fit:cover;" referrerpolicy="no-referrer">
+        </div>
+      </div>
+    </section>
+
+    <section id="get-app" class="band">
+      <div class="container">
+        <div class="cta-panel">
+          <div>
+            <p class="meta-line">Android 15 (API 35) · Package <span class="mono">com.leafpulse.obd</span></p>
+            <h2>Join the Google Play beta or request release alerts.</h2>
+            <p class="section-sub">Closed beta testers receive early access to Play Store builds before public rollout. Enter your email to open a pre-filled tester request or launch the browser demo right now.</p>
+          </div>
+
+          <form id="betaForm" class="notify-form" novalidate>
+            <label for="betaEmail" style="font-size:0.85rem;color:var(--text-secondary);">Google Play account email</label>
+            <div class="input-row">
+              <input id="betaEmail" name="email" type="email" autocomplete="email" placeholder="driver@example.com" required>
+              <button type="submit" class="btn-primary">Request Beta Invite</button>
+            </div>
+            <p id="betaFeedback" class="form-feedback" role="status" aria-live="polite">No marketing lists—used only to add your Google account to the Play Closed Testing track.</p>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--text);font-family:var(--font-display);">LeafPulse OBD</strong>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span>Independent EV diagnostic tool; not affiliated with Nissan Motor Co., Ltd.</span>
+      </div>
+      <div class="footer-links">
+        <a href="#cockpit">Cockpit</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#pricing">Pricing</a>
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="mailto:jaricepeak@gmail.com">Support</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const FACES = {
+        glance: {
+          img: './assets/face-glance.jpg',
+          alt: 'LeafPulse Glance high-contrast driving watchface',
+          tier: 'Included Free · Auto-activates above 10 mph',
+          title: 'Glance Driving Face',
+          desc: 'Large, low-glare OLED numerals show real state of charge, estimated remaining miles, and live kW flow at a fraction of a second glance while on the road.',
+          specs: [
+            ['Primary Readouts', 'SOC % · Remaining Miles · Live kW', true],
+            ['Auto Drive Morph', 'Transitions smoothly above 10 mph', false],
+            ['Night Legibility', 'True-black OLED canvas', false]
+          ]
+        },
+        studio: {
+          img: './assets/face-studio.jpg',
+          alt: 'LeafPulse Studio liquid glass cockpit face',
+          tier: 'Included Free · Default everyday cockpit',
+          title: 'Studio Liquid Glass Face',
+          desc: 'Balanced everyday cockpit pairing the live Nissan Leaf stage with real-time charge/regen flow, quick battery temperature tiles, and one-tap controls.',
+          specs: [
+            ['Live Flow Stage', 'Real-time discharge & regen particle flow', false],
+            ['Battery Snapshot', 'SOH % · Hx · 12V Aux · Pack Temps', true],
+            ['Screen Carryover', 'Syncs with all 4K Material Themes', false]
+          ]
+        },
+        pro: {
+          img: './assets/face-pro.jpg',
+          alt: 'LeafPulse Pro ruled telemetry matrix watchface',
+          tier: 'LeafPulse Pro · LeafSpy-parity density',
+          title: 'Pro Telemetry Matrix',
+          desc: 'High-density 1px ruled telemetry matrix surfacing pack voltage, amp-hour capacity, GIDs, four thermistor readings, TPMS pressures, and inline 96-cell spread.',
+          specs: [
+            ['Cell Spread Monitor', 'Min / Avg / Max mV & ΔmV live', true],
+            ['Thermal Matrix', 'All 4 battery module sensors + ambient', false],
+            ['Tire Balance', '4-wheel PSI & axle balance readout', false]
+          ]
+        },
+        lab: {
+          img: './assets/face-lab.jpg',
+          alt: 'LeafPulse Electrochemistry Lab oscilloscope face',
+          tier: 'LeafPulse Pro · Neuro-physics diagnostics',
+          title: 'Electrochemistry Lab Face',
+          desc: 'Deep diagnostic oscilloscope exposing internal resistance (ECM R₀), 3.05 V under-load sag ceiling, I²R copper heat loss, passive dQ/dV curves, and 96-cell outlier sigma.',
+          specs: [
+            ['Physics Layer', 'ECM R₀ · 3.05 V Sag Ceiling · I²R Loss', true],
+            ['Cell Anomalies', '96-cell Z-score outlier flagging', false],
+            ['CAN Bus Lab', 'Inline diagnostics & raw frame audit', false]
+          ]
+        }
+      };
+
+      const PLANS = {
+        monthly: {
+          meta: 'Flexible Monthly · Cancel in 1 tap on Google Play',
+          price: '$2.99',
+          term: '/ month',
+          cta: 'Subscribe Monthly on Google Play'
+        },
+        annual: {
+          meta: '7-Day Free Trial · 14-Day Offline Garage Grace',
+          price: '$17.99',
+          term: '/ year ($1.50/mo)',
+          cta: 'Start 7-Day Free Trial on Google Play'
+        },
+        lifetime: {
+          meta: 'One-Time Unlock · Never Expires Offline',
+          price: '$34.99',
+          term: 'one-time · own forever',
+          cta: 'Unlock Lifetime on Google Play'
+        }
+      };
+
+      const faceImg = document.getElementById('faceImg');
+      const faceTier = document.getElementById('faceTier');
+      const faceTitle = document.getElementById('faceTitle');
+      const faceDesc = document.getElementById('faceDesc');
+      const faceSpecs = document.getElementById('faceSpecs');
+
+      document.querySelectorAll('[data-face]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-face');
+          const data = FACES[key];
+          if (!data) return;
+          document.querySelectorAll('[data-face]').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+          faceImg.src = data.img;
+          faceImg.alt = data.alt;
+          faceTier.textContent = data.tier;
+          faceTitle.textContent = data.title;
+          faceDesc.textContent = data.desc;
+          faceSpecs.replaceChildren();
+          data.specs.forEach(([k, v, isMono]) => {
+            const li = document.createElement('li');
+            const ks = document.createElement('span');
+            ks.className = 'spec-key';
+            ks.textContent = k;
+            const vs = document.createElement('span');
+            vs.className = isMono ? 'spec-val mono' : 'spec-val';
+            vs.textContent = v;
+            li.append(ks, vs);
+            faceSpecs.append(li);
+          });
+        });
+      });
+
+      const proPlanMeta = document.getElementById('proPlanMeta');
+      const proPlanPrice = document.getElementById('proPlanPrice');
+      const proPlanTerm = document.getElementById('proPlanTerm');
+      const proPlanCta = document.getElementById('proPlanCta');
+
+      document.querySelectorAll('[data-plan]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-plan');
+          const plan = PLANS[key];
+          if (!plan) return;
+          document.querySelectorAll('[data-plan]').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+          proPlanMeta.textContent = plan.meta;
+          proPlanPrice.textContent = plan.price;
+          proPlanTerm.textContent = plan.term;
+          proPlanCta.textContent = plan.cta;
+        });
+      });
+
+      // If hosted standalone on GitHub Pages (not under /showcase), link directly to the live published LeafPulse demo
+      const demoLink = document.getElementById('liveDemoLink');
+      if (demoLink && !window.location.pathname.includes('/showcase')) {
+        demoLink.setAttribute('href', 'https://ais-pre-wuiq4b4drtln5lvydn5jul-747009300878.us-west2.run.app/');
+      }
+
+      const form = document.getElementById('betaForm');
+      const emailInput = document.getElementById('betaEmail');
+      const feedback = document.getElementById('betaFeedback');
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = String(emailInput.value || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          feedback.textContent = 'Please enter a valid Google Play email address.';
+          feedback.className = 'form-feedback err';
+          emailInput.focus();
+          return;
+        }
+        const subject = encodeURIComponent('LeafPulse OBD — Google Play Beta Access Request');
+        const body = encodeURIComponent(`Hi LeafPulse team,\n\nPlease add my Google Play account to the Closed Beta testing track:\n${email}\n`);
+        feedback.className = 'form-feedback ok';
+        feedback.innerHTML = '';
+        const txt = document.createTextNode('Validated. ');
+        const mailLink = document.createElement('a');
+        mailLink.href = `mailto:jaricepeak@gmail.com?subject=${subject}&body=${body}`;
+        mailLink.textContent = 'Click here to send your beta invite email';
+        mailLink.style.textDecoration = 'underline';
+        feedback.append(txt, mailLink, document.createTextNode(` for ${email}.`));
+      });
+    })();
+  </script>
+</body>
+</html>

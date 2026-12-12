@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#06090e">
+  <title>LeafPulse OBD — Privacy Policy &amp; Data Safety</title>
+  <link rel="icon" type="image/png" href="./assets/icon-192.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #06090e;
+      --card: #0d131c;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f3f7fb;
+      --muted: #9eb2c8;
+      --accent: #1fe886;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px 56px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+    .back-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .back-link:hover { text-decoration: underline; }
+    .meta {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 0 0 24px;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 14px;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      color: var(--text);
+    }
+    p, li {
+      color: #d2deeb;
+      font-size: 14.5px;
+    }
+    ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+    li { margin-bottom: 8px; }
+    a { color: var(--accent); }
+    code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="hdr">
+      <h1>LeafPulse OBD — Privacy Policy</h1>
+      <a class="back-link" href="./index.html">Back to LeafPulse</a>
+    </div>
+    <p class="meta">Effective Date: December 11, 2026 · Package ID: <code>com.leafpulse.obd</code> · Zero third-party ads or tracking SDKs</p>
+
+    <section>
+      <h2>1. Offline-First &amp; On-Device Privacy Commitment</h2>
+      <p>LeafPulse OBD is built to keep your Nissan Leaf telemetry, 96-cell battery health logs, BMS tamper audits, trip history, VIN backups, and LeafMind offline memory <strong>strictly on your device</strong>. We do not sell user data, display third-party advertising, or embed analytics trackers.</p>
+    </section>
+
+    <section>
+      <h2>2. Permissions We Request &amp; Why</h2>
+      <ul>
+        <li><strong>Bluetooth (<code>BLUETOOTH_SCAN</code>, <code>BLUETOOTH_CONNECT</code>):</strong> Used solely to discover and communicate with your OBD-II BLE or Bluetooth Classic diagnostic adapter. Marked <code>neverForLocation</code> on Android 12+.</li>
+        <li><strong>Location (<code>ACCESS_FINE_LOCATION</code>, <code>FOREGROUND_SERVICE_LOCATION</code>):</strong> Optional. Used only when you enable GPS trip recording, elevation/weather-banded range forecasting, Geo-Pin arrival SOC estimates, or optional ABRP live route telemetry (and required by Android 11 and older for BLE scanning).</li>
+        <li><strong>Physical Activity (<code>ACTIVITY_RECOGNITION</code>):</strong> Optional. Used locally with the low-power hardware step counter to detect when you park and walk away from your vehicle so LeafPulse can automatically drop a Parked Spot Pin without continuous GPS drain.</li>
+        <li><strong>Notifications &amp; Foreground Service (<code>POST_NOTIFICATIONS</code>, <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>):</strong> Used only when you enable 24/7 Background Continuity so Android keeps your active OBD-II link alive while switching to navigation apps.</li>
+        <li><strong>Microphone / Speech Recognition:</strong> Triggered only when you explicitly tap the voice microphone button in LeafMind Co-Pilot. Audio is handled by your device's system speech recognizer and never stored by LeafPulse.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Optional Online Services (User-Initiated Only)</h2>
+      <ul>
+        <li><strong>Google Play Billing &amp; RevenueCat:</strong> If you subscribe to or purchase LeafPulse Pro, Google Play processes payment securely. RevenueCat receives an anonymous app user ID (<code>lp_anon_...</code>) or an optional hashed email sync ID solely to verify and restore your Pro entitlement across devices.</li>
+        <li><strong>Optional Cross-Platform Sync Email:</strong> Entering an email in <em>Sync Devices</em> is 100% optional and never required to scan your vehicle. Your email is hashed (SHA-256) to derive a cross-platform RevenueCat subscriber ID and is never shared with advertisers.</li>
+        <li><strong>Optional LeafMind Online Verification (Google AI):</strong> When you ask LeafMind a question while online and Online Verification is enabled, your question text and summarized non-identifying vehicle context (such as pack generation or SOC) may be sent over HTTPS to our verification proxy to fact-check answers.</li>
+        <li><strong>Optional A Better Routeplanner (ABRP) Bridge:</strong> Only active if you paste your own ABRP user token. Sends live SOC, SOH, power, speed, temperature, and GPS coordinates directly to ABRP's API on your behalf.</li>
+        <li><strong>Optional Ambient Weather (Open-Meteo):</strong> Sends approximate coordinates over HTTPS only when you use weather-banded Geo-Pin forecasting to adjust cold-weather range estimates.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Data Retention &amp; Deletion</h2>
+      <p>All OBD telemetry, trips, PDF/CSV exports, and Learned Vault entries are stored locally in your device's app storage. You can delete all on-device data at any time by clearing app storage in Android Settings or uninstalling LeafPulse OBD.</p>
+      <p>If you linked an email for cross-platform Pro sync and wish to delete your RevenueCat subscriber alias, email our support address below with the subject <code>LeafPulse Data Deletion Request</code> and we will process removal promptly.</p>
+    </section>
+
+    <section>
+      <h2>5. Safety Disclaimer</h2>
+      <p>Never interact with diagnostic tools or charts while driving. Live vehicle control and service-bay commands (door locks, windows, BCM/VSP coding, TPMS relearn, and ZE1 EPB brake service) require the vehicle to be safely parked at <code>0.0 mph</code>.</p>
+    </section>
+
+    <section>
+      <h2>6. Contact</h2>
+      <p>Questions, privacy requests, or Play Store support: <a href="mailto:jaricepeak@gmail.com">jaricepeak@gmail.com</a></p>
+    </section>
+  </main>
+</body>
+</html>
